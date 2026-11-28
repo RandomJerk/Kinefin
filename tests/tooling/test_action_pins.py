@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 
-SOURCE = Path(__file__).resolve().parents[1]
+SOURCE = Path(__file__).resolve().parents[2]
 SCRIPT = SOURCE / "build/release/verify_action_pins.py"
 sys.path.insert(0, str(SCRIPT.parent))
 import verify_action_pins as sut  # noqa: E402
@@ -187,16 +187,6 @@ class ActionPinTests(unittest.TestCase):
     def test_no_workflow_fails_closed(self) -> None:
         self.workflow.unlink()
         self.rejects("no GitHub Actions workflow files")
-
-    def test_release_and_ci_validate_before_build_jobs(self) -> None:
-        command = "python3 -I build/release/verify_action_pins.py"
-        ci = (SOURCE / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        release = (SOURCE / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        self.assertEqual(ci.count(command), 1)
-        self.assertEqual(release.count(command), 1)
-        self.assertLess(ci.index(command), ci.index("  check:"))
-        self.assertLess(release.index(command), release.index("  build-flatpak:"))
-        self.assertLess(release.index(command), release.index("Prepare commit-pinned Flathub manifest"))
 
 
 if __name__ == "__main__":

@@ -1,9 +1,16 @@
 #!/bin/sh
 # Builds an OSTree repository (dist/flatpak-repo, or $KINEFIN_FLATPAK_REPO) and dist/Kinefin-x86_64.flatpak inside a throw-away rootless podman container. The runtimes live in the podman volume "kinefin-flatpak" and the flatpak-builder state (module cache, sources, ccache) in the volume "kinefin-flatpak-state", or in the host directory $KINEFIN_FLATPAK_STATE_DIR that CI caches between runs; nothing lands on the host otherwise.
-# Usage: build/flatpak/build-flatpak.sh [flatpak-builder options...]
+# Usage: [KINEFIN_FLATPAK_BRANCH=stable|beta] build/flatpak/build-flatpak.sh [flatpak-builder options...]
+# KINEFIN_FLATPAK_BRANCH is the branch the app is built and bundled as: stable (the default, and what every local and CI build uses) or beta, which the release workflow sets for a release candidate
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 image=localhost/kinefin-flatpak:fedora45
+branch=${KINEFIN_FLATPAK_BRANCH-stable}
+case $branch in
+    stable | beta) ;;
+    *) echo "KINEFIN_FLATPAK_BRANCH must be stable or beta, not '$branch'" >&2; exit 1 ;;
+esac
+export KINEFIN_FLATPAK_BRANCH="$branch"
 
 # A real CMake project is required: missing source must fail rather than silently reporting success and skipping the artifact/smoke-test gates
 [ -f "$root/CMakeLists.txt" ] || { echo "missing required CMakeLists.txt" >&2; exit 1; }
@@ -24,7 +31,7 @@ if [ ! -e /run/.containerenv ]; then
         state=$(readlink -m "$KINEFIN_FLATPAK_STATE_DIR")
         mkdir -p "$state"
     fi
-    exec podman run --rm --security-opt unmask=ALL --cap-add SYS_ADMIN --cap-add NET_ADMIN --security-opt label=disable --network=host -e KINEFIN_FLATPAK_REPO -e KINEFIN_BUILD_ID \
+    exec podman run --rm --security-opt unmask=ALL --cap-add SYS_ADMIN --cap-add NET_ADMIN --security-opt label=disable --network=host -e KINEFIN_FLATPAK_REPO -e KINEFIN_BUILD_ID -e KINEFIN_FLATPAK_BRANCH \
         -v kinefin-flatpak:/var/lib/flatpak -v "$state:/var/lib/flatpak/builder/state" -v "$root:$root" -w "$root" \
         "$image" "$root/build/flatpak/build-flatpak.sh" "$@"
 fi
@@ -63,12 +70,12 @@ trap 'rm -f "$root/build/flatpak/build-id"' EXIT
 rm -f build-id
 if [ -n "$KINEFIN_BUILD_ID" ]; then printf '%s\n' "$KINEFIN_BUILD_ID" > build-id; fi
 # --ccache: the SDK ships /usr/bin/ccache and flatpak-builder keeps the cache in the state directory, which CI restores
-flatpak-builder --force-clean --disable-rofiles-fuse --ccache --default-branch=stable \
+flatpak-builder --force-clean --disable-rofiles-fuse --ccache --default-branch="$branch" \
     --state-dir="$builder/state" --repo="$repo" "$@" \
     "$builder/build" "$id.yml"
 cd "$root"
 # No --install-deps-from: flatpak-builder would update every installed dependency to the Flathub head.
 pinned "$sdk" "$sdk_commit"
 pinned "$platform" "$platform_commit"
-flatpak build-bundle "$repo" dist/Kinefin-x86_64.flatpak "$id" stable
+flatpak build-bundle "$repo" dist/Kinefin-x86_64.flatpak "$id" "$branch"
 echo "Built dist/Kinefin-x86_64.flatpak"

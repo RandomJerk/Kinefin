@@ -2313,6 +2313,7 @@ class TestConnectionController : public QObject {
                 controller->createRemoteImages(id, QStringLiteral("Backdrop"), &page);
             QPointer<Kinefin::EditImagesModel> other = controller->createEditImages(id, &page);
             QVERIFY(list && offers && other);
+            // cppcheck-suppress-begin nullPointerRedundantCheck ; QVERIFY returns on failure, which cppcheck's Qt library models as an expression with no return
             QCOMPARE(list->parent(), &page);
             QCOMPARE(offers->parent(), &page);
             QCOMPARE(offers->imageType(), QStringLiteral("Backdrop"));
@@ -2322,6 +2323,7 @@ class TestConnectionController : public QObject {
             QVERIFY(list->channel() != offers->channel());
             QVERIFY(list->channel() != other->channel());
             QVERIFY(offers->channel() != other->channel());
+            // cppcheck-suppress-end nullPointerRedundantCheck
             // The model lives exactly as long as its page
             auto *owner = new QObject;
             QPointer<Kinefin::RemoteImagesModel> owned =

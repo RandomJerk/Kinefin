@@ -1,0 +1,25 @@
+name: Sources
+
+# Weekly, and on demand: fails when a module of the Flatpak manifest that carries an x-checker-data marker has a newer upstream release (what it does on a moved tag or an unreachable upstream is not verified). It only reads: the manifest is never edited and nothing is pushed. No pull request trigger, so a flaky upstream never blocks a merge. The checker image is pinned by digest and bumped by hand
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  outdated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the pinned sources for newer releases
+        uses: docker://ghcr.io/flathub/flatpak-external-data-checker@sha256:67795ba22a8bd5d895ba28817face1388fc29cec3843b39d90d2efe72f2d08cc
+        with:
+          args: --check-outdated build/flatpak/io.github.the_beper.Kinefin.yml

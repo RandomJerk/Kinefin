@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 
-SOURCE = Path(__file__).resolve().parents[1]
+SOURCE = Path(__file__).resolve().parents[2]
 FILES = (
     "build/flatpak/runtime-pins.conf",
     "build/flatpak/build-flatpak.sh",
@@ -57,7 +57,7 @@ class RuntimePinsTest(unittest.TestCase):
         self.assertIn("org.kde.Platform//6.11", result.stdout)
 
     def test_shell_loads_the_shared_immutable_pins(self) -> None:
-        script = '. "$1"; printf "%s\\n" "$sdk" "$platform" "$sdk_commit" "$platform_commit"'
+        script = '. "$1"; printf "%s\\n" "$sdk" "$platform" "$sdk_commit" "$platform_commit" "$flatpak_image_sha256"'
         result = subprocess.run(
             ["sh", "-eu", "-c", script, "sh", str(self.root / PIN_FILE)],
             capture_output=True, text=True, timeout=10, check=False,
@@ -71,11 +71,29 @@ class RuntimePinsTest(unittest.TestCase):
 
     def test_invalid_sha256s_fail_closed(self) -> None:
         original = (self.root / PIN_FILE).read_text(encoding="utf-8")
-        old = "sdk_commit=" + original.split("sdk_commit=", 1)[1].splitlines()[0]
-        for bad in ("fedora45", "a" * 63, "A" * 64, "0" * 64, "z" * 64):
+        for key in ("sdk_commit", "platform_commit", "flatpak_image_sha256"):
+            old = f"{key}=" + original.split(f"{key}=", 1)[1].splitlines()[0]
+            for bad in ("fedora45", "a" * 63, "a" * 65, "A" * 64, "0" * 64, "z" * 64):
+                with self.subTest(key=key, bad=bad):
+                    (self.root / PIN_FILE).write_text(original.replace(old, f"{key}=" + bad), encoding="utf-8")
+                    self.assert_fails(f"{key} must be a nonzero lowercase SHA-256")
+
+    def test_image_digest_is_a_bare_hex_pin(self) -> None:
+        original = (self.root / PIN_FILE).read_text(encoding="utf-8")
+        old = "flatpak_image_sha256=" + original.split("flatpak_image_sha256=", 1)[1].splitlines()[0]
+        digest = old.split("=", 1)[1]
+        for bad in ("sha256:" + digest, "ghcr.io/the-beper/kinefin-flatpak@sha256:" + digest, f'"{digest}"'):
             with self.subTest(bad=bad):
-                (self.root / PIN_FILE).write_text(original.replace(old, "sdk_commit=" + bad), encoding="utf-8")
-                self.assert_fails("sdk_commit must be a nonzero lowercase SHA-256")
+                (self.root / PIN_FILE).write_text(original.replace(old, "flatpak_image_sha256=" + bad), encoding="utf-8")
+                self.assert_fails("invalid runtime-pins.conf assignment")
+
+    def test_missing_or_duplicate_image_digest_fails_closed(self) -> None:
+        original = (self.root / PIN_FILE).read_text(encoding="utf-8")
+        line = next(line for line in original.splitlines(keepends=True) if line.startswith("flatpak_image_sha256="))
+        (self.root / PIN_FILE).write_text(original.replace(line, ""), encoding="utf-8")
+        self.assert_fails("missing keys: flatpak_image_sha256")
+        (self.root / PIN_FILE).write_text(original + "flatpak_image_sha256=" + "b" * 64 + "\n", encoding="utf-8")
+        self.assert_fails("duplicate runtime-pins.conf key: flatpak_image_sha256")
 
     def test_duplicate_unknown_and_unsafe_shell_assignments_are_rejected(self) -> None:
         original = (self.root / PIN_FILE).read_text(encoding="utf-8")
@@ -138,8 +156,12 @@ class RuntimePinsTest(unittest.TestCase):
         self.assert_fails("read-only")
 
     def test_no_script_may_shadow_the_shared_pins(self) -> None:
-        self.change(BUILD, "pin() {", "sdk_commit=" + "1" * 64 + "\npin() {")
-        self.assert_fails("duplicate hard-coded")
+        for key in ("sdk_commit", "flatpak_image_sha256"):
+            with self.subTest(key=key):
+                original = (self.root / BUILD).read_text(encoding="utf-8")
+                self.change(BUILD, "pin() {", f"{key}=" + "1" * 64 + "\npin() {")
+                self.assert_fails("duplicate hard-coded")
+                (self.root / BUILD).write_text(original, encoding="utf-8")
 
     def test_all_shell_files_are_valid_posix_syntax(self) -> None:
         result = subprocess.run(
@@ -148,14 +170,7 @@ class RuntimePinsTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_both_ci_and_release_gate_run_before_flatpak_build(self) -> None:
-        ci = (SOURCE / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        release = (SOURCE / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        command = "python3 -I build/release/verify_runtime_pins.py"
-        self.assertIn(command, ci)
-        self.assertLess(ci.index(command), ci.index("  flatpak:"))
-        self.assertIn(command, release)
-        self.assertLess(release.index(command), release.index("  build-flatpak:"))
+    def test_build_and_smoke_source_the_shared_pins(self) -> None:
         self.assertIn('pinned "$sdk" "$sdk_commit"', (SOURCE / BUILD).read_text(encoding="utf-8"))
         self.assertIn('pinned "$platform" "$platform_commit"', (SOURCE / BUILD).read_text(encoding="utf-8"))
         self.assertIn('assert_pin "$sdk" "$sdk_commit"', (SOURCE / SMOKE).read_text(encoding="utf-8"))

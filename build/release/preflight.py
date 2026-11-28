@@ -5,18 +5,23 @@
 
 This is not a substitute for the GitHub CI gate, real-tag release, Flatpak smoke
 or Jellyfin/Plasma host acceptance. It can be run before release credentials
-are available. Optional --tag verifies release metadata and a clean tagged
-checkout suitable for a Flathub manifest.
+are available. Optional --tag verifies release metadata and, for a stable tag, a
+clean tagged checkout suitable for a Flathub manifest (a release candidate never
+goes to Flathub). The Flatpak build image digest is the
+flatpak_image_sha256 pin of build/flatpak/runtime-pins.conf, which
+verify_runtime_pins.py checks with the other source gates.
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 from pathlib import Path
-import re
 import subprocess
 import sys
+
+# Python -I does not include the script's directory on sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import verify_release  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMANDS = (
@@ -26,26 +31,22 @@ COMMANDS = (
     "verify_flatpak_permissions.py",
     "verify_release_branding.py",
 )
-TAG = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
-DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
+TAG = verify_release.TAG
 
 
 class PreflightError(Exception):
     """A source-only release preparation gate failed."""
 
 
-def verify(tag: str | None = None, *, require_digest: bool = False,
-           image_digest: str = "", runner=subprocess.run) -> None:
+def verify(tag: str | None = None, *, runner=subprocess.run) -> None:
     if tag is not None and not TAG.fullmatch(tag):
-        raise PreflightError("tag must be stable vX.Y.Z")
-    if require_digest and (not DIGEST.fullmatch(image_digest) or image_digest == "sha256:" + "0" * 64):
-        raise PreflightError("set KINEFIN_RELEASE_FLATPAK_DIGEST to an approved nonzero sha256: digest")
+        raise PreflightError("tag must be vX.Y.Z or vX.Y.Z-rc.N")
     commands = [[sys.executable, "-I", str(ROOT / "build/release" / script)] for script in COMMANDS]
     if tag:
-        commands.extend([
-            [sys.executable, "-I", str(ROOT / "build/release/verify_release.py"), tag],
-            [sys.executable, "-I", str(ROOT / "build/release/prepare_flathub.py"), "--dry-run", tag],
-        ])
+        commands.append([sys.executable, "-I", str(ROOT / "build/release/verify_release.py"), tag])
+        # Flathub gets stable versions only
+        if not verify_release.parse_tag(tag).is_candidate:
+            commands.append([sys.executable, "-I", str(ROOT / "build/release/prepare_flathub.py"), "--dry-run", tag])
     for command in commands:
         try:
             result = runner(command, cwd=ROOT, check=False, stdout=subprocess.DEVNULL, timeout=120)
@@ -57,12 +58,10 @@ def verify(tag: str | None = None, *, require_digest: bool = False,
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check Kinefin release sources without modifying or publishing")
-    parser.add_argument("--tag", help="existing, checked-out stable Git release tag")
-    parser.add_argument("--require-image-digest", action="store_true", help="also require the approved build image digest")
+    parser.add_argument("--tag", help="existing, checked-out Git release tag, vX.Y.Z or vX.Y.Z-rc.N")
     args = parser.parse_args()
     try:
-        verify(args.tag, require_digest=args.require_image_digest,
-               image_digest=os.environ.get("KINEFIN_RELEASE_FLATPAK_DIGEST", ""))
+        verify(args.tag)
     except PreflightError as error:
         print(f"release-preflight: {error}", file=sys.stderr)
         return 1

@@ -4,9 +4,10 @@
 
 publish_release.py calls this between the verified assets and the end of the
 draft state. The site archive is checked against the digest the finish job
-produced and unpacked with an allowlist of member types. The new tree goes to
-gh-pages as one orphan commit; the old head is kept as gh-pages-previous in the
-same atomic push, each branch behind a lease on the value read just before.
+produced and against the size limit of gh-pages, then unpacked with an
+allowlist of member types. The new tree goes to gh-pages as one orphan commit;
+the old head is kept as gh-pages-previous in the same atomic push, each branch
+behind a lease on the value read just before.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ import urllib.request
 
 COMMIT_RE = re.compile(r"[0-9a-f]{40}\Z")
 DIGEST_RE = re.compile(r"[0-9a-f]{64}\Z")
+# Stable only on purpose: a release candidate never reaches gh-pages
 TAG_RE = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+\Z")
 REMOTE_RE = re.compile(r"(?:https|file)://[^\s?#]+\Z")
 # Names git itself interprets in a work tree
@@ -36,6 +38,9 @@ BRANCH = "gh-pages"
 PREVIOUS_BRANCH = "gh-pages-previous"
 BOT = {"NAME": "github-actions", "EMAIL": "github-actions@users.noreply.github.com"}
 MAX_SERVED_BYTES = 16 * 1024 * 1024
+MIB = 1024 * 1024
+# GitHub Pages refuses sites over 1 GB and the repository keeps every release, so the limit leaves room before that
+MAX_SITE_BYTES = 800 * 1024 * 1024
 
 
 class SitePublishError(Exception):
@@ -83,6 +88,28 @@ def hash_file(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def site_bytes(site_tar: Path) -> int:
+    """Size of the site once unpacked: the sizes of the regular files of the archive, read from its headers without extracting."""
+    try:
+        with tarfile.open(site_tar, "r:") as archive:
+            return sum(member.size for member in archive if member.isreg())
+    except (tarfile.TarError, OSError) as error:
+        raise SitePublishError(f"could not read the site archive: {error}") from error
+
+
+def require_site_fits(site_tar: Path) -> int:
+    """Print the size of the site and refuse one over MAX_SITE_BYTES; return the size."""
+    size = site_bytes(site_tar)
+    shown = f"{size / MIB:.1f} MiB"
+    print(f"publish-site: the site is {shown} of {MAX_SITE_BYTES // MIB} MiB")
+    if size > MAX_SITE_BYTES:
+        raise SitePublishError(
+            f"the site is {shown}, over the limit of gh-pages ({MAX_SITE_BYTES // MIB} MiB): "
+            "prune the repository history before the next release"
+        )
+    return size
 
 
 def unpack_site(site_tar: Path, site_dir: Path) -> None:
@@ -160,6 +187,8 @@ def publish(
         raise SitePublishError("release tag must be vX.Y.Z")
     if hash_file(site_tar) != expected_sha256:
         raise SitePublishError("the site archive is not the one the finish job produced")
+    # Kept for a caller of its own; publish_release.py has checked before its first request, so a release prints the size twice
+    require_site_fits(site_tar)
     unpack_site(site_tar, site_dir)
 
     env = git_environment(remote)

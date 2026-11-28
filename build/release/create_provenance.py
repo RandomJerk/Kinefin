@@ -16,10 +16,14 @@ from pathlib import Path
 import re
 import sys
 
+# Python -I does not include the script's directory on sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import verify_release  # noqa: E402
+
 
 BUNDLE = "Kinefin-x86_64.flatpak"
 IMAGE = "ghcr.io/the-beper/kinefin-flatpak"
-TAG_RE = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
+TAG_RE = verify_release.TAG
 COMMIT_RE = re.compile(r"[0-9a-f]{40}\Z")
 SHA_RE = re.compile(r"[0-9a-f]{64}\Z")
 RUN_RE = re.compile(r"[1-9][0-9]*\Z")
@@ -35,7 +39,7 @@ def create(
     image_digest: str, bundle: Path, output: Path, expected_sha256: str,
 ) -> dict:
     if not TAG_RE.fullmatch(tag):
-        raise ProvenanceError("invalid release tag (expected vX.Y.Z)")
+        raise ProvenanceError("invalid release tag (expected vX.Y.Z or vX.Y.Z-rc.N)")
     if not COMMIT_RE.fullmatch(commit) or commit == "0" * 40:
         raise ProvenanceError("invalid release commit")
     if not REPO_RE.fullmatch(repository) or ".." in repository or repository.endswith("."):

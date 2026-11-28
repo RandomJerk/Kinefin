@@ -13,8 +13,8 @@ body:
     id: version
     attributes:
       label: Kinefin version
-      description: Help → About.
-      placeholder: "0.9.0"
+      description: Shown in the About Kinefin dialog.
+      placeholder: "X.Y.Z"
     validations:
       required: true
   - type: input

@@ -184,6 +184,11 @@ modules:
       - type: archive
         url: https://github.com/frankosterfeld/qtkeychain/archive/0.18.0.tar.gz
         sha256: 837af59f2b950760a73eff81ccae817f7d3051183b447438dc610bb984a41691
+        x-checker-data:
+          type: anitya
+          project-id: 381807
+          stable-only: true
+          url-template: https://github.com/frankosterfeld/qtkeychain/archive/$version.tar.gz
 
   - name: kinefin
     buildsystem: cmake-ninja

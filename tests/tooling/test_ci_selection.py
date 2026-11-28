@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "build/ci/changes.sh"
+SCRIPT = Path(__file__).resolve().parents[2] / "build/ci/changes.sh"
 
 
 class ChangeSelection(unittest.TestCase):
@@ -54,6 +54,12 @@ class ChangeSelection(unittest.TestCase):
         self.git("commit", "-qm", "cpp")
         self.assertIn("code=true packaging=true", self.selection())
 
+    def test_a_cmake_module_change_requires_the_packaging_job(self) -> None:
+        self.write("cmake/FindLibmpv.cmake", "# changed\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "cmake module")
+        self.assertIn("code=true packaging=true", self.selection())
+
     def test_readme_only_change_can_skip_both(self) -> None:
         self.write("README.md", "new readme\n")
         self.git("add", ".")
@@ -71,6 +77,14 @@ class ChangeSelection(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-qm", "test")
         self.assertIn("code=true packaging=false", self.selection())
+
+    def test_a_tooling_test_change_runs_the_gates_but_not_the_packaging(self) -> None:
+        self.write("tests/tooling/test_x.py", "# test\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "tooling test")
+        selection = self.selection()
+        self.assertIn("code=true packaging=false", selection)
+        self.assertIn("release=false", selection)
 
     def test_release_simulation_runs_only_for_release_inputs(self) -> None:
         self.write("src/player/PlaybackSession.cpp", "// changed\n")

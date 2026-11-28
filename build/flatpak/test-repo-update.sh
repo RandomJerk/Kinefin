@@ -12,6 +12,7 @@ usage: test-repo-update.sh [<built repository>]
   4. the signed bundle of finish-flatpak-repo.sh goes through check-flatpak-bundle.sh, as the check-bundle job runs it: it installs into a user installation that knows no remote, at the listed commit, signed by the pinned key; a bundle with the right key embedded passes, one with another key embedded and one whose commit is signed by another key (with that key embedded) are refused
   5. ostree pull-local --gpg-verify, the check of check-flatpak-bundle.sh, with a remote that knows only the pinned key, refuses an unsigned commit and a commit signed by another key on the signature, and accepts the listed one
   6. the served .flatpakref installs with a real client (its Homepage, Icon and RuntimeRepo fields are accepted)
+  7. a release candidate: the built tree as the ref of the branch beta goes through the same scripts with KINEFIN_FLATPAK_BRANCH=beta, on an empty pages directory although gh-pages exists, signs its app ref alone, and writes a bundle but no site archive; that bundle installs as //beta beside the //stable app of the client from 6, and make-current goes back to stable
   the built repository must have no object over 100 MiB, GitHub's limit for a push
   needs flatpak, ostree, gpg, git, python3, curl and diffutils (cmp, diff), no D-Bus, no bwrap, no network and no real key; CI runs it on ubuntu-24.04
 exit: 0 every assertion passed, 1 an assertion failed or a tool is missing, 2 bad arguments
@@ -90,7 +91,7 @@ chmod +x "$work/bin/gh"
 echo '[]' > "$work/gh.json"
 
 # one release the way the workflow makes it: the export of the build job, then prepare, check, sign (the key only in its own step), finish and the check of the bundle
-release() { # release N PAGES-DIR: the commits of PAGES-DIR/repo end up as $work/rN/site, the unpacked site, and $work/rN/signed/Kinefin-x86_64.flatpak, which passed check-flatpak-bundle.sh
+release() { # release N PAGES-DIR: the commits of PAGES-DIR/repo end up as $work/rN/site, the unpacked site (none for the branch beta, which has no site archive), and $work/rN/signed/Kinefin-x86_64.flatpak, which passed check-flatpak-bundle.sh
     r=$work/r$1
     mkdir "$r" "$r/ci"
     "$root/build/release/export-flatpak-commits.sh" "$2" "$r/commits"
@@ -112,8 +113,10 @@ release() { # release N PAGES-DIR: the commits of PAGES-DIR/repo end up as $work
         "$root/build/release/finish-flatpak-repo.sh" "$r/prepared/prepared.tar" "$r/prepared/sign-list.txt" "$r/signed-repo/signed-repo.tar" "$r/commits/refs.txt" "$r/signed"
     EXPECT_FLATPAK_SHA256=$(sed -n 's/^flatpak_sha256=//p' "$r/ci/finish.out") EXPECT_REFS_SHA256=$refs_sha \
         "$root/build/release/check-flatpak-bundle.sh" "$r/signed/Kinefin-x86_64.flatpak" "$r/commits/refs.txt"
-    mkdir "$r/site"
-    tar -xf "$r/signed/site.tar" -C "$r/site"
+    if [ "${KINEFIN_FLATPAK_BRANCH:-stable}" = stable ]; then
+        mkdir "$r/site"
+        tar -xf "$r/signed/site.tar" -C "$r/site"
+    fi
 }
 
 # release 1: the build exports its commit into an empty pages directory, as for the first release
@@ -297,4 +300,31 @@ export FLATPAK_USER_DIR
 flatpak install --user --noninteractive -y --no-deps --no-related --from "$url/kinefin.flatpakref" > "$work/flatpakref.log" 2>&1 || { cat "$work/flatpakref.log"; fail "the served kinefin.flatpakref does not install"; }
 [ "$(installed)" = "$c2" ] || fail "the .flatpakref installed $(installed), not $c2"
 echo "ok: the served .flatpakref installs with a real client, at $c2"
+
+# a release candidate: the built tree exported as the beta ref, put through the scripts on an empty pages directory as the first release is, though gh-pages exists and a release is listed
+beta_ref=app/$id/x86_64/beta
+ostree --repo="$built" checkout --user-mode "$ref" "$work/tree-beta"
+chmod -R u+w "$work/tree-beta"
+flatpak build-export --disable-sandbox "$work/exported-beta" "$work/tree-beta" beta
+mkdir "$work/pages-beta"
+ostree --repo="$work/pages-beta/repo" init --mode=archive-z2
+flatpak build-commit-from --src-repo="$work/exported-beta" --src-ref="$beta_ref" --no-update-summary --subject="candidate test" "$work/pages-beta/repo" "$beta_ref"
+KINEFIN_FLATPAK_BRANCH=beta
+export KINEFIN_FLATPAK_BRANCH
+release 3 "$work/pages-beta"
+unset KINEFIN_FLATPAK_BRANCH
+[ ! -e "$work/r3/signed/site.tar" ] || fail "the release of a candidate wrote a site archive"
+cb=$(awk -F'\t' -v r="$beta_ref" '$1 == r { print $2 }' "$work/r3/commits/refs.txt")
+[ -n "$cb" ] || fail "the candidate's refs.txt has no commit for $beta_ref"
+[ "$(sed -n 's/^base\t//p' "$work/r3/commits/refs.txt")" = - ] || fail "the candidate was built on a base"
+[ "$(cut -f1 "$work/r3/prepared/sign-list.txt")" = "$beta_ref" ] || fail "the sign list of the candidate is not its app ref alone"
+echo "ok: a candidate went through the pipeline as $beta_ref, commit $cb, on an empty repository, signing its app ref alone, and its bundle passed check-flatpak-bundle.sh"
+
+# the bundle of the candidate installs as //beta beside the //stable app of this client, which stays at release 2, and make-current goes back to stable
+flatpak install --user --noninteractive -y --no-deps --no-related --bundle "$work/r3/signed/Kinefin-x86_64.flatpak" > "$work/beta-install.log" 2>&1 || { cat "$work/beta-install.log"; fail "the bundle of the candidate does not install beside the stable app"; }
+[ "$(flatpak info --user --show-commit "$id" beta)" = "$cb" ] || fail "the installed beta is not $cb"
+[ "$(flatpak info --user --show-commit "$id" stable)" = "$c2" ] || fail "installing the candidate changed the stable app"
+flatpak make-current --user "$id" stable
+case $(readlink "$FLATPAK_USER_DIR/app/$id/current") in */stable) ;; *) fail "make-current did not make stable the current branch" ;; esac
+echo "ok: the candidate installs as //beta beside //stable (still at $c2), and make-current returns to stable"
 echo "done"

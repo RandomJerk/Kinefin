@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 
-SOURCE = Path(__file__).resolve().parents[1]
+SOURCE = Path(__file__).resolve().parents[2]
 MANIFEST = "build/flatpak/io.github.the_beper.Kinefin.yml"
 VERIFIER = "build/release/verify_flatpak_permissions.py"
 sys.path.insert(0, str(SOURCE / "build/release"))
@@ -258,13 +258,10 @@ class FlatpakSandboxPermissionsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("No such file", result.stderr)
 
-    def test_ci_and_release_gate_before_build_and_flathub_upload(self) -> None:
-        ci = (SOURCE / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    def test_release_checks_the_generated_flathub_manifest_before_build_and_upload(self) -> None:
         release = (SOURCE / ".github/workflows/release.yml").read_text(encoding="utf-8")
         command = "python3 -I build/release/verify_flatpak_permissions.py"
-        self.assertIn(command, ci)
-        self.assertLess(ci.index(command), ci.index("  check:"))
-        self.assertEqual(release.count(command), 2)
+        self.assertEqual(release.count(command), 1)
         self.assertLess(release.index(command), release.index("  build-flatpak:"))
         self.assertLess(release.index("Verify generated Flathub permissions"), release.index("          name: flathub-manifest"))
 

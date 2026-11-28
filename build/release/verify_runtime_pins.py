@@ -4,7 +4,8 @@
 """Fail closed when the Flatpak KDE runtime pins drift from the manifest.
 
 This is an offline consistency gate, not an online check that the pinned OSTree
-commits still exist on Flathub. The build performs that check by installing them.
+commits still exist on Flathub or that the pinned image digest still exists on
+ghcr. The build performs that check by installing and pulling them.
 """
 
 from __future__ import annotations
@@ -19,8 +20,8 @@ PIN_FILE = ROOT / "build/flatpak/runtime-pins.conf"
 MANIFEST = ROOT / "build/flatpak/io.github.the_beper.Kinefin.yml"
 BUILD = ROOT / "build/flatpak/build-flatpak.sh"
 SMOKE = ROOT / "build/flatpak/test-flatpak.sh"
-PIN_KEYS = frozenset({"sdk", "platform", "sdk_commit", "platform_commit"})
-PIN_LINE = re.compile(r"([a-z_]+)=([A-Za-z0-9./]+)\Z")
+PIN_KEYS = frozenset({"sdk", "platform", "sdk_commit", "platform_commit", "flatpak_image_sha256"})
+PIN_LINE = re.compile(r"([a-z0-9_]+)=([A-Za-z0-9./]+)\Z")
 SHA256 = re.compile(r"[a-f0-9]{64}\Z")
 VERSION = re.compile(r"[1-9][0-9]*(?:\.[0-9]+)+\Z")
 
@@ -30,7 +31,7 @@ class PinError(ValueError):
 
 
 def read_pins(contents: str) -> dict[str, str]:
-    """Read only the four permitted plain shell assignments; no shell execution."""
+    """Read only the permitted plain shell assignments; no shell execution."""
     values: dict[str, str] = {}
     for line_number, line in enumerate(contents.splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
@@ -46,9 +47,9 @@ def read_pins(contents: str) -> dict[str, str]:
         values[key] = value
     if values.keys() != PIN_KEYS:
         raise PinError(f"runtime-pins.conf is missing keys: {', '.join(sorted(PIN_KEYS - values.keys()))}")
-    for key in ("sdk_commit", "platform_commit"):
+    for key, what in (("sdk_commit", "OSTree commit"), ("platform_commit", "OSTree commit"), ("flatpak_image_sha256", "image digest")):
         if not SHA256.fullmatch(values[key]) or values[key] == "0" * 64:
-            raise PinError(f"{key} must be a nonzero lowercase SHA-256 OSTree commit")
+            raise PinError(f"{key} must be a nonzero lowercase SHA-256 {what}")
     return values
 
 
@@ -81,7 +82,7 @@ def check(pins: str, manifest: str, build_script: str, smoke_script: str) -> dic
     for script, label in ((build_script, "build-flatpak.sh"), (smoke_script, "test-flatpak.sh")):
         if script.count(source) != 1:
             raise PinError(f"{label} must source the shared runtime-pins.conf exactly once")
-        if re.search(r"^(?:sdk|platform|sdk_commit|platform_commit)=", script, re.MULTILINE):
+        if re.search(r"^(?:sdk|platform|sdk_commit|platform_commit|flatpak_image_sha256)=", script, re.MULTILINE):
             raise PinError(f"{label} contains duplicate hard-coded runtime pins")
     mount = '-v "$root/build/flatpak/runtime-pins.conf:/runtime-pins.conf:ro"'
     if smoke_script.count(mount) != 1:

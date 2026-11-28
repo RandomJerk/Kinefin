@@ -50,7 +50,7 @@ mkdir -m 700 "$GNUPGHOME"
 
 rel=$repo_root/build/release
 app_id=io.github.the_beper.Kinefin
-total=23
+total=24
 n=0
 passed=0
 failed=0
@@ -522,7 +522,7 @@ SIGNING_PUBKEY=$keys/a/pub.asc
 check "finish refuses a public key file with the same fingerprint and other bytes than the site" rc_is 1
 check "(the message says byte for byte)" out_has "byte for byte"
 check "(no site was written)" not test -e "$w/signed/site.tar"
-# what CONTRIBUTING.md (Releases) tells to do: put the new bytes on gh-pages by hand, then the release goes through
+# what build/release/README.md (Leaked key) tells to do: put the new bytes on gh-pages by hand, then the release goes through
 git clone -q "file://$origin" "$w/pubx"
 git -C "$w/pubx" checkout -q gh-pages
 sed -i "s|^GPGKey=.*|GPGKey=$(gpg --batch --dearmor < "$keys/a2/pub.asc" | base64 -w0)|" "$w/pubx/kinefin.flatpakrepo" "$w/pubx/kinefin.flatpakref"
@@ -1440,6 +1440,92 @@ job_bundle
 check "check-flatpak-bundle accepts the bundle of the first release" rc_is 0
 check "the site has the summary and its signature" tar -tf "$w/signed/site.tar" ./repo/summary ./repo/summary.sig > /dev/null
 end_case "first release: no gh-pages, base -: prepare, check, sign and finish accept it"
+
+# a release candidate: the branch beta, a repository of its own that is built on no gh-pages (which exists here) and looks at no published release
+make_world 19
+beta_ref=app/$app_id/x86_64/beta
+stable_ref=app/$app_id/x86_64/stable
+KINEFIN_FLATPAK_BRANCH=beta
+export KINEFIN_FLATPAK_BRANCH
+# A stable release with the bundle is published, which a stable build without gh-pages would refuse, and gh gets no token and would fail: a candidate asks it nothing
+fake_release v0.1.0 false false Kinefin-x86_64.flatpak
+world_token=$GH_TOKEN
+GH_TOKEN=
+export GH_TOKEN
+# What the build job does for a candidate: an empty directory instead of the clone of gh-pages
+rm -rf "$w/pages" "$w/commits"
+mkdir "$w/pages"
+ostree --repo="$w/pages/repo" fake-commit "$beta_ref" "candidate 0.2.0-rc.1" > /dev/null
+run "$rel/export-flatpak-commits.sh" "$w/pages" "$w/commits"
+check "the export of a candidate lists the beta ref only" same "$(cut -f1 "$w/commits/refs.txt" | tr '\n' ' ')" "base $beta_ref "
+check "(and no base)" file_has "$w/commits/refs.txt" "^base[[:space:]]-$"
+job_prepare
+check "prepare makes a candidate on an empty repository, though gh-pages and a published release exist and gh would fail" rc_is 0
+check "(it reports no base)" file_has "$w/prepare.gho" "^base_sha=-$"
+check "(and leaves no scratch directory behind)" no_leftovers
+check "the sign list of a candidate has the beta ref only, no appstream ref for the production key to sign" same "$(cut -f1 "$w/prepared/sign-list.txt" | tr '\n' ' ')" "$beta_ref "
+check "the prepared repository has the beta ref" prepared_has "site/repo/refs/heads/$beta_ref"
+check "(and not the stable ref of gh-pages)" not prepared_has "site/repo/refs/heads/$stable_ref"
+check "(and no appstream ref)" not prepared_has "site/repo/refs/heads/appstream2\?/x86_64"
+job_sign
+check "check (which does not hold the candidate to gh-pages, though gh-pages exists), unpack, sign and finish accept the candidate on its own repository" rc_is 0
+check "finish makes the bundle of the beta branch" file_has "$FAKE_FLATPAK_LOG" "^build-bundle .* $app_id beta \["
+check "it writes the bundle and no site archive" test -s "$w/signed/Kinefin-x86_64.flatpak" -a ! -e "$w/signed/site.tar"
+check "(and reports no site hash)" not file_has "$w/finish.gho" "^site_sha256="
+check "(but the hash of the bundle and the base)" same "$(out_of "$w/finish.gho" flatpak_sha256) $(out_of "$w/finish.gho" base_sha)" "$(sha256_of "$w/signed/Kinefin-x86_64.flatpak") -"
+job_bundle
+check "check-flatpak-bundle accepts the bundle of the candidate" rc_is 0
+check "(at the commit that refs.txt lists for the beta ref)" out_has "at the listed app commit $(awk -F'\t' -v r="$beta_ref" '$1 == r { print $2 }' "$w/commits/refs.txt")"
+# a stable ref in the sign list of a candidate: the list is the pinned one of the check job, with a line more
+cp "$w/checked/sign-list.txt" "$w/sign-list.honest"
+printf '%s\t%s\n' "$stable_ref" "$(awk -F'\t' 'NR == 1 { print $2 }' "$w/sign-list.honest")" >> "$w/checked/sign-list.txt"
+unpack_pinned "$(out_of "$w/check.gho" checked_sha256)" "$(sha256_of "$w/checked/sign-list.txt")"
+check "--unpack refuses a stable ref in the sign list of a candidate" rc_is 2
+check "(the message says so)" out_has "sign list: bad ref"
+cp "$w/sign-list.honest" "$w/checked/sign-list.txt"
+# an appstream ref in the sign list of a candidate: only a release lets the production key sign appstream data
+for appstream_ref in appstream/x86_64 appstream2/x86_64; do
+    printf '%s\t%s\n' "$appstream_ref" "$(awk -F'\t' 'NR == 1 { print $2 }' "$w/sign-list.honest")" >> "$w/checked/sign-list.txt"
+    unpack_pinned "$(out_of "$w/check.gho" checked_sha256)" "$(sha256_of "$w/checked/sign-list.txt")"
+    check "--unpack refuses $appstream_ref in the sign list of a candidate" rc_is 2
+    check "(the message says so)" out_has "sign list: bad ref '$appstream_ref'"
+    check "(and nothing was unpacked)" not test -e "$w/signwork/repo"
+    cp "$w/sign-list.honest" "$w/checked/sign-list.txt"
+done
+# and the other way round: a stable run refuses the beta ref of a candidate's build
+unset KINEFIN_FLATPAK_BRANCH
+unpack_pinned "$(out_of "$w/check.gho" checked_sha256)" "$(out_of "$w/prepare.gho" signlist_sha256)"
+check "--unpack of a stable run refuses the beta ref of a candidate's build" rc_is 2
+check "(the message says so)" out_has "bad ref"
+job_prepare
+check "prepare of a stable run refuses it too" rc_is 2
+check "(the message says so)" out_has "bad ref"
+check "(nothing was written)" not test -e "$w/prepared/prepared.tar"
+KINEFIN_FLATPAK_BRANCH=beta
+export KINEFIN_FLATPAK_BRANCH
+# a build that started from gh-pages is not a candidate's: refs.txt with a base
+rm -rf "$w/fx" "$w/prepared-base"
+mkdir "$w/fx"
+tar -xf "$w/commits/flatpak-commits.tar" -C "$w/fx"
+{ printf 'base\t%s\n' "$base_sha"; sed 1d "$w/fx/refs.txt"; } > "$w/fx/refs.new"
+mv "$w/fx/refs.new" "$w/fx/refs.txt"
+tar -C "$w/fx" -cf "$w/commits-base.tar" repo refs.txt
+run env EXPECT_COMMITS_SHA256="$(sha256_of "$w/commits-base.tar")" EXPECT_REFS_SHA256="$(sha256_of "$w/fx/refs.txt")" "$rel/prepare-flatpak-repo.sh" "$w/commits-base.tar" "$w/prepared-base"
+check "prepare refuses a candidate whose build started from gh-pages" rc_is 2
+check "(the message says so)" out_has "release candidate is built on no published repository"
+check "(nothing was written)" not test -e "$w/prepared-base/prepared.tar"
+# the build job gives the export an empty directory: a clone of gh-pages is refused
+rm -rf "$w/pages-clone" "$w/commits-clone"
+git clone -q --depth 1 --branch gh-pages "file://$origin" "$w/pages-clone"
+ostree --repo="$w/pages-clone/repo" fake-commit "$beta_ref" "candidate on a clone" > /dev/null
+run "$rel/export-flatpak-commits.sh" "$w/pages-clone" "$w/commits-clone"
+check "the export of a candidate refuses a clone of gh-pages" rc_is 2
+check "(the message says so)" out_has "release candidate is built on an empty directory"
+check "(nothing was exported)" not test -e "$w/commits-clone/refs.txt"
+unset KINEFIN_FLATPAK_BRANCH
+GH_TOKEN=$world_token
+export GH_TOKEN
+end_case "release candidate: beta ref, empty repository, no gh-pages or release list, bundle for beta and no site archive; a stable ref in a candidate run, a beta ref in a stable run, a base and a clone of gh-pages are refused"
 
 # no secret anywhere
 leaks=$keys/leaks

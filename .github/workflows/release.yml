@@ -1,28 +1,32 @@
 name: Release
 
-# Pushing a tag vX.Y.Z builds, signs, verifies and publishes a Flatpak-only release in jobs of one run, all for the same commit (github.sha)
+# Pushing a tag vX.Y.Z builds, signs, verifies and publishes a Flatpak-only release in jobs of one run, all for the same commit (github.sha). A tag vX.Y.Z-rc.N is a release candidate: the same jobs on the Flatpak branch beta, in a repository of its own that is built on no gh-pages, and published as a pre-release bundle alone
 #
-# validate        the tag names the version of the sources, is the newest vX.Y.Z tag, and its commit is on main
-# ci-gate         the CI run for that commit, pushed to main, finished green
+# validate        the tag names the version of the sources and is above the other release tags, its commit is on main, and it names the Flatpak branch of the run: stable for a release, beta for a candidate
+# ci-gate         the environment release-signing still has its required reviewer and its tag-only deployment policy, and the CI run for that commit, pushed to main, finished green
 # build-flatpak   build and smoke-test the unsigned bundle on top of the published repository, export the new commit. No secret, no write permission
 # prepare-flatpak the repository on top of gh-pages, unsigned: everything that parses the build's output. No secret
 # check-flatpak   another keyless machine: checks everything prepare made and archives the checked repository
-# sign-flatpak    the only job with the signing key (environment release-signing): signs the listed commits and the summary, makes nothing new
-# finish-flatpak  another machine, no secret and no write permission: checks the signed repository as a client with only the public key, writes the site archive and the signed bundle. It does not install the bundle
+# sign-flatpak    the only job with the signing key (environment release-signing): checks the protection of that environment again, signs the listed commits and the summary, makes nothing new
+# finish-flatpak  another machine, no secret and no write permission: checks the signed repository as a client with only the public key, writes the signed bundle and, for a release, the site archive. It does not install the bundle
 # check-bundle    the only job that deploys the signed bundle (flatpak does it even with --no-deploy) and passes nothing on: with only its embedded key the installed commit is the listed app commit, signed by the pinned key. No write permission, token or secret, no output
 # attest-flatpak  the only job that attests: the bundle bytes whose hash finish-flatpak reported, once check-bundle has passed
 # verify          the attestation, PROVENANCE.json and the exact SHA256SUMS
-# publish         the only job with write permission: draft release, assets, gh-pages, then publishes the release. Rebuilds nothing and can be re-run after a failure
+# publish         the only job with write permission: draft release, assets, gh-pages (a release only), then publishes the release. Rebuilds nothing and can be re-run after a failure
 #
-# The release image must be selected by its immutable SHA-256 digest (repository variable KINEFIN_RELEASE_FLATPAK_DIGEST)
+# A manual run (Actions, Release, Run workflow, no input) builds, prepares and checks on the runners and never signs or publishes: validate takes the version and the branch from the sources, and sign-flatpak, which every later job needs, runs on a tag push only
+#
+# The build image is selected by its immutable SHA-256 digest, flatpak_image_sha256 in build/flatpak/runtime-pins.conf: it is fixed at the tagged commit, so a retry builds in the same image
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions: {}
 
+# GitHub keeps one pending run per group and a newer run replaces it: a release candidate (a tag with -rc.) and a manual run each have a group of their own, so neither can cancel a pending run of a release
 concurrency:
-  group: release
+  group: ${{ github.event_name == 'push' && (contains(github.ref_name, '-rc.') && 'release-candidate' || 'release') || 'release-build-only' }}
   cancel-in-progress: false
 
 defaults:
@@ -34,12 +38,13 @@ env:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
     outputs:
-      version: ${{ steps.check.outputs.version }}
+      version: ${{ steps.check.outputs.version || steps.current.outputs.version }}
+      branch: ${{ steps.check.outputs.branch || steps.current.outputs.branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,40 +54,33 @@ jobs:
           persist-credentials: false
 
       - name: Check tag, CMake, AppStream and main ancestry
+        if: github.event_name == 'push'
         id: check
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          # Do not build or publish a tag whose release metadata was not bumped.
-          python3 -I build/release/verify_release.py "$RELEASE_TAG" --require-newest
+          # Do not build or publish a tag whose release metadata was not bumped. The outputs are the version of CMake (X.Y.Z, also for a candidate) and the Flatpak branch, stable or beta
+          python3 -I build/release/verify_release.py "$RELEASE_TAG" --require-newest --outputs >> "$GITHUB_OUTPUT"
           # The commit must be on main (a build of a stray branch is not a release).
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || {
             echo "$GITHUB_SHA is not on main" >&2; exit 1; }
-          echo "version=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Verify immutable GitHub Actions references
-        run: python3 -I build/release/verify_action_pins.py
+      # No tag in a manual run: the sources must still agree with themselves (CMake and the newest AppStream entry), and a candidate on top of the history builds as the branch beta
+      - name: Read the version of the sources
+        if: github.event_name == 'workflow_dispatch'
+        id: current
+        run: python3 -I build/release/verify_release.py --current --outputs >> "$GITHUB_OUTPUT"
 
-      - name: Verify pinned Flatpak runtimes
-        run: python3 -I build/release/verify_runtime_pins.py
-
-      - name: Verify immutable Flatpak sources
-        run: python3 -I build/release/verify_flatpak_sources.py
-
-      - name: Verify release artwork and desktop metadata
-        run: python3 -I build/release/verify_release_branding.py
-
-      - name: Verify reviewed Flatpak sandbox permissions
-        run: python3 -I build/release/verify_flatpak_permissions.py
-
-      # Review artifact for a future Flathub submission. This never publishes
+      # Review artifact for a future Flathub submission, for a release only: a candidate is not submitted. This never publishes
       # anything and is independent of the GitHub Flatpak bundle release.
       - name: Prepare commit-pinned Flathub manifest
+        if: github.event_name == 'push' && steps.check.outputs.branch == 'stable'
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: python3 -I build/release/prepare_flathub.py "$RELEASE_TAG"
 
       - name: Verify generated Flathub sources
+        if: github.event_name == 'push' && steps.check.outputs.branch == 'stable'
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
@@ -91,6 +89,7 @@ jobs:
             --flathub-tag "$RELEASE_TAG" --flathub-commit "$(git rev-parse HEAD)"
 
       - name: Verify generated Flathub permissions
+        if: github.event_name == 'push' && steps.check.outputs.branch == 'stable'
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
@@ -98,6 +97,7 @@ jobs:
             --manifest "dist/flathub/$RELEASE_TAG/io.github.the_beper.Kinefin.yml"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && steps.check.outputs.branch == 'stable'
         with:
           name: flathub-manifest
           path: dist/flathub/${{ github.ref_name }}/io.github.the_beper.Kinefin.yml
@@ -106,13 +106,25 @@ jobs:
 
   ci-gate:
     needs: validate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: read
       actions: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      # A job that names a missing environment makes GitHub create it without protection, and the key is then readable without an approval. sign-flatpak runs this check again right before it loads the key. This fails the job, before the CI wait, when the environment is missing, has no required reviewer or deploys from anything but the tags v*, and on any API error: sign-flatpak needs this job, so it never starts. A manual run checks it too, which is how the token's read access is tried before a tag
+      - name: Check the protection of release-signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I build/release/check_signing_env.py
+
       - name: Wait for the CI run of this commit on main
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -145,37 +157,37 @@ jobs:
       image_digest: ${{ steps.pull.outputs.digest }}
       commits_sha256: ${{ steps.hash.outputs.commits }}
       refs_sha256: ${{ steps.hash.outputs.refs }}
+    env:
+      KINEFIN_FLATPAK_BRANCH: ${{ needs.validate.outputs.branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      # Anonymous, the repository is public. No gh-pages yet means the first release, any other failure fails the job. Under dist/ because the manifest's directory source skips only .git and dist
+      # Anonymous, the repository is public. No gh-pages yet means the first release, any other failure fails the job. A release candidate has a repository of its own and never reads gh-pages. Under dist/ because the manifest's directory source skips only .git and dist
       - name: Fetch the published repository
         run: |
           url="https://github.com/$GITHUB_REPOSITORY.git"
-          heads=$(git ls-remote --heads "$url" gh-pages)
           mkdir -p dist
-          if [ -n "$heads" ]; then
-            git clone --quiet --depth 1 --branch gh-pages "$url" dist/pages
-          else
+          if [ "$KINEFIN_FLATPAK_BRANCH" = beta ]; then
             mkdir dist/pages
+          else
+            heads=$(git ls-remote --heads "$url" gh-pages)
+            if [ -n "$heads" ]; then
+              git clone --quiet --depth 1 --branch gh-pages "$url" dist/pages
+            else
+              mkdir dist/pages
+            fi
           fi
 
-      # Fail closed when the approved digest has not been configured. The
-      # mutable :fedora45 image is used by CI only, never by a release.
+      # Fails closed when flatpak_image_sha256 in build/flatpak/runtime-pins.conf is malformed, and records the digest it pulled as the output digest. The mutable :fedora45 image is never used by a release
       - name: Pull the pinned Flatpak release image
         id: pull
         env:
           GHCR_TOKEN: ${{ github.token }}
           GHCR_USER: ${{ github.actor }}
-          KINEFIN_RELEASE_FLATPAK_DIGEST: ${{ vars.KINEFIN_RELEASE_FLATPAK_DIGEST }}
-        run: |
-          build/release/pull-pinned-image.sh
-          # Record exactly the digest used by the build, even if repository
-          # variables change before the downstream verify job starts.
-          printf 'digest=%s\n' "$KINEFIN_RELEASE_FLATPAK_DIGEST" >> "$GITHUB_OUTPUT"
+        run: build/release/pull-pinned-image.sh
 
       - name: Build the Flatpak (unsigned)
         run: KINEFIN_FLATPAK_REPO="$PWD/dist/pages/repo" build/flatpak/build-flatpak.sh
@@ -229,6 +241,8 @@ jobs:
       signlist_sha256: ${{ steps.prepare.outputs.signlist_sha256 }}
       heads_sha256: ${{ steps.prepare.outputs.heads_sha256 }}
       base_sha: ${{ steps.prepare.outputs.base_sha }}
+    env:
+      KINEFIN_FLATPAK_BRANCH: ${{ needs.validate.outputs.branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -276,6 +290,8 @@ jobs:
     outputs:
       checked_sha256: ${{ steps.check.outputs.checked_sha256 }}
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    env:
+      KINEFIN_FLATPAK_BRANCH: ${{ needs.validate.outputs.branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -320,21 +336,31 @@ jobs:
           retention-days: 14
           compression-level: 0
 
-  # The only job that sees the signing key and the only one with an environment. The environment release-signing must exist with the secret FLATPAK_GPG_PRIVATE_KEY and a required reviewer: a job that names a missing environment makes GitHub create it unprotected, and then a repository secret of the same name is readable here. It needs check-flatpak, so the approval is asked only after every check is green. The secret is given to the --sign step alone, which makes no commit, no appstream data and no delta
+  # The only job that sees the signing key and the only one with an environment. The environment release-signing must exist with the secret FLATPAK_GPG_PRIVATE_KEY and a required reviewer: a job that names a missing environment makes GitHub create it unprotected, and then a repository secret of the same name is readable here. It needs check-flatpak, so the approval is asked only after every check is green. The secret is given to the --sign step alone, which makes no commit, no appstream data and no delta. It runs on a tag push only: a manual run stops before it (the deployment policy of the environment, tags v*, would refuse a branch anyway), and every later job needs it. The protection of the environment is checked again as the first step, with the read access that ci-gate uses: the ci-gate check is long before this job starts, and the approval it waits for can take days
   sign-flatpak:
     needs: [validate, ci-gate, build-flatpak, prepare-flatpak, check-flatpak]
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release-signing
     permissions:
       contents: read
+      actions: read
     outputs:
       signed_sha256: ${{ steps.sign.outputs.signed_sha256 }}
+    env:
+      KINEFIN_FLATPAK_BRANCH: ${{ needs.validate.outputs.branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+
+      # The same check as in ci-gate, again: it fails the job before anything is installed or downloaded and long before the key is loaded when the environment lost a protection since that check. The token is this step's alone, not the one of the step with the key
+      - name: Check the protection of release-signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I build/release/check_signing_env.py
 
       # No container image: the key is loaded where only the runner image and the distribution's signed packages run. Done before the secret exists
       - name: Install flatpak and ostree
@@ -395,6 +421,8 @@ jobs:
       site_sha256: ${{ steps.finish.outputs.site_sha256 }}
       flatpak_sha256: ${{ steps.finish.outputs.flatpak_sha256 }}
       base_sha: ${{ steps.finish.outputs.base_sha }}
+    env:
+      KINEFIN_FLATPAK_BRANCH: ${{ needs.validate.outputs.branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -433,7 +461,9 @@ jobs:
           EXPECT_BASE_SHA: ${{ needs.prepare-flatpak.outputs.base_sha }}
         run: build/release/finish-flatpak-repo.sh flatpak-prepared/prepared.tar flatpak-prepared/sign-list.txt flatpak-signed/signed-repo.tar flatpak-refs/refs.txt flatpak-finished
 
+      # A candidate has no site archive
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.validate.outputs.branch == 'stable'
         with:
           name: flatpak-site
           path: flatpak-finished/site.tar
@@ -451,11 +481,13 @@ jobs:
 
   # The only job that installs the signed bundle: flatpak deploys a bundle even with --no-deploy (exports, host triggers), so it holds no write, signing or attestation permission, no token, no secret and no environment, and it has no outputs and uploads nothing, so that what the bundle does on deploy cannot choose what attest-flatpak and publish trust. attest-flatpak and publish need it, so a bundle that fails here is never attested or published
   check-bundle:
-    needs: [build-flatpak, finish-flatpak]
+    needs: [validate, build-flatpak, finish-flatpak]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
+    env:
+      KINEFIN_FLATPAK_BRANCH: ${{ needs.validate.outputs.branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -515,7 +547,7 @@ jobs:
 
   verify:
     needs: [build-flatpak, finish-flatpak, attest-flatpak]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -584,7 +616,7 @@ jobs:
   # The only job with write permission. It rebuilds nothing and can be run again after a failure: it does only what is missing. The 30 minutes cover the caps of its long steps (the gh-pages push 10, the Pages wait 10, the list wait 1) and the asset uploads
   publish:
     needs: [validate, ci-gate, build-flatpak, finish-flatpak, check-bundle, verify]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
@@ -601,6 +633,7 @@ jobs:
           path: release-assets
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.validate.outputs.branch == 'stable'
         with:
           name: flatpak-site
           path: flatpak-site
@@ -626,7 +659,8 @@ jobs:
           # to still point at the commit whose Flatpak was built in this run.
           RELEASE_COMMIT: ${{ github.sha }}
           RELEASE_IMAGE_DIGEST: ${{ needs.build-flatpak.outputs.image_digest }}
-          SITE_TAR: flatpak-site/site.tar
-          EXPECT_SITE_SHA256: ${{ needs.finish-flatpak.outputs.site_sha256 }}
-          SITE_BASE_SHA: ${{ needs.finish-flatpak.outputs.base_sha }}
+          # A candidate has no site: it gets none of the site inputs, and publish_release.py reads none for it
+          SITE_TAR: ${{ needs.validate.outputs.branch == 'stable' && 'flatpak-site/site.tar' || '' }}
+          EXPECT_SITE_SHA256: ${{ needs.validate.outputs.branch == 'stable' && needs.finish-flatpak.outputs.site_sha256 || '' }}
+          SITE_BASE_SHA: ${{ needs.validate.outputs.branch == 'stable' && needs.finish-flatpak.outputs.base_sha || '' }}
         run: python3 -I build/release/publish_release.py "$RELEASE_TAG" release-assets

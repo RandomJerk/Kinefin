@@ -6,6 +6,7 @@
 The local/CI manifest intentionally uses a directory source. A Flathub build
 needs the public Git source instead, pinned to the exact tagged commit. Neither
 this helper nor the release workflow modifies the checked-in local manifest.
+Flathub gets stable versions only, so a release candidate tag is refused.
 """
 
 from __future__ import annotations
@@ -21,7 +22,6 @@ ROOT = Path(__file__).resolve().parents[2]
 APP_ID = "io.github.the_beper.Kinefin"
 MANIFEST = ROOT / "build/flatpak" / f"{APP_ID}.yml"
 REPO_URL = "https://github.com/the-beper/Kinefin.git"
-TAG_PATTERN = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
 COMMIT_PATTERN = re.compile(r"[0-9a-f]{40,64}\Z")
 APP_MODULE = "  - name: kinefin\n"
 LOCAL_SOURCE_COMMENT = (
@@ -31,7 +31,7 @@ LOCAL_SOURCE_COMMENT = (
 # -I does not put this script's directory on sys.path: use the explicit trusted
 # sibling to share the release metadata validator rather than duplicate it.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from verify_release import ReleaseError, validate  # noqa: E402
+from verify_release import ReleaseError, parse_tag, validate  # noqa: E402
 
 
 class FlathubError(Exception):
@@ -52,8 +52,12 @@ def git(*args: str) -> str:
 
 
 def verify_tag(tag: str) -> str:
-    if not TAG_PATTERN.fullmatch(tag):
-        raise FlathubError("release tag must be stable vX.Y.Z")
+    try:
+        version = parse_tag(tag)
+    except ReleaseError as error:
+        raise FlathubError("release tag must be stable vX.Y.Z") from error
+    if version.is_candidate:
+        raise FlathubError("a release candidate is not submitted to Flathub, which gets stable versions only")
     # Check the real tag object, not a similarly named branch or an implicit
     # expression. An annotated tag resolves to the commit it names.
     tagged_commit = git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}")

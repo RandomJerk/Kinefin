@@ -11,17 +11,20 @@ import json
 import os
 from pathlib import Path
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "build" / "release"))
 import publish_release as sut  # noqa: E402
 import publish_site  # noqa: E402
+import verify_release  # noqa: E402
 
 
+NOTES_XML = "<description><p>Notes of {version}.</p><ul><li>Faster &amp; smoother</li></ul></description>"
 EXPECTED_COMMIT = "a" * 40
 MOVED_COMMIT = "b" * 40
 ANNOTATED_SHA = "c" * 40
@@ -51,6 +54,8 @@ class FakeGitHub:
         self.stuck_latest: str | None = None
         self.fail_latest = False
         self.latest_hidden = False
+        # The text of the notes file at the moment the release was created: the file is gone afterwards
+        self.notes: str | None = None
 
     @staticmethod
     def asset(path: Path) -> dict:
@@ -65,6 +70,8 @@ class FakeGitHub:
     def __call__(self, *args: str) -> str:
         self.calls.append(args)
         if args[:2] == ("release", "create"):
+            if "--notes-file" in args:
+                self.notes = Path(args[args.index("--notes-file") + 1]).read_text(encoding="utf-8")
             if self.fail_create:
                 raise sut.ReleasePublishError("not authorized to create a release")
             if self.release is not None:
@@ -157,6 +164,12 @@ class ReleasePublishTest(unittest.TestCase):
         self.bundle.write_bytes(b"fake Flatpak bundle\n" * 200)
         self.provenance = self.root / sut.PROVENANCE
         self.tag = "v1.2.3"
+        # The publisher reads the notes from the metainfo of the checkout; the fixture stands in for it
+        self.metainfo = self.root / "metainfo.xml"
+        self.write_metainfo("1.2.3")
+        patcher = mock.patch.object(sut, "METAINFO", self.metainfo)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.write_provenance()
         self.write_sums()
         self.gh = FakeGitHub()
@@ -166,7 +179,11 @@ class ReleasePublishTest(unittest.TestCase):
         self.during_site = None
         self.wait_error: Exception | None = None
         self.site_tar = self.root / "site.tar"
-        self.site_tar.write_bytes(b"site archive")
+        with tarfile.open(self.site_tar, "w") as archive:
+            info = tarfile.TarInfo("repo/summary")
+            info.size = len(b"summary data")
+            archive.addfile(info, io.BytesIO(b"summary data"))
+        self.site_sha256 = hashlib.sha256(self.site_tar.read_bytes()).hexdigest()
 
     def site(self) -> None:
         # The site step is a fake here: the order of the calls is what these tests look at
@@ -177,8 +194,20 @@ class ReleasePublishTest(unittest.TestCase):
             raise self.site_error
         self.site_pushed = True
 
+    def write_metainfo(self, version: str, inner: str | None = None) -> None:
+        """A metainfo with the one release of version; inner is what goes inside the entry, the notes by default."""
+        inner = NOTES_XML.format(version=version) if inner is None else inner
+        self.metainfo.write_text(
+            '<?xml version="1.0" encoding="UTF-8"?>\n<component type="desktop-application">\n'
+            "  <id>io.github.the_beper.Kinefin</id>\n"
+            f'  <releases><release version="{version}" date="2026-11-11">{inner}</release></releases>\n'
+            "</component>\n",
+            encoding="utf-8",
+        )
+
     def use_tag(self, tag: str) -> None:
         self.tag = tag
+        self.write_metainfo(tag[1:])
         self.gh.ref_name = f"refs/tags/{tag}"
         self.write_provenance()
         self.write_sums()
@@ -342,6 +371,100 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertEqual(sum(1 for call in self.gh.calls if call[0] == "api"), 9)
         self.assertEqual(len(self.asset_calls("create")), 1)
 
+    def test_draft_created_with_the_metainfo_notes(self) -> None:
+        self.publish()
+        create, = self.asset_calls("create")
+        self.assertIn("--notes-file", create)
+        self.assertNotIn("--generate-notes", create)
+        self.assertNotIn("--notes", create)
+        self.assertEqual(self.gh.notes, "Notes of 1.2.3.\n\n- Faster & smoother\n")
+        # The file only lives for the request
+        self.assertFalse(Path(create[create.index("--notes-file") + 1]).exists())
+
+    def test_missing_notes_refuse_before_any_request(self) -> None:
+        for label, inner, message in (
+            ("no description", "", "has no description"),
+            ("empty description", "<description/>", "has no description"),
+            ("blank text", "<description><p> \n </p><ul><li/></ul></description>", "has no description"),
+            ("only unknown elements", "<description><code>x</code></description>", "has no description"),
+        ):
+            with self.subTest(notes=label):
+                self.write_metainfo("1.2.3", inner)
+                with self.assertRaisesRegex(sut.ReleasePublishError, message):
+                    self.publish()
+                self.assertEqual(self.gh.calls, [])
+                self.assertIsNone(self.gh.release)
+        with self.subTest(notes="no entry of the tag"):
+            self.write_metainfo("1.2.4")
+            with self.assertRaisesRegex(sut.ReleasePublishError, "exactly one release 1.2.3"):
+                self.publish()
+            self.assertEqual(self.gh.calls, [])
+        with self.subTest(notes="invalid XML"):
+            self.metainfo.write_text("<component><releases>", encoding="utf-8")
+            with self.assertRaisesRegex(sut.ReleasePublishError, "invalid AppStream XML"):
+                self.publish()
+            self.assertEqual(self.gh.calls, [])
+        with self.subTest(notes="no metainfo"):
+            self.metainfo.unlink()
+            with self.assertRaisesRegex(sut.ReleasePublishError, "cannot read the AppStream metadata"):
+                self.publish()
+            self.assertEqual(self.gh.calls, [])
+
+    def test_missing_notes_refuse_a_resumed_release_too(self) -> None:
+        self.gh.release = {
+            "tag_name": "v1.2.3", "draft": True, "prerelease": False,
+            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+        }
+        self.write_metainfo("1.2.3", "")
+        with self.assertRaisesRegex(sut.ReleasePublishError, "has no description"):
+            self.publish()
+        self.assertEqual(self.gh.calls, [])
+
+    def test_resumed_release_keeps_its_notes(self) -> None:
+        self.gh.fail_upload_once = True
+        with self.assertRaisesRegex(sut.ReleasePublishError, "upload interrupted"):
+            self.publish()
+        created = self.gh.notes
+        self.assertEqual(created, "Notes of 1.2.3.\n\n- Faster & smoother\n")
+        # The notes were edited in the meantime: the retry creates nothing and sends no text
+        self.write_metainfo("1.2.3", "<description><p>Changed since.</p></description>")
+        self.publish()
+        self.assertEqual(len(self.asset_calls("create")), 1)
+        self.assertEqual(self.gh.notes, created)
+        self.assertEqual(sum("--notes-file" in call for call in self.gh.calls), 1)
+        self.assertFalse(any("--notes" in call for call in self.gh.calls))
+
+    def test_release_notes_as_markdown(self) -> None:
+        metainfo = (
+            '<component><releases><release version="2.0.0" date="2026-01-01"><description>\n'
+            "  <p>First  paragraph,\n     wrapped, with <em>emphasis</em> and <code>code</code>.</p>\n"
+            "  <ul><li>One &amp; two</li><li>  Three\n  four </li><li/></ul>\n"
+            "  <ol><li>Numbered</li></ol>\n"
+            "  <p>Last</p>\n"
+            "</description></release>"
+            '<release version="1.0.0" date="2025-01-01"/></releases></component>'
+        )
+        self.assertEqual(
+            sut.release_notes(metainfo, "2.0.0"),
+            "First paragraph, wrapped, with emphasis and code.\n\n- One & two\n- Three four\n\n- Numbered\n\nLast\n",
+        )
+        with self.assertRaisesRegex(sut.ReleasePublishError, "release 1.0.0 has no description"):
+            sut.release_notes(metainfo, "1.0.0")
+
+    def test_release_notes_escape_the_markdown_specials_of_the_text(self) -> None:
+        metainfo = (
+            '<component><releases><release version="2.0.0" date="2026-01-01"><description>\n'
+            "  <p>Use `mpv` with *args* and snake_case, a back\\slash, a &lt;tag&gt; and 1 &lt; 2 &amp; 3.</p>\n"
+            "  <ul><li>__init__ and **bold**</li><li>Set <code>a_b</code></li></ul>\n"
+            "</description></release></releases></component>"
+        )
+        self.assertEqual(
+            sut.release_notes(metainfo, "2.0.0"),
+            "Use \\`mpv\\` with \\*args\\* and snake\\_case, a back\\\\slash, a \\<tag> and 1 \\< 2 & 3.\n\n"
+            "- \\_\\_init\\_\\_ and \\*\\*bold\\*\\*\n"
+            "- Set a\\_b\n",
+        )
+
     def test_retry_after_interrupted_upload(self) -> None:
         self.gh.fail_upload_once = True
         with self.assertRaisesRegex(sut.ReleasePublishError, "upload interrupted"):
@@ -447,7 +570,10 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertEqual(len(self.asset_calls("upload")), 1)
 
     def test_tag_repo_validation_precedes_any_github_call(self) -> None:
-        for tag in ("1.2.3", "v1.02.3", "v1.2.3-beta", "v1.2.3\n", "v1.2.3/other"):
+        for tag in (
+            "1.2.3", "v1.02.3", "v1.2.3-beta", "v1.2.3\n", "v1.2.3/other",
+            "v1.2.3-rc1", "v1.2.3-rc.0", "v1.2.3-rc.01", "v1.2.3-rc.1\n", "v1.2.3-rc.1-rc.2",
+        ):
             with self.subTest(tag=tag):
                 with self.assertRaisesRegex(sut.ReleasePublishError, "release tag"):
                     self.publish(tag)
@@ -670,7 +796,7 @@ class ReleasePublishTest(unittest.TestCase):
         for newer in ("v1.2.4", "v1.3.0", "v2.0.0", "v1.10.0"):
             self.gh = FakeGitHub()
             self.gh.others = [{"tag_name": newer, "draft": False, "prerelease": False, "assets": []}]
-            with self.assertRaisesRegex(sut.ReleasePublishError, f"older than the published release {newer}.*next version"):
+            with self.assertRaisesRegex(sut.ReleasePublishError, f"tag v1.2.3 is not above the newest release tag {newer}.*next version"):
                 self.publish()
             self.assertIsNone(self.gh.release)
             self.assertFalse(self.asset_calls("create"))
@@ -683,7 +809,7 @@ class ReleasePublishTest(unittest.TestCase):
         self.gh.others = [{"tag_name": "v1.2.4", "draft": False, "prerelease": False, "assets": []}]
         code, message = self.run_main()
         self.assertEqual(code, 1)
-        self.assertIn("older than the published release v1.2.4", message)
+        self.assertIn("is not above the newest release tag v1.2.4", message)
         self.assertFalse(self.asset_calls("create"))
 
     def test_other_releases_do_not_stop_a_publication(self) -> None:
@@ -691,6 +817,8 @@ class ReleasePublishTest(unittest.TestCase):
             {"tag_name": "v1.2.4", "draft": True, "prerelease": False, "assets": []},
             {"tag_name": "v1.2.2", "draft": False, "prerelease": False, "assets": []},
             {"tag_name": "v1.2.3-rc1", "draft": False, "prerelease": True, "assets": []},
+            {"tag_name": "v1.2.3-rc.2", "draft": False, "prerelease": True, "assets": []},
+            {"tag_name": "v9.9.9-rc.1", "draft": False, "prerelease": True, "assets": []},
             {"tag_name": "nightly", "draft": False, "prerelease": True, "assets": []},
             {"tag_name": "v9.9", "draft": False, "prerelease": False, "assets": []},
             {"tag_name": "v9.9.9.9", "draft": False, "prerelease": False, "assets": []},
@@ -760,11 +888,160 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertEqual(self.gh.latest_tag, "v1.0.0")
         self.assertIn("is the latest release", message)
 
-    def test_is_prerelease_follows_the_major_version(self) -> None:
+    def test_is_prerelease_follows_the_major_version_and_the_candidates(self) -> None:
         self.assertEqual(
             [sut.is_prerelease(tag) for tag in ("v0.0.1", "v0.10.0", "v1.0.0", "v10.0.0", "v2.0.0")],
             [True, True, False, False, False],
         )
+        # A candidate is a pre-release from 1.0 on too
+        self.assertEqual(
+            [sut.is_prerelease(tag) for tag in ("v0.1.0-rc.1", "v1.0.0-rc.1", "v2.3.4-rc.12")],
+            [True, True, True],
+        )
+        with self.assertRaisesRegex(sut.ReleasePublishError, "release tag"):
+            sut.is_prerelease("v1.0.0-rc.0")
+
+    def test_the_tag_grammar_is_the_one_of_the_verifier(self) -> None:
+        self.assertIs(sut.TAG_RE, verify_release.TAG)
+        self.assertEqual(sut.release_version("v1.2.3-rc.4"), verify_release.Version(1, 2, 3, 4))
+
+    def test_candidate_is_a_prerelease_never_latest_and_has_no_site(self) -> None:
+        for tag in ("v1.0.0-rc.1", "v2.3.4-rc.12"):
+            with self.subTest(tag=tag):
+                self.gh = FakeGitHub()
+                self.site_pushed = False
+                self.use_tag(tag)
+                message = self.publish()
+                create, = self.asset_calls("create")
+                self.assertIn("--prerelease", create)
+                self.assertEqual(create[create.index("--title") + 1], f"Kinefin {tag[1:]}")
+                self.assertEqual(self.gh.notes, f"Notes of {tag[1:]}.\n\n- Faster & smoother\n")
+                edit, = self.asset_calls("edit")
+                self.assertEqual(edit[3:7], ("--draft=false", "--prerelease=true", "--latest=false", "--repo"))
+                self.assertTrue(self.gh.release["prerelease"])
+                self.assertIsNone(self.gh.latest_tag)
+                self.assertNotIn(("site",), self.gh.calls)
+                self.assertFalse(self.site_pushed)
+                self.assertIn("pre-release, not the latest release", message)
+                self.assertNotIn("Pages", message)
+
+    def test_candidate_leaves_the_latest_release_alone(self) -> None:
+        self.use_tag("v1.1.0-rc.1")
+        self.gh.latest_tag = "v1.0.0"
+        self.gh.others = [{"tag_name": "v1.0.0", "draft": False, "prerelease": False, "assets": []}]
+        self.publish()
+        self.assertEqual(self.gh.latest_tag, "v1.0.0")
+
+    def test_candidate_that_ends_up_the_latest_release_is_refused(self) -> None:
+        self.use_tag("v1.0.0-rc.1")
+        self.gh.stuck_latest = "v1.0.0-rc.1"
+        with self.assertRaisesRegex(sut.ReleasePublishError, "pre-release v1.0.0-rc.1 is the latest release"):
+            self.publish()
+
+    def test_candidate_not_above_the_published_releases_is_refused_before_any_write(self) -> None:
+        for tag, published, message in (
+            ("v1.0.0-rc.1", "v1.0.0", "tag v1.0.0-rc.1 is not above the newest release tag v1.0.0"),
+            ("v1.0.0-rc.9", "v1.0.1", "is not above the newest release tag v1.0.1"),
+            ("v1.1.0-rc.2", "v1.1.0-rc.3", "tag v1.1.0-rc.2 is not above the release candidate v1.1.0-rc.3"),
+            ("v1.1.0-rc.1", "v1.1.0-rc.2", "tag v1.1.0-rc.1 is not above the release candidate v1.1.0-rc.2"),
+        ):
+            with self.subTest(tag=tag, published=published):
+                self.gh = FakeGitHub()
+                self.site_pushed = False
+                self.gh.others = [{"tag_name": published, "draft": False, "prerelease": "rc" in published, "assets": []}]
+                self.use_tag(tag)
+                with self.assertRaisesRegex(sut.ReleasePublishError, message):
+                    self.publish()
+                self.assertIsNone(self.gh.release)
+                for action in ("create", "upload", "edit"):
+                    self.assertFalse(self.asset_calls(action))
+                self.assertNotIn(("site",), self.gh.calls)
+
+    def test_candidate_above_the_published_releases_is_published(self) -> None:
+        self.use_tag("v1.1.0-rc.2")
+        self.gh.others = [
+            {"tag_name": "v1.0.0", "draft": False, "prerelease": False, "assets": []},
+            {"tag_name": "v1.1.0-rc.1", "draft": False, "prerelease": True, "assets": []},
+            {"tag_name": "v1.1.0-rc.3", "draft": True, "prerelease": True, "assets": []},
+            {"tag_name": "v1.2.0-rc.9", "draft": False, "prerelease": True, "assets": []},
+        ]
+        self.publish()
+        self.assertFalse(self.gh.release["draft"])
+
+    def test_stable_publication_is_not_blocked_by_a_higher_candidate(self) -> None:
+        self.gh.others = [
+            {"tag_name": "v1.2.2", "draft": False, "prerelease": False, "assets": []},
+            {"tag_name": "v1.2.3-rc.1", "draft": False, "prerelease": True, "assets": []},
+            {"tag_name": "v1.3.0-rc.1", "draft": False, "prerelease": True, "assets": []},
+        ]
+        message = self.publish()
+        self.assertEqual(self.gh.latest_tag, "v1.2.3")
+        self.assertTrue(self.site_pushed)
+        self.assertIn("Pages serves the repository", message)
+
+    def test_resumed_candidate_draft_gets_the_prerelease_flag_and_no_site(self) -> None:
+        self.use_tag("v1.1.0-rc.1")
+        self.gh.release = {
+            "tag_name": "v1.1.0-rc.1", "draft": True, "prerelease": False,
+            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+        }
+        self.publish()
+        edit, = self.asset_calls("edit")
+        self.assertIn("--prerelease=true", edit)
+        self.assertIn("--latest=false", edit)
+        self.assertFalse(self.asset_calls("upload"))
+        self.assertFalse(self.asset_calls("create"))
+        self.assertNotIn(("site",), self.gh.calls)
+
+    def test_candidate_published_by_hand_gets_its_flags_and_no_site(self) -> None:
+        self.use_tag("v1.1.0-rc.1")
+        self.gh.release = {
+            "tag_name": "v1.1.0-rc.1", "draft": False, "prerelease": False,
+            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+        }
+        self.gh.latest_tag = "v1.1.0-rc.1"
+        message = self.publish()
+        self.assertIn("already published", message)
+        self.assertNotIn(("site",), self.gh.calls)
+        self.assertTrue(self.gh.release["prerelease"])
+        self.assertIsNone(self.gh.latest_tag)
+
+    def test_only_a_candidate_may_go_without_a_site_step(self) -> None:
+        arguments = (self.root, "the-beper/Kinefin", EXPECTED_COMMIT, "12345", "sha256:" + "b" * 64, self.gh)
+        with self.assertRaisesRegex(sut.ReleasePublishError, "needs the site step"):
+            sut.publish("v1.2.3", *arguments, site=None, sleep=self.sleeps.append)
+        self.assertEqual(self.gh.calls, [])
+        self.use_tag("v1.2.3-rc.1")
+        sut.publish("v1.2.3-rc.1", *arguments, site=None, sleep=self.sleeps.append)
+        self.assertFalse(self.gh.release["draft"])
+
+    def test_main_runs_a_candidate_without_the_site_step_or_its_inputs(self) -> None:
+        # The site inputs of a stable run are ignored, and none is needed
+        for overrides in (
+            {},
+            {"SITE_TAR": None, "EXPECT_SITE_SHA256": None, "SITE_BASE_SHA": None, "SITE_URL": None},
+            {"SITE_TAR": str(self.root / "missing.tar"), "SITE_URL": "not a URL"},
+        ):
+            with self.subTest(overrides=overrides):
+                self.gh = FakeGitHub()
+                self.use_tag("v1.1.0-rc.1")
+                code, message = self.run_main(**overrides)
+                self.assertEqual(code, 0, message)
+                self.assertEqual((self.pushed, self.served), ([], []))
+                self.assertTrue(self.gh.release["prerelease"])
+        # Its site is never built, so the size limit of gh-pages is not its concern
+        self.gh = FakeGitHub()
+        self.use_tag("v1.1.0-rc.1")
+        with mock.patch.object(publish_site, "MAX_SITE_BYTES", 1):
+            code, message = self.run_main()
+        self.assertEqual(code, 0, message)
+
+    def test_main_refuses_a_tag_that_is_not_a_release_before_any_request(self) -> None:
+        self.tag = "v1.1.0-rc.0"
+        code, message = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("release tag must be vX.Y.Z or vX.Y.Z-rc.N", message)
+        self.assertEqual(self.gh.calls, [])
 
     def test_resumed_draft_gets_prerelease_flag(self) -> None:
         self.use_tag("v0.1.0")
@@ -897,7 +1174,7 @@ class ReleasePublishTest(unittest.TestCase):
             "GITHUB_RUN_ID": "12345",
             "RELEASE_IMAGE_DIGEST": "sha256:" + "b" * 64,
             "SITE_TAR": str(self.site_tar),
-            "EXPECT_SITE_SHA256": hashlib.sha256(b"site archive").hexdigest(),
+            "EXPECT_SITE_SHA256": self.site_sha256,
             "SITE_BASE_SHA": "-",
             "SITE_URL": "https://the-beper.github.io/Kinefin",
             **overrides,
@@ -948,12 +1225,23 @@ class ReleasePublishTest(unittest.TestCase):
                 self.assertEqual(self.gh.calls, [])
                 self.assertEqual(self.pushed, [])
 
+    def test_oversized_site_refused_before_any_request(self) -> None:
+        with mock.patch.object(publish_site, "MAX_SITE_BYTES", 1):
+            code, message = self.run_main()
+        self.assertEqual(code, 1)
+        self.assertIn("over the limit of gh-pages", message)
+        self.assertIn("prune the repository history before the next release", message)
+        # No request of any kind, so no draft release either
+        self.assertEqual(self.gh.calls, [])
+        self.assertIsNone(self.gh.release)
+        self.assertEqual((self.pushed, self.served), ([], []))
+
     def test_site_inputs_reach_the_site_step(self) -> None:
         code, _ = self.run_main()
         self.assertEqual(code, 0)
         (archive, digest, base, remote, tag, site_dir), = self.pushed
         self.assertEqual(archive, self.site_tar)
-        self.assertEqual((digest, base, remote, tag), (hashlib.sha256(b"site archive").hexdigest(), None, "https://github.com/the-beper/Kinefin.git", "v1.2.3"))
+        self.assertEqual((digest, base, remote, tag), (self.site_sha256, None, "https://github.com/the-beper/Kinefin.git", "v1.2.3"))
         self.assertEqual(self.served, [(site_dir, "https://the-beper.github.io/Kinefin")])
         self.assertFalse(self.gh.release["draft"])
         self.gh = FakeGitHub()

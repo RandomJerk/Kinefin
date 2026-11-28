@@ -27,6 +27,7 @@ usage: prepare-flatpak-repo.sh <flatpak-commits.tar> <out-dir>
   writes <out-dir>/prepared.tar and <out-dir>/sign-list.txt
 environment: EXPECT_COMMITS_SHA256 EXPECT_REFS_SHA256 SITE_URL GITHUB_SHA GITHUB_REPOSITORY (or PAGES_REMOTE) GH_TOKEN
   optional: RUNNER_TEMP, SIGNING_PUBKEY (default build/flatpak/signing-key.asc), KINEFIN_ROOT
+  optional: KINEFIN_FLATPAK_BRANCH, stable (default) or beta: the build's ref must be of that branch, and a candidate (beta) is made on an empty repository, with no read of gh-pages or of the published releases, has no appstream data, signs its app ref alone and refuses a refs.txt that has a base
   GITHUB_OUTPUT receives prepared_sha256 signlist_sha256 heads_sha256 base_sha
 exit: 0 ok, 1 a check failed, 2 bad input or FLATPAK_GPG_PRIVATE_KEY set, 3 stale base
 EOF
@@ -65,8 +66,12 @@ set -- $(cat "$tmp/ref.names")
 want_fpr=$(key_fpr "$pubkey")
 printf '%s\n' "$want_fpr" | grep -Eq '^[0-9A-F]{40}$' || bad_input "cannot read the fingerprint of $pubkey"
 
-# Releases that are published: the anchor outside gh-pages for the check against a rolled-back gh-pages below, the newest non-draft vX.Y.Z release (a pre-release too) that has the Flatpak bundle (a release made by hand has no files and was never on Pages)
-GH_TOKEN=$gh_token gh api --paginate "repos/${GITHUB_REPOSITORY:?}/releases?per_page=100" > "$tmp/releases.json" || bad_input "cannot list the releases of $GITHUB_REPOSITORY (gh needs GH_TOKEN)"
+# Releases that are published: the anchor outside gh-pages for the check against a rolled-back gh-pages below, the newest non-draft vX.Y.Z release (a pre-release too) that has the Flatpak bundle (a release made by hand has no files and was never on Pages). A candidate is on no site, so it has no anchor and lists none
+if [ "$branch" = stable ]; then
+    GH_TOKEN=$gh_token gh api --paginate "repos/${GITHUB_REPOSITORY:?}/releases?per_page=100" > "$tmp/releases.json" || bad_input "cannot list the releases of $GITHUB_REPOSITORY (gh needs GH_TOKEN)"
+else
+    echo '[]' > "$tmp/releases.json"
+fi
 published=$(python3 -I - "$tmp/releases.json" << 'PY'
 import json
 import re
@@ -92,16 +97,21 @@ PY
 ) || bad_input "cannot read the list of releases"
 
 # the published repository
-heads=$(git ls-remote --heads "$remote" gh-pages | cut -f1)
 site=$tmp/site
-if [ "$base" = - ]; then
-    [ -z "$heads" ] || stale "the build saw no gh-pages, but it exists now ($heads)"
-    [ -z "$published" ] || fail "there is no gh-pages, but $published is published: gh-pages was deleted. Restore it first (CONTRIBUTING.md, Releasing)"
+if [ "$branch" = beta ]; then
+    # A candidate has a repository of its own: gh-pages, which exists, is not read (read_refs made sure the build had no base)
     mkdir "$site"
 else
-    [ "$heads" = "$base" ] || stale "gh-pages is $heads, the build started from $base"
-    git clone --quiet --depth 1 --branch gh-pages "$remote" "$site"
-    [ "$(git -C "$site" rev-parse HEAD)" = "$base" ] || stale "the clone of gh-pages is not at $base"
+    heads=$(git ls-remote --heads "$remote" gh-pages | cut -f1)
+    if [ "$base" = - ]; then
+        [ -z "$heads" ] || stale "the build saw no gh-pages, but it exists now ($heads)"
+        [ -z "$published" ] || fail "there is no gh-pages, but $published is published: gh-pages was deleted. Restore it first (build/release/README.md, Deleted gh-pages)"
+        mkdir "$site"
+    else
+        [ "$heads" = "$base" ] || stale "gh-pages is $heads, the build started from $base"
+        git clone --quiet --depth 1 --branch gh-pages "$remote" "$site"
+        [ "$(git -C "$site" rev-parse HEAD)" = "$base" ] || stale "the clone of gh-pages is not at $base"
+    fi
 fi
 repo=$site/repo
 if [ ! -d "$repo" ]; then ostree --repo="$repo" init --mode=archive-z2; fi
@@ -151,7 +161,7 @@ if [ "$base" != - ]; then
             | awk '/<release / && !d { v = $0; sub(/.*version="/, "", v); sub(/".*/, "", v); print v; d = 1 }') || app_version=
         printf '%s\n' "$app_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "cannot read the version of the signed app head of gh-pages (metainfo, first <release>), and $published is published"
         [ "$(printf '%s\n%s\n' "v$app_version" "$published" | sort -V | tail -n 1)" = "v$app_version" ] \
-            || fail "the app of gh-pages is at $app_version, but $published is published: gh-pages was rolled back or never updated. Restore it first (CONTRIBUTING.md, Releasing)"
+            || fail "the app of gh-pages is at $app_version, but $published is published: gh-pages was rolled back or never updated. Restore it first (build/release/README.md, Deleted gh-pages)"
         echo "$me: the signed app of gh-pages is at $app_version, the newest published release is $published"
     fi
 fi
@@ -170,8 +180,12 @@ for ref in "$@"; do
     [ "$(ostree --repo="$repo" rev-parse "$ref")" = "$want" ] || fail "$ref is not at the exported commit after the pull"
 done
 
-# finish it, unsigned: summary, appstream data (new commits, unsigned), the files users add the repository with
-"$tools/build/flatpak/publish-repo.sh" "$site" "$SITE_URL"
+# finish it, unsigned: summary, appstream data (new commits, unsigned) for a release only, the files users add the repository with
+if [ "$branch" = beta ]; then
+    "$tools/build/flatpak/publish-repo.sh" --no-appstream "$site" "$SITE_URL"
+else
+    "$tools/build/flatpak/publish-repo.sh" "$site" "$SITE_URL"
+fi
 
 # what the signing job signs: the refs that are not what gh-pages has, and nothing unexpected
 : > "$tmp/sign-list.txt"

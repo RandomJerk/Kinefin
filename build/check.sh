@@ -1,6 +1,5 @@
 #!/bin/sh
 # Every automated check, the same list locally and in CI. It needs the build image (Qt, KF6, ECM, dbus-daemon, gettext): locally run it as `build/build-env.sh build/check.sh`.
-# The project has CMake and QML: mandatory build/test and qmllint gates may not silently skip. Run inside the project build container
 set -eu
 cd "$(dirname "$0")/.."
 export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-offscreen}"
@@ -16,24 +15,18 @@ esac
 
 if [ "$phase" != build ]; then
     step "Format (C++)"
-    cpp_sources=$(find src tests \( -name '*.cpp' -o -name '*.h' \) 2>/dev/null || true)
-    if [ -n "$cpp_sources" ]; then
-        # clang-format --dry-run -Werror fuzzes nothing: word splitting is the point, one path per arg.
-        # shellcheck disable=SC2086
-        clang-format --dry-run -Werror $cpp_sources
-    else
-        echo "(no C++ sources yet: the .clang-format gate activates with the first one)"
-    fi
+    cpp_sources=$(find src tests \( -name '*.cpp' -o -name '*.h' \))
+    # clang-format --dry-run -Werror fuzzes nothing: word splitting is the point, one path per arg.
+    # shellcheck disable=SC2086
+    clang-format --dry-run -Werror $cpp_sources
 
     step "Static analysis (cppcheck)"
-    if [ -n "$cpp_sources" ]; then
-        # Same shape as Kwi's .kde-ci.yml: keep Qt's value getters (implicit sharing) and let moc-only
-        # macros pass; word splitting deliberate.
-        # shellcheck disable=SC2086
-        cppcheck --language=c++ --library=qt --enable=warning,style,performance --suppress=returnByReference $cpp_sources
-    else
-        echo "(no C++ sources yet: the cppcheck gate activates with the first one)"
-    fi
+    # Same shape as Kwi's .kde-ci.yml: keep Qt's value getters (implicit sharing) and let moc-only macros pass; word splitting deliberate. Every finding but style fails the gate; a verified false positive carries an inline suppression that says why. -j 4 caps the threads, below the core count of a dev machine and a runner
+    # shellcheck disable=SC2086
+    cppcheck --language=c++ --library=qt --enable=warning,performance,portability --suppress=returnByReference --inline-suppr --error-exitcode=1 -q -j 4 $cpp_sources
+    step "Static analysis, style (cppcheck, reported only)"
+    # shellcheck disable=SC2086
+    cppcheck --language=c++ --library=qt --enable=style --suppress=returnByReference --inline-suppr -q -j 4 $cpp_sources
 
     # The gates that need no build run first: a failure there is known in seconds, not after the build
     step "Metainfo and desktop file"
@@ -46,8 +39,9 @@ if [ "$phase" != build ]; then
     python3 scripts/po.py status --strict
     python3 -m unittest discover -s scripts -p 'test_po.py' -v
 
-    step "Portable planning/CI and fixture contracts"
+    step "Python tests"
     python3 -m unittest discover -s tests -p 'test_*.py' -v
+    python3 -m unittest discover -s tests/tooling -p 'test_*.py' -v
 
     step "Release simulation"
     if [ "${KINEFIN_RELEASE_SIMULATION:-true}" = false ]; then

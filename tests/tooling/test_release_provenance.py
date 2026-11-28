@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "build" / "release"))
 import create_provenance as sut  # noqa: E402
 
@@ -57,9 +57,19 @@ class ReleaseProvenanceTest(unittest.TestCase):
         self.assertEqual(self.create(), result)
         self.assertEqual(contents, self.output.read_bytes())
 
+    def test_records_release_candidate_tags(self) -> None:
+        for tag in ("v1.2.3-rc.1", "v10.0.0-rc.12"):
+            with self.subTest(tag=tag):
+                self.output.unlink(missing_ok=True)
+                result = self.create(tag=tag)
+                self.assertEqual(result["source"], {"tag": tag, "commit": "a" * 40})
+                self.assertEqual(json.loads(self.output.read_bytes())["source"]["tag"], tag)
+        self.assertIs(sut.TAG_RE, sut.verify_release.TAG)
+
     def test_rejects_invalid_source_metadata(self) -> None:
         invalid = (
-            ("tag", "v1.2.03"), ("tag", "v1.2.3-rc1"),
+            ("tag", "v1.2.03"), ("tag", "v1.2.3-rc1"), ("tag", "v1.2.3-rc.0"), ("tag", "v1.2.3-rc.01"),
+            ("tag", "v1.2.3-rc.1\n"), ("tag", "v1.2.3-beta.1"),
             ("commit", "abc"), ("commit", "0" * 40),
             ("repository", "a/b/other"), ("repository", "../other"),
             ("run_id", "0"), ("run_id", "../123"),
@@ -134,7 +144,12 @@ class ReleaseProvenanceTest(unittest.TestCase):
         finish = workflow.split("  finish-flatpak:\n", 1)[1].split("  attest-flatpak:\n", 1)[0]
         verify = workflow.split("  verify:\n", 1)[1].split("  publish:\n", 1)[0]
         self.assertIn("image_digest: ${{ steps.pull.outputs.digest }}", build)
-        self.assertIn('printf \'digest=%s\\n\' "$KINEFIN_RELEASE_FLATPAK_DIGEST" >> "$GITHUB_OUTPUT"', build)
+        # The digest output is the one the pull step's script writes after it pulled, not a value of the workflow
+        pull = build.split("id: pull", 1)[1].split("- name: Build the Flatpak", 1)[0]
+        self.assertIn("run: build/release/pull-pinned-image.sh", pull)
+        self.assertNotIn("GITHUB_OUTPUT", pull)
+        script = (ROOT / "build/release/pull-pinned-image.sh").read_text(encoding="utf-8")
+        self.assertIn('printf \'digest=sha256:%s\\n\' "$digest" >> "$GITHUB_OUTPUT"', script)
         self.assertIn("RELEASE_IMAGE_DIGEST: ${{ needs.build-flatpak.outputs.image_digest }}", verify)
         self.assertIn("flatpak_sha256: ${{ steps.finish.outputs.flatpak_sha256 }}", finish)
         self.assertIn("EXPECT_SHA256_FLATPAK: ${{ needs.finish-flatpak.outputs.flatpak_sha256 }}", verify)

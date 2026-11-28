@@ -39,7 +39,7 @@ def verify(
     if not publisher.COMMIT_RE.fullmatch(commit) or commit == "0" * 40:
         raise AttestationError("commit must be an independently trusted full lowercase Git SHA")
     if not publisher.TAG_RE.fullmatch(tag):
-        raise AttestationError("tag must be stable vX.Y.Z")
+        raise AttestationError("tag must be vX.Y.Z or vX.Y.Z-rc.N")
     if bundle.is_symlink() or not bundle.is_file():
         raise AttestationError(f"missing or symlinked Flatpak: {bundle}")
     if bundle.stat().st_size <= 0:
@@ -71,7 +71,7 @@ def main() -> int:
     parser.add_argument("bundle", type=Path, help="downloaded Kinefin-x86_64.flatpak")
     parser.add_argument("--repository", default=DEFAULT_REPOSITORY, help="trusted GitHub owner/repo")
     parser.add_argument("--commit", required=True, help="trusted full source commit SHA")
-    parser.add_argument("--tag", required=True, help="trusted stable release tag, e.g. v1.2.3")
+    parser.add_argument("--tag", required=True, help="trusted release tag, e.g. v1.2.3 or v1.3.0-rc.1")
     args = parser.parse_args()
     try:
         verify(args.bundle, args.repository, args.commit, args.tag)

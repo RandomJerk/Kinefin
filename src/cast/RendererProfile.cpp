@@ -11,7 +11,7 @@ namespace {
 struct ContainerMimes {
     QLatin1StringView container;
     // Whether the direct play profile names it (the others are aliases of a Jellyfin container name)
-    bool profile;
+    bool profile = false;
     // The canonical type first, then the names some sinks use instead: the first one the sink lists is sent
     std::array<QLatin1StringView, 4> mimes;
 };

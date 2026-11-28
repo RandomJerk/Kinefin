@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 
-SOURCE = Path(__file__).resolve().parents[1]
+SOURCE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SOURCE / "build/release"))
 from prepare_flathub import render  # noqa: E402
 
@@ -162,14 +162,10 @@ class FlatpakSourcesTest(unittest.TestCase):
         self.replace("      - type: dir\n        path: ../..\n        skip: [.git, dist]", "      # application source missing")
         self.fails("expected exactly one approved Kinefin application source")
 
-    def test_workflows_check_both_local_and_flathub_before_artifact_upload(self) -> None:
+    def test_release_checks_the_generated_flathub_manifest_before_artifact_upload(self) -> None:
         release = (SOURCE / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        ci = (SOURCE / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        command = "python3 -I build/release/verify_flatpak_sources.py"
-        self.assertIn(command, ci)
-        self.assertLess(ci.index(command), ci.index("  check:"))
-        self.assertEqual(release.count(command), 2)
-        self.assertLess(release.index(command), release.index("Prepare commit-pinned Flathub manifest"))
+        self.assertEqual(release.count("python3 -I build/release/verify_flatpak_sources.py"), 1)
+        self.assertLess(release.index("Prepare commit-pinned Flathub manifest"), release.index("Verify generated Flathub sources"))
         self.assertLess(release.index("Verify generated Flathub sources"), release.index("          name: flathub-manifest"))
         self.assertLess(release.index("Verify generated Flathub sources"), release.index("  build-flatpak:"))
 

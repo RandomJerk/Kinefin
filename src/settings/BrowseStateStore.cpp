@@ -82,8 +82,10 @@ const std::array kImageTypes{QLatin1String("Primary"), QLatin1String("Banner"),
 
 template <typename Tokens> bool oneOf(const Tokens &allowed, const QString &token)
 {
-    return std::any_of(allowed.cbegin(), allowed.cend(),
-                       [&token](QLatin1String entry) { return token == entry; });
+    return std::any_of(
+        allowed.cbegin(), allowed.cend(),
+        // cppcheck-suppress passedByValue ; a QLatin1String is a two-word view, passed by value as Qt advises
+        [&token](QLatin1String entry) { return token == entry; });
 }
 
 // Known tokens only, each at most once

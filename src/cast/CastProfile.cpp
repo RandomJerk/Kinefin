@@ -25,14 +25,14 @@ struct Limits {
 struct Model {
     QLatin1StringView md;
     QLatin1StringView containers;
-    Limits h264;
+    Limits h264{};
     std::optional<Limits> hevc;
     std::optional<Limits> vp9;
 };
 
 struct SubtitleFormat {
     QLatin1StringView name;
-    bool text;
+    bool text = false;
 };
 
 const Model kBaseline{QLatin1StringView(),

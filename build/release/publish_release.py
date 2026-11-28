@@ -7,13 +7,20 @@ GitHub's release creation, asset uploads and publication are separate requests.
 Keep the release as a draft until all three assets match local SHA256 digests
 and Pages serves the new Flatpak repository (publish_site.py pushes it to
 gh-pages first). A 0.x release is a pre-release and never the latest release;
-from 1.0.0 on it is the latest. This script can resume a draft after an
-interrupted upload or Pages wait, and finishes the site and the flags of a
-release that was published by hand, but never changes the assets of a published
-release. A tag older than a published release is refused before anything is
-written, so a re-run of an old run cannot roll the repository back. Check the
-remote tag target against the exact workflow commit before any write and again
-immediately before publication.
+from 1.0.0 on it is the latest. A release candidate (vX.Y.Z-rc.N) is always a
+pre-release and never the latest, and it has no site step: it never reaches
+gh-pages. This script can resume a draft after an interrupted upload or Pages
+wait, and finishes the site and the flags of a release that was published by
+hand, but never changes the assets of a published release. A tag that does not
+pass the release order of verify_release.py against the published releases is
+refused before anything is written, so a re-run of an old run cannot roll the
+repository back. A site over the size limit of gh-pages is refused before the
+first request, so no draft is left behind. The text of the release is the
+description of its version in the AppStream metadata of the tagged checkout
+(written by version-bump.sh); a tag whose release has none is refused before the
+first request, and a resumed release keeps the notes it was created with. Check
+the remote tag target against the exact workflow commit before any write and
+again immediately before publication.
 
 Exit status: 0 published; 1 failure (the release stays a draft, unless it was
 already published or the failure came after the publication edit); 3 gh-pages
@@ -34,17 +41,21 @@ import sys
 import tempfile
 import time
 from typing import Callable, Mapping
+import xml.etree.ElementTree as ET
 
 # Python -I does not include the script's directory on sys.path
 sys.path.append(str(Path(__file__).resolve().parent))
 import publish_site  # noqa: E402
+import verify_release  # noqa: E402
 
 
+ROOT = Path(__file__).resolve().parents[2]
+METAINFO = ROOT / "data/io.github.the_beper.Kinefin.metainfo.xml"
 BUNDLE = "Kinefin-x86_64.flatpak"
 PROVENANCE = "PROVENANCE.json"
 SUMS = "SHA256SUMS"
 ASSET_NAMES = (BUNDLE, PROVENANCE, SUMS)
-TAG_RE = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
+TAG_RE = verify_release.TAG
 REPO_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
 SUMS_RE = re.compile(
     rf"([0-9a-f]{{64}})  {re.escape(BUNDLE)}\n"
@@ -54,6 +65,7 @@ IMAGE_RE = re.compile(r"ghcr\.io/the-beper/kinefin-flatpak@sha256:[0-9a-f]{64}\Z
 RUN_RE = re.compile(r"[1-9][0-9]*\Z")
 COMMIT_RE = re.compile(r"[0-9a-f]{40}\Z")
 SITE_URL_RE = re.compile(r"https://[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?(?:/[A-Za-z0-9._~-]+)*\Z")
+MARKDOWN_SPECIALS = re.compile(r"([\\`*_<])")
 LIST_WAIT_SECONDS = 60
 LIST_POLL_SECONDS = 3
 
@@ -161,6 +173,37 @@ def local_assets(
     return assets
 
 
+def release_notes(metainfo: str, version: str) -> str:
+    """The description of the AppStream release of version as Markdown: paragraphs, and lists as "- " items, with whitespace collapsed and the Markdown specials of the text escaped, so that the notes show as written."""
+    try:
+        component = ET.fromstring(metainfo)
+    except ET.ParseError as error:
+        raise ReleasePublishError(f"invalid AppStream XML: {error}") from error
+    entries = [entry for entry in component.findall("releases/release") if entry.get("version") == version]
+    if len(entries) != 1:
+        raise ReleasePublishError(f"AppStream must have exactly one release {version}")
+
+    def text(element: ET.Element) -> str:
+        return MARKDOWN_SPECIALS.sub(r"\\\1", " ".join("".join(element.itertext()).split()))
+
+    description = entries[0].find("description")
+    blocks: list[str] = []
+    for child in description if description is not None else ():
+        if child.tag == "p":
+            lines = [text(child)]
+        elif child.tag in ("ul", "ol"):
+            lines = [f"- {item}" for item in map(text, child.findall("li")) if item]
+        else:
+            continue
+        if any(lines):
+            blocks.append("\n".join(lines))
+    if not blocks:
+        raise ReleasePublishError(
+            f"AppStream release {version} has no description: write the release notes with version-bump.sh --notes"
+        )
+    return "\n\n".join(blocks) + "\n"
+
+
 def gh(*args: str) -> str:
     try:
         process = subprocess.run(
@@ -233,8 +276,17 @@ def require_release_commit(tag: str, repo: str, expected_commit: str, runner: Gh
         )
 
 
+def release_version(tag: str) -> verify_release.Version:
+    """The version of a release tag, vX.Y.Z or vX.Y.Z-rc.N."""
+    if not TAG_RE.fullmatch(tag):
+        raise ReleasePublishError("release tag must be vX.Y.Z or vX.Y.Z-rc.N")
+    return verify_release.parse_tag(tag)
+
+
 def is_prerelease(tag: str) -> bool:
-    return int(tag[1:].split(".")[0]) == 0
+    """A 0.x release and every candidate is a pre-release, never the latest."""
+    version = release_version(tag)
+    return version.major == 0 or version.is_candidate
 
 
 def list_releases(repo: str, runner: GhRunner) -> list:
@@ -277,24 +329,17 @@ def find_release(tag: str, repo: str, runner: GhRunner) -> dict | None:
     return pick_release(tag, list_releases(repo, runner))
 
 
-def tag_version(name: object) -> tuple[int, ...] | None:
-    if not isinstance(name, str) or not TAG_RE.fullmatch(name):
-        return None
-    return tuple(int(part) for part in name[1:].split("."))
-
-
 def require_newest(tag: str, releases: list) -> None:
-    """Refuse a tag older than a published release: a re-run of the failed jobs of an old run would put its version on top of the current repository and offer it to every client."""
-    mine = tag_version(tag)
-    published = [
-        release["tag_name"] for release in releases
-        if isinstance(release, dict) and release.get("draft") is not True and tag_version(release.get("tag_name")) is not None
-    ]
-    newer = [name for name in published if tag_version(name) > mine]
-    if newer:
-        raise ReleasePublishError(
-            f"{tag} is older than the published release {max(newer, key=tag_version)}: publishing it would roll the repository back; cut the next version instead"
-        )
+    """Refuse a tag that is not above the published releases in the order of verify_release.require_new: a re-run of the failed jobs of an old run would put its version on top of the current repository and offer it to every client; a draft and the release of the tag itself do not count."""
+    published = {
+        release["tag_name"]: verify_release.parse_tag(release["tag_name"]) for release in releases
+        if isinstance(release, dict) and release.get("draft") is not True
+        and isinstance(release.get("tag_name"), str) and release["tag_name"] != tag and TAG_RE.fullmatch(release["tag_name"])
+    }
+    try:
+        verify_release.require_new(release_version(tag), published, f"tag {tag}")
+    except verify_release.ReleaseError as error:
+        raise ReleasePublishError(str(error)) from error
 
 
 def get_release(tag: str, repo: str, runner: GhRunner) -> dict:
@@ -352,11 +397,12 @@ def missing_or_mismatched(release: dict, assets: dict[str, Asset]) -> list[str]:
 def publish(
     tag: str, directory: Path, repo: str, expected_commit: str,
     expected_run_id: str, expected_image_digest: str, runner: GhRunner = gh,
-    *, site: Callable[[], None], sleep: Callable[[float], None] = time.sleep,
+    *, site: Callable[[], None] | None, sleep: Callable[[float], None] = time.sleep,
 ) -> str:
-    """Verify the assets, run site() (push gh-pages, wait for Pages), then publish; until then the release is a draft."""
-    if not TAG_RE.fullmatch(tag):
-        raise ReleasePublishError("release tag must be stable vX.Y.Z")
+    """Verify the assets, run site() (push gh-pages, wait for Pages), then publish; until then the release is a draft. A candidate never runs site, so it may be None for it and for nothing else."""
+    candidate = release_version(tag).is_candidate
+    if site is None and not candidate:
+        raise ReleasePublishError("a stable release needs the site step")
     if not REPO_RE.fullmatch(repo) or ".." in repo or repo.endswith("."):
         raise ReleasePublishError("GITHUB_REPOSITORY must be a valid owner/repository")
     if not isinstance(expected_commit, str) or not COMMIT_RE.fullmatch(expected_commit) or expected_commit == "0" * 40:
@@ -368,6 +414,11 @@ def publish(
             or expected_image_digest == "sha256:" + "0" * 64):
         raise ReleasePublishError("RELEASE_IMAGE_DIGEST must be an immutable SHA256 digest")
     assets = local_assets(directory, tag, repo, expected_commit, expected_run_id, expected_image_digest)
+    try:
+        metainfo = METAINFO.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as error:
+        raise ReleasePublishError(f"cannot read the AppStream metadata: {error}") from error
+    notes = release_notes(metainfo, tag[1:])
     # The server's tag ref may have changed since the workflow was triggered.
     # Refuse even creating a draft if the released tag is not the built commit.
     require_release_commit(tag, repo, expected_commit, runner)
@@ -379,11 +430,14 @@ def publish(
     release = pick_release(tag, releases)
     if release is None:
         try:
-            runner(
-                "release", "create", tag, "--draft", "--verify-tag", "--generate-notes",
-                *(["--prerelease"] if prerelease else []),
-                "--title", f"Kinefin {tag[1:]}", "--repo", repo,
-            )
+            with tempfile.TemporaryDirectory(prefix="kinefin-notes.") as scratch:
+                notes_file = Path(scratch) / "notes.md"
+                notes_file.write_text(notes, encoding="utf-8")
+                runner(
+                    "release", "create", tag, "--draft", "--verify-tag", "--notes-file", str(notes_file),
+                    *(["--prerelease"] if prerelease else []),
+                    "--title", f"Kinefin {tag[1:]}", "--repo", repo,
+                )
         except ReleasePublishError as error:
             raise ReleasePublishError(f"could not create draft: {error}") from error
         release = wait_for_release(tag, repo, runner, sleep)
@@ -415,8 +469,9 @@ def publish(
 
     # Nothing goes to gh-pages for a tag that moved during the uploads
     require_release_commit(tag, repo, expected_commit, runner)
-    # A release that was published by hand gets its site too
-    site()
+    # A release that was published by hand gets its site too; a candidate never reaches gh-pages
+    if not candidate:
+        site()
 
     # Re-check after uploads and the Pages wait: a force-pushed tag must not cause publishing a valid bundle against a different revision; tag protection is still required to avoid a race between this query and the release edit
     require_release_commit(tag, repo, expected_commit, runner)
@@ -433,7 +488,8 @@ def publish(
         raise ReleasePublishError("release publication state or asset digests could not be confirmed")
     require_latest_state(tag, repo, prerelease, runner)
     kind = "a pre-release, not the latest release" if prerelease else "the latest release"
-    return f"{outcome}; Pages serves the repository; {tag} is {kind}"
+    served = "" if candidate else "Pages serves the repository; "
+    return f"{outcome}; {served}{tag} is {kind}"
 
 
 def site_step(tag: str, environ: Mapping[str, str], repo: str, scratch: Path) -> Callable[[], None]:
@@ -449,6 +505,8 @@ def site_step(tag: str, environ: Mapping[str, str], repo: str, scratch: Path) ->
         raise ReleasePublishError("EXPECT_SITE_SHA256 must be a lowercase SHA-256 digest")
     if hash_file(archive) != expected:
         raise ReleasePublishError("the site archive is not the one the finish job produced")
+    # Before any request: a site over the limit of gh-pages must not leave a draft behind
+    publish_site.require_site_fits(archive)
     if base != "-" and not COMMIT_RE.fullmatch(base):
         raise ReleasePublishError("SITE_BASE_SHA must be - or a full commit id")
     if not SITE_URL_RE.fullmatch(url):
@@ -466,18 +524,20 @@ def site_step(tag: str, environ: Mapping[str, str], repo: str, scratch: Path) ->
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Safely publish a verified GitHub release")
-    parser.add_argument("tag", help="tag vX.Y.Z, already pushed and validated by the release workflow")
+    parser.add_argument("tag", help="tag vX.Y.Z or vX.Y.Z-rc.N, already pushed and validated by the release workflow")
     parser.add_argument("assets_dir", type=Path, help="directory containing bundle, PROVENANCE.json and SHA256SUMS")
     args = parser.parse_args()
     try:
         with tempfile.TemporaryDirectory(prefix="kinefin-release.") as scratch:
             repo = os.environ.get("GITHUB_REPOSITORY", "")
+            # A candidate has no site archive: its job gets none of the site inputs
+            candidate = release_version(args.tag).is_candidate
             message = publish(
                 args.tag, args.assets_dir, repo,
                 os.environ.get("RELEASE_COMMIT", ""),
                 os.environ.get("GITHUB_RUN_ID", ""),
                 os.environ.get("RELEASE_IMAGE_DIGEST", ""),
-                site=site_step(args.tag, os.environ, repo, Path(scratch)),
+                site=None if candidate else site_step(args.tag, os.environ, repo, Path(scratch)),
             )
     except publish_site.StaleBase as error:
         print(f"release-publish: {error}", file=sys.stderr)

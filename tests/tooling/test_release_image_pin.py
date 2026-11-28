@@ -1,0 +1,309 @@
+# SPDX-FileCopyrightText: 2026 Kinefin contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Release build image pin tests; no GHCR credentials, Podman or network needed."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+
+from test_release_flatpak_workflow import env_of, needs_of, permissions_of, run_of, split_jobs, steps_of, without_comments
+
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = ROOT / ".github/workflows"
+CI = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+GHCR_REFERENCE = re.compile(r"ghcr\.io/the-beper/[A-Za-z0-9._-]+(?:[:@]\S*)?")
+BUILD_IMAGE = re.compile(r"ghcr\.io/the-beper/kinefin-build@sha256:([0-9a-f]{64})\Z")
+SCRIPT = "build/release/pull-pinned-image.sh"
+PINS = "build/flatpak/runtime-pins.conf"
+HEX = "a1" * 32
+DIGEST = "sha256:" + HEX
+IMAGE = "ghcr.io/the-beper/kinefin-flatpak@" + DIGEST
+
+
+class ReleaseImagePinTest(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+        # A checkout of its own: the script reads the pin file next to it, so the real pins never decide these tests
+        self.tree = self.dir / "checkout"
+        script = self.tree / SCRIPT
+        script.parent.mkdir(parents=True)
+        shutil.copy2(ROOT / SCRIPT, script)
+        self.pins = self.tree / PINS
+        self.pins.parent.mkdir(parents=True)
+        real = (ROOT / PINS).read_text(encoding="utf-8")
+        pinned, count = re.subn(r"^flatpak_image_sha256=.*$", f"flatpak_image_sha256={HEX}", real, flags=re.MULTILINE)
+        self.assertEqual(count, 1, "the real runtime-pins.conf has no single flatpak_image_sha256 line")
+        self.write_pins(pinned)
+        self.log = self.dir / "podman.log"
+        self.summary = self.dir / "summary.md"
+        self.output = self.dir / "output.txt"
+        bin_dir = self.dir / "bin"
+        bin_dir.mkdir()
+        fake = bin_dir / "podman"
+        fake.write_text(
+            "#!/bin/sh\n"
+            'printf "%s\\n" "$*" >> "$PODMAN_TEST_LOG"\n'
+            'if [ "$1" = login ]; then\n'
+            '    IFS= read -r token || exit 11\n'
+            '    [ "$token" = "$PODMAN_TEST_TOKEN" ] || exit 12\n'
+            'fi\n'
+            '[ "${PODMAN_TEST_FAIL:-}" != "$1" ] || exit 45\n',
+            encoding="ascii",
+        )
+        fake.chmod(0o755)
+        self.env = {
+            **os.environ,
+            "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
+            "GHCR_USER": "kinefin-test",
+            "GHCR_TOKEN": "private-test-token",
+            "PODMAN_TEST_TOKEN": "private-test-token",
+            "PODMAN_TEST_LOG": str(self.log),
+            "GITHUB_STEP_SUMMARY": str(self.summary),
+            "GITHUB_OUTPUT": str(self.output),
+        }
+        self.env.pop("PODMAN_TEST_FAIL", None)
+
+    def write_pins(self, contents: str) -> None:
+        self.pins.write_text(contents, encoding="utf-8")
+
+    def pin_value(self, value: str) -> None:
+        """Pin file with an arbitrary value, quoted so that the script's own shape check judges it, not the shell's parser."""
+        text = self.pins.read_text(encoding="utf-8")
+        self.write_pins(re.sub(r"^flatpak_image_sha256=.*$", lambda _: f"flatpak_image_sha256={shlex.quote(value)}", text, flags=re.MULTILINE))
+
+    def run_pull(self) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [str(self.tree / SCRIPT)], env=self.env, cwd=self.dir,
+            text=True, capture_output=True, timeout=10, check=False,
+        )
+
+    def calls(self) -> list[str]:
+        if not self.log.exists():
+            return []
+        return self.log.read_text(encoding="utf-8").splitlines()
+
+    def assert_nothing_started(self, result: subprocess.CompletedProcess[str]) -> None:
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.calls(), [])
+        self.assertFalse(self.summary.exists())
+        self.assertFalse(self.output.exists())
+
+    def test_uses_pinned_digest_only_and_logs_auditable_source(self) -> None:
+        result = self.run_pull()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), [
+            "login ghcr.io -u kinefin-test --password-stdin",
+            f"pull {IMAGE}",
+            f"tag {IMAGE} localhost/kinefin-flatpak:fedora45",
+        ])
+        self.assertEqual(self.summary.read_text(encoding="utf-8"),
+                         f"Flatpak release build image: `{IMAGE}`\n")
+        self.assertIn(IMAGE, result.stdout)
+        self.assertNotIn("private-test-token", result.stdout + result.stderr)
+
+    def test_output_gets_the_digest_the_build_used(self) -> None:
+        self.assertEqual(self.run_pull().returncode, 0)
+        self.assertEqual(self.output.read_text(encoding="utf-8"), f"digest={DIGEST}\n")
+
+    def test_runs_without_a_step_output_or_summary(self) -> None:
+        del self.env["GITHUB_OUTPUT"], self.env["GITHUB_STEP_SUMMARY"]
+        result = self.run_pull()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.calls()), 3)
+        self.assertFalse(self.output.exists())
+        self.assertFalse(self.summary.exists())
+
+    def test_the_pin_file_decides_not_the_environment(self) -> None:
+        self.env["KINEFIN_RELEASE_FLATPAK_DIGEST"] = "sha256:" + "b" * 64
+        self.env["flatpak_image_sha256"] = "c" * 64
+        self.assertEqual(self.run_pull().returncode, 0)
+        self.assertEqual(self.calls()[1], f"pull {IMAGE}")
+        self.assertEqual(self.output.read_text(encoding="utf-8"), f"digest={DIGEST}\n")
+
+    def test_missing_key_is_rejected_before_podman(self) -> None:
+        text = self.pins.read_text(encoding="utf-8")
+        self.write_pins(re.sub(r"^flatpak_image_sha256=.*\n", "", text, flags=re.MULTILINE))
+        for inherited in (False, True):
+            with self.subTest(inherited_variable=inherited):
+                if inherited:
+                    self.env["flatpak_image_sha256"] = HEX
+                result = self.run_pull()
+                self.assert_nothing_started(result)
+                self.assertIn("flatpak_image_sha256", result.stderr)
+
+    def test_missing_pin_file_is_rejected_before_podman(self) -> None:
+        self.pins.unlink()
+        self.assert_nothing_started(self.run_pull())
+
+    def test_malformed_and_untrusted_refs_never_reach_podman(self) -> None:
+        for invalid in (
+            "", "fedora45", DIGEST, IMAGE, "a" * 63, "a" * 65,
+            "A" * 64, "g" * 64,
+            HEX + "\n", HEX + " --tls-verify=false",
+            "a" * 64 + "@sha256:" + "b" * 64,
+        ):
+            with self.subTest(invalid=invalid):
+                self.pin_value(invalid)
+                self.assert_nothing_started(self.run_pull())
+
+    def test_missing_credentials_abort_before_podman(self) -> None:
+        for missing in ("GHCR_TOKEN", "GHCR_USER"):
+            with self.subTest(missing=missing):
+                saved = self.env.pop(missing)
+                result = self.run_pull()
+                self.assert_nothing_started(result)
+                self.assertIn("are required", result.stderr)
+                self.env[missing] = saved
+
+    def test_login_failure_prevents_pull_and_tag(self) -> None:
+        self.env["PODMAN_TEST_FAIL"] = "login"
+        self.assertNotEqual(self.run_pull().returncode, 0)
+        self.assertEqual(self.calls(), ["login ghcr.io -u kinefin-test --password-stdin"])
+        self.assertFalse(self.summary.exists())
+        self.assertFalse(self.output.exists())
+
+    def test_pull_failure_prevents_tag(self) -> None:
+        self.env["PODMAN_TEST_FAIL"] = "pull"
+        self.assertNotEqual(self.run_pull().returncode, 0)
+        self.assertEqual(len(self.calls()), 2)
+        self.assertEqual(self.calls()[1], f"pull {IMAGE}")
+        self.assertFalse(self.summary.exists())
+        self.assertFalse(self.output.exists())
+
+    def test_tag_failure_prevents_success_report(self) -> None:
+        self.env["PODMAN_TEST_FAIL"] = "tag"
+        self.assertNotEqual(self.run_pull().returncode, 0)
+        self.assertEqual(len(self.calls()), 3)
+        self.assertFalse(self.summary.exists())
+        self.assertFalse(self.output.exists())
+
+    def test_workflow_requires_pin_before_build(self) -> None:
+        workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        # The digest is in git: no repository variable stands in for it
+        self.assertNotIn("vars.", workflow)
+        self.assertNotIn("KINEFIN_RELEASE_FLATPAK_DIGEST", workflow)
+        build = workflow.split("  build-flatpak:\n", 1)[1].split("  prepare-flatpak:\n", 1)[0]
+        self.assertIn("id: pull", build)
+        self.assertIn("run: build/release/pull-pinned-image.sh", build)
+        self.assertLess(build.index("build/release/pull-pinned-image.sh"),
+                        build.index("build/flatpak/build-flatpak.sh"))
+        self.assertNotIn("podman pull ghcr.io/the-beper/kinefin-flatpak:fedora45", build)
+
+    def test_the_script_reads_only_the_pin_file(self) -> None:
+        script = (ROOT / SCRIPT).read_text(encoding="utf-8")
+        self.assertIn('. "$(dirname "$0")/../flatpak/runtime-pins.conf"', script)
+        self.assertNotIn("KINEFIN_RELEASE_FLATPAK_DIGEST", script)
+
+
+class WorkflowImagePinTest(unittest.TestCase):
+    def test_every_ghcr_image_of_ci_and_release_is_pinned_by_digest(self) -> None:
+        for name in ("ci.yml", "release.yml"):
+            text = without_comments((WORKFLOWS / name).read_text(encoding="utf-8"))
+            with self.subTest(workflow=name):
+                for reference in GHCR_REFERENCE.findall(text):
+                    self.assertRegex(reference, r"@sha256:(?!0{64}\Z)[0-9a-f]{64}\Z")
+                # The other way to an image is pull-pinned-image.sh, which reads the pin file: no workflow step pulls or logs in by itself
+                self.assertNotIn("podman pull", text)
+                self.assertNotIn("podman login", text)
+
+    def test_the_mutable_tag_is_only_pushed_by_the_images_workflow_or_local(self) -> None:
+        for path in sorted(WORKFLOWS.glob("*.yml")):
+            with self.subTest(workflow=path.name):
+                for reference in re.findall(r"\S+:fedora45\b", without_comments(path.read_text(encoding="utf-8"))):
+                    self.assertTrue(reference.startswith("localhost/"), f"{reference} names the mutable tag")
+
+    def test_ci_build_jobs_share_one_digest(self) -> None:
+        jobs = split_jobs(CI)
+        images = {}
+        for name in ("check", "gates"):
+            with self.subTest(job=name):
+                found = re.findall(r"^      image: (.*)$", jobs[name], flags=re.MULTILINE)
+                self.assertEqual(len(found), 1)
+                match = BUILD_IMAGE.fullmatch(found[0])
+                self.assertIsNotNone(match, f"{found[0]} is not the kinefin-build image by digest")
+                self.assertNotEqual(match.group(1), "0" * 64)
+                images[name] = found[0]
+                # The image is private on ghcr
+                self.assertEqual(permissions_of(jobs[name])["packages"], "read")
+                self.assertIn("password: ${{ github.token }}", jobs[name])
+        self.assertEqual(images["check"], images["gates"])
+
+    def test_no_job_waits_for_the_images_job(self) -> None:
+        jobs = split_jobs(CI)
+        for name in ("check", "gates", "flatpak"):
+            with self.subTest(job=name):
+                self.assertEqual(needs_of(jobs[name]), ["changes"])
+                self.assertNotIn("needs.images", jobs[name])
+        # A failed image build still fails a push
+        self.assertIn("images", needs_of(jobs["required"]))
+        self.assertIn('"images": "images",', CI)
+
+    def test_only_a_push_to_main_starts_the_job_that_may_write_packages(self) -> None:
+        jobs = split_jobs(CI)
+        granted = {name for name, job in jobs.items() if re.search(r"^      packages: write$", job, flags=re.MULTILINE)}
+        self.assertEqual(granted, {"images"})
+        self.assertNotIn("packages: write", without_comments(CI.split("\njobs:\n", 1)[0]))
+        job = jobs["images"]
+        self.assertEqual(permissions_of(job), {"contents": "read", "packages": "write"})
+        condition = re.search(r"^    if: (.*)$", job, flags=re.MULTILINE).group(1)
+        # GitHub sets the event and the ref; the `images` output is written by the build/ci/changes.sh of the pull request itself, so it only narrows the pushes
+        self.assertTrue(condition.startswith("github.event_name == 'push' && github.ref == 'refs/heads/main' && "), condition)
+        self.assertIn("needs.changes.outputs.images", condition)
+        self.assertIn("uses: ./.github/workflows/images.yml", job)
+        for name, other in jobs.items():
+            if name != "images":
+                self.assertNotIn("images.yml", other, name)
+
+    def test_the_images_workflow_logs_in_and_pushes_on_main_only(self) -> None:
+        text = without_comments((WORKFLOWS / "images.yml").read_text(encoding="utf-8"))
+        self.assertEqual(text.count("packages: write"), 1)
+        self.assertIn("- if: github.ref == 'refs/heads/main'\n        uses: docker/login-action@", text)
+        self.assertEqual(re.findall(r"^\s+push: (.*)$", text, flags=re.MULTILINE), ["${{ github.ref == 'refs/heads/main' }}"])
+
+    def required_exit(self, result: str, flag: str) -> int:
+        """The exit status of the inline script of the `required` job when the images job has this result, `changes` gives this images flag and every other job is off and skipped."""
+        script = textwrap.dedent(run_of(steps_of(split_jobs(CI)["required"])[0]))
+        body = re.search(r"<<'PY'\n(.*?)\nPY\n", script, flags=re.DOTALL).group(1)
+        needs = {"changes": {"result": "success", "outputs": {"code": "false", "packaging": "false", "images": flag, "release": "false"}}}
+        needs.update({name: {"result": "skipped"} for name in ("gates", "check", "flatpak", "repo-update")})
+        needs["images"] = {"result": result}
+        done = subprocess.run([sys.executable, "-I", "-c", body], env={"NEEDS": json.dumps(needs)}, capture_output=True, text=True, check=False)
+        return done.returncode
+
+    def test_required_fails_when_the_images_job_that_changes_asked_for_was_skipped(self) -> None:
+        # a pull request whose changes.sh says images=true cannot start the job (the event decides), and the run fails instead of passing without it
+        self.assertEqual(self.required_exit("skipped", "true"), 1)
+        self.assertEqual(self.required_exit("skipped", "maybe"), 1)
+        self.assertEqual(self.required_exit("skipped", "false"), 0)
+        self.assertEqual(self.required_exit("success", "true"), 0)
+        self.assertEqual(self.required_exit("failure", "true"), 1)
+
+    def test_ci_flatpak_job_pulls_through_the_pin_script(self) -> None:
+        job = split_jobs(CI)["flatpak"]
+        steps = steps_of(job)
+        pulls = [step for step in steps if "build/release/pull-pinned-image.sh" in run_of(step)]
+        self.assertEqual(len(pulls), 1)
+        self.assertEqual(run_of(pulls[0]).strip(), "build/release/pull-pinned-image.sh")
+        self.assertEqual(env_of(pulls[0]), {"GHCR_TOKEN": "${{ github.token }}", "GHCR_USER": "${{ github.actor }}"})
+        build = next(index for index, step in enumerate(steps) if "build/flatpak/build-flatpak.sh" in run_of(step))
+        self.assertLess(steps.index(pulls[0]), build)
+        self.assertEqual(permissions_of(job)["packages"], "read")
+        for step in steps:
+            self.assertNotIn("podman", run_of(step))
+
+
+if __name__ == "__main__":
+    unittest.main()

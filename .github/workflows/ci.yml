@@ -16,11 +16,13 @@ concurrency:
 
 jobs:
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
     env:
+      SHELLCHECK_VERSION: "0.11.0"
+      SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
       ACTIONLINT_VERSION: "1.7.12"
       ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
       ZIZMOR_VERSION: "1.31.1"
@@ -44,30 +46,17 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
         run: build/ci/changes.sh
 
-      - name: Verify immutable GitHub Actions references
-        run: python3 -I build/release/verify_action_pins.py
+      - name: Verify the release sources
+        run: python3 -I build/release/preflight.py
 
-      - name: Verify pinned Flatpak runtimes
-        run: python3 -I build/release/verify_runtime_pins.py
-
-      - name: Verify immutable Flatpak sources
-        run: python3 -I build/release/verify_flatpak_sources.py
-
-      - name: Verify release artwork and desktop metadata
-        run: python3 -I build/release/verify_release_branding.py
-
-      - name: Verify reviewed Flatpak sandbox permissions
-        run: python3 -I build/release/verify_flatpak_permissions.py
-
-      - name: shellcheck
-        run: |
-          shellcheck --version
-          find build scripts po \( -name '*.sh' -o -name '*.hook' \) -print0 | xargs -0 shellcheck -x --severity=warning
-
-      - name: Install actionlint and zizmor
+      - name: Install shellcheck, actionlint and zizmor
         run: |
           dir="$RUNNER_TEMP/lint-tools"
           mkdir -p "$dir"
+          tarball="shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          curl -fsSL -o "$dir/$tarball" "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/$tarball"
+          echo "$SHELLCHECK_SHA256  $dir/$tarball" | sha256sum -c -
+          tar -xJf "$dir/$tarball" -C "$dir" --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
           tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
           curl -fsSL -o "$dir/$tarball" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$tarball"
           echo "$ACTIONLINT_SHA256  $dir/$tarball" | sha256sum -c -
@@ -78,15 +67,21 @@ jobs:
           tar -xzf "$dir/$tarball" -C "$dir" zizmor
           echo "$dir" >> "$GITHUB_PATH"
 
+      - name: shellcheck
+        run: |
+          shellcheck --version
+          find build scripts po \( -name '*.sh' -o -name '*.hook' \) -print0 | xargs -0 shellcheck -x --severity=warning
+
       - name: actionlint
         run: actionlint -color
 
       - name: zizmor
         run: zizmor --offline .github/workflows
 
+  # Publishes the build images for the next pin bump. No job waits for it: check and gates run in the kinefin-build digest written below, and flatpak pulls the kinefin-flatpak digest of build/flatpak/runtime-pins.conf. `required` still fails when it fails. The only job with `packages: write`, and only a push to main starts it: the event and the ref decide, not the `images` output, which a pull request's own changes.sh could set, and a skipped job that the output asked for fails `required`
   images:
     needs: changes
-    if: contains(fromJSON('["true", "maybe"]'), needs.changes.outputs.images)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(fromJSON('["true", "maybe"]'), needs.changes.outputs.images)
     permissions:
       contents: read
       packages: write
@@ -94,18 +89,14 @@ jobs:
     uses: ./.github/workflows/images.yml # zizmor: ignore[self-repository]
 
   check:
-    needs: [changes, images]
-    # `!cancelled()` lets it run after a skipped `images`; a failed `images` (or `changes`) still keeps it from starting, and `required` fails on that
-    if: >-
-      !cancelled() && needs.changes.result == 'success'
-      && contains(fromJSON('["success", "skipped"]'), needs.images.result)
-      && needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    needs: changes
+    # A failed `changes` keeps it from starting, and `required` fails on that
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
       packages: read
-      actions: write
     env:
       # The UI tests wait this many times longer: the runner is several times slower than a development machine
       KINEFIN_TEST_TIMEOUT_SCALE: 3
@@ -116,7 +107,8 @@ jobs:
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_NOHASHDIR: "1"
     container:
-      image: ghcr.io/the-beper/kinefin-build:fedora45
+      # By digest, not by the :fedora45 tag that images.yml moves: a CI result does not depend on when the image was last rebuilt. The container key reads no file and no env, so the digest is a literal here and in `gates`, and a test keeps the two equal. Bump both together in a reviewed commit, from the Digest line of the Images run on main
+      image: ghcr.io/the-beper/kinefin-build@sha256:323294b81624d101761c2b054ca335d3918a81544dfb854d22887d16508930ec
       # Without credentials the pull is anonymous, and ghcr answers 403 for a private image.
       credentials:
         username: ${{ github.actor }}
@@ -147,23 +139,12 @@ jobs:
           path: /buildtmp/ccache
           key: ccache-fedora45-${{ hashFiles('build/Containerfile') }}-${{ github.sha }}
 
-      # Every save adds an entry that nothing replaces: keep the two newest, or the 10 GB of the repository fill up and push out the other caches
-      - name: Prune the old compiler caches
-        continue-on-error: true
-        if: always() && github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -I build/ci/prune_caches.py ccache-fedora45- 2
-
   # What needs no build (format, cppcheck, metainfo, catalogs, the Python tests, the release simulation, REUSE) runs beside the build instead of before it
   gates:
-    needs: [changes, images]
+    needs: changes
     # As in `check`
-    if: >-
-      !cancelled() && needs.changes.result == 'success'
-      && contains(fromJSON('["success", "skipped"]'), needs.images.result)
-      && needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -172,7 +153,8 @@ jobs:
       # The release scripts' simulation runs when this pull request changes what it exercises, and on every other event
       KINEFIN_RELEASE_SIMULATION: ${{ needs.changes.outputs.release }}
     container:
-      image: ghcr.io/the-beper/kinefin-build:fedora45
+      # The digest of `check`
+      image: ghcr.io/the-beper/kinefin-build@sha256:323294b81624d101761c2b054ca335d3918a81544dfb854d22887d16508930ec
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -185,34 +167,26 @@ jobs:
         run: build/check.sh gates
 
   flatpak:
-    needs: [changes, images]
+    needs: changes
     # As in `check`
-    if: >-
-      !cancelled() && needs.changes.result == 'success'
-      && contains(fromJSON('["success", "skipped"]'), needs.images.result)
-      && needs.changes.outputs.packaging == 'true'
-    # Pinned runner image, as the release's build-flatpak: the same podman, flatpak and ostree.
+    if: needs.changes.outputs.packaging == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read
       # The flatpak image is private on ghcr: log podman into it with this token.
       packages: read
-      # Pruning the old Flatpak build states
-      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Pull the build image
+      # The script the release runs: it pulls the digest of flatpak_image_sha256 in build/flatpak/runtime-pins.conf, so this job tests the image that the release builds in on the same commit
+      - name: Pull the pinned build image
         env:
           GHCR_TOKEN: ${{ github.token }}
           GHCR_USER: ${{ github.actor }}
-        run: |
-          echo "$GHCR_TOKEN" | podman login ghcr.io -u "$GHCR_USER" --password-stdin
-          podman pull ghcr.io/the-beper/kinefin-flatpak:fedora45
-          podman tag ghcr.io/the-beper/kinefin-flatpak:fedora45 localhost/kinefin-flatpak:fedora45
+        run: build/release/pull-pinned-image.sh
 
       - name: Name the month of the cache
         id: month
@@ -250,13 +224,6 @@ jobs:
             ${{ runner.temp }}/flatpak-state/ccache
           key: flatpak-state-v1-${{ steps.month.outputs.value }}-${{ github.sha }}
 
-      - name: Prune the old Flatpak build states
-        continue-on-error: true
-        if: always() && github.event_name == 'push' && steps.build.conclusion != 'skipped'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -I build/ci/prune_caches.py flatpak-state-v1- 2
-
       - name: Smoke test (mandatory after packaging succeeds)
         run: build/flatpak/test-flatpak.sh dist/Kinefin-x86_64.flatpak
 
@@ -278,6 +245,32 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+
+  # The one job with `actions: write`, so that the build jobs, which run the tests and the Flatpak build, do not hold it. Every cache save adds an entry that nothing replaces: keep the two newest, or the 10 GB of the repository fill up and push out the other caches. A failed `check` or `flatpak` still prunes, and a cancelled run does not. The steps never fail the run, so this job is not in `required` (the release gate needs the whole run green)
+  prune-caches:
+    needs: [check, flatpak]
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prune the old compiler caches
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I build/ci/prune_caches.py ccache-fedora45- 2
+
+      - name: Prune the old Flatpak build states
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I build/ci/prune_caches.py flatpak-state-v1- 2
 
   repo-update:
     needs: [changes, flatpak]
@@ -318,7 +311,7 @@ jobs:
   required:
     if: always()
     needs: [changes, images, gates, check, flatpak, repo-update]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     env:

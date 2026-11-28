@@ -1825,7 +1825,7 @@ QImage kwinActiveWindowShot()
         || pixels.size() < qsizetype(stride) * height) {
         std::fprintf(stderr,
                      "KWin screenshot: unexpected image %dx%d, stride %d, format %d, %lld bytes\n",
-                     width, height, stride, int(format), qlonglong(pixels.size()));
+                     width, height, stride, int(format), static_cast<long long>(pixels.size()));
         return {};
     }
     return QImage(reinterpret_cast<const uchar *>(pixels.constData()), width, height, stride,
@@ -2474,7 +2474,7 @@ class QuickPlayStub : public QObject {
   public:
     struct Call {
         QString id;
-        qint64 resumeTicks;
+        qint64 resumeTicks = 0;
     };
     Q_INVOKABLE bool playItem(const QString &id, qint64 resumeTicks)
     {
@@ -2483,9 +2483,9 @@ class QuickPlayStub : public QObject {
     }
     struct StreamCall {
         QString id;
-        qint64 resumeTicks;
-        int audio;
-        int subtitle;
+        qint64 resumeTicks = 0;
+        int audio = 0;
+        int subtitle = 0;
     };
     Q_INVOKABLE bool playItemWithStreams(const QString &id, qint64 resumeTicks, int audio,
                                          int subtitle)
@@ -6680,6 +6680,7 @@ class TestUiPages : public QObject {
         QTRY_VERIFY(list->hasActiveFocus());
         QCOMPARE(list->property("currentIndex").toInt(), -1);
         QVERIFY(row);
+        // cppcheck-suppress nullPointer ; QVERIFY returns on failure, which cppcheck's Qt library models as an expression with no return
         QVERIFY(!row->property("highlighted").toBool());
         Kinefin::RemoteInputServer input(QString(), QStringLiteral("test"));
         input.setWindow(ui.window);
@@ -9825,11 +9826,11 @@ class TestUiPages : public QObject {
         QVERIFY(buildState(ui, QStringLiteral("home")));
         QTRY_VERIFY(!ui.controller.libraries().isEmpty());
         const struct {
-            const char *label;
-            Qt::Key key;
-            const char *root;
-            const char *page;
-            int index;
+            const char *label = nullptr;
+            Qt::Key key = Qt::Key_unknown;
+            const char *root = nullptr;
+            const char *page = nullptr;
+            int index = 0;
         } tabs[] = {{"Favorites", Qt::Key_4, "favorites", "favoritesPage", 3},
                     {"Playlists", Qt::Key_5, "playlists", "playlistsPage", 4}};
         for (const auto &tab : tabs) {
@@ -16167,6 +16168,7 @@ class TestUiPages : public QObject {
                 again = footer.at(i);
         }
         QVERIFY(again);
+        // cppcheck-suppress nullPointer ; QVERIFY returns on failure, which cppcheck's Qt library models as an expression with no return
         QVERIFY(again->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(again, "trigger"));
         QCOMPARE(cast.searches, 2);
@@ -20180,8 +20182,8 @@ class TestUiPages : public QObject {
         QVERIFY(ui.load());
         QVERIFY(buildState(ui, QStringLiteral("home")));
         const struct {
-            Qt::Key key;
-            const char *root;
+            Qt::Key key = Qt::Key_unknown;
+            const char *root = nullptr;
         } all[] = {{Qt::Key_2, "movies"},    {Qt::Key_3, "tvshows"},   {Qt::Key_4, "favorites"},
                    {Qt::Key_5, "playlists"}, {Qt::Key_6, "downloads"}, {Qt::Key_1, "home"}};
         for (const auto &step : all) {
@@ -20196,8 +20198,8 @@ class TestUiPages : public QObject {
                                   QStringLiteral("Favorites"), QStringLiteral("Playlists"),
                                   QStringLiteral("Downloads")}));
         const struct {
-            Qt::Key key;
-            const char *root;
+            Qt::Key key = Qt::Key_unknown;
+            const char *root = nullptr;
         } fewer[] = {{Qt::Key_2, "tvshows"},
                      {Qt::Key_3, "favorites"},
                      {Qt::Key_4, "playlists"},
@@ -23805,13 +23807,13 @@ class TestUiPages : public QObject {
         const QSize low(1000, ui.window->minimumHeight());
         const QSize narrow(ui.window->property("compactLimit").toInt() - 40, 900);
         const struct {
-            const char *name;
+            const char *name = nullptr;
             QSize from;
-            bool fromCompact;
-            bool fromCorner;
+            bool fromCompact = false;
+            bool fromCorner = false;
             QSize to;
-            bool toCompact;
-            bool toCorner;
+            bool toCompact = false;
+            bool toCorner = false;
         } changes[] = {{"labelled to compact", tall, false, false, low, true, false},
                        {"compact to labelled", low, true, false, tall, false, false},
                        {"rail to corner button", tall, false, false, narrow, false, true},

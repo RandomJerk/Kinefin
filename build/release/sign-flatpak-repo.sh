@@ -82,12 +82,14 @@ if [ "$mode" = --check ]; then
     read_refs "$refs"
     [ "$base" = "$EXPECT_BASE_SHA" ] || bad_input "refs.txt says the build started from $base, not from $EXPECT_BASE_SHA"
 
-    # gh-pages must be where the build left it, before the key is touched (the publish job checks again before it pushes)
-    heads=$(git ls-remote --heads "$remote" gh-pages | cut -f1)
-    if [ "$base" = - ]; then
-        [ -z "$heads" ] || stale "the build saw no gh-pages, but it exists now ($heads)"
-    else
-        [ "$heads" = "$base" ] || stale "gh-pages is $heads, the build started from $base"
+    # gh-pages must be where the build left it, before the key is touched (the publish job checks again before it pushes). A candidate has no base and gh-pages, which exists, is not its base
+    if [ "$branch" = stable ]; then
+        heads=$(git ls-remote --heads "$remote" gh-pages | cut -f1)
+        if [ "$base" = - ]; then
+            [ -z "$heads" ] || stale "the build saw no gh-pages, but it exists now ($heads)"
+        else
+            [ "$heads" = "$base" ] || stale "gh-pages is $heads, the build started from $base"
+        fi
     fi
 
     tar_safe "$prepared" site
@@ -189,7 +191,7 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd)
 repo=$work/repo
 [ -f "$work/sign-list.txt" ] && [ -d "$repo/objects" ] || bad_input "$work is not the output of --unpack"
-[ -n "$secret" ] || bad_input "the secret FLATPAK_GPG_PRIVATE_KEY is empty or not available to this job (see CONTRIBUTING.md, Releasing)"
+[ -n "$secret" ] || bad_input "the secret FLATPAK_GPG_PRIVATE_KEY is empty or not available to this job (see build/release/README.md, One-time setup)"
 
 # The keyring: in memory when there is a tmpfs, so that nothing of the key is left on a disk when the job ends
 if [ -d /dev/shm ] && [ -w /dev/shm ]; then

@@ -12,8 +12,8 @@ import unittest
 from pathlib import Path
 
 
-SOURCE = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SOURCE / "tests"))
+SOURCE = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(SOURCE / "tests/tooling"))
 from release_skeleton import reset_to_skeleton  # noqa: E402
 
 APP_ID = "io.github.the_beper.Kinefin"
@@ -39,8 +39,10 @@ class FlathubManifestTest(unittest.TestCase):
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.name", "Kinefin release test")
         self.git("config", "user.email", "release-test@example.invalid")
+        notes = Path(temp.name) / "notes.txt"
+        notes.write_text("Notes of 0.0.2.\n", encoding="utf-8")
         result = subprocess.run(
-            [str(self.root / "build/release/version-bump.sh"), "--date", "2026-11-11", "0.0.2"],
+            [str(self.root / "build/release/version-bump.sh"), "--date", "2026-11-11", "--notes", str(notes), "0.0.2"],
             cwd=self.root, text=True, capture_output=True, timeout=10, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -96,6 +98,17 @@ class FlathubManifestTest(unittest.TestCase):
                 result = self.run_prepare(tag)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertFalse(self.output.exists())
+
+    def test_release_candidate_tags_are_refused(self) -> None:
+        # Flathub gets stable versions only, even for a candidate tag on the checked-out commit
+        self.git("tag", "v0.0.2-rc.1")
+        for flags in ((), ("--dry-run",)):
+            with self.subTest(flags=flags):
+                result = self.run_prepare(*flags, "v0.0.2-rc.1")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("a release candidate is not submitted to Flathub", result.stderr)
+                self.assertFalse((self.root / "dist/flathub/v0.0.2-rc.1").exists())
 
     def test_tag_must_point_to_head(self) -> None:
         self.git("commit", "--allow-empty", "-qm", "Unrelated later commit")

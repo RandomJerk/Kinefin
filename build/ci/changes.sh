@@ -19,7 +19,7 @@ is_doc() {
 # Packaging inputs: every source that can change the build artifact, including C++ and headers, dependencies, shell scripts, resources, translation catalogs and CI/configuration.
 is_packaging() {
     case $1 in
-        build/* | .github/* | CMakeLists.txt | */CMakeLists.txt | src/* | data/* | po/* | REUSE.toml | LICENSES/*) return 0 ;;
+        build/* | .github/* | cmake/* | CMakeLists.txt | */CMakeLists.txt | src/* | data/* | po/* | REUSE.toml | LICENSES/*) return 0 ;;
     esac
     return 1
 }
@@ -32,7 +32,7 @@ is_release() {
     return 1
 }
 
-# The paths that make ci.yml publish the build images (images.yml) on a push to main: the jobs that run in those images wait for that
+# The paths that make ci.yml publish the build images (images.yml) on a push to main: the images are published for the next pin bump, and no job waits for them
 is_image_input() {
     case $1 in
         build/Containerfile | build/flatpak/Containerfile | .github/workflows/images.yml) return 0 ;;

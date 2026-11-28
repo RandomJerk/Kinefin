@@ -4,14 +4,17 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import posixpath
 import re
 import shlex
+import subprocess
+import tempfile
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
 CI = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 RELEASE_DIR = ROOT / "build/release"
@@ -21,7 +24,11 @@ JOBS = ["validate", "ci-gate", "build-flatpak", "prepare-flatpak", "check-flatpa
 SECRETS = re.compile(r"\bsecrets\b")
 # Every way the workflow token (or the one of the environment) can be named; GHCR_TOKEN is what build-flatpak calls it for podman
 TOKENS = re.compile(r"\bGH_TOKEN\b|\bGITHUB_TOKEN\b|\bgithub\.token\b|\bgithub\[\s*['\"]token['\"]\s*\]")
-GH_TOKEN_JOBS = ("ci-gate", "prepare-flatpak", "verify", "publish")
+GH_TOKEN_JOBS = ("ci-gate", "prepare-flatpak", "sign-flatpak", "verify", "publish")
+# The jobs that run a release script or the Flatpak build: each takes the Flatpak branch of the run from validate
+BRANCH_JOBS = ("build-flatpak", "prepare-flatpak", "check-flatpak", "sign-flatpak", "finish-flatpak", "check-bundle")
+STABLE = "needs.validate.outputs.branch == 'stable'"
+FLATHUB_CONDITION = "github.event_name == 'push' && steps.check.outputs.branch == 'stable'"
 
 # The jobs and the output each EXPECT_* variable of the scripts comes from: a pin read from the wrong job is a pin that does not pin
 EXPECT_SOURCES = {
@@ -97,6 +104,11 @@ def outputs_of(job: str) -> set[str]:
     return set(re.findall(r"^      (\w+):", block.group(1), flags=re.MULTILINE)) if block else set()
 
 
+def job_env_of(job: str) -> dict[str, str]:
+    block = re.search(r"^    env:\n((?:      .*\n)+)", job, flags=re.MULTILINE)
+    return dict(re.findall(r"^      ([A-Za-z_][A-Za-z0-9_]*): (.*)$", block.group(1), flags=re.MULTILINE)) if block else {}
+
+
 def steps_of(job: str) -> list[str]:
     return re.split(r"^      - ", job, flags=re.MULTILINE)[1:]
 
@@ -122,6 +134,30 @@ def with_of(step: str) -> dict[str, str]:
     return dict(re.findall(r"^          ([a-z-]+): (.*)$", block.group(1), flags=re.MULTILINE)) if block else {}
 
 
+def condition_of(step: str) -> str | None:
+    match = re.search(r"^        if: (.*)$", normalised(step), flags=re.MULTILINE)
+    return match.group(1) if match else None
+
+
+def step_named(job: str, name: str) -> str:
+    found = [step for step in steps_of(job) if re.search(rf"^        name: {re.escape(name)}$", normalised(step), flags=re.MULTILINE)]
+    if len(found) != 1:
+        raise AssertionError(f"{len(found)} steps are named {name!r}")
+    return found[0]
+
+
+def needs_closure(jobs: dict[str, str], name: str) -> set[str]:
+    """Every job that must have run before a job, through any chain of needs."""
+    seen: set[str] = set()
+    pending = list(needs_of(jobs[name]))
+    while pending:
+        current = pending.pop()
+        if current not in seen:
+            seen.add(current)
+            pending.extend(needs_of(jobs[current]))
+    return seen
+
+
 def artifact_steps(job: str, kind: str) -> list[dict[str, str]]:
     """The `with:` of every actions/<kind>-artifact step of a job."""
     return [with_of(step) for step in steps_of(job) if re.search(rf"uses: actions/{kind}-artifact@", step)]
@@ -135,6 +171,16 @@ def artifact_names(job: str, kind: str) -> list[str]:
         else:
             names.append(options["name"])
     return sorted(names)
+
+
+def concurrency_group(event: str, ref_name: str) -> str:
+    """The concurrency group release.yml gives a run of this event and ref name. The expression is evaluated with Python's and/or, which return an operand the way GitHub's && and || do."""
+    expression = re.search(r"(?m)^concurrency:\n  group: \$\{\{ (.*) \}\}\n  cancel-in-progress: false$", WORKFLOW).group(1)
+    python = expression.replace("github.event_name", "event").replace("&&", " and ").replace("||", " or ")
+    python = re.sub(r"contains\(github\.ref_name, ('[^']*')\)", r"(\1 in ref_name)", python)
+    if "github." in python:
+        raise AssertionError(f"the group expression reads something this test does not model: {expression}")
+    return eval(python, {"__builtins__": {}}, {"event": event, "ref_name": ref_name})
 
 
 def usage_of(script: str) -> tuple[dict[str | None, list[str]], dict[str | None, set[str]]]:
@@ -247,6 +293,104 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         for name in ("validate", "ci-gate", "build-flatpak", "prepare-flatpak", "check-flatpak"):
             self.assertIn(name, needs)
 
+    def test_ci_gate_checks_the_signing_environment_before_waiting(self) -> None:
+        job = self.jobs["ci-gate"]
+        steps = steps_of(job)
+        check = step_named(job, "Check the protection of release-signing")
+        wait = step_named(job, "Wait for the CI run of this commit on main")
+        self.assertEqual(run_of(check).strip(), "python3 -I build/release/check_signing_env.py")
+        # The token is the only variable: the script reads the repository from the runner's own GITHUB_REPOSITORY
+        self.assertEqual(env_of(check), {"GH_TOKEN": "${{ github.token }}"})
+        # No condition: a tag push and a manual run both check it
+        self.assertIsNone(condition_of(check))
+        self.assertEqual(condition_of(wait), "github.event_name == 'push'")
+        # The checkout, the check, then the wait: the check comes first of the two that read GitHub
+        self.assertIn("uses: actions/checkout@", steps[0])
+        self.assertEqual(steps.index(check), 1)
+        self.assertEqual(steps.index(wait), 2)
+        # sign-flatpak needs ci-gate (test_sign_flatpak_waits_for_every_check), so a failed check keeps the key from being offered for approval
+        self.assertIn("ci-gate", needs_of(self.jobs["sign-flatpak"]))
+        self.assertTrue((RELEASE_DIR / "check_signing_env.py").is_file())
+
+    def test_sign_flatpak_checks_the_signing_environment_again_before_it_holds_the_key(self) -> None:
+        job = self.jobs["sign-flatpak"]
+        steps = steps_of(job)
+        check = step_named(job, "Check the protection of release-signing")
+        # the same script and the same token as the check of ci-gate, which stays
+        gate = step_named(self.jobs["ci-gate"], "Check the protection of release-signing")
+        self.assertEqual(run_of(check).strip(), "python3 -I build/release/check_signing_env.py")
+        self.assertEqual(run_of(check), run_of(gate))
+        self.assertEqual(env_of(check), {"GH_TOKEN": "${{ github.token }}"})
+        self.assertIsNone(condition_of(check))
+        # first after the checkout: nothing is installed, downloaded or unpacked before it, and it is long before the step with the key
+        self.assertIn("uses: actions/checkout@", steps[0])
+        self.assertEqual(steps.index(check), 1)
+        holder = next(step for step in steps if SECRETS.search(step))
+        self.assertLess(steps.index(check), steps.index(holder))
+        # the token is the check's alone, not the job's and not the step with the key
+        self.assertNotIn("GH_TOKEN", job_env_of(job))
+        self.assertNotIn("GH_TOKEN", env_of(holder))
+
+    def test_manual_run_has_no_inputs_and_its_own_concurrency_group(self) -> None:
+        triggers = without_comments(WORKFLOW.split("\non:\n", 1)[1].split("\npermissions:", 1)[0])
+        self.assertEqual(re.findall(r"^  ([a-z_]+):", triggers, flags=re.MULTILINE), ["push", "workflow_dispatch"])
+        self.assertRegex(triggers, r"(?m)^  push:\n    tags: \[\"v\*\"\]\n  workflow_dispatch:$")
+        # No input exists, so nothing a person types can reach a shell, a path or a ref
+        self.assertIsNone(re.search(r"\binputs\b", without_comments(WORKFLOW)))
+        # A pending run is replaced by the next one of its group, and nothing is cancelled once it runs
+        self.assertRegex(WORKFLOW, r"(?m)^concurrency:\n  group: \$\{\{ [^\n]* \}\}\n  cancel-in-progress: false$")
+
+    def test_a_candidate_a_release_and_a_manual_run_never_share_a_concurrency_group(self) -> None:
+        stable = concurrency_group("push", "v0.9.7")
+        self.assertEqual(stable, "release")
+        self.assertEqual(concurrency_group("push", "v1.0.0"), stable)
+        candidate = concurrency_group("push", "v0.9.7-rc.1")
+        self.assertEqual(concurrency_group("push", "v1.0.0-rc.12"), candidate)
+        manual = concurrency_group("workflow_dispatch", "main")
+        # a manual run from a tag of the repository is still a manual run
+        self.assertEqual(concurrency_group("workflow_dispatch", "v0.9.7-rc.1"), manual)
+        self.assertEqual(concurrency_group("workflow_dispatch", "v0.9.7"), manual)
+        self.assertEqual(len({stable, candidate, manual}), 3)
+
+    def test_manual_run_never_reaches_signing(self) -> None:
+        push = "github.event_name == 'push'"
+        self.assertRegex(self.jobs["sign-flatpak"], rf"(?m)^    if: {re.escape(push)}$")
+        reached_before_signing = {"validate", "ci-gate", "build-flatpak", "prepare-flatpak", "check-flatpak"}
+        for name in JOBS:
+            with self.subTest(job=name):
+                if name in reached_before_signing | {"sign-flatpak"}:
+                    continue
+                # finish, check-bundle, attest, verify and publish are skipped through their needs, whatever their own conditions
+                self.assertIn("sign-flatpak", needs_closure(self.jobs, name))
+                self.assertNotRegex(self.jobs[name], r"(?m)^    if: .*\b(?:always|failure|cancelled)\(")
+        for name in reached_before_signing:
+            with self.subTest(job=name):
+                job = self.jobs[name]
+                self.assertNotIn("environment:", job)
+                self.assertIsNone(SECRETS.search(job))
+                self.assertEqual({value for value in permissions_of(job).values()}, {"read"})
+                self.assertNotRegex(job, r"(?m)^    if: ")
+        self.assertRegex(WORKFLOW.split("\non:\n", 1)[0], r"(?m)^# A manual run \(Actions, Release, Run workflow, no input\) .*never signs or publishes")
+
+    def test_tag_checks_run_only_on_a_tag_push(self) -> None:
+        push = "github.event_name == 'push'"
+        validate = self.jobs["validate"]
+        self.assertEqual(condition_of(step_named(validate, "Check tag, CMake, AppStream and main ancestry")), push)
+        # A manual run has no tag: it reads the version and the branch of the sources, checked against themselves, and passes them on as the tag run does
+        current = step_named(validate, "Read the version of the sources")
+        self.assertEqual(condition_of(current), "github.event_name == 'workflow_dispatch'")
+        self.assertIn("id: current", normalised(current))
+        self.assertEqual(run_of(current).strip(), 'python3 -I build/release/verify_release.py --current --outputs >> "$GITHUB_OUTPUT"')
+        self.assertIn("version: ${{ steps.check.outputs.version || steps.current.outputs.version }}", validate)
+        # Nothing a manual run reaches names the tag, which would be a branch there
+        wait = step_named(self.jobs["ci-gate"], "Wait for the CI run of this commit on main")
+        self.assertEqual(condition_of(wait), push)
+        for name in ("validate", "ci-gate", "build-flatpak", "prepare-flatpak", "check-flatpak"):
+            for step in steps_of(self.jobs[name]):
+                with self.subTest(job=name, step=step.splitlines()[0]):
+                    if "ref_name" in step or "RELEASE_TAG" in step:
+                        self.assertTrue(condition_of(step).startswith(push), condition_of(step))
+
     def test_sign_flatpak_takes_the_checked_repository_by_id_and_cleans_up_always(self) -> None:
         job = self.jobs["sign-flatpak"]
         downloads = artifact_steps(job, "download")
@@ -297,7 +441,10 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
 
     def test_job_permissions_are_as_small_as_designed(self) -> None:
         self.assertEqual(permissions_of(self.jobs["build-flatpak"]), {"contents": "read", "packages": "read"})
-        for name in ("prepare-flatpak", "check-flatpak", "sign-flatpak", "finish-flatpak", "check-bundle"):
+        # the environment check reads the environment and its deployment policies, as in ci-gate
+        self.assertEqual(permissions_of(self.jobs["sign-flatpak"]), permissions_of(self.jobs["ci-gate"]))
+        self.assertEqual(permissions_of(self.jobs["sign-flatpak"]), {"contents": "read", "actions": "read"})
+        for name in ("prepare-flatpak", "check-flatpak", "finish-flatpak", "check-bundle"):
             with self.subTest(job=name):
                 self.assertEqual(permissions_of(self.jobs[name]), {"contents": "read"})
 
@@ -325,7 +472,7 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         self.assertNotIn("GITHUB_ENV", job)
         self.assertNotIn("GITHUB_PATH", job)
         self.assertNotIn("actions/attest@", job)
-        self.assertEqual(set(needs_of(job)), {"build-flatpak", "finish-flatpak"})
+        self.assertEqual(set(needs_of(job)), {"validate", "build-flatpak", "finish-flatpak"})
         self.assertEqual(job.count("check-flatpak-bundle.sh"), 1)
         # nothing reads what it produces
         for name, other in self.jobs.items():
@@ -420,9 +567,10 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         job = self.jobs["publish"]
         self.assertEqual(set(needs_of(job)), {"validate", "ci-gate", "build-flatpak", "finish-flatpak", "check-bundle", "verify"})
         self.assertIn("name: flatpak-site\n          path: flatpak-site", job)
-        self.assertIn("SITE_TAR: flatpak-site/site.tar", job)
-        self.assertIn("EXPECT_SITE_SHA256: ${{ needs.finish-flatpak.outputs.site_sha256 }}", job)
-        self.assertIn("SITE_BASE_SHA: ${{ needs.finish-flatpak.outputs.base_sha }}", job)
+        env = env_of(step_named(job, "Publish only after verifying both uploaded assets"))
+        self.assertEqual(env["SITE_TAR"], "${{ " + STABLE + " && 'flatpak-site/site.tar' || '' }}")
+        self.assertEqual(env["EXPECT_SITE_SHA256"], "${{ " + STABLE + " && needs.finish-flatpak.outputs.site_sha256 || '' }}")
+        self.assertEqual(env["SITE_BASE_SHA"], "${{ " + STABLE + " && needs.finish-flatpak.outputs.base_sha || '' }}")
         self.assertIn("GH_TOKEN: ${{ github.token }}", job)
         self.assertIn('python3 -I build/release/publish_release.py "$RELEASE_TAG" release-assets', job)
         self.assertGreaterEqual(int(re.search(r"timeout-minutes: (\d+)", job).group(1)), 25)
@@ -434,7 +582,7 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
 
     def test_validate_refuses_a_tag_older_than_the_newest(self) -> None:
         job = self.jobs["validate"]
-        self.assertIn('python3 -I build/release/verify_release.py "$RELEASE_TAG" --require-newest', job)
+        self.assertIn('python3 -I build/release/verify_release.py "$RELEASE_TAG" --require-newest --outputs >> "$GITHUB_OUTPUT"', job)
         self.assertIn("fetch-depth: 0", job)
         self.assertIn("fetch-tags: true", job)
 
@@ -447,6 +595,69 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         for output in ("image_digest", "commits_sha256", "refs_sha256"):
             self.assertIn(f"      {output}: ${{{{ steps.", job)
         self.assertNotIn("sign-flatpak-repo.sh", job)
+
+    def test_validate_outputs_the_version_and_the_flatpak_branch_the_verifier_prints(self) -> None:
+        validate = self.jobs["validate"]
+        self.assertEqual(outputs_of(validate), {"version", "branch"})
+        self.assertIn("branch: ${{ steps.check.outputs.branch || steps.current.outputs.branch }}", validate)
+        run = run_of(step_named(validate, "Check tag, CMake, AppStream and main ancestry"))
+        # The verifier owns the grammar: the version is the CMake core (X.Y.Z, also for a candidate), not the tag without its v, and the branch is stable or beta
+        self.assertIn('python3 -I build/release/verify_release.py "$RELEASE_TAG" --require-newest --outputs >> "$GITHUB_OUTPUT"', run)
+        self.assertNotIn("RELEASE_TAG#v", run)
+        self.assertNotIn("echo \"version=", run)
+
+    def test_every_job_that_runs_a_release_script_takes_the_branch_from_validate(self) -> None:
+        running = {name for name, job in self.jobs.items() if any(script in SHELL_SCRIPTS for script, *_ in calls_in(job))}
+        self.assertEqual(running | {"build-flatpak"}, set(BRANCH_JOBS))
+        for name, job in self.jobs.items():
+            with self.subTest(job=name):
+                if name in BRANCH_JOBS:
+                    self.assertIn("validate", needs_of(job))
+                    self.assertEqual(job_env_of(job), {"KINEFIN_FLATPAK_BRANCH": "${{ needs.validate.outputs.branch }}"})
+                else:
+                    self.assertNotIn("KINEFIN_FLATPAK_BRANCH", job)
+        # a step of the job could override it, which would split the jobs of a run over two branches
+        for name in BRANCH_JOBS:
+            for step in steps_of(self.jobs[name]):
+                self.assertNotIn("KINEFIN_FLATPAK_BRANCH", env_of(step), name)
+
+    def test_the_flathub_steps_run_only_for_a_release(self) -> None:
+        validate = self.jobs["validate"]
+        for name in ("Prepare commit-pinned Flathub manifest", "Verify generated Flathub sources", "Verify generated Flathub permissions"):
+            with self.subTest(step=name):
+                self.assertEqual(condition_of(step_named(validate, name)), FLATHUB_CONDITION)
+        manifest = [step for step in steps_of(validate) if with_of(step).get("name") == "flathub-manifest"]
+        self.assertEqual([condition_of(step) for step in manifest], [FLATHUB_CONDITION])
+        # The tag checks and the version of the sources run for every kind of run
+        self.assertEqual(condition_of(step_named(validate, "Check tag, CMake, AppStream and main ancestry")), "github.event_name == 'push'")
+
+    def test_a_candidate_is_built_on_an_empty_folder_and_never_reads_gh_pages(self) -> None:
+        fetch = run_of(step_named(self.jobs["build-flatpak"], "Fetch the published repository"))
+        beta = fetch.index('[ "$KINEFIN_FLATPAK_BRANCH" = beta ]')
+        self.assertLess(beta, fetch.index("git ls-remote"))
+        self.assertLess(beta, fetch.index("git clone"))
+        candidate = fetch[beta:fetch.index("else")]
+        self.assertIn("mkdir dist/pages", candidate)
+        self.assertNotIn("git", candidate)
+        # the build gets the folder either way, and the branch through the job environment
+        self.assertIn('KINEFIN_FLATPAK_REPO="$PWD/dist/pages/repo" build/flatpak/build-flatpak.sh', self.jobs["build-flatpak"])
+
+    def test_only_a_release_has_a_site_archive_to_upload_download_and_publish(self) -> None:
+        uploads = [step for step in steps_of(self.jobs["finish-flatpak"]) if with_of(step).get("name") == "flatpak-site"]
+        self.assertEqual([condition_of(step) for step in uploads], [STABLE])
+        downloads = [step for step in steps_of(self.jobs["publish"]) if with_of(step).get("name") == "flatpak-site"]
+        self.assertEqual([condition_of(step) for step in downloads], [STABLE])
+        # the bundle and its assets are for every run
+        for name, job in (("finish-flatpak", "asset-flatpak"), ("publish", "release-assets")):
+            for step in steps_of(self.jobs[name]):
+                if with_of(step).get("name") == job:
+                    self.assertIsNone(condition_of(step), job)
+        # a candidate's job gets no site input at all: each is empty unless the run is a release
+        env = env_of(step_named(self.jobs["publish"], "Publish only after verifying both uploaded assets"))
+        for variable in ("SITE_TAR", "EXPECT_SITE_SHA256", "SITE_BASE_SHA"):
+            with self.subTest(variable=variable):
+                self.assertTrue(env[variable].startswith("${{ " + STABLE + " && "), env[variable])
+                self.assertTrue(env[variable].endswith(" || '' }}"), env[variable])
 
     def test_untrusted_context_never_reaches_a_shell(self) -> None:
         for name, job in self.jobs.items():
@@ -466,6 +677,134 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         runs = [line.strip() for step in steps_of(job) for line in run_of(step).splitlines()]
         self.assertIn("/bin/sh build/release/simulate.sh", runs)
         self.assertNotIn("build/release/simulate.sh", runs)
+
+
+def source_lib(snippet: str, branch: str | None, directory: str = "/nonexistent") -> subprocess.CompletedProcess[str]:
+    """Runs a snippet of shell after sourcing flatpak-lib.sh, the way the release scripts do (set -eu, $me and $tmp set first); branch None leaves KINEFIN_FLATPAK_BRANCH unset."""
+    environment = {"PATH": os.environ["PATH"], "LC_ALL": "C"}
+    if branch is not None:
+        environment["KINEFIN_FLATPAK_BRANCH"] = branch
+    script = f'set -eu; me=test; tmp={directory}; . "{RELEASE_DIR}/flatpak-lib.sh"; {snippet}'
+    return subprocess.run(["sh", "-c", script], env=environment, capture_output=True, text=True, check=False)
+
+
+class FlatpakBranchTest(unittest.TestCase):
+    """flatpak-lib.sh derives the app ref of a run from KINEFIN_FLATPAK_BRANCH, so a run of one branch refuses the ref of the other."""
+
+    APP = "app/io.github.the_beper.Kinefin/x86_64/"
+
+    def test_the_ref_follows_the_branch_and_stable_is_the_default(self) -> None:
+        for branch, wanted in ((None, "stable"), ("stable", "stable"), ("beta", "beta")):
+            with self.subTest(branch=branch):
+                result = source_lib('printf "%s\\n%s\\n%s\\n" "$branch" "$app_ref" "$app_ref_re"', branch)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                found, ref, pattern = result.stdout.splitlines()
+                self.assertEqual((found, ref), (wanted, self.APP + wanted))
+                # the pattern of the ref for grep -E matches that ref only
+                self.assertRegex(ref, pattern)
+                self.assertIsNone(re.fullmatch(pattern, self.APP + ("beta" if wanted == "stable" else "stable")))
+                self.assertIsNone(re.fullmatch(pattern, ref.replace(".", "x")))
+
+    def test_any_other_value_is_refused_and_so_is_an_empty_one(self) -> None:
+        for branch in ("", "nightly", "Stable", "beta ", "stable/beta", "../stable"):
+            with self.subTest(branch=branch):
+                result = source_lib("echo reached", branch)
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn("reached", result.stdout)
+                self.assertIn("KINEFIN_FLATPAK_BRANCH must be stable or beta", result.stderr)
+
+    def test_the_smoke_test_refuses_an_empty_or_unknown_branch_before_it_starts_anything(self) -> None:
+        script = ROOT / "build/flatpak/test-flatpak.sh"
+        self.assertIn("${KINEFIN_FLATPAK_BRANCH-stable}", script.read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as directory:
+            # A podman that always fails: a branch that passes the check stops at the rootless test, never at a container
+            fake = Path(directory, "podman")
+            fake.write_text("#!/bin/sh\nexit 1\n", encoding="ascii")
+            fake.chmod(0o755)
+            for branch, refused in (("", True), ("nightly", True), ("Stable", True), ("stable", False), ("beta", False)):
+                with self.subTest(branch=branch):
+                    environment = {"PATH": directory + os.pathsep + os.environ["PATH"], "LC_ALL": "C", "KINEFIN_FLATPAK_BRANCH": branch}
+                    result = subprocess.run(["sh", str(script), "bundle.flatpak"], env=environment, capture_output=True, text=True, check=False, timeout=60)
+                    self.assertNotEqual(result.returncode, 0)
+                    if refused:
+                        self.assertIn(f"KINEFIN_FLATPAK_BRANCH must be stable or beta, not '{branch}'", result.stderr)
+                    else:
+                        self.assertNotIn("must be stable or beta", result.stderr)
+
+    def refs_file(self, directory: str, base: str, *refs: str) -> str:
+        path = Path(directory, "refs.txt")
+        lines = [f"base\t{base}"] + [f"{ref}\t{'a' * 64}\t-" for ref in refs]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return str(path)
+
+    def test_the_refs_of_the_build_must_be_of_the_branch_of_the_run(self) -> None:
+        base = "b" * 40
+        with tempfile.TemporaryDirectory() as directory:
+            for branch, ref, base_line, accepted in (
+                ("stable", "stable", "-", True), ("stable", "stable", base, True), ("stable", "beta", "-", False),
+                ("beta", "beta", "-", True), ("beta", "stable", "-", False),
+                # a candidate is built on no published repository
+                ("beta", "beta", base, False),
+            ):
+                with self.subTest(branch=branch, ref=ref, base=base_line):
+                    refs = self.refs_file(directory, base_line, self.APP + ref)
+                    result = source_lib(f'read_refs "{refs}"; cat "$tmp/ref.names"', branch, directory)
+                    if accepted:
+                        self.assertEqual((result.returncode, result.stdout), (0, self.APP + ref + "\n"), result.stderr)
+                    else:
+                        self.assertEqual(result.returncode, 2)
+                        self.assertRegex(result.stderr, "bad ref|has a base")
+
+    def read_signlist(self, directory: str, branch: str, *refs: str) -> subprocess.CompletedProcess[str]:
+        path = Path(directory, "sign-list.txt")
+        path.write_text("".join(f"{ref}\t{'c' * 64}\n" for ref in refs), encoding="utf-8")
+        return source_lib(f'read_signlist "{path}"; cat "$tmp/sign.refs"', branch, directory)
+
+    def test_the_sign_list_may_name_the_ref_of_the_branch_and_nothing_of_the_other(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            for branch, other in (("stable", "beta"), ("beta", "stable")):
+                with self.subTest(branch=branch):
+                    result = self.read_signlist(directory, branch, self.APP + branch)
+                    self.assertEqual((result.returncode, result.stdout), (0, self.APP + branch + "\n"), result.stderr)
+                with self.subTest(branch=branch, ref=other):
+                    result = self.read_signlist(directory, branch, self.APP + other)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("sign list: bad ref", result.stderr)
+
+    def test_a_release_may_sign_the_appstream_refs_and_a_candidate_signs_its_app_ref_alone(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            for branch, appstream_refused in (("stable", False), ("beta", True)):
+                app = self.APP + branch
+                for appstream in (("appstream/x86_64",), ("appstream2/x86_64",), ("appstream/x86_64", "appstream2/x86_64")):
+                    with self.subTest(branch=branch, appstream=appstream):
+                        result = self.read_signlist(directory, branch, app, *appstream)
+                        if appstream_refused:
+                            self.assertEqual(result.returncode, 2)
+                            self.assertIn(f"sign list: bad ref '{appstream[0]}'", result.stderr)
+                        else:
+                            self.assertEqual((result.returncode, result.stdout), (0, "\n".join((app, *appstream)) + "\n"), result.stderr)
+                # a pattern of the appstream refs that is not the exact name stays refused on either branch
+                for ref in ("appstream3/x86_64", "appstream/aarch64", "appstream/x86_64/extra", "xappstream/x86_64"):
+                    with self.subTest(branch=branch, ref=ref):
+                        result = self.read_signlist(directory, branch, app, ref)
+                        self.assertEqual(result.returncode, 2)
+                        self.assertIn(f"sign list: bad ref '{ref}'", result.stderr)
+
+    def test_no_script_names_the_stable_ref_by_itself(self) -> None:
+        for script in ("flatpak-lib.sh", "export-flatpak-commits.sh", "prepare-flatpak-repo.sh", "sign-flatpak-repo.sh",
+                       "finish-flatpak-repo.sh", "check-flatpak-bundle.sh"):
+            with self.subTest(script=script):
+                text = without_comments((RELEASE_DIR / script).read_text(encoding="utf-8"))
+                self.assertNotRegex(text, r"x86_64/stable|x86_64/beta")
+        build = (ROOT / "build/flatpak/build-flatpak.sh").read_text(encoding="utf-8")
+        self.assertIn('--default-branch="$branch"', build)
+        self.assertIn('"$id" "$branch"', build)
+        self.assertIn("-e KINEFIN_FLATPAK_BRANCH", build)
+        self.assertNotRegex(without_comments(build), r"--default-branch=stable|\"\$id\" stable")
+        finish = (RELEASE_DIR / "finish-flatpak-repo.sh").read_text(encoding="utf-8")
+        self.assertIn('"$app_id" "$branch" >', finish)
+        # the site archive is made for the stable branch only
+        self.assertRegex(finish, r'if \[ "\$branch" = stable \]; then\n    tar [^\n]*site\.tar')
 
 
 if __name__ == "__main__":

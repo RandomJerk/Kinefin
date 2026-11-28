@@ -59,7 +59,7 @@ def own_properties(text: str, start: int) -> str:
     return "".join(kept)
 
 
-class PlanningConsistency(unittest.TestCase):
+class RepoConsistency(unittest.TestCase):
     def test_mpris_and_sandbox_scope(self) -> None:
         manifest = content("build/flatpak/io.github.the_beper.Kinefin.yml")
         self.assertNotIn("--system-talk-name", manifest)
@@ -149,9 +149,9 @@ class PlanningConsistency(unittest.TestCase):
         scripts = (
             "build/build-env.sh", "build/check.sh", "build/ci/changes.sh",
             "build/flatpak/build-flatpak.sh", "build/flatpak/test-flatpak.sh", "po/extract.sh",
-            "scripts/testing/run_portable_checks.sh",
             "build/release/simulate.sh", "build/release/export-flatpak-commits.sh", "build/release/prepare-flatpak-repo.sh",
             "build/release/sign-flatpak-repo.sh", "build/release/finish-flatpak-repo.sh", "build/release/check-flatpak-bundle.sh",
+            "build/release/pull-pinned-image.sh", "build/release/version-bump.sh",
             "build/flatpak/publish-repo.sh", "build/flatpak/write-site-files.sh", "build/flatpak/test-repo-update.sh",
             "build/release/testdata/fake-flatpak", "build/release/testdata/fake-gh", "build/release/testdata/fake-ostree",
         )
@@ -161,9 +161,9 @@ class PlanningConsistency(unittest.TestCase):
                                 f"{name} must be executable in a checkout; CI calls it directly")
 
     def test_documentation_local_links_are_resolvable(self) -> None:
-        """Regression against missing files and headings behind the links of the root documentation and docs/."""
+        """Regression against missing files and headings behind the links of the root documentation, docs/ and the release tooling documents."""
         broken = []
-        for document in [*ROOT.glob("*.md"), *ROOT.glob("docs/*.md")]:
+        for document in [*ROOT.glob("*.md"), *ROOT.glob("docs/*.md"), *ROOT.glob("build/release/*.md")]:
             for target in re.findall(r"(?<!!)\[[^\]]*\]\(([^)]+)\)", document.read_text(encoding="utf-8")):
                 if target.startswith(("http:", "https:", "mailto:")):
                     continue
@@ -188,13 +188,44 @@ class PlanningConsistency(unittest.TestCase):
                     missing.append(f"{document.relative_to(ROOT)} -> {target}")
         self.assertEqual(missing, [])
 
-    def test_package_checks_and_snapshot_facts(self) -> None:
-        self.assertTrue((ROOT / ".github/workflows/ci.yml").exists())
-        self.assertTrue((ROOT / "scripts/po.py").exists())
+    def test_ci_and_local_checks_share_check_sh(self) -> None:
+        workflow = content(".github/workflows/ci.yml")
+        self.assertIn("run: build/check.sh gates", workflow)
+        self.assertIn("run: build/check.sh build", workflow)
         script = content("build/check.sh")
-        self.assertIn("po/extract.sh --check", script)
-        self.assertIn("po.py status --strict", script)
-        self.assertIn("reuse lint", script)
+        for check in ("po/extract.sh --check", "po.py status --strict", "reuse lint",
+                      "discover -s tests -p", "discover -s tests/tooling -p"):
+            with self.subTest(check=check):
+                self.assertIn(check, script)
+
+    def test_every_python_test_is_discovered(self) -> None:
+        """check.sh discovers tests/ and tests/tooling/ only, and neither is a package, so a test file anywhere else would never run."""
+        stray = [path.relative_to(ROOT).as_posix() for path in sorted((ROOT / "tests").rglob("test_*.py"))
+                 if path.parent not in (ROOT / "tests", ROOT / "tests/tooling")]
+        self.assertEqual(stray, [])
+        self.assertFalse((ROOT / "tests/tooling/__init__.py").exists(), "as a package, the first discover run would descend into it and run its tests twice")
+
+    def test_build_env_keeps_caches_out_of_the_checkout(self) -> None:
+        script = content("build/build-env.sh")
+        self.assertIn("-e XDG_CACHE_HOME=/buildtmp/", script)
+        self.assertIn("-e PYTHONDONTWRITEBYTECODE=1", script)
+
+    def test_the_cppcheck_gate_can_fail(self) -> None:
+        """One cppcheck run fails the check on any finding but style; the style run only reports."""
+        runs = [line.strip() for line in content("build/check.sh").splitlines() if line.strip().startswith("cppcheck ")]
+        gate = [run for run in runs if "--error-exitcode=1" in run]
+        self.assertEqual(len(gate), 1, runs)
+        self.assertIn("--enable=warning,performance,portability", gate[0])
+        self.assertIn("--inline-suppr", gate[0])
+        report = [run for run in runs if run not in gate]
+        self.assertTrue(report and all("--enable=style" in run and "--error-exitcode" not in run for run in report), runs)
+
+    def test_every_cpp_test_is_registered_in_cmake(self) -> None:
+        """A tests/test_<name>.cpp that no CMake call builds would never run."""
+        cmake = content("CMakeLists.txt")
+        unregistered = [path.name for path in sorted((ROOT / "tests").glob("test_*.cpp"))
+                        if f"kinefin_add_test({path.stem.removeprefix('test_')} " not in cmake and f"add_executable({path.stem} " not in cmake]
+        self.assertEqual(unregistered, [])
 
 
 if __name__ == "__main__":

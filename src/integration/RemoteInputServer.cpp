@@ -110,7 +110,7 @@ class AncestorKeyGuard final : public QObject {
         }
     }
 
-    QQuickItem *stoppedAt() const { return m_stoppedAt; }
+    QQuickItem *stoppedAt() const { return m_stoppedAt.data(); }
 
   protected:
     bool eventFilter(QObject *watched, QEvent *event) override

@@ -35,8 +35,10 @@ const std::array kTypes{QLatin1String("Movie"), QLatin1String("Episode"), QLatin
 
 template <typename Tokens> bool oneOf(const Tokens &allowed, const QString &token)
 {
-    return std::any_of(allowed.cbegin(), allowed.cend(),
-                       [&token](QLatin1String entry) { return token == entry; });
+    return std::any_of(
+        allowed.cbegin(), allowed.cend(),
+        // cppcheck-suppress passedByValue ; a QLatin1String is a two-word view, passed by value as Qt advises
+        [&token](QLatin1String entry) { return token == entry; });
 }
 
 // Remote text kept as it is (no trimming): non-empty within `max`, no control character, no line separator

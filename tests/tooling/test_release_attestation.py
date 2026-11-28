@@ -12,7 +12,7 @@ import sys
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "build/release"))
 import verify_attestation as sut  # noqa: E402
 
@@ -48,8 +48,17 @@ class SignedReleaseAttestationTest(unittest.TestCase):
             "--source-ref", f"refs/tags/{TAG}",
         ]])
 
+    def test_release_candidate_tag_is_the_source_ref(self) -> None:
+        sut.verify(self.bundle, REPO, COMMIT, "v1.2.3-rc.1", runner=self.fake_runner)
+        self.assertEqual(self.calls[0][-4:], ["--source-digest", COMMIT, "--source-ref", "refs/tags/v1.2.3-rc.1"])
+
     def test_invalid_untrusted_repository_tag_or_commit_never_calls_gh(self) -> None:
         invalid = (
+            (REPO, COMMIT, "v1.2.3-rc1"),
+            (REPO, COMMIT, "v1.2.3-rc.0"),
+            (REPO, COMMIT, "v1.2.3-rc.01"),
+            (REPO, COMMIT, "v1.2.3-rc.1; rm -rf ."),
+            (REPO, COMMIT, "v1.2.3-rc.1\n"),
             ("./repo", COMMIT, TAG),
             ("a/../repo", COMMIT, TAG),
             ("owner/repo.", COMMIT, TAG),

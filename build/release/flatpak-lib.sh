@@ -1,17 +1,23 @@
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 # shellcheck shell=sh disable=SC2154
-# Checks shared by prepare-flatpak-repo.sh, sign-flatpak-repo.sh and finish-flatpak-repo.sh, sourced once the caller has set $me (its name, for the messages) and $tmp (its scratch directory)
+# Checks shared by export-flatpak-commits.sh, prepare-flatpak-repo.sh, sign-flatpak-repo.sh, finish-flatpak-repo.sh and check-flatpak-bundle.sh, sourced once the caller has set $me (its name, for the messages) and $tmp (its scratch directory, which only the checks on a repository use)
 tab=$(printf '\t')
-# The only app a build may put on the site, and the pattern of its ref for grep -E
-app_id=io.github.the_beper.Kinefin
-app_ref=app/$app_id/x86_64/stable
-app_ref_re='app/io\.github\.the_beper\.Kinefin/x86_64/stable'
 # Seconds a new commit may be dated ahead of the clock of the job that checks it (clock skew between runners). A signed commit dated far ahead would stay the newest in a client's history for as long (inferred), so the margin is small
 commit_future_margin=3600
 fail() { echo "$me: $*" >&2; exit 1; }
 bad_input() { echo "$me: $*" >&2; exit 2; }
 stale() { echo "$me: stale base: $*" >&2; exit 3; }
+
+# The only app a build may put on the site (branch stable) or in the repository of a release candidate (branch beta: a repository of its own, built on no gh-pages and published nowhere but in the bundle), and the pattern of its ref for grep -E. KINEFIN_FLATPAK_BRANCH names the branch and every check below follows it, so a run of one branch refuses the ref of the other. Unset means stable; set and empty is refused, so a lost workflow output cannot turn a candidate into a stable release
+app_id=io.github.the_beper.Kinefin
+branch=${KINEFIN_FLATPAK_BRANCH-stable}
+case $branch in
+    stable | beta) ;;
+    *) bad_input "KINEFIN_FLATPAK_BRANCH must be stable or beta, not '$branch'" ;;
+esac
+app_ref=app/$app_id/x86_64/$branch
+app_ref_re=$(printf '%s' "$app_ref" | sed 's/[.]/\\./g')
 
 # The steps that read what other jobs made run without the signing key; an environment that has it is a mistake in the workflow, so they refuse to start
 no_secret() {
@@ -48,6 +54,7 @@ tar_safe() {
 read_refs() {
     base=$(awk -F'\t' '$1 == "base" { print $2 }' "$1")
     printf '%s\n' "$base" | grep -Eq '^(-|[0-9a-f]{40})$' || bad_input "refs.txt has no valid base"
+    [ "$branch" = stable ] || [ "$base" = - ] || bad_input "refs.txt has a base: a release candidate is built on no published repository"
     : > "$tmp/ref.names"
     while IFS=$tab read -r ref commit parent; do
         [ "$ref" != base ] || continue
@@ -66,11 +73,13 @@ key_fpr() {
         awk -F: '$1 == "pub" { n++; w = 1; next } $1 == "sec" { bad = 1 } $1 == "fpr" && w { f = $10; w = 0 } END { if (n == 1 && !bad && f != "") print f }'
 }
 
-# read_signlist FILE [REFS]: checks sign-list.txt (one `ref TAB commit` per ref to sign: the refs of the build and the appstream refs) and writes the refs, one per line, to $tmp/sign.refs. With the refs.txt of the build: the app ref of the list is a ref of the build with the commit the build made, and every ref of the build is listed
+# read_signlist FILE [REFS]: checks sign-list.txt (one `ref TAB commit` per ref to sign: the refs of the build and, for a release, the appstream refs; a candidate signs its app ref alone, so the production key never signs more than the bundle needs) and writes the refs, one per line, to $tmp/sign.refs. With the refs.txt of the build: the app ref of the list is a ref of the build with the commit the build made, and every ref of the build is listed
 read_signlist() {
     : > "$tmp/sign.refs"
+    signable=$app_ref_re
+    [ "$branch" = beta ] || signable="$app_ref_re|appstream2?/x86_64"
     while IFS=$tab read -r ref commit extra; do
-        printf '%s\n' "$ref" | grep -Eq "^($app_ref_re|appstream2?/x86_64)\$" || bad_input "sign list: bad ref '$ref'"
+        printf '%s\n' "$ref" | grep -Eq "^($signable)\$" || bad_input "sign list: bad ref '$ref'"
         printf '%s\n' "$commit" | grep -Eq '^[0-9a-f]{64}$' || bad_input "sign list: bad commit for $ref"
         [ -z "$extra" ] || bad_input "sign list: more than two fields for $ref"
         if [ -n "${2:-}" ]; then
@@ -140,11 +149,14 @@ check_commit_dates() {
     }
 }
 
-# check_pages_base REPO: the repository (prepared or signed) against gh-pages as the build saw it, which the job that made the repository is not trusted for. Needs $remote, $base, $tmp and $tmp/sign.refs (read_signlist). Clones gh-pages at $base (anonymous, read-only) and requires: every ref that is not on the sign list is unchanged, with the same commit and detached metadata files as on gh-pages, and none was dropped; every listed ref continues its published commit (its parent is the published head) and is not older than it, or has no parent when it is new; no listed commit is dated beyond the margin of now (check_commit_dates); nothing else is new. Leaves "ref commit" of the published repository in $tmp/refs.pub
+# check_pages_base REPO: the repository (prepared or signed) against gh-pages as the build saw it, which the job that made the repository is not trusted for. Needs $remote, $base, $tmp and $tmp/sign.refs (read_signlist). Clones gh-pages at $base (anonymous, read-only) and requires: every ref that is not on the sign list is unchanged, with the same commit and detached metadata files as on gh-pages, and none was dropped; every listed ref continues its published commit (its parent is the published head) and is not older than it, or has no parent when it is new; no listed commit is dated beyond the margin of now (check_commit_dates); nothing else is new. Leaves "ref commit" of the published repository in $tmp/refs.pub. For a candidate (branch beta) gh-pages is not read at all: the published side is empty, so every ref must be new and on the sign list
 check_pages_base() {
     ref_map "$1" > "$tmp/refs.checked"
     mkdir "$tmp/pages"
-    if [ "$base" = - ]; then
+    if [ "$branch" = beta ]; then
+        # The repository of a candidate starts empty (read_refs refuses a base) and gh-pages, which exists, is not its base: every ref is new
+        : > "$tmp/refs.pub"
+    elif [ "$base" = - ]; then
         heads=$(git ls-remote --heads "$remote" gh-pages | cut -f1)
         [ -z "$heads" ] || stale "the build saw no gh-pages, but it exists now ($heads)"
         : > "$tmp/refs.pub"

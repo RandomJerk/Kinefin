@@ -55,7 +55,21 @@
   <url type="vcs-browser">https://github.com/the-beper/Kinefin</url>
   <url type="help">https://github.com/the-beper/Kinefin/blob/main/docs/user-guide.md</url>
   <releases>
-    <release version="0.9.6" date="2026-11-28" />
+    <release version="0.9.6" date="2026-11-28">
+      <description>
+        <ul>
+          <li>The full player hides the mouse pointer together with its control bars</li>
+          <li>The mini player slides a title that is cut off once, so that you can read all of it</li>
+          <li>The user picker you open from your avatar takes the whole window and stops playback</li>
+          <li>After you choose a user or sign in, the user picker or the sign-in page shows that it is busy and stays in front until the libraries are listed, for 8 seconds at most</li>
+          <li>The rail animates its changes of form</li>
+          <li>The progress line of a download keeps its parts in place</li>
+          <li>The search popup keeps clear of the scroll bar</li>
+          <li>Edit Images for a person offers only the Primary image</li>
+          <li>The screenshots show the rail with its labels</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.5" date="2026-11-28" />
     <release version="0.9.4" date="2026-11-26" />
     <release version="0.9.3" date="2026-11-26" />

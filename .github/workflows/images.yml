@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -51,7 +51,7 @@ jobs:
           push: ${{ github.ref == 'refs/heads/main' }}
           tags: ghcr.io/the-beper/${{ matrix.image }}:${{ matrix.tag }}
 
-      # The release workflow names these images by digest. This is the line to paste there.
+      # After reviewing this run, pin the digests in a reviewed commit: the 64 hex digits of the kinefin-flatpak digest go in flatpak_image_sha256 in build/flatpak/runtime-pins.conf (the flatpak job of ci.yml and the release pull the image by it), and the whole kinefin-build digest goes in the container image of the check and gates jobs of ci.yml. The :fedora45 tag is only what this workflow pushes: no job pulls it
       - name: Digest
         if: github.ref == 'refs/heads/main'
         env:

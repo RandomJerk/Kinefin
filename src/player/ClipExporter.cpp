@@ -187,6 +187,7 @@ bool ClipExporter::start(const ClipRequest &request, const QString &stagingPath)
         list.num = int(nodes.size());
         list.values = nodes.data();
         for (size_t i = 0; i < files.size(); ++i) {
+            // cppcheck-suppress objectIndex ; nodes and files are vectors of the same size, indexed below it
             nodes[i].format = MPV_FORMAT_STRING;
             nodes[i].u.string = files[i].data();
         }

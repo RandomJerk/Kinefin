@@ -101,6 +101,8 @@ Updates come from Discover or `flatpak update`. Your servers, settings and downl
 
 Download `Kinefin-x86_64.flatpak` from the [releases page](https://github.com/the-beper/Kinefin/releases) and run `flatpak install Kinefin-x86_64.flatpak` in its folder. Releases below 1.0.0 are pre-releases, and the page lists them too. The bundle does not update itself: install the next bundle the same way with `--reinstall` added.
 
+Release candidates are pre-releases named `X.Y.Z-rc.N`, published on the same page, as a bundle only; the `kinefin` remote carries stable releases. A candidate installs as `io.github.the_beper.Kinefin//beta` beside the stable app, which stays installed and keeps updating from the `kinefin` remote. Run `flatpak make-current io.github.the_beper.Kinefin stable` to go back to the stable app after trying one. Both share the data folder under `~/.var/app/io.github.the_beper.Kinefin/`: once a candidate has migrated your data to a newer format, the stable app may set it aside as `.broken` and start empty, so back the folder up before you try a candidate.
+
 ### Check the signature
 
 The repository's commits are signed with a key whose fingerprint is `CC7D 0664 DB16 683B 6183 927D D94F 2BCB 6876 6A3E`. The `.flatpakref` file and the bundle carry the public key, and Flatpak refuses an update that is not signed by it. The key file is [`signing-key.asc`](https://github.com/the-beper/Kinefin/blob/main/build/flatpak/signing-key.asc).

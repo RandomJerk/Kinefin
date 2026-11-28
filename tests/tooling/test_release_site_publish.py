@@ -18,7 +18,7 @@ import unittest
 from unittest import mock
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "build" / "release"))
 import publish_site as sut  # noqa: E402
 
@@ -246,6 +246,14 @@ class SitePublishTest(unittest.TestCase):
                     sut.publish(*archive, None, remote, "v0.1.0", self.tmp / "r", self.git)
         self.assertEqual(self.git.calls, [])
 
+    def test_a_release_candidate_never_reaches_gh_pages(self) -> None:
+        archive = self.make_site()
+        for tag in ("v0.1.0-rc.1", "v1.0.0-rc.2", "0.1.0", "v0.1.0\n"):
+            with self.subTest(tag=tag):
+                with self.assertRaisesRegex(sut.SitePublishError, "release tag must be vX.Y.Z"):
+                    sut.publish(*archive, None, self.remote, tag, self.tmp / "c", self.git)
+        self.assertEqual(self.git.calls, [])
+
     def test_unreadable_remote_after_failed_push_fails_closed(self) -> None:
         def lose_remote() -> None:
             raise sut.SitePublishError("git push failed")
@@ -318,6 +326,52 @@ class SitePublishTest(unittest.TestCase):
                     sut.publish(archive, digest, None, self.remote, "v0.1.0", self.tmp / f"u-{label}", self.git)
         self.assertEqual(self.git.calls, [])
         self.assertFalse(self.has_branch("gh-pages"))
+
+    def test_site_over_the_limit_is_refused_before_any_git_command(self) -> None:
+        archive = self.make_site(extra={"repo/big": b"x" * 4096})
+        target = self.tmp / "oversized"
+        with mock.patch.object(sut, "MAX_SITE_BYTES", 4096):
+            with self.assertRaisesRegex(sut.SitePublishError, r"over the limit of gh-pages .*: prune the repository history before the next release"):
+                sut.publish(*archive, None, self.remote, "v0.1.0", target, self.git)
+        self.assertEqual(self.git.calls, [])
+        self.assertFalse(target.exists())
+        self.assertFalse(self.has_branch("gh-pages"))
+
+    def test_site_at_the_limit_is_accepted_and_its_size_is_printed(self) -> None:
+        archive = self.make_site(extra={"repo/big": b"x" * 4096})
+        size = sut.site_bytes(archive[0])
+        self.assertEqual(sut.MAX_SITE_BYTES, 800 * 1024 * 1024)
+        output = io.StringIO()
+        with mock.patch.object(sut, "MAX_SITE_BYTES", size), contextlib.redirect_stdout(output):
+            self.assertEqual(sut.require_site_fits(archive[0]), size)
+            self.publish(archive)
+        self.assertIn("publish-site: the site is 0.0 MiB of 0 MiB\n", output.getvalue())
+        self.assertTrue(self.has_branch("gh-pages"))
+        with mock.patch.object(sut, "MAX_SITE_BYTES", size - 1), self.assertRaises(sut.SitePublishError):
+            sut.require_site_fits(archive[0])
+
+    def test_site_size_counts_regular_members_only(self) -> None:
+        def entry(name: str, kind: bytes = tarfile.REGTYPE, data: bytes | None = None, size: int = 0, link: str = "") -> tuple[tarfile.TarInfo, bytes | None]:
+            info = tarfile.TarInfo(name)
+            info.type = kind
+            info.linkname = link
+            info.size = len(data) if data is not None else size
+            return info, data
+
+        archive, _ = self.make_tar([
+            # A size on a member that is not a regular file is no content of the site
+            entry("./repo/", tarfile.DIRTYPE, size=1000),
+            entry("./repo/summary", data=b"x" * 10),
+            entry("./repo/summary.sig", data=b"y" * 5),
+            entry("./link", tarfile.SYMTYPE, link="/etc"),
+        ])
+        self.assertEqual(sut.site_bytes(archive), 15)
+        garbage = self.tmp / "garbage.tar"
+        garbage.write_bytes(b"not an archive" * 100)
+        with self.assertRaisesRegex(sut.SitePublishError, "could not read the site archive"):
+            sut.site_bytes(garbage)
+        with self.assertRaisesRegex(sut.SitePublishError, "could not read the site archive"):
+            sut.site_bytes(self.tmp / "missing.tar")
 
     def test_occupied_site_directory_refused(self) -> None:
         archive = self.make_site()

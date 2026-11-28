@@ -208,6 +208,7 @@ using namespace HdrWayland;
 HdrColorManagement::HdrColorManagement(QObject *parent) : QObject(parent)
 {
     m_manager = std::make_unique<ColorManager>([this](const HdrCompositorSupport &support) {
+        // cppcheck-suppress useInitializationList ; this runs in the manager's callback, not in the constructor
         m_support = support;
         Q_EMIT supportChanged();
         refreshOutput();

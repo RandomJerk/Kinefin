@@ -51,9 +51,9 @@ class HdrOutput : public QObject {
     // Before the first QQuickWindow: the windows get an alpha channel, which the hole the HDR video shows through needs, only where the path can exist (an HDR build on Wayland)
     static void prepareApplication();
 
-    QQuickWindow *window() const { return m_window; }
+    QQuickWindow *window() const { return m_window.data(); }
     void setWindow(QQuickWindow *window);
-    QQuickItem *videoItem() const { return m_videoItem; }
+    QQuickItem *videoItem() const { return m_videoItem.data(); }
     void setVideoItem(QQuickItem *item);
     QObject *player() const;
     void setPlayer(QObject *player);

@@ -12,7 +12,7 @@ import sys
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "build" / "release"))
 import verify_release_assets as sut  # noqa: E402
 
@@ -45,11 +45,11 @@ class OfflineReleaseAuditTest(unittest.TestCase):
             encoding="ascii",
         )
 
-    def write_metadata(self, *, artifact_sha: str | None = None) -> None:
+    def write_metadata(self, *, artifact_sha: str | None = None, tag: str = TAG) -> None:
         record = {
             "schema_version": 1,
             "repository": REPO,
-            "source": {"tag": TAG, "commit": COMMIT},
+            "source": {"tag": tag, "commit": COMMIT},
             "build": {"github_run_id": RUN, "image": "ghcr.io/the-beper/kinefin-flatpak@" + DIGEST},
             "artifact": {
                 "name": self.bundle.name,
@@ -100,8 +100,21 @@ class OfflineReleaseAuditTest(unittest.TestCase):
                 with self.assertRaises(sut.publisher.ReleasePublishError):
                     sut.verify(self.root, tag, commit, repository)
 
+    def test_release_candidate_tags_are_audited_like_releases(self) -> None:
+        self.write_metadata(tag="v1.2.3-rc.1")
+        result = sut.verify(self.root, "v1.2.3-rc.1", COMMIT, REPO)
+        self.assertEqual((result["tag"], result["commit"]), ("v1.2.3-rc.1", COMMIT))
+        # The tag is the expected reference, never taken from the assets: a candidate is not its release
+        for tag in (TAG, "v1.2.3-rc.2"):
+            with self.subTest(tag=tag), self.assertRaises(sut.publisher.ReleasePublishError):
+                sut.verify(self.root, tag, COMMIT, REPO)
+
     def test_invalid_identity_arguments_are_rejected(self) -> None:
         for tag, commit, repo in (
+            ("v1.2.3-rc1", COMMIT, REPO),
+            ("v1.2.3-rc.0", COMMIT, REPO),
+            ("v1.2.3-rc.01", COMMIT, REPO),
+            ("v1.2.3-rc.1\n", COMMIT, REPO),
             ("v01.2.3", COMMIT, REPO),
             (TAG, "0" * 40, REPO),
             (TAG, COMMIT.upper(), REPO),

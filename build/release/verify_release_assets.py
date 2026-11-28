@@ -35,7 +35,7 @@ def verify(
     values learned from the potentially modified release assets themselves.
     """
     if not publisher.TAG_RE.fullmatch(tag):
-        raise publisher.ReleasePublishError("expected tag must be stable vX.Y.Z")
+        raise publisher.ReleasePublishError("expected tag must be vX.Y.Z or vX.Y.Z-rc.N")
     if not publisher.REPO_RE.fullmatch(repository) or ".." in repository or repository.endswith("."):
         raise publisher.ReleasePublishError("invalid expected GitHub repository")
     if not publisher.COMMIT_RE.fullmatch(commit) or commit == "0" * 40:
@@ -83,7 +83,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Verify Kinefin Flatpak, SHA256SUMS and unsigned PROVENANCE.json offline",
     )
-    parser.add_argument("tag", help="trusted release tag, e.g. v1.2.3")
+    parser.add_argument("tag", help="trusted release tag, e.g. v1.2.3 or v1.3.0-rc.1")
     parser.add_argument("directory", type=Path, help="directory containing the three release files")
     parser.add_argument("--commit", required=True, help="expected full Git commit SHA, from a trusted source")
     parser.add_argument("--repository", default=DEFAULT_REPOSITORY, help="expected GitHub owner/repo")

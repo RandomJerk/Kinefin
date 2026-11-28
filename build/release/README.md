@@ -1,148 +1,168 @@
 <!-- SPDX-FileCopyrightText: 2026 Kinefin contributors -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# Release version preparation
+# Release tooling
 
-For the complete release-channel decision of the first release and the remaining manual release
-gates, see [FIRST_RELEASE.md](FIRST_RELEASE.md). The checked-in preflight
-script runs all source-only checks together without publishing:
-
-```sh
-python3 -I build/release/preflight.py
-```
-
-`build/release/version-bump.sh` prepares the two versioned source files for a
-Kinefin release. It does **not** create a tag, publish, push, or install
-anything. Run it from any directory in a local checkout:
-
-```sh
-build/release/version-bump.sh [--dry-run] [--date YYYY-MM-DD] X.Y.Z
-```
-
-`--date` is optional (it defaults to today's UTC date). Versions are strict,
-stable `X.Y.Z` numbers without a `v` prefix or leading zeroes; each bump must
-increase the version in `CMakeLists.txt`. A new, dated `<release>` entry is
-prepended to the AppStream release history. Invalid XML, a duplicate or newer
-AppStream release, and malformed input abort without modifying either file.
-
-Review and commit both `CMakeLists.txt` and
-`data/io.github.the_beper.Kinefin.metainfo.xml` together. After the release
-gates pass and the commit is on `main`, tag that exact commit as `vX.Y.Z`; the
-release workflow checks the tag against the CMake version. Other first-release
-gates (Flatpak build-image digest, runtime pins, artwork, manual checks) remain
-separate and are **not** handled by this script.
-
-Portable regression tests:
-
-```sh
-python3 -m unittest discover -s tests -p 'test_release_version_bump.py' -v
-```
-
-## Release metadata gate
-
-Before creating a `vX.Y.Z` tag, run the same check as the release workflow:
-
-```sh
-python3 -I build/release/verify_release.py vX.Y.Z
-```
-
-`vX.Y.Z` is the version being released. The check requires an
-exact match between the tag, `project(kinefin VERSION ...)` and the **newest**
-AppStream `<release>` entry, validates its date and rejects duplicate or
-out-of-order release history. It does not change files or require GitHub access.
-The workflow also checks that the tagged commit is on `main` and that the tag
-is the newest `vX.Y.Z` tag (`--require-newest`, which reads `git tag -l 'v*'`
-and ignores other names).
-
-Run its portable regression tests with:
-
-```sh
-python3 -m unittest discover -s tests -p 'test_release_verify.py' -v
-```
-
-
-## Pin the release build image
-
-Before a tag build, open the successful **Images** workflow run on `main` in
-GitHub Actions. Its **Digest** step prints a line resembling
-`ghcr.io/the-beper/kinefin-flatpak:fedora45@sha256:<64 hex digits>`. Review
-that build, then set the GitHub Actions **repository variable**
-`KINEFIN_RELEASE_FLATPAK_DIGEST` to the `sha256:<64 lowercase hex digits>`
-portion, without the image name or tag. This is a non-secret repository
-variable, not an Actions secret. An absent, malformed, or uppercase value
-blocks the release build before any network or Podman operation.
-
-`release.yml` pulls `ghcr.io/the-beper/kinefin-flatpak@sha256:...` and gives
-the verified image the local name expected by `build-flatpak.sh`. It never
-pulls `:fedora45` during a release. CI may continue testing the moving tag,
-but that tag cannot silently change the image used by an individual release
-build. The actual digest is recorded in the job summary for review. Keep the
-repository variable unchanged while retrying a release to reproduce its
-build environment; updating it for the next release requires maintainer
-review. **The digest cannot be inferred from this repository** because the
-GHCR image is private; it must come from the trusted Images workflow.
-
-Portable tests, using a fake `podman` command rather than a network pull:
-
-```sh
-python3 -m unittest discover -s tests -p 'test_release_image_pin.py' -v
-```
-
-This guard is independent of the KDE runtime commit pins in
-`build/flatpak/build-flatpak.sh`; those still need their own release review.
+The scripts and gates behind a Kinefin release: the version bump, the verifiers, the signed-repository scripts and the publisher. The steps to cut a release are the numbered flow under [Releasing](../../CONTRIBUTING.md#releasing) in CONTRIBUTING.md, and the manual rounds before 1.0.0 are in [ACCEPTANCE.md](ACCEPTANCE.md).
 
 ## Signed Flatpak repository
 
-A release publishes the app commit to an OSTree repository and attaches a
-signed bundle to the GitHub release. The channel is:
+A release publishes the app commit to an OSTree repository and attaches the signed bundle to the GitHub release. The channel is:
 
-- URL: `https://the-beper.github.io/Kinefin`, served by GitHub Pages from the
-  `gh-pages` branch.
-- Flatpak remote: `kinefin`; Flatpak branch: `stable`.
-- Site files: `kinefin.flatpakref`, `kinefin.flatpakrepo`, `icon.svg` and the
-  repository under `repo/`.
+- URL: `https://the-beper.github.io/Kinefin`, served by GitHub Pages from the `gh-pages` branch.
+- Flatpak remote: `kinefin`. Flatpak branch: `stable`, or `beta` for a [release candidate](#release-candidates).
+- Site files: `kinefin.flatpakref`, `kinefin.flatpakrepo`, `icon.svg` and the repository under `repo/`.
 
-Releases below 1.0.0 are pre-releases that are never "latest"; from 1.0.0 a
-release is the latest. Do not link `releases/latest` anywhere: it does not
-resolve while only pre-releases exist.
+Releases below 1.0.0 are pre-releases that are never "latest"; from 1.0.0 a release is the latest. Do not link `releases/latest` anywhere: it does not resolve while only pre-releases exist. Flathub, when it comes, is a second remote for the same app id `io.github.the_beper.Kinefin`, and moving users from one remote to the other is a separate decision.
 
-The commits are signed with an ed25519 key without expiry, user id "Kinefin
-Flatpak repository"; the fingerprint is in the
-[user guide](../../docs/user-guide.md#check-the-signature). The public part is
-`build/flatpak/signing-key.asc`. The private key exists only as the secret
-`FLATPAK_GPG_PRIVATE_KEY` of the environment `release-signing` and in the
-maintainer's offline copy.
+The commits are signed with an ed25519 key without expiry, user id "Kinefin Flatpak repository"; the fingerprint is in the [user guide](../../docs/user-guide.md#check-the-signature). The public part is `build/flatpak/signing-key.asc`. The private key exists only as the secret `FLATPAK_GPG_PRIVATE_KEY` of the environment `release-signing` and in the maintainer's offline copy.
 
 | Job | Does | Permissions |
 | --- | --- | --- |
-| `validate` | tag, CMake, AppStream, main ancestry, newest tag | contents: read |
-| `ci-gate` | waits for the green CI run of the commit on main | contents, actions: read |
-| `build-flatpak` | pinned image (by digest), builds on an anonymous clone of gh-pages, smoke test, exports the unsigned commits | contents, packages: read |
-| `prepare-flatpak` | unsigned repository on top of gh-pages, summary, appstream, list of refs to sign; no secret | contents: read |
+| `validate` | tag, CMake, AppStream, main ancestry, newest tag; outputs the version and the Flatpak branch (`stable` or `beta`); the Flathub manifest steps run for a release only | contents: read |
+| `ci-gate` | checks the protection of `release-signing` (`check_signing_env.py`), then waits for the green CI run of the commit on main | contents, actions: read |
+| `build-flatpak` | pinned image (by digest), builds on an anonymous clone of gh-pages (a candidate: on an empty folder), smoke test, exports the unsigned commits | contents, packages: read |
+| `prepare-flatpak` | unsigned repository on top of gh-pages (a candidate: a new one, without appstream), summary, appstream for a release, list of refs to sign; no secret | contents: read |
 | `check-flatpak` | a second keyless job checks what prepare made | contents: read |
-| `sign-flatpak` | the only job with the signing key: environment `release-signing` (a maintainer approves it), secret `FLATPAK_GPG_PRIVATE_KEY` | contents: read |
-| `finish-flatpak` | checks the signed repository with a client (no deploy), writes the signed bundle `Kinefin-x86_64.flatpak` (public key embedded) and the site archive | contents: read |
+| `sign-flatpak` | the only job with the signing key: environment `release-signing` (a maintainer approves it), secret `FLATPAK_GPG_PRIVATE_KEY`; its first step checks the environment's protection again | contents, actions: read |
+| `finish-flatpak` | checks the signed repository with a client (no deploy), writes the signed bundle `Kinefin-x86_64.flatpak` (public key embedded) and, for a release, the site archive | contents: read |
 | `check-bundle` | the only job that installs (deploys) the signed bundle, in a scratch user installation with only the key embedded in the bundle; checks that the installed commit is the listed app commit and is signed by the pinned key; passes nothing on, it only passes or fails (`check-flatpak-bundle.sh`) | contents: read |
 | `attest-flatpak` | needs `check-bundle`; checks the bundle hash and attests it (Sigstore, `actions/attest`) | contents: read, id-token: write, attestations: write, artifact-metadata: write |
 | `verify` | attestation, `PROVENANCE.json`, `SHA256SUMS` | contents, attestations: read |
-| `publish` | the only job that writes: draft release, three assets, pushes the site to gh-pages (the old head is kept as `gh-pages-previous`), waits until Pages serves the new summary, then publishes the release; refuses when a published release with a higher `vX.Y.Z` version exists | contents: write, attestations: read |
+| `publish` | the only job that writes: draft release, three assets, pushes the site to gh-pages (a release only; the old head is kept as `gh-pages-previous`), waits until Pages serves the new summary, then publishes the release; refuses a tag that is not above the published releases in the order of `verify_release.py` | contents: write, attestations: read |
 
-Every signing step accepts only the app ref
-`app/io.github.the_beper.Kinefin/x86_64/stable` and the appstream refs, so a
-compromised build job cannot get a runtime or another app signed. The signed
-commit is the smoke-tested one: signatures are detached, so signing does not
-change the commit id.
+The table is the tag run; the [manual run](#manual-run) stops before `sign-flatpak`. Every signing step accepts only the app ref of the run's branch, `app/io.github.the_beper.Kinefin/x86_64/stable` (`.../beta` for a candidate), and for a release the appstream refs, so a compromised build job cannot get a runtime, another app or the other branch signed. Signatures are detached, so signing does not change the commit id: the signed commit is the smoke-tested one. The local simulation and the real-client test of these scripts are described in [CONTRIBUTING.md](../../CONTRIBUTING.md#flatpak).
 
-The local simulation and the real-client test of these scripts are described in
-[CONTRIBUTING.md](../../CONTRIBUTING.md#flatpak).
+## Prepare a version
 
-### One-time setup
+`build/release/version-bump.sh` prepares the two versioned source files for a release or a release candidate. It creates no tag and publishes, pushes and installs nothing. Run it from any directory of a local checkout:
 
-A repository admin does this once, in this order, before the first tag. The
-`gh api` payloads follow GitHub's REST documentation and have not been run.
+```sh
+build/release/version-bump.sh [--dry-run] [--date YYYY-MM-DD] --notes FILE X.Y.Z[-rc.N]
+```
 
-1. Generate the signing key in a throwaway `GNUPGHOME`, with no expiry (an
-   installed client does not refresh the key), and commit the public part as
-   `build/flatpak/signing-key.asc`:
+`--date` defaults to today's UTC date and `--notes` is required (see [Release notes](#release-notes)). The version is `X.Y.Z` (a release) or `X.Y.Z-rc.N` (a release candidate, N from 1), with no `v` prefix and no leading zeroes. CMake keeps the numeric `X.Y.Z` for both, because its version cannot carry a suffix, and a candidate is named by its AppStream entry and its tag. What a bump does depends on where CMake and the AppStream history stand:
+
+| Argument | When it is accepted | CMake | AppStream history |
+| --- | --- | --- | --- |
+| `X.Y.Z-rc.N` | CMake is below `X.Y.Z` (the first candidate) | set to `X.Y.Z` | new entry on top, with `type="development"` |
+| `X.Y.Z-rc.N` | CMake is `X.Y.Z` and the newest entries are candidates of it with a lower N | unchanged | new development entry on top |
+| `X.Y.Z` | CMake is below `X.Y.Z` | set to `X.Y.Z` | new entry on top |
+| `X.Y.Z` | CMake is `X.Y.Z` and the newest entries are its candidates (the promotion) | unchanged | those candidate entries are removed, then the new entry goes on top |
+
+The order of the releases is the one of `verify_release.py`: a candidate sorts below its release and above the previous one. The bump compares the version with the local `vX.Y.Z` and `vX.Y.Z-rc.N` tags (other tag names are ignored):
+
+| Version | Must be above |
+| --- | --- |
+| `X.Y.Z` | every stable tag; candidate tags do not count, so a fix such as 1.0.1 stays possible while 1.1.0-rc.1 is out |
+| `X.Y.Z-rc.N` | every stable tag, by `X.Y.Z`, and every candidate tag of the same `X.Y.Z`, by N; candidates of other versions do not count |
+
+The version must have no tag yet. Only local tags are read, so run `git fetch --tags` first. A bump aborts without writing a file on any of these:
+
+- invalid XML, a duplicate or newer AppStream release, an existing tag or one that breaks the order;
+- a Git failure or a folder outside a checkout;
+- a missing, unreadable or empty notes file, and malformed input;
+- a candidate of a version that is already released or below CMake, a candidate that does not follow the ones on top, candidate entries of another version in the history, or CMake below the version of the history's candidates;
+- a result that fails `verify_release.py` for the new tag.
+
+Review and commit `CMakeLists.txt` and `data/io.github.the_beper.Kinefin.metainfo.xml` together. The script does not handle the image digest, the runtime pins, the artwork or the manual checks.
+
+## Release metadata
+
+`verify_release.py` owns the version grammar and the release order that `version_bump.py` and `publish_release.py` reuse. A version is `X.Y.Z` or `X.Y.Z-rc.N`, with ASCII digits, no leading zeroes and N from 1. For a tag it requires:
+
+- `project(kinefin VERSION ...)` in `CMakeLists.txt` is the numeric `X.Y.Z` of the tag;
+- the newest AppStream `<release>` entry is the version of the tag and has a non-empty `<description>` (the entries before notes were required have none and are not checked);
+- every entry has a valid date and the history is in descending order, a candidate sorting below its release;
+- the rest of the history follows the tag:
+
+| Tag | Newest AppStream entry | Rest of the history |
+| --- | --- | --- |
+| `vX.Y.Z` | `X.Y.Z`, without `type` or with `type="stable"` | no development entry anywhere: the release replaces its candidates |
+| `vX.Y.Z-rc.N` | `X.Y.Z-rc.N` with `type="development"` | below it only candidates of the same `X.Y.Z` with a lower N, then the earlier releases |
+
+Every candidate entry has `type="development"` and no other entry has it.
+
+The release workflow adds two checks: the tagged commit is on `main`, and the tag may follow the other release tags (`--require-newest`, which reads `git tag -l 'v*'` and ignores other names, with the order of the table under [Prepare a version](#prepare-a-version)).
+
+A run without a tag asks for the version of the sources with `--current`. It checks the CMake version against the newest AppStream entry like the tag check does (the entry is read as the tag of a candidate when it is a candidate of the CMake version) and prints `X.Y.Z`, also for a candidate. It cannot be combined with a tag or `--require-newest`. `--outputs`, with a tag or with `--current`, prints the two lines of a workflow step output instead: `version=X.Y.Z` (the numeric core, which the Flatpak smoke test expects) and `branch=stable` or `branch=beta`. With a tag the success message then moves to stderr, so stdout holds only those lines.
+
+## Release notes
+
+`--notes FILE` of the bump is UTF-8 text: paragraphs separated by blank lines, and consecutive lines that start with `- ` form one list. They are escaped as XML, so `&`, `<` and `>` need no care. Write them for users, because they go to two places (in the GitHub release the Markdown specials are escaped, so `*` and `_` show as typed):
+
+- the `<description>` of the new AppStream release, which software centers show;
+- the text of the GitHub release: `release_notes` in `publish_release.py` turns the description of the tagged version, read from the metainfo of the checked-out commit, into Markdown paragraphs and `- ` items for `gh release create --notes-file`.
+
+Every bump needs notes, and the promotion of a candidate takes the notes given to it, not those of the candidates. A version with no description is refused before the first request, so no draft exists, and a resumed draft keeps the notes it was created with.
+
+## Verifiers
+
+The gates read the repository and change nothing. Only `verify_attestation.py` and `check_signing_env.py` need GitHub (network and a token); the others are offline. The CI `changes` job runs `preflight.py` once, which is the one list of the verifiers that take no argument (`COMMANDS` in the script); the release workflow runs the rest at the points named below.
+
+| Gate | Checks | Command | Runs in | Changes when |
+| --- | --- | --- | --- | --- |
+| `preflight.py` | The five source gates below, in this order: action pins, runtime pins, Flatpak sources, Flatpak permissions, branding. With `--tag`, also `verify_release.py` for the tag and, for a release only, a dry run of `prepare_flathub.py`, which needs a clean checkout at the tag. It verifies no build, live server or desktop session | `python3 -I build/release/preflight.py [--tag vX.Y.Z]` | CI `changes` job; by hand before the tag | a verifier without arguments is added or removed |
+| `verify_action_pins.py` | Every `uses:` of the workflows and of `.github/actions/` is a full, nonzero, lowercase 40-character commit, a `docker://` image with a nonzero SHA-256 digest, or a local action or reusable workflow that resolves to a file inside `.github/`. Mutable tags, branches, short SHAs, expressions, YAML aliases and merges and ambiguous `uses:` syntax are rejected. A narrow line-based check, not a YAML parser and not a signature or provenance check; actionlint validates the syntax | `python3 -I build/release/verify_action_pins.py` | `preflight.py` | an action is updated: review the upstream release and resolve its tag to a commit before changing the SHA |
+| `verify_runtime_pins.py` | `build/flatpak/runtime-pins.conf` has exactly the keys `sdk`, `platform`, `sdk_commit`, `platform_commit` and `flatpak_image_sha256`, each once; the SDK and platform match `sdk`, `runtime` and `runtime-version` of the manifest; the commits and the image digest are nonzero lowercase SHA-256 values; `build-flatpak.sh` and `test-flatpak.sh` source the file once and hard-code no copy, and the smoke test mounts it read-only. It does not check that the commits or the image still exist: the build does | `python3 -I build/release/verify_runtime_pins.py` | `preflight.py` | the KDE runtime or the build image changes, see [Image and runtime pins](#image-and-runtime-pins) |
+| `verify_flatpak_sources.py` | Every downloadable source of the manifest: a git source has a full commit id, an archive or file a nonzero SHA-256, every URL is HTTPS. Mutable branches, missing hashes, extra local directories and YAML layouts it does not know are rejected; the one `type: dir` source of Kinefin's checkout is allowed only in the checked-in manifest. With `--flathub-tag` and `--flathub-commit` the Kinefin source must be the git source of that tag and commit. Offline: the builder still downloads and verifies the sources | `python3 -I build/release/verify_flatpak_sources.py`<br>`python3 -I build/release/verify_flatpak_sources.py --manifest dist/flathub/vX.Y.Z/io.github.the_beper.Kinefin.yml --flathub-tag vX.Y.Z --flathub-commit "$(git rev-parse HEAD)"` | `preflight.py` (checked-in manifest); release `validate` (generated Flathub manifest, release only) | a module or source is added or updated; a new source format has to be supported by the script explicitly |
+| `verify_flatpak_permissions.py` | App id, KDE runtime and SDK, launch command and every `finish-args` entry against the allowlist in the script. Duplicate and unreviewed grants (new filesystem, broad D-Bus, X11 or host-device access) are rejected. With `--metadata` (the output of `flatpak info --show-metadata`) it audits an installed bundle | `python3 -I build/release/verify_flatpak_permissions.py [--manifest FILE] [--metadata FILE]` | `preflight.py`; release `validate` (generated Flathub manifest); `test-flatpak.sh` on the installed bundle, before it starts the app | a permission changes on purpose: it needs a security review and an update of the allowlist in the same change, the gate does not replace the review |
+| `verify_release_branding.py` | The SVG source, both PNG pixel streams (128 and 256 px), their dimensions and alpha margins, the desktop entry and the AppStream identity. The smoke test also requires both rasters in the installed Flatpak and no scalable SVG (the manifest removes it for AppStream composition). Not a substitute for looking at the artwork on Plasma | `python3 -I build/release/verify_release_branding.py` | `preflight.py` | the icon is edited, see [Icon rasters](#icon-rasters) |
+| `verify_release.py` | The tag, the CMake version and the AppStream history agree, in the grammar and order of [Release metadata](#release-metadata). It changes no file and needs no GitHub access | `python3 -I build/release/verify_release.py vX.Y.Z[-rc.N] [--require-newest] [--outputs]`<br>`python3 -I build/release/verify_release.py --current [--outputs]` | release `validate`; `preflight.py --tag` (without `--require-newest`) | the version rules change |
+| `verify_release_assets.py` | The three files of a release (`Kinefin-x86_64.flatpak`, `SHA256SUMS`, `PROVENANCE.json`) against a trusted tag, repository and commit: missing, symlinked, changed or inconsistent assets, malformed JSON, wrong checksums and a mismatched tag, repository or commit are rejected. It reads files only | `python3 -I build/release/verify_release_assets.py vX.Y.Z DIRECTORY --commit SHA [--expected-sha256 SHA256] [--repository OWNER/NAME] [--run-id ID] [--image-digest sha256:DIGEST]` | `verify` job, before the upload; by hand on downloaded assets | the assets or the provenance format change |
+| `verify_attestation.py` | GitHub's Sigstore SLSA attestation of the bundle, through `gh`: the signature, the bundle digest, the repository identity, `.github/workflows/release.yml` as the only signer, the full source commit and the exact `refs/tags/vX.Y.Z` ref. It fails when `gh` is missing, GitHub is unreachable or the attestation is missing or inconsistent | `python3 -I build/release/verify_attestation.py BUNDLE --commit SHA --tag vX.Y.Z [--repository OWNER/NAME]` | `verify` and `publish` jobs (again on every retry); by hand | the signing workflow or its path changes |
+| `check_signing_env.py` | Runs first in `ci-gate` and again as the first step of `sign-flatpak` (tag runs). It accepts administrators bypassing the rules (`can_admins_bypass`), a deliberate choice. The environment `release-signing` has a required reviewer, deployments limited to selected branches and tags, and exactly one deployment policy, the tag pattern `v*`. A missing environment, a weakened rule, an API error or an unexpected reply fails; it never creates or repairs the environment | `GH_TOKEN=TOKEN GITHUB_REPOSITORY=the-beper/Kinefin python3 -I build/release/check_signing_env.py` | first step of `ci-gate`, in a tag run and in a manual run | the protection of the environment changes, together with the [one-time setup](#one-time-setup) |
+
+### Verify a downloaded release
+
+Run `verify_release_assets.py` from a trusted copy of this repository, and give the expected commit from an independent source, not from the downloaded `PROVENANCE.json`. `--expected-sha256` needs a checksum from an independent, trusted channel. `--run-id` and `--image-digest` compare against known workflow values; without them they are checked only as claims in the manifest. The repository defaults to `the-beper/Kinefin`.
+
+This is an integrity check, not authentication. `SHA256SUMS` and `PROVENANCE.json` are unsigned, so anyone able to replace the release files could rewrite all of them consistently, and a matching commit in the manifest is no cryptographic evidence that the commit built the bundle. Compare the bundle's SHA-256 with a trusted checksum, take the commit and the tag from a trusted source, and authenticate the build with `verify_attestation.py`. A valid attestation proves the recorded GitHub identity of the build and the SHA-256 of the artifact. It does not prove that the workflow was uncompromised, that dependencies were reproduced independently or that the token and the branch and tag protection are configured correctly. Neither check inspects the contents of the bundle.
+
+### Icon rasters
+
+The final icon is the 48 px grid SVG `data/icons/hicolor/scalable/apps/io.github.the_beper.Kinefin.svg`, with committed 128 px and 256 px PNG exports for Flatpak and AppStream. After any SVG edit, export both again (Inkscape command line as an example) and run `verify_release_branding.py`:
+
+```sh
+for size in 128 256; do
+  inkscape data/icons/hicolor/scalable/apps/io.github.the_beper.Kinefin.svg \
+    --export-area-page --export-width="$size" --export-height="$size" \
+    --export-filename="data/icons/hicolor/${size}x${size}/apps/io.github.the_beper.Kinefin.png"
+done
+```
+
+## Flathub manifest
+
+The manifest in `build/flatpak/` keeps a local `type: dir` source, so CI and local builds compile exactly the checked-out tree: do not change it to a remote git reference. For a stable tag, checked out on a clean tree, the Flathub variant is generated instead:
+
+```sh
+python3 -I build/release/prepare_flathub.py [--dry-run] vX.Y.Z
+```
+
+It requires CMake and AppStream to match the tag, replaces the application's `type: dir` source with the public `type: git` source holding both `tag: vX.Y.Z` and the full commit id, and keeps every other source and hash. The result is `dist/flathub/vX.Y.Z/io.github.the_beper.Kinefin.yml` (`--dry-run` prints it instead). It refuses a release candidate, because Flathub gets stable versions only, and refuses to overwrite a generated file whose contents differ. It needs Git and Python 3 only, and submits nothing.
+
+For a stable tag the `validate` job runs it, checks the result with the sources and permissions verifiers and uploads it as the `flathub-manifest` Actions artifact for review. That is neither a submission nor a substitute for Flathub's build and review; the steps to submit are in [ACCEPTANCE.md](ACCEPTANCE.md#flathub-submission-separate-manual-approval).
+
+## Image and runtime pins
+
+One file, `build/flatpak/runtime-pins.conf`, pins the Flatpak build image and the KDE runtime for the build, the smoke test and the release alike:
+
+| Key | Pins |
+| --- | --- |
+| `sdk`, `platform` | the KDE SDK and Platform refs, which match `runtime`, `sdk` and `runtime-version` of the manifest |
+| `sdk_commit`, `platform_commit` | their immutable OSTree commits |
+| `flatpak_image_sha256` | the digest of `ghcr.io/the-beper/kinefin-flatpak`, as 64 lowercase hex digits without `sha256:` |
+
+Update the runtime pins only after checking the matching refs and commits on Flathub, and run a real Flatpak build with them: `verify_runtime_pins.py` checks consistency, not that the commits can still be downloaded. The build installs and verifies each pinned commit before bundling, and the smoke test checks the same commits before and after it runs the app.
+
+To change the image, open the successful Images workflow run on `main`, review that build, and put the digits after `sha256:` in the Digest line of the `kinefin-flatpak` image (`ghcr.io/the-beper/kinefin-flatpak:fedora45@sha256:<64 hex digits>`) in `flatpak_image_sha256`, in a reviewed commit. The digest cannot be inferred from this repository, because the GHCR image is private.
+
+`release.yml` and the `flatpak` job of `ci.yml` run `build/release/pull-pinned-image.sh`. It reads the pin from the commit it runs on, pulls `ghcr.io/the-beper/kinefin-flatpak@sha256:<digest>`, gives the verified image the local name `build-flatpak.sh` expects and writes the digest it pulled to the step output `digest` and to the job summary. A missing or malformed value, or missing credentials, stops the build before any network or Podman operation, and neither a release nor CI's Flatpak build pulls `:fedora45`. Because the digest is part of the tagged commit, a retry rebuilds in the image of that tag, CI tested that image on the same commit, and a new image reaches a release only after its digest was reviewed and committed. The smoke test runs Python 3 in this image, so it fails on an image built without it. The `kinefin-build` image of CI's `check` and `gates` jobs is pinned in `ci.yml`, see [Building](../../CONTRIBUTING.md#building).
+
+## One-time setup
+
+A repository admin does this once, in this order, before the first tag.
+
+1. Generate the signing key in a throwaway `GNUPGHOME`, with no expiry (an installed client does not refresh the key), and commit the public part as `build/flatpak/signing-key.asc`:
 
    ```sh
    export GNUPGHOME=$(mktemp -d)
@@ -152,397 +172,111 @@ A repository admin does this once, in this order, before the first tag. The
    ```
 
    Keep an offline copy of the private key (`gpg --armor --export-secret-keys`).
-2. Create the environment `release-signing` before anything refers to it: a
-   job that names a missing environment makes GitHub create it without
-   protection. It needs you as its required reviewer and a deployment policy
-   limited to the tag pattern `v*`:
+2. Create the environment `release-signing` before anything refers to it: a job that names a missing environment makes GitHub create it without protection. It needs you as its required reviewer and a deployment policy limited to the tag pattern `v*`, which `ci-gate` checks before every release:
 
    ```sh
    gh api -X PUT repos/the-beper/Kinefin/environments/release-signing --input - <<<"{\"prevent_self_review\":false,\"reviewers\":[{\"type\":\"User\",\"id\":$(gh api user --jq .id)}],\"deployment_branch_policy\":{\"protected_branches\":false,\"custom_branch_policies\":true}}"
    gh api -X POST repos/the-beper/Kinefin/environments/release-signing/deployment-branch-policies -f name='v*' -f type=tag
    ```
-3. Store the private key as the secret `FLATPAK_GPG_PRIVATE_KEY` of that
-   environment only, then destroy the temporary keyring.
-   `gh secret list` must show no repository-level secret of that name:
+3. Store the private key as the secret `FLATPAK_GPG_PRIVATE_KEY` of that environment only, then destroy the temporary keyring. `gh secret list` must show no repository-level secret of that name:
 
    ```sh
    gpg --armor --export-secret-keys "$fpr" | gh secret set FLATPAK_GPG_PRIVATE_KEY --env release-signing
    gpgconf --kill all; rm -rf "$GNUPGHOME"
    ```
-4. Create a ruleset for `refs/tags/v*` that blocks update, deletion and
-   non-fast-forward and lets only admins create tags (a moved tag races the
-   publisher's final tag check), and a ruleset for `main` that requires the
-   `required` check of GitHub Actions and blocks force-push and deletion. Keep
-   the default `GITHUB_TOKEN` read-only.
-5. Enable Pages from `gh-pages` only after the first `publish` job has pushed
-   the branch, as described in [First publication](#first-publication).
-
-GitHub Pages sites are limited to 1 GB and pushed files to 100 MB (GitHub's
-documentation; not checked here). The size of Kinefin's repository objects has
-not been measured against that limit. Flathub, when it comes, is a second
-remote for the same app id `io.github.the_beper.Kinefin`, and moving users
-from one remote to the other is a separate decision.
+4. Create a ruleset for `refs/tags/v*` that blocks update, deletion and non-fast-forward and lets only admins create tags (a moved tag races the publisher's final tag check), and a ruleset for `main` that requires the `required` check of GitHub Actions and blocks force-push and deletion. Keep the default `GITHUB_TOKEN` read-only.
+5. Enable Pages from `gh-pages` only after the first `publish` job has pushed the branch, as described next.
 
 ### First publication
 
-The prerequisites are listed in [FIRST_RELEASE.md](FIRST_RELEASE.md). Pages is
-not enabled before the first publication, because there is no `gh-pages` branch
-yet. The first `publish` job pushes it, its Pages wait fails and the release
-stays a draft. Then enable Pages from `gh-pages` (root) and re-run the failed
-job:
+Pages is not enabled before the first publication, because there is no `gh-pages` branch yet. The first `publish` job pushes it, its Pages wait fails and the release stays a draft. Then enable Pages from `gh-pages` (root) and re-run the failed job:
 
 ```sh
 gh api -X POST repos/the-beper/Kinefin/pages -f 'source[branch]=gh-pages' -f 'source[path]=/'
 ```
 
-Never create `gh-pages` by hand: a branch without a signed repository makes
-`prepare-flatpak` fail. The checks to run with a real client after the first
-two releases are in [FIRST_RELEASE.md](FIRST_RELEASE.md).
+Never create `gh-pages` by hand: a branch without a signed repository makes `prepare-flatpak` fail. The checks to run with a real client after the first two releases are in [ACCEPTANCE.md](ACCEPTANCE.md#release-and-installation-review).
 
-### Maintainer procedures
+## Release candidates
 
-Short cases:
+A tag `vX.Y.Z-rc.N` (N from 1) goes through the same jobs as a release, with the same signing key and the same approval of `release-signing`, on the Flatpak branch `beta`. `validate` prints the branch (`verify_release.py --outputs`), and every job that builds, prepares, checks, signs or bundles gets it as `KINEFIN_FLATPAK_BRANCH`. The scripts take the app ref from it (`flatpak-lib.sh`): a candidate run refuses a `stable` ref in `refs.txt` or in the sign list, a stable run refuses `beta`, an unset variable means `stable`, and any other value, an empty one included, is refused.
+
+| | Release `vX.Y.Z` | Candidate `vX.Y.Z-rc.N` |
+| --- | --- | --- |
+| Flatpak ref | `app/io.github.the_beper.Kinefin/x86_64/stable` | `app/io.github.the_beper.Kinefin/x86_64/beta` |
+| Repository | the repository on `gh-pages`, continued by a new commit | a new repository with one commit per run: no clone of `gh-pages`, no list of published releases, a `refs.txt` with a base is refused |
+| `gh-pages` | the site is pushed | never read or written |
+| GitHub release | a pre-release below 1.0.0, otherwise the latest | a pre-release, never the latest, titled `Kinefin X.Y.Z-rc.N` |
+| Assets | bundle, `PROVENANCE.json`, `SHA256SUMS` | the same three |
+| Flathub manifest | generated and checked | not generated |
+
+The branch is `beta` and not `stable` because installing a bundle of the same ref replaces the user's stable install and detaches it from the `kinefin` remote *(inferred, not tested)*, while `//beta` installs beside it. The name is the one of Flathub's beta channel *(inferred, not checked against Flathub's documentation)*. A user who installs the candidate bundle gets `io.github.the_beper.Kinefin//beta` next to the stable app and goes back with `flatpak make-current io.github.the_beper.Kinefin stable` (see the [user guide](../../docs/user-guide.md#install-from-a-bundle)).
+
+A candidate is made and promoted with the bump table under [Prepare a version](#prepare-a-version), then tagged as a release is. Its bundle is never an upgrade path, because its repository has no history: install the next one with `--reinstall`.
+
+## Manual run
+
+Actions, Release, Run workflow, on a branch, with no input. The run builds, prepares and checks on the runners like a tag run, and cannot sign or publish:
+
+- `validate` skips the tag checks and the Flathub steps, and reads the version and the Flatpak branch of the sources with `verify_release.py --current --outputs`. A commit whose newest AppStream entry is a candidate builds the branch `beta`.
+- `ci-gate` still checks the protection of `release-signing`, which also tries the token's read access before a tag, and skips the CI wait.
+- `sign-flatpak` runs on a tag push only and every later job needs it, so nothing is signed, attested or published.
+- The run has its own concurrency group, because GitHub keeps one pending run per group and a pending manual run would cancel a pending tag run; for the same reason a release (`release`), a candidate (`release-candidate`) and a manual run (`release-build-only`) each have their own.
+
+## Maintainer procedures
 
 | Situation | Action |
 | --- | --- |
 | Approve a release | Approve the `sign-flatpak` deployment of `release-signing` in the run |
 | Interrupted publish | "Re-run failed jobs": every step resumes (draft, assets, gh-pages push, Pages wait) |
 | Exit 3 in prepare, check, finish or publish | gh-pages moved since the build: "Re-run all jobs". This relies on GitHub replacing the artifacts of a re-run job's previous attempt; that has not been tested |
-| Three tags pushed quickly | The newest-tag rule (the tag must be the newest `vX.Y.Z` tag) refuses the older ones: cut the next version |
-| Old run re-run after a newer release | `publish` refuses (a published release with a higher version exists), so an old run cannot downgrade clients: cut the next version |
+| Three tags pushed quickly | The newest-tag rule refuses the older ones: cut the next version |
+| Old run re-run after a newer release | `publish` refuses, because a published release above the tag exists in the same order, so an old run cannot downgrade clients: cut the next version |
+| Build without releasing | The [manual run](#manual-run) |
 | Lost key | No automated path |
-| New build image | After reviewing the Images run on main: `gh variable set KINEFIN_RELEASE_FLATPAK_DIGEST --body sha256:<digest>` |
 
-Bad release. Clients that already updated keep the bad commit, so the fix is a
-new version:
+### Bad release
+
+Clients that already updated keep the bad commit, so the fix is a new version:
 
 1. `git fetch origin gh-pages-previous`
 2. `git push --force origin origin/gh-pages-previous:gh-pages`
 3. `gh release edit vX.Y.Z --draft=true`
 4. Fix forward and cut the next version.
 
-Never re-run the bad run's publish job afterwards: it would push the bad site
-again.
+Never re-run the bad run's publish job afterwards: it would push the bad site again.
 
-The `gh-pages` branch deleted. `prepare-flatpak` refuses to run. Either:
+### Deleted gh-pages
+
+`prepare-flatpak` refuses to run. Either:
 
 1. Take the commit from the `gh-pages is now <commit>` log line.
 2. `git fetch origin <commit>`
 3. `git push --force origin <commit>:gh-pages`
 
-or re-run the publish job of the newest release's run only, while its
-artifacts exist (14 days).
+or re-run the publish job of the newest release's run only, while its artifacts exist (14 days).
 
-Leaked key:
+### Leaked key
 
 1. Delete the environment secret at once.
 2. Make a new key and re-sign gh-pages.
 3. Update the `GPGKey` of both site files and `signing-key.asc` in one change.
-4. Every installed client then runs
-   `flatpak remote-modify --gpg-import=<new key> kinefin`.
+4. Every installed client then runs `flatpak remote-modify --gpg-import=<new key> kinefin`.
 
-## Restartable GitHub publication
+## GitHub publication
 
-The `publish` job in `.github/workflows/release.yml` runs
-`build/release/publish_release.py` **only after** the CI and Flatpak artifact
-verification gates pass. The job checks out the tagged source commit because
-this helper is part of the repository; `GITHUB_REPOSITORY` and `GH_TOKEN` come
-from GitHub Actions.
+The `publish` job of `.github/workflows/release.yml` runs `build/release/publish_release.py` only after the CI and Flatpak artifact verification gates pass. It checks out the tagged source commit, because the helper is part of the repository; `GITHUB_REPOSITORY` and `GH_TOKEN` come from GitHub Actions. The workflow never creates or pushes a tag.
 
-The release contains three assets: `Kinefin-x86_64.flatpak` (signed),
-`PROVENANCE.json` and `SHA256SUMS`. The build job provides the **actual**
-image digest it pulled; `finish-flatpak` provides the SHA-256 of the bundle it
-built. The downstream `verify` job compares the downloaded bundle with that
-SHA-256 before writing
-a deterministic `PROVENANCE.json`. This record names the release tag, exact
-source commit, GitHub repository and Actions run ID, pinned GHCR image digest,
-and the resulting bundle's SHA-256 and byte size. `SHA256SUMS` includes the
-Flatpak and the provenance file, in that order.
+The release has three assets: `Kinefin-x86_64.flatpak` (signed), `PROVENANCE.json` and `SHA256SUMS` (the Flatpak and the provenance file, in that order). `PROVENANCE.json` is deterministic and names the release tag, the exact source commit, the GitHub repository and Actions run id, the pinned GHCR image digest and the SHA-256 and byte size of the bundle. The `build-flatpak` job reports the actual image digest it pulled and `finish-flatpak` the SHA-256 of the bundle it built; `verify` compares the downloaded bundle with that SHA-256 before it writes the record. The record is self-reported release metadata, not a signature: the signed statement is the Sigstore attestation of the `attest-flatpak` job, which `verify` and `publish` both check for the trusted repository, tag, source commit and signer workflow. A missing or invalid attestation blocks publication, and it does not replace branch protection or an independent reproducible build.
 
-The publisher validates both local checksums and the provenance schema against
-`RELEASE_COMMIT`, `GITHUB_RUN_ID` and the digest output of the original build
-job (`RELEASE_IMAGE_DIGEST`) **before** contacting GitHub. It then creates a
-**draft** release or resumes an existing one, uploading only missing or
-mismatched draft assets. All three remote asset SHA-256 digests and sizes must
-match before publication. A missing remote digest fails closed.
+Before it contacts GitHub, the publisher validates the local checksums and the provenance schema against `RELEASE_COMMIT`, `GITHUB_RUN_ID` and the digest output of the build job (`RELEASE_IMAGE_DIGEST`). It then creates a draft release or resumes an existing one, uploading only missing or mismatched draft assets. The draft lookup goes through the release list, because the by-tag endpoint does not show drafts. The notes of a new draft are described under [Release notes](#release-notes). The SHA-256 digests and sizes of all three remote assets must match before the release is published, and a missing remote digest fails closed.
 
-`PROVENANCE.json` is **self-reported release metadata, not a cryptographically
-signed attestation**. Separately, the `attest-flatpak` job signs a SLSA
-provenance attestation for the exact Flatpak bytes with GitHub Actions' OIDC
-identity and stores it in GitHub's attestation service. Both `verify` and `publish` check
-that signature and the trusted repository, tag, source commit and signer
-workflow. A missing or invalid attestation blocks publication. This does
-not substitute for CI branch protection or an independent reproducible build.
+It also verifies that the current remote Git tag resolves to `RELEASE_COMMIT` (`github.sha`), for lightweight and annotated tags alike. The check runs before the draft is created and again after the upload, right before publishing. A tag that was moved, deleted or points elsewhere blocks publication and leaves the draft unpublished. The `target_commitish` of a GitHub release is not reliable evidence of a pre-existing tag's target and is not used. Protect the release tags against force-push: no sequence of API queries can prevent a tag from changing in the instant after the final check.
 
-Publication also verifies the **current remote Git tag** resolves to the
-exact `RELEASE_COMMIT` from the workflow (`github.sha`). This supports both
-lightweight and annotated tags. It checks before creating a draft and again
-after uploading, immediately before publishing. A tag that has been moved,
-deleted, or points to a different object **blocks publication**; a draft
-remains unpublished on failure. GitHub release `target_commitish` is not
-reliable evidence of a pre-existing tag's target and is not used. Protect
-release tags against force-pushes: no sequence of API queries can prevent a
-tag from changing in the instant after the final check.
+The site comes from the workflow through `SITE_TAR`, `EXPECT_SITE_SHA256`, `SITE_BASE_SHA` and `SITE_URL`; `REPO_REMOTE` is optional. Once the assets match, the publisher pushes the site to `gh-pages` (the old head stays as `gh-pages-previous`; a push is skipped when the tree is unchanged, and a moved base exits with 3), waits until Pages serves the new summary, and only then publishes the release, as a pre-release or as the latest by the rule of the [channel](#signed-flatpak-repository). A candidate has no site step: `publish_release.py` takes no site inputs for it and never pushes `gh-pages`.
 
-The site comes from the workflow through `SITE_TAR`, `EXPECT_SITE_SHA256`,
-`SITE_BASE_SHA` and `SITE_URL`; `REPO_REMOTE` is optional. After the assets
-match, the publisher pushes the site to `gh-pages` (the old
-head stays as `gh-pages-previous`; a push is skipped when the tree is
-unchanged, and a moved base exits with 3), waits until Pages serves the new
-summary, and only then publishes the release: as a pre-release, never "latest",
-for a 0.x version, as the latest from 1.0.0. The draft lookup goes through the
-release list, because the by-tag endpoint does not show drafts.
+An interrupted upload or publication is retried by re-running the job with its original artifacts. A release that is already published counts as successful only when all three assets still match, and the helper never replaces a published asset. Extra or duplicated assets need a manual review.
 
-An interrupted upload or publication can be retried by rerunning the job with
-its original artifacts. A release that is already published is treated as
-successful **only** when all three assets still match; the helper never replaces a
-published asset. Extra or duplicated release assets require manual review.
+### Pages size
 
-The workflow **does not** create or push tags outside the prevalidated tag
-trigger. This helper does not replace the main-ancestry, build-image pin,
-Flatpak smoke-test or manual release gates.
-
-Portable tests (including a fake GitHub release lifecycle):
-
-```sh
-python3 -m unittest discover -s tests -p 'test_release_publish.py' -v
-python3 -m unittest discover -s tests -p 'test_release_provenance.py' -v
-```
-
-## Verify downloaded release assets offline
-
-The published Flatpak release contains three files: `Kinefin-x86_64.flatpak`,
-`SHA256SUMS` and `PROVENANCE.json`. To check a downloaded set **without GitHub
-credentials or network access**, use a trusted copy of this repository's
-verifier and supply the expected full Git commit SHA independently (not taken
-from the downloaded `PROVENANCE.json`):
-
-```sh
-python3 -I build/release/verify_release_assets.py v1.2.3 /path/to/downloads \
-  --commit <trusted-40-character-git-commit> \
-  --expected-sha256 <independently-trusted-flatpak-sha256>
-```
-
-The optional `--expected-sha256` provides an external reference for the bundle
-hash. If supplied, it must be obtained from a trusted, independent channel.
-`--run-id` and `--image-digest` can also be provided to compare against known
-workflow values; otherwise they are checked only as claims in the manifest.
-The repository defaults to `the-beper/Kinefin`; pass `--repository owner/name`
-when auditing a different publisher. The tool rejects missing, symlinked,
-changed or inconsistent assets, malformed JSON, incorrect checksums and a
-mismatched tag, repository or commit. It only reads the release files.
-
-**This is an integrity check, not authentication.** Both `SHA256SUMS` and
-`PROVENANCE.json` are **unsigned**. Anyone able to replace the release files
-could rewrite all of them consistently. A matching commit identifier in the
-manifest is not cryptographic evidence that the commit built the Flatpak.
-Compare the bundle's SHA-256 against an independently trusted checksum and
-verify the origin of the release before installation. The check does not inspect
-Flatpak contents or perform reproducible-build verification.
-
-The release workflow runs this same offline audit with its independently
-known build inputs before uploading the three assets. Offline tests:
-
-```sh
-python3 -m unittest discover -s tests -p 'test_release_assets_audit.py' -v
-```
-
-## Verify the GitHub-signed Flatpak attestation
-
-The release **attest-flatpak** job uses the SHA-pinned `actions/attest` action to
-create a Sigstore-signed SLSA provenance attestation for the Flatpak bundle.
-GitHub stores this attestation **separately** from the three files on the
-release page; it is not included in `SHA256SUMS`. Both **verify** and **publish**
-require successful cryptographic verification before uploading or publishing.
-On retries, the publisher checks the attestation again.
-
-To verify a downloaded release using the trusted Kinefin source commit and tag,
-install GitHub CLI (`gh`) and use a network connection:
-
-```sh
-python3 -I build/release/verify_attestation.py \
-  /path/to/Kinefin-x86_64.flatpak \
-  --repository the-beper/Kinefin \
-  --commit <trusted-40-character-git-commit> \
-  --tag v1.2.3
-```
-
-The command checks the signature, bundle digest, repository identity, **only**
-`.github/workflows/release.yml` as signer, the full source commit and the
-exact `refs/tags/vX.Y.Z` source ref. Obtain the commit/tag from a trusted source,
-not solely from the unsigned downloaded `PROVENANCE.json`. The verifier requires
-GitHub attestation API access (`GH_TOKEN` may be needed for private repos) and
-will fail if `gh` is missing, GitHub is unreachable, or a signed attestation is
-missing or inconsistent. The existing `verify_release_assets.py` remains a
-separate offline integrity check; it **does not** verify signatures.
-
-A valid signed workflow attestation proves the signed build's recorded GitHub
-identity and the artifact's SHA-256, **not** that the workflow was uncompromised,
-that all dependencies were independently reproduced, or that the GitHub token
-and branch/tag protection are correctly configured. The attestation action and
-CLI must also be available to test the complete release on GitHub Actions.
-
-Offline regression tests (the `gh` call is replaced with a fake executable):
-
-```sh
-python3 -m unittest discover -s tests -p 'test_release_attestation.py' -v
-```
-
-## Audit immutable Flatpak source pins
-
-Before submitting a release, validate **all** downloadable `sources:` entries in
-`build/flatpak/io.github.the_beper.Kinefin.yml` and the generated Flathub
-manifest. Git sources must include an immutable full commit ID; downloaded
-archives and files must have a nonzero SHA-256 checksum and use HTTPS.
-Mutable branches, missing hashes, additional local directory sources and
-unreviewed YAML source layouts are rejected. The single `type: dir` source for
-Kinefin's checkout is allowed **only** in the local/CI manifest.
-
-```sh
-python3 -I build/release/verify_flatpak_sources.py
-python3 -I build/release/verify_flatpak_sources.py \
-  --manifest dist/flathub/vX.Y.Z/io.github.the_beper.Kinefin.yml \
-  --flathub-tag vX.Y.Z --flathub-commit "$(git rev-parse HEAD)"
-python3 -m unittest discover -s tests -p 'test_flatpak_sources.py' -v
-```
-
-CI runs the local-source audit, while the release validation job checks both
-the local source tree and the generated Flathub artifact before uploading it.
-This is an **offline source pinning audit**, not a network or archive-content
-verification. The Flatpak builder still downloads and verifies the referenced
-commits/checksums. Any new source format must be reviewed and explicitly
-supported by the audit, rather than silently skipped.
-
-## Keep KDE runtime pins consistent
-
-The Flatpak builder and the offscreen smoke test both load the **same**
-`build/flatpak/runtime-pins.conf` file. It contains the KDE SDK/Platform refs
-and their immutable OSTree SHA-256 commits; the smoke container receives this
-file as a **read-only mount**. Update the pins only after checking the matching
-refs and commits on Flathub, and review the change to the four assignments.
-
-The offline gate prevents an accidental mismatch with the manifest's
-`runtime`, `sdk` or `runtime-version` fields and refuses malformed commits,
-duplicate assignments or scripts that stop sourcing the shared pins. It runs
-in both CI and release validation, before attempting a Flatpak build:
-
-```sh
-python3 -I build/release/verify_runtime_pins.py
-python3 -m unittest discover -s tests -p 'test_runtime_pins.py' -v
-```
-
-This check does **not** fetch Flathub metadata or prove the pinned commits are
-still downloadable. The Flatpak build still installs and verifies each pinned
-commit before bundling; the smoke test checks the same commits before and after
-running the app. Re-pin and run a real Flatpak build for the first release.
-
-## Prepare a Flathub submission manifest
-
-The manifest in `build/flatpak/` uses a local directory source so CI and local
-builds compile exactly the checked-out tree. Do not change that source to a
-remote Git reference in the checked-in manifest. Once a stable release tag
-exists and its commit is checked out, generate the Flathub variant instead:
-
-```sh
-python3 -I build/release/prepare_flathub.py vX.Y.Z
-# or inspect the transformed YAML without writing a file:
-python3 -I build/release/prepare_flathub.py --dry-run vX.Y.Z
-```
-
-The helper requires a **clean checkout at the exact tag commit**, matching
-CMake and AppStream release metadata. It replaces the application's `type: dir`
-source with a public `type: git` source containing both `tag: vX.Y.Z` and the
-full commit ID. All other dependencies and their hashes remain unchanged. The
-result lives under `dist/flathub/vX.Y.Z/io.github.the_beper.Kinefin.yml` and
-is never submitted or published automatically. It refuses to overwrite a
-previously generated file if its contents differ.
-
-A successful release **validate** job also uploads the same candidate YAML as
-a separate `flathub-manifest` Actions artifact for review. This is not a
-Flathub submission or a replacement for Flathub's build and review gates.
-Before submitting, review the app metadata, runtime pins, application icon,
-permissions, and the completed first-release acceptance checks. The CLI needs
-no GitHub credentials, network access, Flatpak or Qt; Git and Python 3 suffice.
-
-```sh
-python3 -m unittest discover -s tests -p 'test_flathub_manifest.py' -v
-```
-
-## Audit Flatpak sandbox permissions
-
-The release manifest uses an explicitly reviewed set of sandbox grants. Run the
-fail-closed, **offline** audit before building or submitting a Flathub manifest:
-
-```sh
-python3 -I build/release/verify_flatpak_permissions.py
-python3 -I build/release/verify_flatpak_permissions.py \
-  --manifest dist/flathub/vX.Y.Z/io.github.the_beper.Kinefin.yml
-python3 -m unittest discover -s tests -p 'test_flatpak_sandbox_permissions.py' -v
-```
-
-The validator checks the app ID, KDE runtime and SDK, launch command and all
-`finish-args`. It rejects duplicate or unreviewed grants rather than accepting
-new filesystem, broad D-Bus, X11 or host-device access silently. **Intended**
-permission changes need a security review and an update to the allowlist in
-`verify_flatpak_permissions.py`; the gate is not a substitute for that review.
-
-The Flatpak smoke test also runs the verifier against the **installed bundle's**
-`flatpak info --show-metadata` output, before starting the app. This detects a
-packaging result that differs from the reviewed manifest, including new host
-filesystem grants, bus names and runtime drift. A real Flatpak build is still
-required to exercise this test; the offline tests use representative keyfiles.
-
-The smoke-test image now includes Python 3. After merging this change, verify
-that the **Images** workflow rebuilt `kinefin-flatpak:fedora45`, and set the
-release digest variable to the new approved image digest before tagging a
-release. Reusing the old image will fail the smoke test because Python is
-missing. No auto-update or publication is performed by this gate.
-
-## Verify immutable GitHub Actions dependencies
-
-Before merging workflow edits or preparing a release, run:
-
-```sh
-python3 -I build/release/verify_action_pins.py
-python3 -m unittest discover -s tests -p 'test_action_pins.py' -v
-```
-
-The CI lint job and release validation job both reject external `uses:` entries
-that point to mutable tags, branches, short SHAs or expressions. Ordinary GitHub
-Actions must use a full, nonzero, lowercase 40-character Git commit hash.
-`docker://` actions must use an explicit nonzero SHA-256 image digest. Local
-composite actions and reusable workflows must resolve to files inside
-`.github/`. The audit also checks composite action definitions under
-`.github/actions/` and rejects YAML aliases and ambiguous `uses:` syntax.
-
-This offline audit is a guard against accidental dependency drift, **not**
-a signature or provenance verification. `actionlint` still validates workflow
-syntax separately. When changing an action, review the upstream release and
-resolve its published tag to an actual commit before updating the pinned SHA.
-
-## Release artwork and application identity
-
-Kinefin's final icon is maintained as a 48px-grid scalable SVG source,
-with committed 128px and 256px PNG exports for Flatpak/AppStream. Re-export
-both rasters after any SVG edit (Inkscape command-line example):
-
-```sh
-for size in 128 256; do
-  inkscape data/icons/hicolor/scalable/apps/io.github.the_beper.Kinefin.svg \
-    --export-area-page --export-width="$size" --export-height="$size" \
-    --export-filename="data/icons/hicolor/${size}x${size}/apps/io.github.the_beper.Kinefin.png"
-done
-python3 -I build/release/verify_release_branding.py
-```
-
-The branding gate runs during CI lint and release validation. It verifies the
-source SVG, both PNG pixel streams, file dimensions and alpha margins, desktop
-protocol/identity and AppStream identity. The installed Flatpak smoke test also
-requires both raster icons and the absence of the scalable SVG (removed in the
-Flatpak manifest for compatibility with AppStream composition). This is not a
-substitute for a human visual review of the artwork on KDE Plasma.
-
-```sh
-python3 -m unittest discover -s tests -p 'test_release_branding.py' -v
-python3 -m unittest discover -s tests -p 'test_release_preflight.py' -v
-```
+Published GitHub Pages sites are limited to 1 GB ([GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)) and pushed files to 100 MB *(the 100 MB figure is not on that page: unverified)*. The repository keeps every release and `prepare-flatpak` never prunes it, so the site only grows. `publish_site.py` refuses a site over 800 MiB (`MAX_SITE_BYTES`, the summed size of the regular files of the site archive) before the first request, so a refused release has no draft. Every publication prints the size as `publish-site: the site is N MiB of 800 MiB`, which shows the trend. Past the limit the repository history has to be pruned before the next release; nothing does it automatically. The 100 MB limit per file is not checked.

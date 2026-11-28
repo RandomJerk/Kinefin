@@ -1,10 +1,17 @@
 #!/bin/sh
 # Smoke test of the Flatpak bundle in a throw-away container (no desktop: offscreen Qt, a private session bus): install with non-default XDG folders, check the version, start the app offscreen, check it owns its D-Bus name and its MPRIS name, check the private remote-control socket and its welcome, check a second launch hands over and exits, check a restart takes back the socket a killed instance left, check that the profile data lands under ~/.var/app, check that the token store's library has the libsecret backend, and check that deleting a profile with a saved session fails fast and names the keyring when there is no Secret portal. Playback, portal dialogs and theming need a real Plasma session and are untested here.
-# Usage: [KINEFIN_EXPECT_VERSION=X.Y.Z] build/flatpak/test-flatpak.sh dist/Kinefin-x86_64.flatpak
+# Usage: [KINEFIN_EXPECT_VERSION=X.Y.Z] [KINEFIN_FLATPAK_BRANCH=stable|beta] build/flatpak/test-flatpak.sh dist/Kinefin-x86_64.flatpak
+# KINEFIN_FLATPAK_BRANCH (optional, stable by default): the branch the bundle was built as, the one build-flatpak.sh read
 # KINEFIN_EXPECT_VERSION (optional): main.cpp uses QCommandLineParser::addVersionOption(); KAboutData provides QCoreApplication::applicationVersion. Upper/lower-case app labels and optional colon are accepted.
 set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 image=localhost/kinefin-flatpak:fedora45
+# Unset means stable, set and empty is refused as in build-flatpak.sh
+branch=${KINEFIN_FLATPAK_BRANCH-stable}
+case $branch in
+    stable | beta) ;;
+    *) echo "KINEFIN_FLATPAK_BRANCH must be stable or beta, not '$branch'" >&2; exit 1 ;;
+esac
 
 if [ ! -e /run/.containerenv ]; then
     bundle=$(readlink -f "$1")
@@ -18,7 +25,7 @@ if [ ! -e /run/.containerenv ]; then
         set -- -e "KINEFIN_FLATPAK_REPO=$KINEFIN_FLATPAK_REPO"
     fi
     exec podman run --rm --security-opt unmask=ALL --cap-add SYS_ADMIN --cap-add NET_ADMIN --security-opt label=disable \
-        --device /dev/fuse -e KINEFIN_EXPECT_VERSION -v kinefin-flatpak:/var/lib/flatpak \
+        --device /dev/fuse -e KINEFIN_EXPECT_VERSION -e KINEFIN_FLATPAK_BRANCH -v kinefin-flatpak:/var/lib/flatpak \
         -v "$bundle:/bundle.flatpak:ro" -v "$root/build/flatpak/test-flatpak.sh:/test.sh:ro" \
         -v "$root/build/flatpak/runtime-pins.conf:/runtime-pins.conf:ro" \
         -v "$root/build/flatpak/io.github.the_beper.Kinefin.yml:/manifest.yml:ro" \
@@ -48,6 +55,8 @@ mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
 # anything here would move the pins the build script then refuses. --reinstall keeps the
 # smoke idempotent against leftovers of a previous run in the shared volume.
 flatpak install --system -y --noninteractive --reinstall --no-deps --bundle "$1" >/dev/null 2>&1 || fail "install"
+# The shared volume keeps the app of earlier runs, and the commands below name no branch: they must reach the bundle, which is of the branch it was built as
+flatpak make-current --system "$id" "$branch" || fail "make-current"
 echo "ok: installed"
 assert_pin "$sdk" "$sdk_commit"
 assert_pin "$platform" "$platform_commit"

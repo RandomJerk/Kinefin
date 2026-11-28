@@ -28,6 +28,7 @@ usage: check-flatpak-bundle.sh <Kinefin-x86_64.flatpak> <refs.txt>
   writes nothing but its scratch space: no GITHUB_OUTPUT, no file for another job
 environment: EXPECT_FLATPAK_SHA256 EXPECT_REFS_SHA256 GITHUB_SHA
   optional: RUNNER_TEMP, SIGNING_PUBKEY (default build/flatpak/signing-key.asc), KINEFIN_ROOT
+  optional: KINEFIN_FLATPAK_BRANCH, stable (default) or beta: the app ref whose commit refs.txt must list and the bundle must install
   refuses to run with FLATPAK_GPG_PRIVATE_KEY set
 exit: 0 ok, 1 a check failed, 2 bad input or the secret is set
 EOF

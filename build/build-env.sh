@@ -20,7 +20,9 @@ done
 exec podman run --rm -i $tty --userns=keep-id --network=host --security-opt label=disable \
     -e QT_QPA_PLATFORM=offscreen \
     -e LANG=C.UTF-8 \
+    -e XDG_CACHE_HOME=/buildtmp/cache \
+    -e PYTHONDONTWRITEBYTECODE=1 \
     -v "$root:$root" -w "$root" \
     -v kinefin-buildtmp:/buildtmp \
     "$@"
-# The home directory inside is the container user's own (keep-id): nothing of the host's user data is touched, and no cache needs to be mounted for a C++/QML build.
+# Caches go to the build volume (XDG_CACHE_HOME) and no bytecode is written, so neither lands in the checkout, which is HOME inside (podman gives the keep-id user the working directory as its home)

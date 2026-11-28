@@ -14,7 +14,7 @@ import unittest
 from unittest import mock
 
 
-SOURCE = Path(__file__).resolve().parents[1]
+SOURCE = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("prune_caches", SOURCE / "build/ci/prune_caches.py")
 prune_caches = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(prune_caches)
