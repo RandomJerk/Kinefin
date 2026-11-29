@@ -434,6 +434,7 @@ qt_add_qml_module(kinefin_ui
         src/app/RemoteCommands.cpp
         src/app/RemoteCommands.h
         src/app/SpatialQml.h
+        src/app/WindowStatesQml.h
 )
 target_include_directories(kinefin_ui PUBLIC src/app)
 target_compile_definitions(kinefin_ui PRIVATE TRANSLATION_DOMAIN="kinefin")

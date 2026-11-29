@@ -1254,6 +1254,24 @@ Kirigami.Page {
                                 }
                             }
                         }
+                        // A faint copy of the handle where a click would seek, under the pointer and kept to the groove, over the bands and marks; gone while the handle is dragged and near the real handle, which the style paints in the background, under every child
+                        Rectangle {
+                            id: seekGhost
+                            objectName: "playerSeekGhost"
+                            readonly property real grooveStart: timeline.leftPadding + timeline.handle.width / 2
+                            readonly property real middle: Math.max(grooveStart, Math.min(seekHover.point.position.x, grooveStart + timeline.availableWidth - timeline.handle.width))
+                            visible: seekHover.hovered && timeline.enabled && !timeline.pressed && Math.abs(middle - timeline.handle.x - timeline.handle.width / 2) >= timeline.handle.width
+                            x: Math.round(middle - width / 2)
+                            y: timeline.handle.y
+                            width: timeline.handle.width
+                            height: timeline.handle.height
+                            radius: width / 2
+                            color: Kirigami.Theme.backgroundColor
+                            border.color: Kirigami.Theme.highlightColor
+                            border.width: 1
+                            opacity: 0.6
+                            Accessible.ignored: true
+                        }
                         // The pointer over the bar: the bubble below follows it, and each move of it wakes the bars
                         HoverHandler {
                             id: seekHover

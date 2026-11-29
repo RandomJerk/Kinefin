@@ -241,14 +241,17 @@ Kirigami.ApplicationWindow {
         if (!startupVisible)
             connectCover = false;
     }
-    // A Connect from the Servers page shows the cover again, by the same rules as at startup; nothing happens unless the connection is under way
+    // A Connect from the Servers page shows the cover again, by the same rules as at startup; nothing happens unless the connection is under way. It is there at once, not faded in: a session that opens fast would show Home through it, then the cover, then Home again
+    property bool coverFades: true
     function showConnectCover() {
         if (connection.state !== ConnectionController.Connecting)
             return;
         connectCover = true;
         startupMinimumElapsed = false;
         startupDeadlineElapsed = false;
+        coverFades = false;
         startupVisible = true;
+        coverFades = true;
         startupMinimumTimer.restart();
         startupDeadlineTimer.restart();
     }
@@ -306,7 +309,7 @@ Kirigami.ApplicationWindow {
         opacity: window.startupVisible ? 1 : 0
         visible: opacity > 0
         Behavior on opacity {
-            enabled: window.connection.state !== ConnectionController.ConfirmInsecure
+            enabled: window.coverFades && window.connection.state !== ConnectionController.ConfirmInsecure
             NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
         }
         // Do not allow activating a page while the shell is still preparing.
@@ -591,18 +594,18 @@ Kirigami.ApplicationWindow {
         const output = Application.screens.find(screen => screen.name === fullscreenOutput);
         if (output)
             window.screen = output;
-        window.visibility = Window.FullScreen;
+        WindowStates.enterFullScreen(window);
     }
     function applyFullscreen() {
         if (wantsFullscreen)
             showFullScreenOnOutput();
         else if (window.visibility === Window.FullScreen)
-            window.visibility = Window.Windowed;
+            WindowStates.leaveFullScreen(window);
     }
 
     // The visibility the window had when the player first switched full screen, given back when the player page goes; -1 while the player has not switched it
     property int visibilityBeforePlayer: -1
-    // What the window was before the player's last switch to full screen, which leaving that full screen gives back: maximized or a window with this geometry
+    // What the window was before the player's last switch to full screen (leaving it takes the full screen off the states under it, so the window manager gives the rest back): maximized, or a window with this geometry, which a close in full screen keeps
     property int visibilityBeforeFullscreen: Window.Windowed
     property rect geometryBeforeFullscreen
     // A full screen the player entered: Back leaves it before it leaves the player. One that came from the setting, the command line or the window manager is not the player's
@@ -611,7 +614,7 @@ Kirigami.ApplicationWindow {
         if (visibilityBeforePlayer < 0)
             visibilityBeforePlayer = visibility;
         if (visibility === Window.FullScreen) {
-            visibility = visibilityBeforeFullscreen;
+            WindowStates.leaveFullScreen(window);
         } else {
             visibilityBeforeFullscreen = visibility === Window.Maximized ? Window.Maximized : Window.Windowed;
             geometryBeforeFullscreen = Qt.rect(x, y, width, height);
@@ -624,7 +627,7 @@ Kirigami.ApplicationWindow {
         if (before === Window.FullScreen && visibility !== Window.FullScreen)
             showFullScreenOnOutput();
         else if (before >= 0 && before !== Window.FullScreen && visibility === Window.FullScreen)
-            visibility = visibilityBeforeFullscreen;
+            WindowStates.leaveFullScreen(window);
         visibilityBeforeFullscreen = Window.Windowed;
     }
     onWantsFullscreenChanged: applyFullscreen()
@@ -952,8 +955,7 @@ Kirigami.ApplicationWindow {
         placeVideo();
         if (before === "pip") {
             closePictureInPicture();
-            if (window.visibility === Window.Minimized)
-                window.showNormal();
+            WindowStates.unminimize(window);
             window.raise();
             window.requestActivate();
         }

@@ -143,7 +143,7 @@ While Kinefin connects, the **Servers** page shows **Cancel**.
 
 ### Test a server
 
-**Test** on a saved server, or on the address you typed, checks whether it answers. It tries the same addresses as Connect, waits 4 seconds per attempt, and shows a notification naming the address that answered. Nothing is tested when the page opens.
+**Test** on a saved server, or on the address you typed, checks whether it answers. It tries the same addresses as Connect, waits 4 seconds per attempt, and shows a notification naming the address that answered. While it runs, the button shows a spinner. When a saved server does not answer, its card says what the test found, and its **Connect** stays off until a later test finds the server. Nothing is tested when the page opens.
 
 ### Sign in with a password or Quick Connect
 
@@ -446,7 +446,7 @@ The video fills the window. The controls float over it: a line at the top and a 
 
 The top line starts with **Back** (leaves the player, playback continues in the mini player), a square box that lights up as a whole under the pointer. The title and episode line sit beside it as plain text, shortened to fit in a narrow window. Beside it, as tall as the box, are **Cast…**, **Picture-in-Picture** and, in a SyncPlay group, **Show SyncPlay Group**, as ordinary buttons that show their icons only in a narrow window.
 
-The bottom panel has the timeline with a thumbnail preview while you drag, **Previous** and **Next** (when there is one), **Pause** or **Resume**, a speaker button whose volume slider opens beside it, with the level at its end, **Audio**, **Subtitles**, **Full Screen Mode** and **More Actions**. The time at the left of the timeline is the current position. The one at the right toggles total and remaining time. A box above the timeline shows the time under the pointer, and the chapter there when the item has chapters; it also shows while you drag. **Ends at** shows the clock time the item ends at the current speed. **Skip Intro**, **Skip Recap** or **Skip Outro** appears during a segment the server knows, and the timeline marks each of them as a grey band; the box above the timeline names the segment under the pointer.
+The bottom panel has the timeline with a thumbnail preview while you drag, **Previous** and **Next** (when there is one), **Pause** or **Resume**, a speaker button whose volume slider opens beside it, with the level at its end, **Audio**, **Subtitles**, **Full Screen Mode** and **More Actions**. The time at the left of the timeline is the current position. The one at the right toggles total and remaining time. A box above the timeline shows the time under the pointer, and the chapter there when the item has chapters; it also shows while you drag. A faint copy of the handle marks where a click would seek. **Ends at** shows the clock time the item ends at the current speed. **Skip Intro**, **Skip Recap** or **Skip Outro** appears during a segment the server knows, and the timeline marks each of them as a grey band; the box above the timeline names the segment under the pointer.
 
 A right click on the video, the Menu key or Shift+F10 open a context menu with the main actions: **Pause** or **Resume**, **Previous**, **Next**, **Audio**, **Subtitles**, **Full Screen Mode**, **Show Mini Player** and **More Actions**. A double click on the video toggles full screen. A single click pauses or resumes, unless **Click Video to Play/Pause** in **Settings**, **General** is off. The mouse wheel anywhere over the player changes the volume by 5.
 

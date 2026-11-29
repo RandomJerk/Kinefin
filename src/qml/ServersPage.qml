@@ -70,6 +70,35 @@ Kirigami.ScrollablePage {
         }
     }
 
+    // Test, which shows a spinner in place of its label while its test runs: it keeps the size of its label (the desktop style paints the label in its background, so the text and the icon go and a twin keeps the size), and the buttons beside it never move
+    component TestButton: Controls.Button {
+        id: testButton
+        property bool testing: false
+        property string address
+        text: testing ? "" : i18n("Test")
+        icon.name: testing ? "" : "network-server"
+        Layout.preferredWidth: labelled.implicitWidth
+        Layout.preferredHeight: labelled.implicitHeight
+        Accessible.name: i18n("Test")
+        Accessible.description: testing ? i18nc("@info %1 is a server address", "Testing %1…", address) : ""
+        // The button with its label, never shown
+        Controls.Button {
+            id: labelled
+            visible: false
+            text: i18n("Test")
+            icon.name: "network-server"
+        }
+        Controls.BusyIndicator {
+            objectName: testButton.objectName + "Busy"
+            anchors.centerIn: parent
+            height: Math.max(Kirigami.Units.iconSizes.small, testButton.availableHeight)
+            width: height
+            running: testButton.testing
+            visible: running
+            Accessible.ignored: true
+        }
+    }
+
     // Whether the connection under way came from the form without a scheme: an HTTP server it reached is a fallback the user did not type, so the warning names its address
     property bool automaticScheme: false
 
@@ -250,21 +279,13 @@ Kirigami.ScrollablePage {
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: Kirigami.Units.smallSpacing
-                            Controls.Button {
+                            TestButton {
                                 id: testNewServer
                                 objectName: "testNewServerButton"
-                                text: i18n("Test")
-                                icon.name: "network-server"
-                                enabled: page.formAddress.length > 0 && !page.newServerStatus.testing && !page.busy && !page.confirming
+                                testing: !!page.newServerStatus.testing
+                                address: page.formAddress
+                                enabled: page.formAddress.length > 0 && !testing && !page.busy && !page.confirming
                                 onClicked: page.connection.testServer(page.formAddress, true)
-                            }
-                            Controls.BusyIndicator {
-                                objectName: "newServerTesting"
-                                visible: !!page.newServerStatus.testing
-                                running: visible
-                                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                                Layout.preferredHeight: width
-                                Accessible.name: i18nc("@info %1 is a server address", "Testing %1…", page.formAddress)
                             }
                             Controls.Button {
                                 id: connectNewServer
@@ -317,6 +338,18 @@ Kirigami.ScrollablePage {
                         id: saved
                         required property var modelData
                         readonly property var status: page.connection.serverReachability[modelData.url] ?? ({})
+                        // The answer of the last test that ended: a test under way changes nothing, and Connect turns off only once one has found no server
+                        property bool lastTestFailed: false
+                        // What that test said, which stays on the card while Connect is off
+                        property string failureText
+                        function noteTest() {
+                            if (status.testing !== false)
+                                return;
+                            lastTestFailed = !status.reachable;
+                            failureText = lastTestFailed ? (status.message ?? "") : "";
+                        }
+                        onStatusChanged: noteTest()
+                        Component.onCompleted: noteTest()
                         objectName: "savedServerEntry"
                         Layout.fillWidth: true
                         contentItem: ColumnLayout {
@@ -332,26 +365,22 @@ Kirigami.ScrollablePage {
                                 spacing: Kirigami.Units.smallSpacing
                                 enabled: !page.busy && !page.confirming
                                 Controls.Button {
+                                    objectName: "connectSavedServerButton"
                                     text: i18n("Connect")
                                     icon.name: "network-connect"
                                     Layout.fillWidth: true
+                                    enabled: !saved.lastTestFailed
                                     Accessible.name: i18nc("@action:button %1 is a server address", "Connect to %1", saved.modelData.url)
+                                    Accessible.description: saved.lastTestFailed ? saved.failureText : ""
                                     onClicked: page.connectAddress(saved.modelData.url, false)
                                 }
-                                Controls.Button {
+                                TestButton {
                                     objectName: "testSavedServerButton"
-                                    text: i18n("Test")
-                                    icon.name: "network-server"
+                                    testing: !!saved.status.testing
+                                    address: saved.modelData.url
                                     Accessible.name: i18nc("@action:button %1 is a server address", "Test %1", saved.modelData.url)
-                                    enabled: !saved.status.testing
+                                    enabled: !testing
                                     onClicked: page.connection.testServer(saved.modelData.url)
-                                }
-                                Controls.BusyIndicator {
-                                    visible: !!saved.status.testing
-                                    running: visible
-                                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                                    Layout.preferredHeight: width
-                                    Accessible.name: i18nc("@info %1 is a server address", "Testing %1…", saved.modelData.url)
                                 }
                                 Controls.Button {
                                     // The word of the confirmation it opens
@@ -364,6 +393,15 @@ Kirigami.ScrollablePage {
                                         removeDialog.open();
                                     }
                                 }
+                            }
+                            // Why Connect is off, as long as it is: what the last test of this server said
+                            MessageBox {
+                                objectName: "savedServerTestFailure"
+                                Layout.fillWidth: true
+                                Layout.topMargin: Kirigami.Units.largeSpacing
+                                visible: saved.lastTestFailed
+                                type: Kirigami.MessageType.Warning
+                                text: saved.failureText
                             }
                         }
                     }

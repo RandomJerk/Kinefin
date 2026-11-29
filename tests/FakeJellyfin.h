@@ -221,6 +221,8 @@ class FakeJellyfin {
     bool denyViews = false;
     bool redirectPublicOffHost = false;
     bool relocatePublicOnSameHost = false;
+    // GET /System/Info/Public gets no answer, so a test of the server stays under way until the client gives up
+    bool holdPublicInfo = false;
     bool redirectViewsOffHost = false;
     bool holdViews = false;
     // A body to answer /UserViews with instead of the fixture
@@ -1426,6 +1428,8 @@ class FakeJellyfin {
         if (method == "GET" && route.endsWith("/System/Info/Public")) {
             ++publicInfoRequests;
             lastPublicInfoAuth = authorization;
+            if (holdPublicInfo)
+                return;
             if (redirectPublicOffHost) {
                 respond(socket, 302, {},
                         "Location: https://unexpected.invalid/System/Info/Public\r\n");

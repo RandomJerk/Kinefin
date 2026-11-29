@@ -179,12 +179,24 @@ class TestUiSignIn : public UiTestCase {
         QTRY_VERIFY((connect = buttonLabelled(ui.item(QStringLiteral("savedServerEntry")),
                                               QStringLiteral("Connect")))
                     != nullptr);
+        // Every frame from the click on: Home never shows through a cover that is still wanted, so the loading screen is the one thing between the Servers page and a ready Home
+        QQuickItem *cover = ui.item(QStringLiteral("startupCover"));
+        QVERIFY(cover);
+        QStringList seen;
+        const auto watch = QObject::connect(ui.window, &QQuickWindow::frameSwapped, ui.window, [&] {
+            const bool wanted = ui.window->property("startupVisible").toBool();
+            const bool home = ui.item(QStringLiteral("homePage")) != nullptr;
+            if (wanted && home && cover->opacity() < 0.999)
+                seen.append(QStringLiteral("Home under a cover at %1").arg(cover->opacity()));
+        });
+        const auto unwatch = qScopeGuard([&] { QObject::disconnect(watch); });
         ui.clickCenter(connect);
         QVERIFY(ui.window->property("startupVisible").toBool());
         QTRY_VERIFY(ui.item(QStringLiteral("homePage")) != nullptr);
         QTRY_VERIFY(!ui.window->property("startupVisible").toBool());
-        QTRY_VERIFY(!ui.item(QStringLiteral("startupCover"))->isVisible());
+        QTRY_VERIFY(!cover->isVisible());
         QVERIFY(ui.controller.librariesLoaded());
+        QVERIFY2(seen.isEmpty(), qPrintable(seen.join(QLatin1String(", "))));
     }
 
     // Needs the scheme-less attempts of the core: HTTPS first, then HTTP on the given port
@@ -201,8 +213,9 @@ class TestUiSignIn : public UiTestCase {
         QTRY_VERIFY(connect->isEnabled());
         ui.clickCenter(connect);
         QVERIFY(ui.window->property("startupVisible").toBool());
-        // It fades in from nothing: visible from the first frame of the fade
-        QTRY_VERIFY(ui.item(QStringLiteral("startupCover"))->isVisible());
+        // It is there at once, whole: nothing of the page behind shows through
+        QVERIFY(ui.item(QStringLiteral("startupCover"))->isVisible());
+        QCOMPARE(ui.item(QStringLiteral("startupCover"))->opacity(), 1.0);
         QTRY_VERIFY(ui.item(QStringLiteral("loginPage")) != nullptr);
         QTRY_VERIFY(!ui.window->property("startupVisible").toBool());
         QTRY_VERIFY(!ui.item(QStringLiteral("startupCover"))->isVisible());
@@ -245,11 +258,53 @@ class TestUiSignIn : public UiTestCase {
         QQuickItem *entry = ui.item(QStringLiteral("savedServerEntry"));
         QVERIFY(entry);
         QQuickItem *test = Ui::itemIn(entry, QStringLiteral("testSavedServerButton"));
-        QVERIFY(test);
+        QQuickItem *connect = Ui::itemIn(entry, QStringLiteral("connectSavedServerButton"));
+        QVERIFY(test && connect);
+        QTRY_VERIFY(connect->width() > 0);
+        // Connect neither moves, resizes nor changes its state while a test runs, frame by frame
+        const QRectF connectRect = sceneRect(connect);
+        bool connectEnabled = connect->isEnabled();
+        QStringList changes;
+        const auto watch = QObject::connect(ui.window, &QQuickWindow::frameSwapped, ui.window, [&] {
+            if (sceneRect(connect) != connectRect)
+                changes.append(QStringLiteral("rect"));
+            if (connect->isEnabled() != connectEnabled)
+                changes.append(QStringLiteral("enabled"));
+        });
+        const auto unwatch = qScopeGuard([&] { QObject::disconnect(watch); });
         ui.clickCenter(test);
         const QString url =
             ui.controller.servers().constFirst().toMap().value(QStringLiteral("url")).toString();
         QTRY_VERIFY(ui.showsText(url + QStringLiteral(": Jellyfin server reachable")));
+        QVERIFY2(changes.isEmpty(), qPrintable(changes.join(QLatin1String(", "))));
+        QVERIFY(connect->isEnabled());
+        // A test that finds no server turns Connect off once it has ended, and only then: while it runs (the server holds its answer) the spinner turns inside Test, which keeps its size, and Connect stays as it was
+        QQuickItem *failure = Ui::itemIn(entry, QStringLiteral("savedServerTestFailure"));
+        QQuickItem *busy = Ui::itemIn(entry, QStringLiteral("testSavedServerButtonBusy"));
+        QVERIFY(failure && busy && !failure->isVisible() && !busy->isVisible());
+        const QRectF testRect = sceneRect(test);
+        changes.clear();
+        ui.server.holdPublicInfo = true;
+        ui.clickCenter(test);
+        QTRY_VERIFY(busy->isVisible());
+        QVERIFY(sceneRect(busy).intersects(testRect));
+        QTest::qWait(300);
+        QCOMPARE(sceneRect(test), testRect);
+        QVERIFY(connect->isEnabled());
+        QVERIFY2(changes.isEmpty(), qPrintable(changes.join(QLatin1String(", "))));
+        // The client gives up on the silent server: Connect turns off, and the card says why for as long as it is
+        QTRY_VERIFY_WITH_TIMEOUT(!connect->isEnabled(), scaled(15000));
+        QVERIFY(!busy->isVisible());
+        QCOMPARE(sceneRect(test), testRect);
+        QTRY_VERIFY(failure->isVisible());
+        QVERIFY(!failure->property("text").toString().isEmpty());
+        QCOMPARE(
+            QQmlProperty(connect, QStringLiteral("Accessible.description"), qmlContext(connect))
+                .read()
+                .toString(),
+            failure->property("text").toString());
+        QVERIFY2(!changes.contains(QStringLiteral("rect")),
+                 qPrintable(changes.join(QLatin1String(", "))));
     }
 
     void anUnreachableServerEndsOnTheServersPageWithTheErrorAndNoCover()

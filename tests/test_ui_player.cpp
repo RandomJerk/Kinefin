@@ -660,10 +660,13 @@ class TestUiPlayer : public UiTestCase {
         ui.window->showMaximized();
         QTRY_COMPARE(ui.window->visibility(), QWindow::Maximized);
         QVERIFY(openPlayer(ui, stub));
+        // The full screen lies over the maximized state and comes off it: KWin gives back a maximized window only so, where one set to Maximized from FullScreen comes back at its normal size
         QTest::keyClick(ui.window, Qt::Key_F);
         QTRY_COMPARE(ui.window->visibility(), QWindow::FullScreen);
+        QCOMPARE(ui.window->windowStates(), Qt::WindowMaximized | Qt::WindowFullScreen);
         QTest::keyClick(ui.window, Qt::Key_F);
         QTRY_COMPARE(ui.window->visibility(), QWindow::Maximized);
+        QCOMPARE(ui.window->windowStates(), Qt::WindowStates(Qt::WindowMaximized));
         QTest::keyClick(ui.window, Qt::Key_F);
         QTRY_COMPARE(ui.window->visibility(), QWindow::FullScreen);
         QTest::keyClick(ui.window, Qt::Key_Escape);
@@ -671,6 +674,41 @@ class TestUiPlayer : public UiTestCase {
         QTest::keyClick(ui.window, Qt::Key_Escape);
         QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("homePage"));
         QCOMPARE(ui.window->visibility(), QWindow::Maximized);
+    }
+
+    // The Full Screen setting lies over a maximized window and comes off it the same way
+    void theFullScreenSettingGivesBackAMaximizedWindow()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        ui.window->showMaximized();
+        QTRY_COMPARE(ui.window->visibility(), QWindow::Maximized);
+        QVERIFY(ui.settings.setValue(QStringLiteral("main"), QStringLiteral("fullscreen"), true));
+        QTRY_COMPARE(ui.window->visibility(), QWindow::FullScreen);
+        QCOMPARE(ui.window->windowStates(), Qt::WindowMaximized | Qt::WindowFullScreen);
+        QVERIFY(ui.settings.setValue(QStringLiteral("main"), QStringLiteral("fullscreen"), false));
+        QTRY_COMPARE(ui.window->visibility(), QWindow::Maximized);
+        QCOMPARE(ui.window->windowStates(), Qt::WindowStates(Qt::WindowMaximized));
+    }
+
+    // A window of its own size goes full screen and comes back at that size
+    void playerFullScreenGivesBackTheWindowSize()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        ui.window->resize(800, 600);
+        QTRY_COMPARE(ui.window->size(), QSize(800, 600));
+        QVERIFY(openPlayer(ui, stub));
+        QTest::keyClick(ui.window, Qt::Key_F);
+        QTRY_COMPARE(ui.window->visibility(), QWindow::FullScreen);
+        QCOMPARE(ui.window->windowStates(), Qt::WindowStates(Qt::WindowFullScreen));
+        QTest::keyClick(ui.window, Qt::Key_F);
+        QTRY_COMPARE(ui.window->visibility(), QWindow::Windowed);
+        QTRY_COMPARE(ui.window->size(), QSize(800, 600));
     }
 
     void closingInThePlayersFullScreenKeepsTheWindowSize()
@@ -1526,10 +1564,12 @@ class TestUiPlayer : public UiTestCase {
         QQuickItem *bubble = ui.item(QStringLiteral("playerSeekBubble"));
         QQuickItem *chapter = ui.item(QStringLiteral("playerSeekBubbleChapter"));
         QQuickItem *time = ui.item(QStringLiteral("playerSeekBubbleTime"));
-        QVERIFY(timeline && bubble && chapter && time);
-        // With the pointer on the video there is no bubble, and it is out of the accessibility tree
+        QQuickItem *ghost = ui.item(QStringLiteral("playerSeekGhost"));
+        QVERIFY(timeline && bubble && chapter && time && ghost);
+        // With the pointer on the video there is no bubble and no ghost of the handle, and they are out of the accessibility tree
         restPointerOnVideo(ui);
         QVERIFY(!bubble->isVisible());
+        QVERIFY(!ghost->isVisible());
         QVERIFY(QQmlProperty(bubble, QStringLiteral("Accessible.ignored"), qmlContext(bubble))
                     .read()
                     .toBool());
@@ -1595,12 +1635,24 @@ class TestUiPlayer : public UiTestCase {
                     QVERIFY2(!overlaps(rect, sceneRect(item)), qPrintable(item->objectName()));
             }
             QVERIFY(!overlaps(rect, barRect));
+            // The ghost of the handle, as large as the handle, at the pointer; none near the real handle, which the style paints under it
+            const bool nearHandle = qAbs(at.x() - sceneRect(handle).center().x()) < handle->width();
+            QCOMPARE(ghost->isVisible(), !nearHandle);
+            QCOMPARE(ghost->width(), handle->width());
+            if (!nearHandle) {
+                QVERIFY2(qAbs(sceneRect(ghost).center().x() - at.x()) <= 1,
+                         qPrintable(QString::number(fraction)));
+                QVERIFY(qAbs(sceneRect(ghost).center().y() - sceneRect(handle).center().y()) <= 1);
+            }
         }
 
         // The bubble stops at the bar's edges, with the time of the groove's end under the pointer
         hover(QPoint(int(barRect.left()) + 1, pointAt(0.5).y()));
         QTRY_VERIFY(qAbs(sceneRect(bubble).left() - barRect.left()) <= 1);
         QTRY_VERIFY(qAbs(time->property("text").toInt() - (mirrored ? 7200 : 0)) <= 1);
+        // and the ghost at the groove's end, where a click would seek, unless the handle is there
+        if (qAbs(pointAt(0).x() - sceneRect(handle).center().x()) >= handle->width())
+            QVERIFY(qAbs(sceneRect(ghost).center().x() - pointAt(0).x()) <= 1);
         hover(QPoint(int(barRect.right()) - 2, pointAt(0.5).y()));
         QTRY_VERIFY2(qAbs(sceneRect(bubble).right() - barRect.right()) <= 1,
                      qPrintable(QStringLiteral("bubble %1..%2, bar %3..%4")
@@ -1618,9 +1670,10 @@ class TestUiPlayer : public UiTestCase {
         QVERIFY(!chapter->isVisible());
         QVERIFY(bubble->isVisible());
 
-        // It goes with the pointer
+        // It goes with the pointer, the ghost too
         restPointerOnVideo(ui);
         QTRY_VERIFY(!bubble->isVisible());
+        QVERIFY(!ghost->isVisible());
 
         // While the handle is dragged it stays, with the time of the drag, even when the pointer leaves the bar
         const QPoint from = pointAt(0.3);
@@ -1630,6 +1683,8 @@ class TestUiPlayer : public UiTestCase {
         QTest::mouseMove(ui.window, to);
         QTRY_VERIFY(timeline->property("pressed").toBool());
         QTRY_VERIFY(bubble->isVisible());
+        // The handle itself moves: no ghost while it is dragged
+        QVERIFY(!ghost->isVisible());
         QTRY_COMPARE(time->property("text").toInt(),
                      qFloor(timeline->property("dragSeconds").toReal()));
         QTest::mouseMove(ui.window, QPoint(to.x(), to.y() - 150));
