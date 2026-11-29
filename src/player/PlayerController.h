@@ -490,6 +490,8 @@ class PlayerController final : public QObject {
     void localPlaybackChanged();
     // A local file's position, and whether it reached its end; the shell stores it on the download
     void localPositionChanged(const QString &itemId, qint64 ticks, bool played);
+    // An item that played in this player, not on a cast device, closed once it counted as watched: at its end or past 90 %, as the server counts a played item; `local` is a file of this device, else a stream of the server
+    void watchedHere(const QString &itemId, bool local);
     void remoteSubtitlesChanged();
     void remoteSubtitleDownloaded(const QString &subtitleId);
     void remoteSubtitleDownloadFailed(const QString &subtitleId, int httpStatus);
@@ -772,6 +774,9 @@ class PlayerController final : public QObject {
     // What Playback Info shows of a local file, built with the track list from the file and mpv's tracks: the server has no source for it
     QVariantMap m_localMediaFacts;
     QVariantMap localMediaFacts(const QVariantList &tracks) const;
+    // Emits watchedHere for the item closing now when it counts as watched, once per item
+    void noteWatchedHere();
+    QString m_watchedNoted;
     // The aspect of the video as last read from mpv's dwidth and dheight, zero when unknown
     qreal m_videoAspect = 0;
     bool m_videoAspectPending = false;

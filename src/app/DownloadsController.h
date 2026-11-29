@@ -155,6 +155,11 @@ class DownloadsController final : public QObject {
     Q_INVOKABLE void exportDownload(const QString &serverId, const QString &userId,
                                     const QString &itemId, const QUrl &folder);
     void setKodiSidecars(bool on) { m_kodiSidecars = on; }
+    // Downloads > Delete Watched Downloads: a download goes once it was watched in this player
+    void setDeleteWatched(bool on) { m_deleteWatched = on; }
+    // The player closed this item after it counted as watched: its download goes when the setting is on; empty ids are the signed-in owner's. An exported copy stays where it was exported
+    Q_INVOKABLE bool removeWatched(const QString &serverId, const QString &userId,
+                                   const QString &itemId);
     // Automatic rules of a series: nextN (count), season (seasonNumber) or newEpisodes; the owner is the signed-in user
     Q_INVOKABLE bool setSeriesRule(const QString &seriesId, const QString &seriesName,
                                    const QString &kind, int seasonNumber = -1, int count = 3);
@@ -284,5 +289,9 @@ class DownloadsController final : public QObject {
     bool m_ignoreCertificateErrors = false;
     bool m_storageFailed = false;
     bool m_kodiSidecars = false;
+    bool m_deleteWatched = false;
+    // Watched here offline and not yet told to the server: the server still calls the item unplayed, and its download may have gone on purpose, so the rules and Download All skip it
+    bool watchedPending(const QString &serverId, const QString &userId,
+                        const QString &itemId) const;
 };
 } // namespace Kinefin

@@ -2678,6 +2678,90 @@ class TestPlayerController : public QObject {
         QTRY_VERIFY(chain.controller.playbackInfo().isEmpty());
     }
 
+    // A stream played here says it was watched once it closes at its end or past 90 %, once per item, and not when it stops sooner
+    void aStreamWatchedHereSaysSoWhenItCloses()
+    {
+        {
+            Chain chain;
+            QVERIFY(chain.ok);
+            QVERIFY(chain.episodeThreeOpened());
+            QSignalSpy watched(&chain.controller, &PlayerController::watchedHere);
+            Q_EMIT chain.engine()->fileLoaded();
+            chain.playsAt(600);
+            chain.controller.stop();
+            QTest::qWait(50);
+            QCOMPARE(watched.count(), 0);
+        }
+        {
+            Chain chain;
+            QVERIFY(chain.ok);
+            QVERIFY(chain.episodeThreeOpened());
+            QSignalSpy watched(&chain.controller, &PlayerController::watchedHere);
+            Q_EMIT chain.engine()->fileLoaded();
+            chain.playsAt(1700);
+            chain.controller.stop();
+            QTRY_COMPARE(watched.count(), 1);
+            QCOMPARE(watched.first().at(0).toString(), episodeId(3));
+            QVERIFY(!watched.first().at(1).toBool());
+        }
+        {
+            // An end-file far from the end is a dropped stream, not a watched item
+            Chain chain;
+            QVERIFY(chain.ok);
+            QVERIFY(chain.episodeThreeOpened());
+            QSignalSpy watched(&chain.controller, &PlayerController::watchedHere);
+            chain.endsAfter(0, 600, 1800);
+            QTest::qWait(100);
+            QCOMPARE(watched.count(), 0);
+        }
+        {
+            // The same item opened again past 90 % (another stream, a fallback, Try Again) has not closed
+            Chain chain;
+            QVERIFY(chain.ok);
+            QVERIFY(chain.episodeThreeOpened());
+            QSignalSpy watched(&chain.controller, &PlayerController::watchedHere);
+            Q_EMIT chain.engine()->fileLoaded();
+            chain.playsAt(1750);
+            QVERIFY(chain.controller.playItem(episodeId(3), 0));
+            QTest::qWait(100);
+            QCOMPARE(watched.count(), 0);
+        }
+        {
+            // The end moves on to the next episode: the one that ended is told once
+            Chain chain;
+            QVERIFY(chain.ok);
+            QVERIFY(chain.episodeThreeOpened());
+            QSignalSpy watched(&chain.controller, &PlayerController::watchedHere);
+            chain.endsAfter(0, 1795, 1800);
+            QTRY_COMPARE(watched.count(), 1);
+            QCOMPARE(watched.first().at(0).toString(), episodeId(3));
+            QTest::qWait(100);
+            QCOMPARE(watched.count(), 1);
+        }
+    }
+
+    // A file of this device says it was watched when it plays to its end, as a local one, and not when it is stopped at its start
+    void aLocalFileWatchedToItsEndSaysSo()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        QSignalSpy watched(&chain.controller, &PlayerController::watchedHere);
+        const QString longer = QUrl(TestWav::writeWavClip(chain.dir, 10)).toLocalFile();
+        QVERIFY(chain.controller.playLocalFile(longer, kMovie, QStringLiteral("Local Movie"), {}));
+        QTRY_VERIFY(chain.controller.canSeek());
+        chain.controller.stop();
+        QTRY_VERIFY(!chain.controller.localPlayback());
+        QCOMPARE(watched.count(), 0);
+        const QString clip = QUrl(TestWav::writeWavClip(chain.dir, 1)).toLocalFile();
+        QSignalSpy finished(&chain.controller, &PlayerController::finished);
+        QVERIFY(chain.controller.playLocalFile(clip, kMovie, QStringLiteral("Local Movie"), {}));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 10000);
+        QCOMPARE(watched.count(), 1);
+        QCOMPARE(watched.first().at(0).toString(), kMovie);
+        QVERIFY(watched.first().at(1).toBool());
+    }
+
     // A download's own chapters and subtitle files come with it; a file outside its `subs` folder, a link or another extension is not loaded
     void aLocalFileCarriesItsChaptersAndSubtitles()
     {
@@ -2741,6 +2825,12 @@ class TestPlayerController : public QObject {
         QVERIFY(!clip.isEmpty());
         QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
         QSignalSpy positions(&chain.controller, &PlayerController::localPositionChanged);
+        // The watched mark comes before the word that the item was watched here, which may delete its download
+        QStringList order;
+        QObject::connect(&chain.controller, &PlayerController::localPositionChanged,
+                         &chain.controller, [&order] { order.append(QStringLiteral("position")); });
+        QObject::connect(&chain.controller, &PlayerController::watchedHere, &chain.controller,
+                         [&order] { order.append(QStringLiteral("watched")); });
         QVERIFY(chain.controller.playLocalFile(clip, kMovie, QStringLiteral("Local Movie"), {}));
         QTRY_VERIFY(chain.controller.canSeek());
         // Paused, the real clip stays where the seek put it
@@ -2750,8 +2840,13 @@ class TestPlayerController : public QObject {
         chain.controller.seek(positionTicks);
         QTRY_VERIFY(qAbs(chain.controller.positionTicks() - positionTicks) < halfSecond);
         positions.clear();
+        order.clear();
         chain.controller.stop();
         QTRY_VERIFY(!chain.controller.localPlayback());
+        QTest::qWait(50);
+        QCOMPARE(order, played
+                            ? QStringList({QStringLiteral("position"), QStringLiteral("watched")})
+                            : QStringList({QStringLiteral("position")}));
         QCOMPARE(positions.size(), 1);
         QCOMPARE(positions.first().at(0).toString(), kMovie);
         QCOMPARE(positions.first().at(2).toBool(), played);

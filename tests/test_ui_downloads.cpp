@@ -7,6 +7,56 @@ class TestUiDownloads : public UiTestCase {
     Q_OBJECT
 
   private Q_SLOTS:
+    // The button at the end of the Downloads row opens Settings at its Downloads section
+    void theDownloadsPageOpensItsSettings()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.opensWindowOfWidth(900));
+        QVERIFY(buildState(ui, QStringLiteral("library")));
+        QVERIFY(QMetaObject::invokeMethod(ui.shellAction(QStringLiteral("downloadsTabAction")),
+                                          "trigger"));
+        QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("downloadsPage"));
+        QQuickItem *button = nullptr;
+        QTRY_VERIFY((button = ui.item(QStringLiteral("downloadSettingsButton"))) != nullptr
+                    && button->isVisible() && button->width() > 0);
+        QCOMPARE(button->property("text").toString(), QStringLiteral("Download Settings"));
+        // At the end of the row, after the page's own actions
+        const QQuickItem *toolbar = ui.item(QStringLiteral("downloadsToolbar"));
+        QVERIFY(toolbar);
+        QTRY_VERIFY(sceneRect(button).left() >= sceneRect(toolbar).right() - 0.5);
+        ui.clickCenter(button);
+        QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("settingsPage"));
+        QTRY_COMPARE(ui.currentDetails()->property("activeSection").toString(),
+                     QStringLiteral("downloads"));
+        QTRY_VERIFY(!ui.itemsWithText(QStringLiteral("Delete Watched Downloads")).isEmpty());
+    }
+
+    // An item watched in the player loses its download only while Delete Watched Downloads is on: the shell hands the player's word to the downloads
+    void aWatchedItemLosesItsDownloadOnlyWhenTheSettingIsOn()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QVERIFY(openPlayer(ui, stub));
+        Kinefin::DownloadsController *downloads = ui.controller.downloads();
+        QVERIFY(putDownload(ui, 4096, 4096, QStringLiteral("completed")));
+        const auto stored = [&] {
+            return downloads->store()
+                ->find(downloads->ownerServerId(), downloads->ownerUserId(), kMovieId)
+                .has_value();
+        };
+        QVERIFY(stored());
+        Q_EMIT stub.watchedHere(kMovieId, false);
+        QTest::qWait(100);
+        QVERIFY(stored());
+        downloads->setDeleteWatched(true);
+        Q_EMIT stub.watchedHere(kMovieId, false);
+        QTRY_VERIFY(!stored());
+    }
+
     void aDownloadInProgressShowsItsCountOnTheDownloadsEntry()
     {
         Ui ui(m_home->path());
@@ -1186,6 +1236,8 @@ class TestUiDownloads : public UiTestCase {
         QTRY_VERIFY(ui.item(QStringLiteral("downloadsPermissionNote"))->isVisible());
         QVERIFY(ui.showsText(QStringLiteral("This server does not allow downloads for this user"),
                              false));
+        // Settings has no Downloads section for this user: the page offers no way to it
+        QVERIFY(ui.item(QStringLiteral("downloadSettingsButton")) == nullptr);
 
         // The Settings entry disappears with the permission
         QVERIFY(

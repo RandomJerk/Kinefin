@@ -1395,6 +1395,14 @@ Kirigami.ApplicationWindow {
             if (owner && owner.itemId === itemId)
                 window.connection.downloads.updateLocalProgress(owner.serverId, owner.userId, itemId, ticks, played);
         }
+        // An item watched in this player: its download goes when Delete Watched Downloads is on (a local file is its owner's; a stream is the signed-in user's)
+        function onWatchedHere(itemId, local) {
+            const owner = window.localOwner;
+            if (!local)
+                window.connection.downloads.removeWatched("", "", itemId);
+            else if (owner && owner.itemId === itemId)
+                window.connection.downloads.removeWatched(owner.serverId, owner.userId, itemId);
+        }
         // The device stopped on its own or another controller took it: the player has closed
         function onCastStoppedElsewhere(deviceName) {
             window.showPassiveNotification(i18nc("@info %1 is a device name", "Playback was stopped on %1", window.plainNotificationText(deviceName)));
@@ -2276,6 +2284,13 @@ Kirigami.ApplicationWindow {
             popToBase();
             pageStack.push(Qt.resolvedUrl(url), properties);
         }
+    }
+
+    // Settings at one of its sections, as the Downloads page's button asks; a Settings page already open turns to it
+    function openSettingsSection(section) {
+        openSection("settingsPage", "SettingsPage.qml", { settings: settings, connection: connection, activeSection: section, entryOpen: true });
+        if (pageStack.currentItem?.objectName === "settingsPage")
+            pageStack.currentItem.selectSection(section);
     }
 
     // Pushing before the window's page row is complete leaves the page outside the scene

@@ -15,6 +15,8 @@ Item {
     property bool backShown: false
     // The page's name; server text for a playlist or a library, so plain text only. Empty for none
     property string title: ""
+    // An action at the end of the row, apart from the page's actions and never in their overflow menu, as Return to Top on the library page
+    property Kirigami.Action trailingAction: null
     // A thin shadow under the row, for content that starts right at the row and is drawn under it (the page sets the row's `z` above its content)
     property bool shadowBelow: false
     // Names for the tests, as the pages had them before the row was shared
@@ -23,7 +25,7 @@ Item {
 
     readonly property bool wide: Window.window ? Window.window.wideHeader : true
     // Its own content decides, never an ancestor's visibility: a page sliding out must keep its height
-    readonly property bool shown: backShown || title.length > 0 || toolbar.actions.length > 0 || PageMetrics.cornerNavigation
+    readonly property bool shown: backShown || title.length > 0 || toolbar.actions.length > 0 || trailingAction !== null || PageMetrics.cornerNavigation
 
     visible: shown
     // The height of the row of the library page: the bars of the pages look alike
@@ -85,6 +87,20 @@ Item {
             // Framed buttons, as the bar of the library page has them
             flat: false
             display: bar.wide ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
+        }
+        Controls.ToolButton {
+            id: trailingButton
+            objectName: bar.trailingAction?.objectName ?? ""
+            visible: bar.trailingAction !== null
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            flat: false
+            action: bar.trailingAction
+            display: bar.wide ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
+            // The action is the page's: its name shows as plain text
+            PlainToolTip {
+                text: trailingButton.text
+                visible: (trailingButton.hovered || trailingButton.visualFocus) && trailingButton.display === Controls.AbstractButton.IconOnly
+            }
         }
     }
 

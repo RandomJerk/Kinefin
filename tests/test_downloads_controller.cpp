@@ -760,6 +760,105 @@ class TestDownloadsController : public QObject {
         QCOMPARE(rig.downloads->pendingSyncCount(), 1);
     }
 
+    // Delete Watched Downloads: off, nothing goes; on, the download of a watched item goes, a finished or exported one of the given owner (the signed-in one for empty ids), and nothing that is not finished or belongs to another owner
+    void watchedDownloadsGoOnlyWhenTheSettingIsOn()
+    {
+        Rig rig;
+        QVERIFY(rig.signIn());
+        const QString movie = hexId('a', 1);
+        const QString exported = hexId('a', 2);
+        const QString paused = hexId('a', 3);
+        const QString streamed = hexId('a', 4);
+        DownloadRecord exportedRecord = completed(rig.serverId(), rig.userId(), exported);
+        exportedRecord.state = QStringLiteral("exported");
+        DownloadRecord pausedRecord = completed(rig.serverId(), rig.userId(), paused);
+        pausedRecord.state = QStringLiteral("paused");
+        pausedRecord.wanted = false;
+        QVERIFY(seedRecords({completed(rig.serverId(), rig.userId(), movie), exportedRecord,
+                             pausedRecord, completed(rig.serverId(), rig.userId(), streamed),
+                             completed(rig.serverId(), kOtherUser, movie)}));
+        rig.open();
+        const auto has = [&](const QString &user, const QString &item) {
+            return rig.downloads->store()->find(rig.serverId(), user, item).has_value();
+        };
+
+        QVERIFY(!rig.downloads->removeWatched(rig.serverId(), rig.userId(), movie));
+        QVERIFY(has(rig.userId(), movie));
+
+        rig.downloads->setDeleteWatched(true);
+        QVERIFY(rig.downloads->removeWatched(rig.serverId(), rig.userId(), movie));
+        QVERIFY(!has(rig.userId(), movie));
+        QVERIFY(has(kOtherUser, movie));
+        QVERIFY(rig.downloads->removeWatched(rig.serverId(), rig.userId(), exported));
+        QVERIFY(!has(rig.userId(), exported));
+        QVERIFY(!rig.downloads->removeWatched(rig.serverId(), rig.userId(), paused));
+        QVERIFY(has(rig.userId(), paused));
+        // A stream of the signed-in user names no owner
+        QVERIFY(rig.downloads->removeWatched({}, {}, streamed));
+        QVERIFY(!has(rig.userId(), streamed));
+        // Nothing to delete is no failure of anything else
+        QVERIFY(!rig.downloads->removeWatched(rig.serverId(), rig.userId(), hexId('f', 9)));
+    }
+
+    // A watched mark made here keeps the item's name, which a conflict shows once the download is gone
+    void aWatchedMarkKeepsTheNameOfItsItem()
+    {
+        Rig rig;
+        QVERIFY(rig.signIn());
+        const QString item = hexId('a', 5);
+        QVERIFY(seedRecords({completed(rig.serverId(), rig.userId(), item)}));
+        rig.open();
+        rig.downloads->updateLocalProgress(rig.serverId(), rig.userId(), item, 600000000, true);
+        QCOMPARE(rig.downloads->pendingSyncCount(), 1);
+        rig.downloads->store()->flush();
+        rig.downloads.reset();
+        QFile file(downloadsDirectory() + QStringLiteral("/outbox.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray saved = file.readAll();
+        QVERIFY2(saved.contains(QStringLiteral("Item %1").arg(item.left(4)).toUtf8()),
+                 saved.constData());
+    }
+
+    // A conflict whose download went still shows the item's name, from the mark itself
+    void aConflictWithoutItsDownloadShowsTheNameOfTheMark()
+    {
+        Rig rig;
+        QVERIFY(rig.signIn());
+        const QString item = hexId('a', 6);
+        WatchedEvent event = outboxEvent(rig.serverId(), rig.userId(), item, 1000, true);
+        event.name = QStringLiteral("Night Train");
+        WatchedEvent unnamed = outboxEvent(rig.serverId(), rig.userId(), hexId('a', 7), 1000, true);
+        QVERIFY(seedOutbox({event, unnamed}));
+        rig.open();
+        QVariantMap names;
+        for (const QVariant &conflict : rig.downloads->outboxConflicts())
+            names.insert(conflict.toMap().value(QStringLiteral("itemId")).toString(),
+                         conflict.toMap().value(QStringLiteral("name")));
+        QCOMPARE(names.value(item).toString(), QStringLiteral("Night Train"));
+        // A mark written before the name was kept falls back to the id
+        QCOMPARE(names.value(hexId('a', 7)).toString(), hexId('a', 7));
+    }
+
+    // A rule skips an episode watched here and not yet told to the server: the server still calls it unplayed, and its download may have gone on purpose
+    void aRuleSkipsAnEpisodeWatchedHereButNotYetSynced()
+    {
+        Rig rig;
+        QVERIFY(rig.signIn());
+        const QString watched = hexId('e', 1);
+        const QString next = hexId('e', 2);
+        QVERIFY(seedRule(rig.rule(QStringLiteral("nextN"))));
+        QVERIFY(seedOutbox({outboxEvent(rig.serverId(), rig.userId(), watched, 1000)}));
+        rig.server.listingRawBody.insert(QStringLiteral("Episodes"),
+                                         envelope(QJsonArray{listed(watched, 1), listed(next, 2)}));
+        rig.server.heldFamilies.insert(QStringLiteral("Items"));
+        rig.open();
+
+        rig.downloads->scanRules();
+        QTRY_COMPARE_WITH_TIMEOUT(rig.server.itemsRoutes.size(), 1, 10000);
+        QTest::qWait(300);
+        QCOMPARE(askedIds(rig.server.itemsRoutes), QStringList{next});
+    }
+
     // The page lists the records, the conflicts and the pending count of the current owner only, and follows the owner Offline shows
     void theModelAndTheOutboxFollowTheOwner()
     {

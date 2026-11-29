@@ -589,7 +589,8 @@ QVariantMap DownloadsController::downloadAllPlan() const
         const bool played = item.value(QStringLiteral("UserData"))
                                 .toObject()
                                 .value(QStringLiteral("Played"))
-                                .toBool();
+                                .toBool()
+                            || watchedPending(record->serverId, record->userId, record->itemId);
         if (m_all.unwatchedOnly && played) {
             ++watched;
             continue;
@@ -693,7 +694,8 @@ int DownloadsController::startDownloadAll()
         const bool played = item.value(QStringLiteral("UserData"))
                                 .toObject()
                                 .value(QStringLiteral("Played"))
-                                .toBool();
+                                .toBool()
+                            || watchedPending(record->serverId, record->userId, record->itemId);
         if (m_all.unwatchedOnly && played)
             continue;
         // The index is written once the batch is in, not after each record
@@ -785,12 +787,38 @@ void DownloadsController::updateLocalProgress(const QString &serverId, const QSt
         event.userId = record.userId;
         event.itemId = record.itemId;
         event.eventId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        event.name = record.name.left(160);
         event.createdAt = QDateTime::currentMSecsSinceEpoch();
         event.played = true;
-        m_outbox.append(event);
+        if (!m_outbox.append(event))
+            qCWarning(downloadsLog) << "A watched mark could not be kept for the server";
     }
     record.updatedAt = QDateTime::currentMSecsSinceEpoch();
     m_manager.updateRecord(record);
+}
+
+bool DownloadsController::watchedPending(const QString &serverId, const QString &userId,
+                                         const QString &itemId) const
+{
+    const std::optional<WatchedEvent> pending = m_outbox.find(serverId, userId, itemId);
+    return pending && pending->played;
+}
+
+bool DownloadsController::removeWatched(const QString &serverId, const QString &userId,
+                                        const QString &itemId)
+{
+    if (!m_deleteWatched)
+        return false;
+    const QString server = serverId.isEmpty() ? m_client->serverId() : serverId;
+    const QString user = userId.isEmpty() ? m_client->userId() : userId;
+    if (server.isEmpty() || user.isEmpty())
+        return false;
+    const std::optional<DownloadRecord> found = m_manager.store()->find(server, user, itemId);
+    if (!found
+        || (found->state != QLatin1String("completed")
+            && found->state != QLatin1String("exported")))
+        return false;
+    return m_manager.remove(server, user, itemId);
 }
 
 void DownloadsController::writeInfo(const DownloadRecord &record)
@@ -1060,7 +1088,7 @@ QVariantList DownloadsController::outboxConflicts() const
     for (const WatchedEvent &event : m_outbox.events()) {
         if (!event.conflict || !ownedByCurrent(event.serverId, event.userId))
             continue;
-        QString name = event.itemId;
+        QString name = event.name.isEmpty() ? event.itemId : event.name;
         if (const std::optional<DownloadRecord> record =
                 m_manager.store()->find(event.serverId, event.userId, event.itemId))
             name = record->name;
@@ -1298,6 +1326,8 @@ void DownloadsController::onEpisodesReady(const QJsonArray &items, int totalReco
                 .toObject()
                 .value(QStringLiteral("Played"))
                 .toBool(false))
+            continue;
+        if (watchedPending(rule.serverId, rule.userId, id))
             continue;
         const QJsonValue premiere = object.value(QStringLiteral("PremiereDate"));
         if (premiere.isString()) {

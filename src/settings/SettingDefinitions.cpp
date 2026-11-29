@@ -950,6 +950,18 @@ QList<SettingDefinition> buildDefinitions()
          kli18n("Export When Download Completes"),
          KLazyLocalizedString(),
          true},
+        // A Kinefin addition: a download goes once it was watched in this player
+        {QStringLiteral("downloads"),
+         QStringLiteral("deleteWatched"),
+         T::Bool,
+         QVariant(false),
+         {},
+         0,
+         0,
+         false,
+         false,
+         kli18n("Delete Watched Downloads"),
+         KLazyLocalizedString()},
     };
 }
 

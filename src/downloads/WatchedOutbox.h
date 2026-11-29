@@ -15,6 +15,8 @@ struct WatchedEvent {
     QString userId;
     QString itemId;
     QString eventId;
+    // The item's name, which a conflict shows once its download may be gone, at most 160 characters; empty in a file older than it
+    QString name;
     qint64 createdAt = 0;
     bool played = true;
     // The server's LastPlayedDate is newer than the local completion: the user decides

@@ -113,6 +113,7 @@ Every tab switch applies at once. Turning a tab off returns you to the main tab,
 | Parallel Downloads | `parallel` | `2` | 1 download (`1`), 2 downloads (`2`), 3 downloads (`3`), 4 downloads (`4`) | Sets how many downloads run at the same time. |
 | Write Kodi Metadata Files | `kodiSidecars` | `false` | On or off | Writes a Kodi-compatible `.nfo` file and `poster.jpg` next to an exported file. |
 | Export When Download Completes | `exportOnCompletion` | `false` | On or off | Copies each finished download to the host folder you chose, through the document portal. The control stays disabled with an explanation while no durable portal grant exists. |
+| Delete Watched Downloads | `deleteWatched` | `false` | On or off | A Kinefin addition, not in Jellyfin Desktop. Deletes a download when you close it in this player at or past 90 percent, the server's default for a watched item, whether you played the downloaded file or streamed it from the server. Marking it watched by hand, watching it in another Jellyfin client or on a cast device deletes nothing, nor does a download still in progress. A copy exported to a host folder stays. On a server that counts an item as watched later than 90 percent, an automatic download rule may fetch a deleted episode again. |
 
 The Downloads category is hidden when the server does not allow you to download media. Under its cards, **Automatic Downloads** opens the page that lists the automatic download rules of your series, and says how many are tracked.
 

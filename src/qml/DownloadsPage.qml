@@ -41,6 +41,16 @@ Kirigami.ScrollablePage {
         actions: page.actions
         toolbarObjectName: "downloadsToolbar"
         titleObjectName: "downloadsHeading"
+        // The settings of the downloads, at the end of the row; only where Settings has them: in a session whose user may download, as the Settings page decides
+        trailingAction: page.connection.state === ConnectionController.Authenticated && page.downloads.canDownload ? downloadSettingsAction : null
+    }
+
+    Kirigami.Action {
+        id: downloadSettingsAction
+        objectName: "downloadSettingsButton"
+        text: i18n("Download Settings")
+        icon.name: "configure"
+        onTriggered: page.Window.window.openSettingsSection("downloads")
     }
 
     // The rules that add episodes by themselves have a page of their own above this one

@@ -66,6 +66,42 @@ class TestWatchedOutbox : public QObject {
         QVERIFY(!reloaded.find(kServer, kUser, hex(1)));
     }
 
+    // The item's name goes with the mark; a file written before it was kept reads with none, and a name past its cap drops that mark alone
+    void keepsTheNameOfTheItem()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("outbox.json"));
+        {
+            WatchedOutbox outbox;
+            outbox.setStoragePath(path);
+            WatchedEvent named = watchedEvent(1);
+            named.name = QStringLiteral("Night <Train>");
+            QVERIFY(outbox.append(named));
+            WatchedEvent tooLong = watchedEvent(3);
+            tooLong.name = QString(161, QLatin1Char('x'));
+            QVERIFY(!outbox.append(tooLong));
+            outbox.flush();
+        }
+        WatchedOutbox reloaded;
+        reloaded.setStoragePath(path);
+        QCOMPARE(reloaded.find(kServer, kUser, hex(1))->name, QStringLiteral("Night <Train>"));
+        // An older file: the same event without the name
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QByteArray old = file.readAll();
+        file.close();
+        old.replace("\"name\":\"Night <Train>\",", "");
+        QVERIFY(!old.contains("\"name\""));
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(old);
+        file.close();
+        WatchedOutbox older;
+        older.setStoragePath(path);
+        QVERIFY(older.find(kServer, kUser, hex(1)));
+        QVERIFY(older.find(kServer, kUser, hex(1))->name.isEmpty());
+    }
+
     void replacesTheEventOfTheSameItem()
     {
         WatchedOutbox outbox;

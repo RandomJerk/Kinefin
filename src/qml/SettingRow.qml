@@ -66,6 +66,8 @@ Loader {
                     return i18n("Quiet dialogue louder and loud scenes quieter. Audio passthrough is off while it is on");
                 case "exportOnCompletion":
                     return i18n("Disabled until a persistent folder is granted on this system");
+                case "deleteWatched":
+                    return i18n("Deletes a download when you close it in this player after 90 percent. Exported copies stay");
                 }
                 return "";
             }

@@ -2955,6 +2955,8 @@ class PlayerStub : public QObject {
     // The clip notifications of Main.qml; the stub never emits them, but the shell's Connections must match
     void clipSaved(const QString &fileName, bool gif);
     void clipSaveFailed(bool noSpace);
+    // An item that played here closed once watched: Main.qml hands it to the downloads
+    void watchedHere(const QString &itemId, bool local);
     void qualityChangeFailed();
     void clipMarkChanged(const QString &text);
     void subtitleExtracting();

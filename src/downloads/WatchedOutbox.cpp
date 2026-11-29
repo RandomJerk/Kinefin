@@ -17,22 +17,27 @@ namespace Kinefin {
 namespace {
 constexpr qint64 MaxTimestamp = qint64(1) << 52;
 constexpr int MaxEventId = 64;
+// 1000 events with their names stay well inside the 512 KiB the file may take
+constexpr int MaxName = 160;
 
 bool validEvent(const WatchedEvent &event)
 {
     return isValidJellyfinId(event.serverId) && isValidJellyfinId(event.userId)
            && isValidJellyfinId(event.itemId) && !event.eventId.isEmpty()
-           && event.eventId.size() <= MaxEventId && event.createdAt >= 0
-           && event.createdAt <= MaxTimestamp;
+           && event.eventId.size() <= MaxEventId && event.name.size() <= MaxName
+           && event.createdAt >= 0 && event.createdAt <= MaxTimestamp;
 }
 
 QJsonObject eventObject(const WatchedEvent &event)
 {
-    return {
-        {QStringLiteral("serverId"), event.serverId},   {QStringLiteral("userId"), event.userId},
-        {QStringLiteral("itemId"), event.itemId},       {QStringLiteral("eventId"), event.eventId},
-        {QStringLiteral("createdAt"), event.createdAt}, {QStringLiteral("played"), event.played},
-        {QStringLiteral("conflict"), event.conflict}};
+    return {{QStringLiteral("serverId"), event.serverId},
+            {QStringLiteral("userId"), event.userId},
+            {QStringLiteral("itemId"), event.itemId},
+            {QStringLiteral("eventId"), event.eventId},
+            {QStringLiteral("name"), event.name},
+            {QStringLiteral("createdAt"), event.createdAt},
+            {QStringLiteral("played"), event.played},
+            {QStringLiteral("conflict"), event.conflict}};
 }
 
 std::optional<WatchedEvent> readEvent(const QJsonObject &object)
@@ -61,6 +66,8 @@ std::optional<WatchedEvent> readEvent(const QJsonObject &object)
     const QJsonValue played = object.value(QLatin1String("played"));
     event.played = played.isBool() ? played.toBool() : true;
     event.conflict = object.value(QLatin1String("conflict")).toBool(false);
+    // Optional: an event written before the name was kept has none
+    event.name = object.value(QLatin1String("name")).toString();
     if (!validEvent(event))
         return std::nullopt;
     return event;

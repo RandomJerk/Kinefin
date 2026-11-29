@@ -347,6 +347,8 @@ int main(int argc, char *argv[])
             settings.value(QStringLiteral("downloads"), QStringLiteral("parallel")).toInt());
         connection.downloads()->setKodiSidecars(
             settings.value(QStringLiteral("downloads"), QStringLiteral("kodiSidecars")).toBool());
+        connection.downloads()->setDeleteWatched(
+            settings.value(QStringLiteral("downloads"), QStringLiteral("deleteWatched")).toBool());
     };
     applyDownloadSettings();
     QObject::connect(
@@ -358,6 +360,8 @@ int main(int argc, char *argv[])
                 connection.downloads()->setParallelDownloads(settings.value(section, key).toInt());
             else if (key == QLatin1String("kodiSidecars"))
                 connection.downloads()->setKodiSidecars(settings.value(section, key).toBool());
+            else if (key == QLatin1String("deleteWatched"))
+                connection.downloads()->setDeleteWatched(settings.value(section, key).toBool());
         });
     QObject::connect(&settings, &Kinefin::ClientSettings::certificateErrorsIgnoredChanged,
                      &connection, [&connection, &settings] {

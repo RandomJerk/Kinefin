@@ -40,6 +40,12 @@
 
 namespace Kinefin {
 namespace {
+// Past 90 % of a known duration, as the server counts a played item by default (its MaxResumePct)
+bool countsAsWatched(std::optional<qint64> position, qint64 duration)
+{
+    return position && duration > 0 && *position >= duration / 10 * 9;
+}
+
 constexpr qint64 TicksPerSecond = 10'000'000;
 
 // A transcode asked from another start: the server begins its job at StartTimeTicks, and the rest of the query stays as the server wrote it. `freshSession` gives it a new PlaySessionId: the server names the job's output file after that id and serves the earlier file again for the same id, whatever the start
@@ -862,6 +868,7 @@ void PlayerController::detachVideo(MpvAbstractItem *item)
     m_trackTimer.stop();
     persistQueueCursor();
     reportLocalPosition(false);
+    noteWatchedHere();
     m_queue.setCurrentPlaybackItemId({});
     m_engine.detach(item);
     // The mpv of the next renderer starts without the HDR path's target
@@ -881,6 +888,8 @@ void PlayerController::videoRendererChanged(MpvAbstractItem *item)
 
 void PlayerController::onAccountLeaving()
 {
+    // Its end-file comes after the account and the local flag are gone: it is told as nothing
+    m_watchedNoted = m_itemId;
     // A streamed source needs the token: nothing outlives the account
     cancelClipExport();
     finishScreenshot(false);
@@ -1111,6 +1120,11 @@ bool PlayerController::startItem(const QString &id, qint64 resumeTicks, bool gro
     m_castFailed = false;
     // A server item that replaces a local file: the local one stores where it stopped before its flag goes
     reportLocalPosition(false);
+    // The same item opened again (another stream, a quality fallback, Try Again) has not closed
+    if (id.compare(m_itemId, Qt::CaseInsensitive) != 0) {
+        noteWatchedHere();
+        m_watchedNoted.clear();
+    }
     m_pendingLocal = {};
     m_localSubtitles.clear();
     if (m_localPlayback) {
@@ -1318,10 +1332,22 @@ void PlayerController::reportLocalPosition(bool ended)
     if (!known)
         return;
     const qint64 ticks = *known;
-    const qint64 duration = m_engine.durationTicks();
     // Watched at the end or past 90 %, as the server counts a played item; a watched item starts again from the beginning
-    const bool played = ended || (duration > 0 && ticks >= duration / 10 * 9);
+    const bool played = ended || countsAsWatched(known, m_engine.durationTicks());
     Q_EMIT localPositionChanged(m_itemId, played ? 0 : ticks, played);
+}
+
+void PlayerController::noteWatchedHere()
+{
+    // A local file waiting for the previous item to end has not played; a cast plays elsewhere
+    if (m_itemId.isEmpty() || m_casting || !m_fileLoaded || m_pendingLocal.pending
+        || m_watchedNoted == m_itemId)
+        return;
+    // By the position alone, also at an end-file: a dropped stream reports eof too, and the engine moves a real end's position to the duration
+    if (!countsAsWatched(m_engine.knownPositionTicks(), m_engine.durationTicks()))
+        return;
+    m_watchedNoted = m_itemId;
+    Q_EMIT watchedHere(m_itemId, m_localPlayback);
 }
 
 namespace {
@@ -1387,6 +1413,11 @@ bool PlayerController::playLocalFile(const QString &path, const QString &itemId,
         persistQueueCursor();
     // A local file that replaces another one stores where that one stopped
     reportLocalPosition(false);
+    // The file of the item playing has not closed it: its own end tells
+    if (itemId.compare(m_itemId, Qt::CaseInsensitive) != 0) {
+        noteWatchedHere();
+        m_watchedNoted.clear();
+    }
     // Its clips are the file's own: the marks of the previous item do not carry over
     cancelClipExport();
     finishScreenshot(false);
@@ -2576,6 +2607,7 @@ void PlayerController::onEnd(const QString &reason)
     }
     // The group decides what follows its item: nothing moves on or plays again here, and when it moves on the player waits for its next item
     if (m_groupItem) {
+        noteWatchedHere();
         m_playedClock.invalidate();
         const bool movesOn = reason == QLatin1String("eof") && !m_stopping && m_group
                              && m_group->itemEnded(m_itemId);
@@ -2597,6 +2629,7 @@ void PlayerController::onEnd(const QString &reason)
         m_sleepAtEndOfQueue = false;
         // A file that never loaded keeps the resume point it had; one that failed midway keeps where it got to
         reportLocalPosition(reason == QLatin1String("eof"));
+        noteWatchedHere();
         m_queue.setCurrentPlaybackItemId({});
         clearCurrent();
         Q_EMIT finished();
@@ -2611,6 +2644,7 @@ void PlayerController::onEnd(const QString &reason)
         return;
     }
     const bool ended = reason == QLatin1String("eof") && !m_stopping;
+    noteWatchedHere();
     // The sleep timer's end modes stop here: before the queue, the next episode or a repeat would start
     const bool sleepNow =
         ended && (m_sleepAtEndOfItem || (m_sleepAtEndOfQueue && pendingAdvance(false) < 0));
@@ -2649,6 +2683,7 @@ void PlayerController::onEnd(const QString &reason)
 
 void PlayerController::clearCurrent()
 {
+    m_watchedNoted.clear();
     m_switchTimeout.stop();
     m_switchTimedOut = false;
     m_switchManual = false;
@@ -2802,6 +2837,9 @@ void PlayerController::stop()
 }
 void PlayerController::stopLocally()
 {
+    // A stream is told now, while the item and its position are still the ones that played; a local file is told by its end-file, after its watched mark is stored
+    if (!m_localPlayback)
+        noteWatchedHere();
     persistQueueCursor();
     m_pendingStreams.reset();
     m_stopping = true;
