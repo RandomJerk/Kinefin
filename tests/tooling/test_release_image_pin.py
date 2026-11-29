@@ -16,7 +16,7 @@ import tempfile
 import textwrap
 import unittest
 
-from test_release_flatpak_workflow import env_of, needs_of, permissions_of, run_of, split_jobs, steps_of, without_comments
+from test_release_flatpak_workflow import env_of, matrix_rows, needs_of, permissions_of, run_of, split_jobs, steps_of, without_comments
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -60,10 +60,15 @@ class ReleaseImagePinTest(unittest.TestCase):
             '    IFS= read -r token || exit 11\n'
             '    [ "$token" = "$PODMAN_TEST_TOKEN" ] || exit 12\n'
             'fi\n'
-            '[ "${PODMAN_TEST_FAIL:-}" != "$1" ] || exit 45\n',
+            '[ "${PODMAN_TEST_FAIL:-}" != "$1" ] || exit 45\n'
+            'if [ "$1" = image ]; then printf "%s\\n" "$PODMAN_TEST_ARCH"; fi\n',
             encoding="ascii",
         )
         fake.chmod(0o755)
+        # The host arch decides which image of the index is wanted: the tests choose it, not the machine they run on
+        uname = bin_dir / "uname"
+        uname.write_text('#!/bin/sh\n[ "$1" = -m ] || exit 64\nprintf "%s\\n" "$UNAME_TEST_MACHINE"\n', encoding="ascii")
+        uname.chmod(0o755)
         self.env = {
             **os.environ,
             "PATH": str(bin_dir) + os.pathsep + os.environ.get("PATH", ""),
@@ -71,6 +76,8 @@ class ReleaseImagePinTest(unittest.TestCase):
             "GHCR_TOKEN": "private-test-token",
             "PODMAN_TEST_TOKEN": "private-test-token",
             "PODMAN_TEST_LOG": str(self.log),
+            "PODMAN_TEST_ARCH": "amd64",
+            "UNAME_TEST_MACHINE": "x86_64",
             "GITHUB_STEP_SUMMARY": str(self.summary),
             "GITHUB_OUTPUT": str(self.output),
         }
@@ -107,6 +114,7 @@ class ReleaseImagePinTest(unittest.TestCase):
         self.assertEqual(self.calls(), [
             "login ghcr.io -u kinefin-test --password-stdin",
             f"pull {IMAGE}",
+            f"image inspect --format {{{{.Architecture}}}} {IMAGE}",
             f"tag {IMAGE} localhost/kinefin-flatpak:fedora45",
         ])
         self.assertEqual(self.summary.read_text(encoding="utf-8"),
@@ -122,7 +130,7 @@ class ReleaseImagePinTest(unittest.TestCase):
         del self.env["GITHUB_OUTPUT"], self.env["GITHUB_STEP_SUMMARY"]
         result = self.run_pull()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(len(self.calls()), 3)
+        self.assertEqual(len(self.calls()), 4)
         self.assertFalse(self.output.exists())
         self.assertFalse(self.summary.exists())
 
@@ -183,10 +191,40 @@ class ReleaseImagePinTest(unittest.TestCase):
         self.assertFalse(self.summary.exists())
         self.assertFalse(self.output.exists())
 
+    def test_the_image_of_the_host_arch_is_tagged(self) -> None:
+        for machine, arch in (("x86_64", "amd64"), ("aarch64", "arm64")):
+            with self.subTest(machine=machine):
+                self.log.unlink(missing_ok=True)
+                self.env["UNAME_TEST_MACHINE"], self.env["PODMAN_TEST_ARCH"] = machine, arch
+                result = self.run_pull()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.calls()[-1], f"tag {IMAGE} localhost/kinefin-flatpak:fedora45")
+
+    def test_an_image_of_another_arch_is_never_tagged(self) -> None:
+        for machine, arch in (("x86_64", "arm64"), ("aarch64", "amd64"), ("aarch64", ""), ("x86_64", "386")):
+            with self.subTest(machine=machine, arch=arch):
+                self.log.unlink(missing_ok=True)
+                self.env["UNAME_TEST_MACHINE"], self.env["PODMAN_TEST_ARCH"] = machine, arch
+                result = self.run_pull()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"is {arch}, this {machine} host needs", result.stderr)
+                self.assertEqual(len(self.calls()), 3)
+                self.assertFalse(any(call.startswith("tag ") for call in self.calls()))
+                self.assertFalse(self.summary.exists())
+                self.assertFalse(self.output.exists())
+
+    def test_a_host_arch_without_an_image_never_reaches_podman(self) -> None:
+        for machine in ("riscv64", "i686", "armv7l", ""):
+            with self.subTest(machine=machine):
+                self.env["UNAME_TEST_MACHINE"] = machine
+                result = self.run_pull()
+                self.assert_nothing_started(result)
+                self.assertIn("no kinefin-flatpak image for the arch", result.stderr)
+
     def test_tag_failure_prevents_success_report(self) -> None:
         self.env["PODMAN_TEST_FAIL"] = "tag"
         self.assertNotEqual(self.run_pull().returncode, 0)
-        self.assertEqual(len(self.calls()), 3)
+        self.assertEqual(len(self.calls()), 4)
         self.assertFalse(self.summary.exists())
         self.assertFalse(self.output.exists())
 
@@ -219,10 +257,10 @@ class WorkflowImagePinTest(unittest.TestCase):
                 self.assertNotIn("podman pull", text)
                 self.assertNotIn("podman login", text)
 
-    def test_the_mutable_tag_is_only_pushed_by_the_images_workflow_or_local(self) -> None:
+    def test_the_mutable_tags_are_only_pushed_by_the_images_workflow_or_local(self) -> None:
         for path in sorted(WORKFLOWS.glob("*.yml")):
             with self.subTest(workflow=path.name):
-                for reference in re.findall(r"\S+:fedora45\b", without_comments(path.read_text(encoding="utf-8"))):
+                for reference in re.findall(r"\S+:(?:fedora45|ubuntu26\.04)\b", without_comments(path.read_text(encoding="utf-8"))):
                     self.assertTrue(reference.startswith("localhost/"), f"{reference} names the mutable tag")
 
     def test_ci_build_jobs_share_one_digest(self) -> None:
@@ -268,10 +306,42 @@ class WorkflowImagePinTest(unittest.TestCase):
                 self.assertNotIn("images.yml", other, name)
 
     def test_the_images_workflow_logs_in_and_pushes_on_main_only(self) -> None:
-        text = without_comments((WORKFLOWS / "images.yml").read_text(encoding="utf-8"))
-        self.assertEqual(text.count("packages: write"), 1)
-        self.assertIn("- if: github.ref == 'refs/heads/main'\n        uses: docker/login-action@", text)
-        self.assertEqual(re.findall(r"^\s+push: (.*)$", text, flags=re.MULTILINE), ["${{ github.ref == 'refs/heads/main' }}"])
+        text = (WORKFLOWS / "images.yml").read_text(encoding="utf-8")
+        self.assertNotIn("packages: write", without_comments(text.split("\njobs:\n", 1)[0]))
+        jobs = split_jobs(text)
+        self.assertEqual(set(jobs), {"build", "flatpak-index"})
+        for name, job in jobs.items():
+            with self.subTest(job=name):
+                self.assertEqual(permissions_of(job), {"contents": "read", "packages": "write"})
+        build = jobs["build"]
+        self.assertIn("- if: github.ref == 'refs/heads/main'\n        uses: docker/login-action@", build)
+        self.assertEqual(re.findall(r"^\s+push: (.*)$", build, flags=re.MULTILINE), ["${{ github.ref == 'refs/heads/main' }}"])
+        # Every step of the index job logs in or pushes: the job itself runs on main only
+        index = jobs["flatpak-index"]
+        self.assertEqual(re.findall(r"^    if: (.*)$", index, flags=re.MULTILINE), ["${{ !cancelled() && github.ref == 'refs/heads/main' }}"])
+
+    def test_the_flatpak_image_is_one_index_of_two_native_builds(self) -> None:
+        jobs = split_jobs((WORKFLOWS / "images.yml").read_text(encoding="utf-8"))
+        build, index = jobs["build"], jobs["flatpak-index"]
+        self.assertRegex(build, r"(?m)^    runs-on: \$\{\{ matrix\.runner \}\}$")
+        rows = matrix_rows(build)
+        flatpak = sorted((row["arch"], row["runner"], row["tag"]) for row in rows if row["image"] == "kinefin-flatpak")
+        self.assertEqual(flatpak, [("amd64", "ubuntu-24.04", "fedora45-amd64"), ("arm64", "ubuntu-24.04-arm", "fedora45-arm64")])
+        # kinefin-build stays amd64: check and gates run on x86_64 alone
+        for row in rows:
+            if row["image"] != "kinefin-flatpak":
+                with self.subTest(row=row):
+                    self.assertEqual(row["runner"], "ubuntu-24.04")
+                    self.assertNotIn("arch", row)
+        self.assertRegex(build, r"(?m)^      flatpak_amd64: \$\{\{ steps\.leg\.outputs\.amd64 \}\}$")
+        self.assertRegex(build, r"(?m)^      flatpak_arm64: \$\{\{ steps\.leg\.outputs\.arm64 \}\}$")
+        self.assertEqual(needs_of(index), ["build"])
+        join = next(step for step in steps_of(index) if "imagetools create" in run_of(step))
+        self.assertEqual(env_of(join)["AMD64"], "${{ needs.build.outputs.flatpak_amd64 }}")
+        self.assertEqual(env_of(join)["ARM64"], "${{ needs.build.outputs.flatpak_arm64 }}")
+        self.assertEqual(env_of(join)["IMAGE"], "ghcr.io/the-beper/kinefin-flatpak")
+        self.assertIn('docker buildx imagetools create --tag "$IMAGE:$TAG" "$IMAGE@$AMD64" "$IMAGE@$ARM64"', run_of(join))
+        self.assertIn(">> \"$GITHUB_STEP_SUMMARY\"", run_of(join))
 
     def required_exit(self, result: str, flag: str) -> int:
         """The exit status of the inline script of the `required` job when the images job has this result, `changes` gives this images flag and every other job is off and skipped."""

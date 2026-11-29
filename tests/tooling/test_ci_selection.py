@@ -72,6 +72,12 @@ class ChangeSelection(unittest.TestCase):
         self.git("commit", "-qm", "settings reference")
         self.assertIn("code=true packaging=false", self.selection())
 
+    def test_jellyfin_api_coverage_change_requires_checks(self) -> None:
+        self.write("docs/jellyfin-api.md", "| Operation | Status |\n")
+        self.git("add", ".")
+        self.git("commit", "-qm", "api coverage")
+        self.assertIn("code=true packaging=false", self.selection())
+
     def test_new_python_test_requires_only_checks(self) -> None:
         self.write("tests/test_new.py", "# test\n")
         self.git("add", ".")
@@ -132,7 +138,7 @@ class ChangeSelection(unittest.TestCase):
 
     def test_push_changing_an_image_input_publishes_the_images(self) -> None:
         for path in ("build/Containerfile", "build/flatpak/Containerfile",
-                     ".github/workflows/images.yml"):
+                     "build/minimum/Containerfile", ".github/workflows/images.yml"):
             with self.subTest(path=path):
                 before = self.head()
                 self.commit_file(path)

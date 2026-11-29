@@ -18,6 +18,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
         extra-cmake-modules \
         kf6-kirigami-devel kf6-kirigami-addons kf6-ki18n-devel kf6-kconfig-devel kf6-kcolorscheme-devel \
         kf6-kcoreaddons-devel kf6-kcrash-devel kf6-kdbusaddons-devel kf6-kwindowsystem-devel \
+        kf6-kjobwidgets-devel kf6-knotifications-devel \
         qtkeychain-qt6-devel kf6-qqc2-desktop-style \
     && dnf clean all
 

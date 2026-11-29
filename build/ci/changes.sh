@@ -7,10 +7,10 @@ packaging=false
 images=false
 release=false
 
-# Prose and templates never need a build, except the settings reference, which test_settings_parity reads
+# Prose and templates never need a build, except the settings reference and the Jellyfin API coverage, which test_settings_parity and test_jellyfin_api_doc read
 is_doc() {
     case $1 in
-        docs/settings.md) return 1 ;;
+        docs/settings.md | docs/jellyfin-api.md) return 1 ;;
         *.md | LICENSE | .github/ISSUE_TEMPLATE/* | .gitignore) return 0 ;;
     esac
     return 1
@@ -35,7 +35,7 @@ is_release() {
 # The paths that make ci.yml publish the build images (images.yml) on a push to main: the images are published for the next pin bump, and no job waits for them
 is_image_input() {
     case $1 in
-        build/Containerfile | build/flatpak/Containerfile | .github/workflows/images.yml) return 0 ;;
+        build/Containerfile | build/flatpak/Containerfile | build/minimum/Containerfile | .github/workflows/images.yml) return 0 ;;
     esac
     return 1
 }

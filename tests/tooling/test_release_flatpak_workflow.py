@@ -109,6 +109,16 @@ def job_env_of(job: str) -> dict[str, str]:
     return dict(re.findall(r"^      ([A-Za-z_][A-Za-z0-9_]*): (.*)$", block.group(1), flags=re.MULTILINE)) if block else {}
 
 
+def matrix_rows(job: str) -> list[dict[str, str]]:
+    """The rows of the include list of a job's matrix, each as its keys and values"""
+    block = re.search(r"^        include:\n((?:          .*\n)+)", job, flags=re.MULTILINE)
+    if block is None:
+        raise AssertionError("a job without a matrix include list")
+    rows = re.split(r"^          - ", block.group(1), flags=re.MULTILINE)[1:]
+    return [dict(re.findall(r"^\s*([a-z_-]+): (.*)$", row, flags=re.MULTILINE)) for row in rows]
+
+
+
 def steps_of(job: str) -> list[str]:
     return re.split(r"^      - ", job, flags=re.MULTILINE)[1:]
 

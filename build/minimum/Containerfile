@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Kinefin contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+FROM docker.io/library/ubuntu:26.04
+
+# The minimum image (localhost/kinefin-build:ubuntu26.04 locally, ghcr.io/the-beper/kinefin-build:ubuntu26.04 in CI, images.yml): what `build/check.sh build` needs, at the oldest Qt and KDE Frameworks that the root CMakeLists.txt declares, which are Ubuntu 26.04's. The gate-only tools (clang-format, cppcheck, reuse, the metainfo and desktop-file validators) are only in the Fedora image. Package notes:
+#   - Since Qt 6.10 QtWaylandClient is part of qtbase: its CMake packages and Qt's copy of xdg-shell.xml are in `qt6-base-dev`, its private headers (color-management-v1 included) in `qt6-base-private-dev` and qtwaylandscanner in `qt6-base-dev-tools`; with wayland-scanner (`libwayland-bin`) the picture-in-picture surface and the HDR output build ON, which check.sh requires (KINEFIN_REQUIRE_WAYLAND_FEATURES)
+#   - The offscreen platform plugin is in `libqt6gui6`, which `qt6-base-dev` pulls in
+#   - Recommends are not installed, as with install_weak_deps=False in the Fedora image, so every QML module that the UI tests and qmllint load is listed
+#   - `ca-certificates` lets FetchContent download the pinned mpvqt tarball over HTTPS, and with `zstd` actions/cache compresses the compiler cache in CI as it does in the Fedora image
+#   - `dbus-run-session` is in `dbus-daemon`, its session.conf in `dbus-session-bus-common`
+#   - The Breeze icons are `kf6-breeze-icon-theme`, the org.kde.desktop style is `qml6-module-org-kde-desktop`
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates gcc g++ cmake ninja-build pkgconf git ccache zstd gettext python3 \
+        dbus-daemon dbus-session-bus-common \
+        libmpv-dev libsdl3-dev libssl-dev \
+        qt6-base-dev qt6-base-dev-tools qt6-base-private-dev \
+        qt6-declarative-dev qt6-declarative-dev-tools qt6-declarative-private-dev \
+        qt6-svg-dev qt6-svg-plugins qt6-websockets-dev \
+        libwayland-dev libwayland-bin wayland-protocols \
+        qml6-module-qtqml qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-dialogs \
+        qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-templates \
+        extra-cmake-modules \
+        libkirigami-dev qml6-module-org-kde-kirigami libkf6i18n-dev libkf6config-dev libkf6colorscheme-dev \
+        libkf6coreaddons-dev qml6-module-org-kde-coreaddons libkf6dbusaddons-dev libkf6windowsystem-dev \
+        libkf6jobwidgets-dev libkf6notifications-dev \
+        qml6-module-org-kde-kirigamiaddons-components qml6-module-org-kde-kirigamiaddons-delegates \
+        qml6-module-org-kde-kirigamiaddons-formcard \
+        qtkeychain-qt6-dev qml6-module-org-kde-desktop kf6-breeze-icon-theme \
+    && rm -rf /var/lib/apt/lists/*
+
+# The oldest Qt and KDE Frameworks that the root CMakeLists.txt declares (tests/tooling/test_minimum_image.py keeps the two in step): an Ubuntu update past them fails this build instead of testing newer versions
+RUN floor() { v=$(dpkg-query -W -f='${Version}' "$1") && case $v in "$2".*) echo "$1 $v" ;; *) echo "$1 is $v, not $2.x" >&2; return 1 ;; esac; } \
+    && floor qt6-base-dev 6.10 \
+    && floor qt6-declarative-dev 6.10 \
+    && floor extra-cmake-modules 6.24 \
+    && floor libkf6config-dev 6.24 \
+    && floor libkirigami-dev 6.24
+
+# Links the ghcr.io package to the repository, so the workflows can pull it with GITHUB_TOKEN
+LABEL org.opencontainers.image.source="https://github.com/the-beper/Kinefin"
