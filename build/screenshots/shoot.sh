@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Inside the screenshots image (build/screenshots.sh runs it with the PNG folder, light or dark, and the test_ui_pages binary): starts a nested KWin on a virtual output at scale 2 and runs the documentation shots of the UI test in it
+# Inside the screenshots image (build/screenshots.sh runs it with the PNG folder, light or dark, and the test_ui_screenshots binary): starts a nested KWin on a virtual output at scale 2 and runs the binary's documentation shots in it
 set -eu
 out=$1
 scheme=$2

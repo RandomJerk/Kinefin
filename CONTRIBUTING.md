@@ -14,7 +14,7 @@ This page covers building, checking, packaging and the working rules. The [archi
 | `build/screenshots.sh` | Renders the screenshots of `docs/images`, light, and `docs/images/dark` (README and user guide) from a library of the CC BY open films of Blender (`tests/DocScene.h`, artwork in `tests/assets/doc`), in a build-image layer with the Breeze style, the KDE platform theme and a nested KWin that draws the title bar and shadow (`build/screenshots/Containerfile`, `build/screenshots/shoot.sh`); it needs the host's GPU. The metainfo screenshots point at the same PNGs and state their size, which follows the window size of the test. Run it after a change of the look and commit the new PNGs |
 | `build/flatpak/` | The Flatpak image (`Containerfile`), the manifest (`io.github.the_beper.Kinefin.yml`), and its build/test scripts |
 | `build/release/` | Version bump, Flatpak source/runtime/permission/Action gates, Flathub manifest generator, artifact verification, attestation checks, signing-environment check, signed-repository scripts, release publisher and acceptance checklist |
-| `cmake/` | The vendored `FindLibmpv.cmake`, and `KinefinTests.cmake`, the project's own functions that register the C++ tests and the UI test shards |
+| `cmake/` | The vendored `FindLibmpv.cmake`, and `KinefinTests.cmake`, the project's own function that registers the C++ tests |
 | `data/` | Desktop file, AppStream metainfo and icons (`icons/hicolor`: the scalable SVG source and the 128/256 px PNG renders) |
 | `po/` | Gettext: `LINGUAS`, `POTFILES.in`, `extract.sh`, per-language catalogs |
 | `docs/` | The user guide, the settings reference and the architecture overview |
@@ -33,9 +33,9 @@ build/build-env.sh cmake --build "${KINEFIN_BUILD_DIR:-/buildtmp/check}"
 build/build-env.sh ctest --test-dir "${KINEFIN_BUILD_DIR:-/buildtmp/check}" --output-on-failure -j 4
 ```
 
-A C++ test is one `kinefin_add_test(<name> ... LIBS <libraries>)` call in `CMakeLists.txt`: it builds `tests/test_<name>.cpp` as `test_<name>` and registers the CTest test `<name>`. The function and its options (`SOURCE_DIR`, `DBUS`, `OFFSCREEN`, `INCLUDES`) are in `cmake/KinefinTests.cmake`.
+A C++ test is one `kinefin_add_test(<name> ... LIBS <libraries>)` call in `CMakeLists.txt`: it builds `tests/test_<name>.cpp` as `test_<name>` and registers the CTest test `<name>`. The function and its options (`SOURCE_DIR`, `DBUS`, `OFFSCREEN`, `I18N`, `INCLUDES`) are in `cmake/KinefinTests.cmake`.
 
-The UI tests (`test_ui_pages`) run as the shards `ui_pages_0` to `ui_pages_7`, which CMake builds from the test class and deals out by the measured cost of each function (`tests/ui_shard_costs.txt`, measured again by `python3 tests/ui_shard_costs.py <build directory> --write`), so they run side by side under `-j` (each counts as one processor: they wait more than they compute); `ui_pages_shards` fails when a test function is in no shard. `KINEFIN_TEST_TIMEOUT_SCALE` (integer 1 to 10, default 1) multiplies every wait of `test_ui_pages`; CI sets it to 3. One UI test alone: `build/build-env.sh /buildtmp/check/bin/test_ui_pages <function>`. Screenshots for a UI review: `KINEFIN_SHOTS=<directory inside the checkout> build/build-env.sh /buildtmp/check/bin/test_ui_pages visualTourWhenRequested` walks Home, a library, the details page (wide and narrow), the track list and the edit dialogs and saves one PNG per step; without the variable the test skips. The directory must be inside the checkout because the build container mounts only that.
+The UI tests are one executable per area, listed under [UI tests](#ui-tests): each runs all of its functions in one process, and the areas run side by side under `-j`. `KINEFIN_TEST_TIMEOUT_SCALE` (integer 1 to 10, default 1) multiplies every wait of the UI tests; CI sets it to 3. One UI test alone: `build/build-env.sh /buildtmp/check/bin/test_ui_<area> <function>`. Screenshots for a UI review: `KINEFIN_SHOTS=<directory inside the checkout> build/build-env.sh /buildtmp/check/bin/test_ui_screenshots visualTourWhenRequested` walks Home, a library, the details page (wide and narrow), the track list and the edit dialogs and saves one PNG per step; without the variable the test skips. The directory must be inside the checkout because the build container mounts only that.
 
 `build/check.sh` uses ccache automatically when the image has it (cache in `/buildtmp/ccache`, the same build volume); CI restores the newest cache of that directory with `actions/cache`; only a push to main saves a new one, and `build/ci/prune_caches.py` keeps the two newest.
 
@@ -73,7 +73,25 @@ cppcheck runs twice in `build/check.sh`: the first run fails the check on any er
 
 ### UI tests
 
-Running one `test_ui_pages` function and the screenshot tour (`visualTourWhenRequested`) are under [Building](#building). Kirigami and Qt Quick behaviours that have failed these tests offscreen:
+Each area is one file, `tests/test_ui_<area>.cpp`, built as `test_ui_<area>` on the shared harness `tests/UiHarness.h` (the fake server, the window, the waits, the stubs and the list of tolerated QML warnings). A test goes to the area of the page or component it drives; a test that checks one invariant across several pages goes to `navigation`. A new area is a file with the same head and tail as the others, one `kinefin_add_test(ui_<area> ...)` line in `CMakeLists.txt` and a row in this table. An area whose run grows past about 400 s in a local `build/check.sh` is split in two.
+
+| Area | Covers |
+|---|---|
+| `shell` | The rail, the drawer, the main menu, the header, tabs, Back and Escape, the search popup |
+| `navigation` | Keyboard, gamepad and focus navigation; invariants that hold on every page |
+| `sign_in` | The servers page, sign-in, the user picker, sign-out, the loss of the session |
+| `home` | Home rows, tiles and cards, Continue Watching, the see-all pages |
+| `library` | The library grid, type tabs, sub-tabs, the selector, genres, filters, sort, view mode |
+| `favorites` | The Favorites page, its rows, filters and section pages |
+| `details` | The details pages (item, series, season, episode, collection, person) and their edit dialogs |
+| `settings` | The settings pages and the user preferences |
+| `downloads` | The Downloads page, download rules, offline mode, the download count on the rail |
+| `player` | The full player: OSD, pointer, full screen, keys, menus, timeline, volume, playback info |
+| `mini_player` | The mini player and picture in picture |
+| `queue_remote` | The queue, playlists, cast, SyncPlay, remote sessions, remote input |
+| `screenshots` | The documentation screenshots and the visual tour, taken only when `KINEFIN_DOC_SHOTS` or `KINEFIN_SHOTS` is set |
+
+Running one UI test function and the screenshot tour (`visualTourWhenRequested`) are under [Building](#building). Kirigami and Qt Quick behaviours that have failed these tests offscreen:
 
 - Two `Shortcut`s with the same sequence are ambiguous and neither fires, and Kirigami templates register their own. The section shortcuts (Ctrl+1 to Ctrl+6, Ctrl+PgUp, Ctrl+PgDown, Ctrl+[, Ctrl+], Ctrl+Tab and Ctrl+Shift+Tab) and Ctrl+F belong to the shell (`ShellNavigation`, `Main.qml`). Do not add a probe shortcut on a sequence already in use.
 - A popup with `CloseOnEscape` (the default) blocks the window's shortcuts while it is `visible`. `opened` turns false when the exit transition starts and `visible` when it ends, so wait for `visible` before pressing a key.

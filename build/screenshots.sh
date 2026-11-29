@@ -9,7 +9,7 @@ usage() {
     cat <<'USAGE'
 Usage: build/screenshots.sh
 
-Builds the UI test of the project in the build container, then runs its `documentationScreenshotsWhenRequested` function in a second image (build/screenshots/Containerfile) inside a nested KWin on a virtual output at scale 2 (build/screenshots/shoot.sh), against the fake server and the library of open films of tests/DocScene.h (posters and frames in tests/assets/doc, CC BY, credited in THIRD_PARTY.md). KWin draws the Breeze title bar, the shadow and the rounded corners, which Flathub asks the pictures of a software centre to show; the shadow is the smallest Breeze has, so that the window fills the frame a software centre puts around the picture. KWin composites with OpenGL, so the run needs the host's GPU (/dev/dri).
+Builds test_ui_screenshots in the build container, then runs its `documentationScreenshotsWhenRequested` function in a second image (build/screenshots/Containerfile) inside a nested KWin on a virtual output at scale 2 (build/screenshots/shoot.sh), against the fake server and the library of open films of tests/DocScene.h (posters and frames in tests/assets/doc, CC BY, credited in THIRD_PARTY.md). KWin draws the Breeze title bar, the shadow and the rounded corners, which Flathub asks the pictures of a software centre to show; the shadow is the smallest Breeze has, so that the window fills the frame a software centre puts around the picture. KWin composites with OpenGL, so the run needs the host's GPU (/dev/dri).
 
 It writes one PNG per page to docs/images: home, library, filters, details, series, season, player and player-subtitles, and the same pages in the Breeze Dark colour scheme to docs/images/dark, then shrinks them with oxipng. The window is 1000 by 625 (Flathub asks for at most 1000 by 700), English, no user data: nothing of a real server or account is in them. The dark run writes BreezeDark.colors to kdeglobals, as Plasma does when the scheme is chosen. With KINEFIN_BUILD_DIR the test is built in another directory of the build volume.
 
@@ -24,13 +24,13 @@ build="$root/build/build-env.sh"
 # Built on every run: the layer cache makes an unchanged Containerfile cheap, and a changed one or a new build image is never missed
 podman build -t "$image" -f "$root/build/screenshots/Containerfile" "$root/build/screenshots"
 jobs=$(($(nproc) / 2))
-"$build" env CMAKE_BUILD_PARALLEL_LEVEL="$jobs" KINEFIN_BUILD_DIR="$bdir" sh -c 'cmake -S . -B "$KINEFIN_BUILD_DIR" -G Ninja -DBUILD_TESTING=ON >/dev/null && cmake --build "$KINEFIN_BUILD_DIR" --target test_ui_pages'
+"$build" env CMAKE_BUILD_PARALLEL_LEVEL="$jobs" KINEFIN_BUILD_DIR="$bdir" sh -c 'cmake -S . -B "$KINEFIN_BUILD_DIR" -G Ninja -DBUILD_TESTING=ON >/dev/null && cmake --build "$KINEFIN_BUILD_DIR" --target test_ui_screenshots'
 # podman directly rather than build-env.sh: the run takes the host's GPU, which KWin's OpenGL compositing needs (without it KWin crashes at the first screenshot)
 in_shots_image() {
     podman run --rm --userns=keep-id --group-add keep-groups --device /dev/dri --security-opt label=disable \
         -v "$root:$root" -w "$root" -v kinefin-buildtmp:/buildtmp "$image" "$@"
 }
-in_shots_image sh build/screenshots/shoot.sh "$root/docs/images" light "$bdir/bin/test_ui_pages"
-in_shots_image sh build/screenshots/shoot.sh "$root/docs/images/dark" dark "$bdir/bin/test_ui_pages"
+in_shots_image sh build/screenshots/shoot.sh "$root/docs/images" light "$bdir/bin/test_ui_screenshots"
+in_shots_image sh build/screenshots/shoot.sh "$root/docs/images/dark" dark "$bdir/bin/test_ui_screenshots"
 in_shots_image sh -c 'oxipng -q -o 4 --strip safe "$1"/*.png "$1"/dark/*.png' sh "$root/docs/images"
 ls -l "$root/docs/images" "$root/docs/images/dark"
