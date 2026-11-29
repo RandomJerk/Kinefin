@@ -1311,18 +1311,7 @@ class TestUiMiniPlayer : public UiTestCase {
         const QColor text = time->property("color").value<QColor>();
         const QColor back = backing->property("color").value<QColor>();
         QVERIFY(back.alphaF() >= 0.85);
-        const auto luminance = [](double red, double green, double blue) {
-            const auto channel = [](double value) {
-                return value <= 0.03928 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
-            };
-            return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue);
-        };
-        const double alpha = back.alphaF();
-        const double shown =
-            luminance(back.redF() * alpha + 1 - alpha, back.greenF() * alpha + 1 - alpha,
-                      back.blueF() * alpha + 1 - alpha);
-        const double ink = luminance(text.redF(), text.greenF(), text.blueF());
-        QVERIFY((std::max(ink, shown) + 0.05) / (std::min(ink, shown) + 0.05) >= 4.5);
+        QVERIFY(contrastRatio(text, shownOver(back, Qt::white)) >= 4.5);
         // A shorter text does not move the timeline
         const qreal timelineWidth = timeline->width();
         const qreal timeWidth = time->width();

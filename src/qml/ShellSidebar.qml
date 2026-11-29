@@ -344,7 +344,8 @@ Item {
         property string indicatorObjectName
         property int accessibleRole: Accessible.PageTab
         readonly property bool marked: checked || current
-        readonly property color foreground: marked ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+        // The tint and the bar mark the current entry, and its label and icon keep the text colour as in Kirigami's own tab buttons: the highlight colour on that tint is too faint to read (1.9:1 with Breeze Light)
+        readonly property color foreground: Kirigami.Theme.textColor
         // The icon over the label of the rail; the compact rail has its icons and the avatar at one size, which leaves the mark of the current entry its room
         property real railIconSize: Kirigami.Units.iconSizes.smallMedium
         readonly property real iconSize: labelled || compact ? Kirigami.Units.iconSizes.smallMedium : railIconSize
@@ -523,7 +524,8 @@ Item {
                 width: Math.max(2, Math.round(Kirigami.Units.smallSpacing * 0.75))
                 height: Math.round(parent.height * 0.6)
                 radius: width / 2
-                color: Kirigami.Theme.highlightColor
+                // Tinted with the text colour, in RGB (ColorUtils mixes in HSV, where a grey text turns the hue): the plain highlight is 2.2:1 on Breeze Light's window, under the 3:1 of a cue that tells the state
+                color: Qt.tint(Kirigami.Theme.highlightColor, Qt.alpha(Kirigami.Theme.textColor, 0.4))
             }
         }
     }

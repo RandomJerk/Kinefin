@@ -1633,22 +1633,54 @@ class TestUiShell : public UiTestCase {
             return rects;
         };
         // The bar on the leading edge of the current entry sits in its background, and shows on the checked one only
-        const auto indicatorShows = [](QQuickItem *tab) {
+        const auto indicatorOf = [](QQuickItem *tab) -> QQuickItem * {
             for (QQuickItem *candidate : allItems(tab)) {
                 if (candidate->objectName() == QLatin1String("sidebarIndicator"))
-                    return candidate->isVisible();
+                    return candidate;
             }
-            return false;
+            return nullptr;
+        };
+        const auto indicatorShows = [&](QQuickItem *tab) {
+            const QQuickItem *bar = indicatorOf(tab);
+            return bar && bar->isVisible();
+        };
+        // The colours drawn by the label and the icon of an entry
+        const auto paintedColours = [](QQuickItem *tab) {
+            QList<QColor> colours;
+            for (QQuickItem *item : allItems(tab)) {
+                const bool label =
+                    item->inherits("QQuickText") && item->property("text") == tab->property("text");
+                const bool icon =
+                    item->property("color").isValid()
+                    && item->property("source").toString() == tab->property("iconName").toString();
+                if (label || icon)
+                    colours << item->property("color").value<QColor>();
+            }
+            return colours;
         };
         const auto checkState = [&](int current, const QList<QRectF> &reference) {
             QTest::mouseMove(ui.window, QPoint(width / 2, 400));
             QTRY_COMPARE(geometries(), reference);
             const QList<QQuickItem *> tabs = ui.tabButtons();
             QCOMPARE(tabs.size(), 6);
+            // The current entry is told by its tint and bar, not by the colour of its label and icon
+            const QColor text = tabs.constFirst()->property("foreground").value<QColor>();
             for (int i = 0; i < tabs.size(); ++i) {
                 QTRY_COMPARE(tabs[i]->property("checked").toBool(), i == current);
                 QTRY_COMPARE(indicatorShows(tabs[i]), i == current);
+                QCOMPARE(paintedColours(tabs[i]), QList<QColor>(2, text));
             }
+            // The bar is the cue that does not rest on a tint alone: 3:1 against the panel and against the tint under it, as WCAG asks of a state indicator
+            const QQuickItem *bar = indicatorOf(tabs[current]);
+            const QColor barColour = bar->property("color").value<QColor>();
+            const QColor panel =
+                ui.item(QStringLiteral("shellSidebarPanel"))->property("color").value<QColor>();
+            const QColor tint =
+                bar->parentItem()->childItems().constFirst()->property("color").value<QColor>();
+            QVERIFY(tint.alphaF() > 0);
+            QVERIFY2(contrastRatio(barColour, panel) >= 3, qPrintable(barColour.name()));
+            QVERIFY2(contrastRatio(barColour, shownOver(tint, panel)) >= 3,
+                     qPrintable(barColour.name()));
             // The entries are stacked in one column: they share their left edge and width
             for (const QRectF &rect : reference) {
                 QCOMPARE(rect.x(), reference[0].x());

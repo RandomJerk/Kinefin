@@ -149,6 +149,31 @@ inline void collectWarnings(QtMsgType type, const QMessageLogContext &context,
         gPreviousHandler(type, context, message);
 }
 
+// A translucent colour as it shows over an opaque one
+inline QColor shownOver(const QColor &top, const QColor &bottom)
+{
+    const auto mix = [&top](double front, double back) {
+        return front * top.alphaF() + back * (1 - top.alphaF());
+    };
+    return QColor::fromRgbF(mix(top.redF(), bottom.redF()), mix(top.greenF(), bottom.greenF()),
+                            mix(top.blueF(), bottom.blueF()));
+}
+
+// The WCAG 2 contrast ratio of two opaque colours
+inline double contrastRatio(const QColor &a, const QColor &b)
+{
+    const auto luminance = [](const QColor &colour) {
+        const auto channel = [](double value) {
+            return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * channel(colour.redF()) + 0.7152 * channel(colour.greenF())
+               + 0.0722 * channel(colour.blueF());
+    };
+    const double first = luminance(a);
+    const double second = luminance(b);
+    return (std::max(first, second) + 0.05) / (std::min(first, second) + 0.05);
+}
+
 inline QList<QQuickItem *> allItems(QQuickItem *root)
 {
     QList<QQuickItem *> items;
