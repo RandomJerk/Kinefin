@@ -361,7 +361,7 @@ class TestUiSettings : public UiTestCase {
         QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_user")) != nullptr);
         // The entry opens in place of the list while its form is still to come: the form takes the keys once it is there
         ui.clickCenter(ui.item(QStringLiteral("settingsCategory_user")));
-        QQuickItem *form = nullptr;
+        const QQuickItem *form = nullptr;
         QTRY_VERIFY((form = ui.item(QStringLiteral("userPreferencesForm"))) != nullptr);
         QTRY_VERIFY([&] {
             for (QQuickItem *item = ui.window->activeFocusItem(); item; item = item->parentItem()) {
@@ -879,7 +879,7 @@ class TestUiSettings : public UiTestCase {
         // The Back button of the page's bar is there only while a narrow window shows an entry instead of the list
         if (exit == QLatin1String("narrow back") || exit == QLatin1String("bar back"))
             QVERIFY(ui.opensWindowOfWidth(440));
-        QQuickItem *page = openPreferences(ui);
+        const QQuickItem *page = openPreferences(ui);
         QVERIFY(page != nullptr);
         QQuickItem *settingsPage = ui.item(QStringLiteral("settingsPage"));
         auto *prefs = ui.controller.userConfiguration();
@@ -950,7 +950,7 @@ class TestUiSettings : public UiTestCase {
         RemotePreferences remote(ui);
         QVERIFY(ui.load());
         QVERIFY(ui.signIn());
-        QQuickItem *form = openPreferences(ui);
+        const QQuickItem *form = openPreferences(ui);
         QVERIFY(form != nullptr);
         auto *prefs = ui.controller.userConfiguration();
         QObject *dialog = ui.popup(QStringLiteral("unsavedChangesDialog"));
@@ -1026,8 +1026,8 @@ class TestUiSettings : public UiTestCase {
         QVERIFY(ui.load());
         QVERIFY(ui.signIn());
         QVERIFY(openPreferences(ui) != nullptr);
-        QQuickItem *page = ui.item(QStringLiteral("settingsPage"));
-        QQuickItem *form = ui.item(QStringLiteral("userPreferencesForm"));
+        const QQuickItem *page = ui.item(QStringLiteral("settingsPage"));
+        const QQuickItem *form = ui.item(QStringLiteral("userPreferencesForm"));
         auto *prefs = ui.controller.userConfiguration();
         QObject *dialog = ui.popup(QStringLiteral("unsavedChangesDialog"));
         QVERIFY(dialog);
@@ -1052,7 +1052,7 @@ class TestUiSettings : public UiTestCase {
         QVERIFY(ui.load());
         QVERIFY(ui.signIn());
         QVERIFY(openPreferences(ui) != nullptr);
-        QQuickItem *form = ui.item(QStringLiteral("userPreferencesForm"));
+        const QQuickItem *form = ui.item(QStringLiteral("userPreferencesForm"));
         auto *prefs = ui.controller.userConfiguration();
         QObject *dialog = ui.popup(QStringLiteral("unsavedChangesDialog"));
         QVERIFY(dialog);

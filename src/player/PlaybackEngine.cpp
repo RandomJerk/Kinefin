@@ -88,7 +88,7 @@ bool PlaybackEngine::attach(MpvAbstractItem *item, MpvController *controller)
     return true;
 }
 
-void PlaybackEngine::detach(MpvAbstractItem *item, bool stopSession)
+void PlaybackEngine::detach(const MpvAbstractItem *item, bool stopSession)
 {
     if (!item || item != m_renderer)
         return;

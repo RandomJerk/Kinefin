@@ -90,7 +90,7 @@ class HdrOutput : public QObject {
     void decide();
     void updateStatus();
     void enter();
-    void renderContextReleased(MpvVideoItem *item, int request);
+    void renderContextReleased(const MpvVideoItem *item, int request);
     void described(uint64_t session);
     void renderContextCreated(uint64_t session);
     void firstFrameSwapped(uint64_t session);

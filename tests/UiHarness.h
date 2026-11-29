@@ -3351,7 +3351,7 @@ inline bool syncPlayJoined(Ui &ui)
 }
 
 // The SyncPlay dialog through its menu entry, once the socket is up; null when it does not open
-inline QObject *openSyncPlayDialog(Ui &ui)
+inline QObject *openSyncPlayDialog(const Ui &ui)
 {
     QObject *action = ui.shellAction(QStringLiteral("syncPlayAction"));
     if (!action || !qWaitForScaled([&] { return action->property("visible").toBool(); }, 5000)
@@ -3571,7 +3571,7 @@ inline bool chooseShowMiniPlayer(Ui &ui)
 inline QQuickItem *openMiniPlayer(Ui &ui, PlayerStub &stub)
 {
     const int depth = ui.stackDepth();
-    QQuickItem *page = openPlayer(ui, stub);
+    const QQuickItem *page = openPlayer(ui, stub);
     if (!page || !chooseShowMiniPlayer(ui))
         return nullptr;
     QQuickItem *mini = nullptr;
@@ -3721,7 +3721,7 @@ inline QQuickItem *padFocus(QQuickWindow *window)
 inline QList<QQuickItem *> padReach(Ui &ui, Kinefin::RemoteInputServer &input, int limit = 60)
 {
     QList<QPointer<QQuickItem>> reached;
-    QQuickItem *start = padFocus(ui.window);
+    const QPointer<QQuickItem> start = padFocus(ui.window);
     if (!start)
         return {};
     reached << start;

@@ -304,10 +304,10 @@ class TestUiPlayer : public UiTestCase {
         QVERIFY(ui.opensWindowOfWidth(1000));
         QVERIFY(ui.signIn());
         QVERIFY(openPlayer(ui, stub));
-        QQuickItem *back = ui.item(QStringLiteral("playerBackButton"));
+        const QQuickItem *back = ui.item(QStringLiteral("playerBackButton"));
         QQuickItem *title = ui.item(QStringLiteral("playerTitle"));
-        QQuickItem *cast = ui.item(QStringLiteral("playerCastButton"));
-        QQuickItem *pip = ui.item(QStringLiteral("playerPictureInPictureButton"));
+        const QQuickItem *cast = ui.item(QStringLiteral("playerCastButton"));
+        const QQuickItem *pip = ui.item(QStringLiteral("playerPictureInPictureButton"));
         QVERIFY(back && title && cast && pip);
         QTRY_VERIFY(title->width() > 0);
         QTRY_VERIFY(!title->property("truncated").toBool());
@@ -357,12 +357,12 @@ class TestUiPlayer : public UiTestCase {
         QVERIFY(ui.opensWindowOfWidth(1000));
         QVERIFY(ui.signIn());
         QVERIFY(openPlayer(ui, stub));
-        QQuickItem *topBar = ui.item(QStringLiteral("playerTopBar"));
-        QQuickItem *back = ui.item(QStringLiteral("playerBackButton"));
+        const QQuickItem *topBar = ui.item(QStringLiteral("playerTopBar"));
+        const QQuickItem *back = ui.item(QStringLiteral("playerBackButton"));
         QQuickItem *title = ui.item(QStringLiteral("playerTitle"));
         QQuickItem *subtitle = ui.item(QStringLiteral("playerSubtitle"));
-        QQuickItem *cast = ui.item(QStringLiteral("playerCastButton"));
-        QQuickItem *pip = ui.item(QStringLiteral("playerPictureInPictureButton"));
+        const QQuickItem *cast = ui.item(QStringLiteral("playerCastButton"));
+        const QQuickItem *pip = ui.item(QStringLiteral("playerPictureInPictureButton"));
         QVERIFY(topBar && back && title && subtitle && cast && pip);
         QTRY_VERIFY(sceneRect(back).width() > 0 && title->width() > 0
                     && sceneRect(pip).width() > 0);
@@ -404,7 +404,7 @@ class TestUiPlayer : public UiTestCase {
         QVERIFY(page);
         QObject *timer = page->findChild<QObject *>(QStringLiteral("playerChromeTimer"));
         QQuickItem *osd = ui.item(QStringLiteral("playerOsd"));
-        QQuickItem *topBar = ui.item(QStringLiteral("playerTopBar"));
+        const QQuickItem *topBar = ui.item(QStringLiteral("playerTopBar"));
         QQuickItem *back = ui.item(QStringLiteral("playerBackButton"));
         QQuickItem *title = ui.item(QStringLiteral("playerTitle"));
         QQuickItem *cast = ui.item(QStringLiteral("playerCastButton"));
@@ -904,7 +904,7 @@ class TestUiPlayer : public UiTestCase {
         QVERIFY(ui.signIn());
         QVERIFY(openPlayer(ui, stub));
         QVERIFY(ui.item(QStringLiteral("playerMiniButton")) == nullptr);
-        QQuickItem *fullScreen = ui.item(QStringLiteral("playerFullScreenButton"));
+        const QQuickItem *fullScreen = ui.item(QStringLiteral("playerFullScreenButton"));
         QQuickItem *pictureInPicture = ui.item(QStringLiteral("playerPictureInPictureButton"));
         QVERIFY(fullScreen && pictureInPicture);
         QCOMPARE(pictureInPicture->property("text").toString(),
@@ -1779,7 +1779,7 @@ class TestUiPlayer : public UiTestCase {
 
         // The volume slider stands beside the speaker button and leaves the elapsed time free
         QObject *volume = ui.popup(QStringLiteral("playerVolumePopup"));
-        QQuickItem *mute = ui.item(QStringLiteral("playerMuteButton"));
+        const QQuickItem *mute = ui.item(QStringLiteral("playerMuteButton"));
         QVERIFY(volume && mute);
         QVERIFY(QMetaObject::invokeMethod(volume, "open"));
         QTRY_VERIFY(volume->property("opened").toBool());
@@ -2393,7 +2393,7 @@ class TestUiPlayer : public UiTestCase {
         QVERIFY(menu);
         ui.clickCenter(ui.item(QStringLiteral("playerMoreButton")));
         QTRY_VERIFY(menu->property("opened").toBool());
-        QObject *repeat = menu->findChild<QObject *>(QStringLiteral("playerRepeatMenu"));
+        const QObject *repeat = menu->findChild<QObject *>(QStringLiteral("playerRepeatMenu"));
         QObject *all = menu->findChild<QObject *>(QStringLiteral("playerRepeatAll"));
         QObject *one = menu->findChild<QObject *>(QStringLiteral("playerRepeatOne"));
         QObject *off = menu->findChild<QObject *>(QStringLiteral("playerRepeatOff"));
@@ -2614,7 +2614,7 @@ class TestUiPlayer : public UiTestCase {
         QTest::mouseMove(ui.window, onSpeaker);
         QTRY_VERIFY(popup->property("opened").toBool());
         QQuickItem *slider = ui.item(QStringLiteral("playerVolumeSlider"));
-        QQuickItem *level = ui.item(QStringLiteral("playerVolumeLevel"));
+        const QQuickItem *level = ui.item(QStringLiteral("playerVolumeLevel"));
         QVERIFY(slider && level);
         QCOMPARE(slider->property("orientation").toInt(), int(Qt::Horizontal));
         QTRY_VERIFY(popupRect(popup).left() >= sceneRect(speaker).right());
@@ -2880,7 +2880,7 @@ class TestUiPlayer : public UiTestCase {
         QQuickItem *page = openPlayer(ui, stub);
         QVERIFY(page);
         QObject *timer = page->findChild<QObject *>(QStringLiteral("playerChromeTimer"));
-        QObject *pointer = page->findChild<QObject *>(QStringLiteral("playerPointer"));
+        const QObject *pointer = page->findChild<QObject *>(QStringLiteral("playerPointer"));
         QObject *release = page->findChild<QObject *>(QStringLiteral("playerChromeReleaseTimer"));
         QQuickItem *osd = ui.item(QStringLiteral("playerOsd"));
         QQuickItem *bottomBar = ui.item(QStringLiteral("playerBottomBar"));

@@ -211,14 +211,22 @@ class RepoConsistency(unittest.TestCase):
         self.assertIn("-e PYTHONDONTWRITEBYTECODE=1", script)
 
     def test_the_cppcheck_gate_can_fail(self) -> None:
-        """One cppcheck run fails the check on any finding but style; the style run only reports."""
-        runs = [line.strip() for line in content("build/check.sh").splitlines() if line.strip().startswith("cppcheck ")]
-        gate = [run for run in runs if "--error-exitcode=1" in run]
-        self.assertEqual(len(gate), 1, runs)
-        self.assertIn("--enable=warning,performance,portability", gate[0])
-        self.assertIn("--inline-suppr", gate[0])
-        report = [run for run in runs if run not in gate]
-        self.assertTrue(report and all("--enable=style" in run and "--error-exitcode" not in run for run in report), runs)
+        """One cppcheck run with every severity fails the check on any finding, and the ids it switches off are the ones CONTRIBUTING explains, over the same part of the tree."""
+        script = content("build/check.sh").replace("\\\n", " ")
+        runs = [line.strip() for line in script.splitlines() if line.strip().startswith("cppcheck ")]
+        self.assertEqual(len(runs), 1, runs)
+        for flag in ("--enable=style", "--error-exitcode=1", "--inline-suppr"):
+            self.assertIn(flag, runs[0])
+        suppressions = re.findall(r"--suppress=(\w+)(:\S+?)?['\s]", runs[0])
+        self.assertTrue(all(scope in ("", ":tests/*") for _, scope in suppressions), suppressions)
+        switched_off = {(name, "tests/" if scope else "everywhere") for name, scope in suppressions}
+        guide = content("CONTRIBUTING.md")
+        table = guide[guide.index("| Id | Where | Why it is off |"):].split("\n\n", 1)[0].splitlines()[2:]
+        documented = set()
+        for row in table:
+            ids, where = row.split("|")[1:3]
+            documented |= {(name, where.strip().strip("`")) for name in re.findall(r"`(\w+)`", ids)}
+        self.assertEqual(switched_off, documented)
 
     def test_every_cpp_test_is_registered_in_cmake(self) -> None:
         """A tests/test_<name>.cpp that no CMake call builds would never run."""

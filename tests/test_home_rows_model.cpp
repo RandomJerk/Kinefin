@@ -738,8 +738,8 @@ class TestHomeRowsModel : public QObject {
         f.rows.load(libraries());
         QTRY_VERIFY(f.allSettled());
         QCOMPARE(f.rows.rowCount(), 4);
-        ItemRowModel *resume = f.items(0);
-        ItemRowModel *latest = f.items(2);
+        const ItemRowModel *resume = f.items(0);
+        const ItemRowModel *latest = f.items(2);
         QSignalSpy inserted(&f.rows, &QAbstractItemModel::rowsInserted);
         QSignalSpy removed(&f.rows, &QAbstractItemModel::rowsRemoved);
         QSignalSpy reset(&f.rows, &QAbstractItemModel::modelReset);

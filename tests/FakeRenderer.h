@@ -201,10 +201,10 @@ class FakeRenderer : public QObject {
             response = scpd();
         } else if (method == "GET" && path.startsWith("/media")) {
             ++mediaRequests;
-            QByteArray head = "HTTP/1.1 " + QByteArray::number(mediaStatus) + " Media\r\n";
+            QByteArray mediaHead = "HTTP/1.1 " + QByteArray::number(mediaStatus) + " Media\r\n";
             if (mediaStatus == 206)
-                head += "Content-Range: bytes 0-0/1000\r\n";
-            socket->write(head + "Content-Length: 1\r\nConnection: close\r\n\r\nx");
+                mediaHead += "Content-Range: bytes 0-0/1000\r\n";
+            socket->write(mediaHead + "Content-Length: 1\r\nConnection: close\r\n\r\nx");
             socket->disconnectFromHost();
             return;
         } else if (method == "POST") {

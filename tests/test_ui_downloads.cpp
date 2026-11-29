@@ -509,7 +509,7 @@ class TestUiDownloads : public UiTestCase {
                     && (percent = named("downloadStatusPercent_")) != nullptr
                     && (speed = named("downloadStatusSpeed_")) != nullptr
                     && (left = named("downloadStatusLeft_")) != nullptr);
-        QQuickItem *parts = named("downloadStatusParts_");
+        const QQuickItem *parts = named("downloadStatusParts_");
         QQuickItem *row = named("downloadRow_");
         QVERIFY(parts && row);
         // The line has the room for its parts at this width
@@ -622,7 +622,7 @@ class TestUiDownloads : public UiTestCase {
                                           "trigger"));
         QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("downloadsPage"));
         QVERIFY(putDownload(ui, 21'800'000'000, 2'180'000'000));
-        QQuickItem *status = nullptr;
+        const QQuickItem *status = nullptr;
         QTRY_VERIFY((status = ui.item(QStringLiteral("downloadStatus_") + kMovieId)) != nullptr
                     && ui.item(QStringLiteral("downloadStatusParts_") + kMovieId) != nullptr);
         QVERIFY(ui.opensWindowOfWidth(ui.window->minimumWidth()));
@@ -683,8 +683,8 @@ class TestUiDownloads : public UiTestCase {
                                           "trigger"));
         QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("downloadsPage"));
         QVERIFY(putDownload(ui, 21'800'000'000, 2'180'000'000));
-        QQuickItem *status = nullptr;
-        QQuickItem *transfer = nullptr;
+        const QQuickItem *status = nullptr;
+        const QQuickItem *transfer = nullptr;
         QQuickItem *percent = nullptr;
         QTRY_VERIFY(
             (status = ui.item(QStringLiteral("downloadStatus_") + kMovieId)) != nullptr
@@ -979,7 +979,7 @@ class TestUiDownloads : public UiTestCase {
         QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("downloadRulesPage"));
         // The Downloads tab is under it, and the details page gave way
         QCOMPARE(ui.stackDepth(), 2);
-        QQuickItem *rules = ui.currentDetails();
+        const QQuickItem *rules = ui.currentDetails();
         QVERIFY(QMetaObject::invokeMethod(ui.window, "openDownloadRules"));
         QTest::qWait(200);
         QCOMPARE(ui.stackDepth(), 2);

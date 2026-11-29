@@ -1639,7 +1639,6 @@ class TestUiDetails : public UiTestCase {
         QTRY_VERIFY((list = ui.item(QStringLiteral("episodesList"))) != nullptr);
         // Wider than the reading width plus the margins, so the cap is what sets the row's width
         QVERIFY(ui.opensWindowOfWidth(int(ui.window->property("readingWidth").toReal()) + 400));
-        QStringList problems;
         const auto episodeRows = [list] {
             QList<QQuickItem *> rows;
             for (QQuickItem *item : allItems(list)) {
@@ -1651,6 +1650,7 @@ class TestUiDetails : public UiTestCase {
         };
         QTRY_VERIFY(episodeRows().size() >= 2);
         for (QQuickItem *each : episodeRows()) {
+            QStringList problems;
             QTRY_VERIFY_WITH_TIMEOUT((problems = readingProblems(ui, each, list)).isEmpty(), 3000);
             QVERIFY2(problems.isEmpty(), qPrintable(each->objectName() + QLatin1String(": ")
                                                     + problems.join(QStringLiteral("; "))));
@@ -2771,7 +2771,7 @@ class TestUiDetails : public UiTestCase {
         QVERIFY(QMetaObject::invokeMethod(search, "click"));
         QQuickItem *tile = nullptr;
         QTRY_VERIFY((tile = ui.item(QStringLiteral("remoteImage_0"))) != nullptr);
-        QQuickItem *online = ui.item(QStringLiteral("remoteImagesPage"));
+        const QQuickItem *online = ui.item(QStringLiteral("remoteImagesPage"));
         QQuickItem *error = ui.item(QStringLiteral("remoteImagesDownloadError"));
         QVERIFY(error);
         QVERIFY(!error->isVisible());

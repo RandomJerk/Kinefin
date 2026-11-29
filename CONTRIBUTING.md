@@ -65,7 +65,17 @@ build/build-env.sh build/check.sh
 
 `python3 scripts/po.py status` alone shows the pending translations per language (zero is required).
 
-cppcheck runs twice in `build/check.sh`: the first run fails the check on any error, warning, performance or portability finding, the second reports style findings without failing. A finding that is a false positive gets an inline `// cppcheck-suppress <id> ; <reason>` on the line before it, never a global suppression; the one exception is `--suppress=returnByReference` in both runs, which keeps Qt's value getters (implicit sharing). cppcheck's Qt library models `QVERIFY` without the return on failure, so a pointer checked with `QVERIFY` and used on the next line is reported as possibly null.
+cppcheck runs once in `build/check.sh` with `--enable=style`, which also covers the warning, performance and portability findings, and any finding fails the check. A false positive gets an inline `// cppcheck-suppress <id> ; <reason>` on the line before it: the usual one is a pointer checked with `QVERIFY` and used on the next line, which cppcheck reports as possibly null because its Qt library models `QVERIFY` without the return on failure. Only these ids are switched off, for the whole tree or for `tests/`, because their findings here are almost always false positives or a matter of taste; a new one goes in this table and in `build/check.sh`, and `test_repo_consistency` checks that the two match:
+
+| Id | Where | Why it is off |
+| --- | --- | --- |
+| `returnByReference` | everywhere | Qt's value getters return by value on purpose (implicit sharing) |
+| `unusedStructMember` | everywhere | each header is checked on its own, without the `.cpp` files that use its members |
+| `useStlAlgorithm` | everywhere | a plain loop reads as well as `std::find_if` or `std::all_of` |
+| `shadowFunction` | everywhere | an argument named after a getter (`identity` and `identity()`) is the Qt convention |
+| `functionStatic` | everywhere | Qt slots (test slots included) and D-Bus adaptor methods have to stay members |
+| `knownConditionTrueFalse` | everywhere | it does not follow signals, the event loop, output pointers or `#ifdef` |
+| `redundantAssignment`, `unreadVariable` | `tests/` | the fake servers read their fields when the next request comes in, which cppcheck does not see |
 
 `build/check.sh gates` runs what needs no build (formatting, cppcheck, metainfo, catalogs, the Python tests, the release simulation, REUSE) and `build/check.sh build` the build, the tests and qmllint; with no argument both run, the gates first, and CI runs them as two jobs side by side. Every test has a 15-minute timeout. With `KINEFIN_RELEASE_SIMULATION=false` it skips the release simulation, which CI does for a pull request that touches no release script. With `CI` set, `build/check.sh` reruns the failed tests once and prints a warning, so that a timing flake of the UI tests costs one rerun instead of the whole job; locally a failure fails at once. In CI the `changes` job also runs the static checks (shellcheck, actionlint, zizmor) and the release source verifiers (`build/release/preflight.py`) before the long jobs start.
 

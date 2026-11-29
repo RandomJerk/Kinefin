@@ -4367,6 +4367,7 @@ class TestJellyfinClient : public QObject {
         QVERIFY(client.searchRemoteSubtitles(kPlayItem, QStringLiteral("eng")));
         QTRY_COMPARE(failed.size(), 1);
         QCOMPARE(ready.size(), 0);
+        failed.clear();
         server.remoteSubtitleSearchBody = QByteArrayLiteral("[\"not an object\"]");
         QVERIFY(client.searchRemoteSubtitles(kPlayItem, QStringLiteral("eng")));
         QTRY_COMPARE(failed.size(), 1);

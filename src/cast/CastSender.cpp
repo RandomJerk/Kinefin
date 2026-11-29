@@ -186,7 +186,7 @@ CastSender::CastSender(CastDeviceInfo info, QObject *parent)
 
 CastSender::~CastSender()
 {
-    m_probe.abort();
+    m_probe.cancel();
     abortWarmup();
     if (m_channel) {
         // No signal of the channel may reach this object while it is being destroyed
@@ -1189,7 +1189,7 @@ bool CastSender::stop()
         return true;
     }
     ++m_generation;
-    m_probe.abort();
+    m_probe.cancel();
     abortWarmup();
     for (QTimer *timer : {&m_pollTimer, &m_tickTimer, &m_startTimer, &m_stuckTimer, &m_stepTimer,
                           &m_reconnectTimer})
@@ -1419,7 +1419,7 @@ void CastSender::stoppedByDevice(const char *reason)
 void CastSender::finishSession()
 {
     ++m_generation;
-    m_probe.abort();
+    m_probe.cancel();
     abortWarmup();
     for (QTimer *timer : {&m_pollTimer, &m_tickTimer, &m_startTimer, &m_stuckTimer, &m_stepTimer,
                           &m_stopTimer, &m_reconnectTimer})

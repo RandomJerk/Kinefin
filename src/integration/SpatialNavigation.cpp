@@ -78,9 +78,9 @@ QRectF leadingRect(QQuickItem *view, const QRectF &scene)
         return horizontal ? std::pair{along, 0.0} : std::pair{rect.top(), along};
     };
     QQuickItem *content = itemProperty(view, "contentItem");
-    QQuickItem *header = itemProperty(view, "headerItem");
-    QQuickItem *footer = itemProperty(view, "footerItem");
-    QQuickItem *highlight = itemProperty(view, "highlightItem");
+    const QQuickItem *header = itemProperty(view, "headerItem");
+    const QQuickItem *footer = itemProperty(view, "footerItem");
+    const QQuickItem *highlight = itemProperty(view, "highlightItem");
     QRectF first;
     for (QQuickItem *child : content ? content->childItems() : QList<QQuickItem *>{}) {
         if (child == header || child == footer || child == highlight || !child->isVisible()
@@ -121,9 +121,9 @@ QRectF visibleRowsRect(QQuickItem *view)
     QQuickItem *content = itemProperty(view, "contentItem");
     if (!content)
         return {};
-    QQuickItem *header = itemProperty(view, "headerItem");
-    QQuickItem *footer = itemProperty(view, "footerItem");
-    QQuickItem *highlight = itemProperty(view, "highlightItem");
+    const QQuickItem *header = itemProperty(view, "headerItem");
+    const QQuickItem *footer = itemProperty(view, "footerItem");
+    const QQuickItem *highlight = itemProperty(view, "highlightItem");
     const QRectF viewport = sceneRect(view);
     QRectF rows;
     for (QQuickItem *child : content->childItems()) {
@@ -214,7 +214,7 @@ void collect(Walk &walk, QQuickItem *item, QRectF clip, bool inFlickable)
         }
     }
 
-    QQuickItem *content = isItemView(item) ? itemProperty(item, "contentItem") : nullptr;
+    const QQuickItem *content = isItemView(item) ? itemProperty(item, "contentItem") : nullptr;
     for (QQuickItem *child : item->childItems()) {
         if (child != content) {
             collect(walk, child, clipBelow, inFlickableBelow);
@@ -310,9 +310,9 @@ void enterItemView(QQuickItem *view, const QRectF &source)
     QQuickItem *content = itemProperty(view, "contentItem");
     if (!content)
         return;
-    QQuickItem *header = itemProperty(view, "headerItem");
-    QQuickItem *footer = itemProperty(view, "footerItem");
-    QQuickItem *highlight = itemProperty(view, "highlightItem");
+    const QQuickItem *header = itemProperty(view, "headerItem");
+    const QQuickItem *footer = itemProperty(view, "footerItem");
+    const QQuickItem *highlight = itemProperty(view, "highlightItem");
     QQuickItem *nearest = nullptr;
     double nearestDistance = std::numeric_limits<double>::max();
     const QPointF from = source.center();

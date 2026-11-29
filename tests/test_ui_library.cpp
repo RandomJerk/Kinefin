@@ -843,7 +843,7 @@ class TestUiLibrary : public UiTestCase {
         QVERIFY(name->setProperty("text", typed.toUpper()));
         QTRY_VERIFY(save->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(save, "click"));
-        QQuickItem *problem = nullptr;
+        const QQuickItem *problem = nullptr;
         QTRY_VERIFY((problem = shownItem(ui, QStringLiteral("savedFiltersProblem"))) != nullptr);
         QCOMPARE(sets().size(), 1);
         QVERIFY(ui.clickButton(QStringLiteral("Replace")));
@@ -954,10 +954,10 @@ class TestUiLibrary : public UiTestCase {
         QVERIFY(openFilterDialog(ui));
         QObject *dialog = ui.popup(QStringLiteral("filterDialog"));
         QVERIFY(dialog);
-        QQuickItem *facetList = nullptr;
-        QQuickItem *button = nullptr;
-        QQuickItem *upper = nullptr;
-        QQuickItem *lower = nullptr;
+        const QQuickItem *facetList = nullptr;
+        const QQuickItem *button = nullptr;
+        const QQuickItem *upper = nullptr;
+        const QQuickItem *lower = nullptr;
         QTRY_VERIFY((facetList = shownItem(ui, QStringLiteral("filterFacetList"))) != nullptr);
         QTRY_VERIFY((button = shownItem(ui, QStringLiteral("filterSavedButton"))) != nullptr);
         QTRY_VERIFY((upper = shownItem(ui, QStringLiteral("filterFacetSeparator"))) != nullptr);
@@ -2956,7 +2956,7 @@ class TestUiLibrary : public UiTestCase {
         QVERIFY(QMetaObject::invokeMethod(list, "forceActiveFocus",
                                           Q_ARG(Qt::FocusReason, Qt::TabFocusReason)));
         QTRY_VERIFY(list->hasActiveFocus());
-        QQuickItem *bar = nullptr;
+        const QQuickItem *bar = nullptr;
         QTRY_VERIFY((bar = shownItem(ui, QStringLiteral("filterOptionsListScrollBar"))) != nullptr);
         QQuickItem *tint = nullptr;
         QTRY_VERIFY((tint = shownItem(ui, QStringLiteral("filterRowTint"))) != nullptr);

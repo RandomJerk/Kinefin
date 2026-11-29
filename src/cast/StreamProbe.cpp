@@ -21,10 +21,10 @@ StreamProbe::StreamProbe(QNetworkAccessManager *network, QObject *parent)
 
 StreamProbe::~StreamProbe()
 {
-    abort();
+    cancel();
 }
 
-void StreamProbe::abort()
+void StreamProbe::cancel()
 {
     if (QNetworkReply *reply = m_reply) {
         m_reply = nullptr;
@@ -36,7 +36,7 @@ void StreamProbe::abort()
 
 void StreamProbe::start(const QUrl &url)
 {
-    abort();
+    cancel();
     QNetworkRequest request(url);
     // No cookie is sent or kept, and no redirect is followed, whatever the server sets
     request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);

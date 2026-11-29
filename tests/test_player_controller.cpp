@@ -74,7 +74,7 @@ QString makeTransportStream(const QTemporaryDir &dir, int seconds)
         if (!event)
             break;
         if (event->event_id == MPV_EVENT_END_FILE) {
-            auto *end = static_cast<mpv_event_end_file *>(event->data);
+            const auto *end = static_cast<mpv_event_end_file *>(event->data);
             ok = end && end->reason == MPV_END_FILE_REASON_EOF;
             break;
         }
@@ -4718,7 +4718,7 @@ class TestPlayerController : public QObject {
         return true;
     }
     // The server's lower stream: a transcode of the movie at `target` bit/s, another play session
-    static Kinefin::PlaybackSource lowerSource(Chain &chain, qint64 target)
+    static Kinefin::PlaybackSource lowerSource(const Chain &chain, qint64 target)
     {
         Kinefin::PlaybackSource source;
         source.itemId = kMovie;

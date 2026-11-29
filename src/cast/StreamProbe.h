@@ -22,10 +22,10 @@ class StreamProbe : public QObject {
     ~StreamProbe() override;
 
     bool running() const { return !m_reply.isNull(); }
-    // Starts the probe of `url`; a running one is aborted first and its answer dropped
+    // Starts the probe of `url`; a running one is cancelled first and its answer dropped
     void start(const QUrl &url);
-    // Aborts without finished()
-    void abort();
+    // Cancels without finished()
+    void cancel();
 
   Q_SIGNALS:
     // The HTTP status the server sent, 0 when there was none (timeout, connection error)

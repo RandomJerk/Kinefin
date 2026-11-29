@@ -131,15 +131,17 @@ void scanFile(const QString &name, const QStringList &lines, Findings &findings)
                     top.blockProperty = QStringLiteral("text");
                     top.blockLine = number;
                 }
-            } else if (const auto match = explanationProperty.match(raw); match.hasMatch()) {
-                top.explanation = match.captured(1).trimmed();
+            } else if (const auto explanationMatch = explanationProperty.match(raw);
+                       explanationMatch.hasMatch()) {
+                top.explanation = explanationMatch.captured(1).trimmed();
                 top.explanationLine = number;
                 if (top.explanation == QLatin1String("{")) {
                     top.blockProperty = QStringLiteral("explanation");
                     top.blockLine = number;
                 }
-            } else if (const auto match = tooltipProperty.match(raw); match.hasMatch()) {
-                top.tooltips.append({number, match.captured(1).trimmed()});
+            } else if (const auto tooltipMatch = tooltipProperty.match(raw);
+                       tooltipMatch.hasMatch()) {
+                top.tooltips.append({number, tooltipMatch.captured(1).trimmed()});
             }
             // A `return` inside the block of a property belongs to that property, however deep in the block it is
             if (const auto match = returnStatement.match(raw); match.hasMatch()) {

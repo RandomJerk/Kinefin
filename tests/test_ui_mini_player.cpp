@@ -453,7 +453,7 @@ class TestUiMiniPlayer : public UiTestCase {
         QQuickItem *page = openPlayer(ui, stub);
         QVERIFY(page);
         QVERIFY(chooseShowMiniPlayer(ui));
-        QQuickItem *mini = nullptr;
+        const QQuickItem *mini = nullptr;
         QTRY_VERIFY((mini = shownMiniPlayer(ui)) != nullptr);
         QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("settingsPage"));
         // The dock lies above the bar, not over its Discard and Save buttons
@@ -965,7 +965,7 @@ class TestUiMiniPlayer : public UiTestCase {
         QVERIFY(ui.signIn());
         QQuickItem *mini = openMiniPlayer(ui, stub);
         QVERIFY(mini);
-        QQuickItem *title = Ui::itemIn(mini, QStringLiteral("miniPlayerTitle"));
+        const QQuickItem *title = Ui::itemIn(mini, QStringLiteral("miniPlayerTitle"));
         QQuickItem *box = Ui::itemIn(mini, QStringLiteral("miniPlayerTitleBox"));
         QVERIFY(title && box);
         QVERIFY(box->property("animated").toBool());

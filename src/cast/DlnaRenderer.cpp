@@ -144,7 +144,7 @@ void DlnaRenderer::onProbeFinished(int status)
 
 void DlnaRenderer::abortProbe()
 {
-    m_probe.abort();
+    m_probe.cancel();
 }
 
 void DlnaRenderer::startTransport()

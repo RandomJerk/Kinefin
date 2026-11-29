@@ -285,7 +285,7 @@ bool HdrOutput::isCurrent(uint64_t session) const
 void HdrOutput::evaluate()
 {
     decide();
-    MpvVideoItem *item = mpvItem();
+    const MpvVideoItem *item = mpvItem();
     const bool wanted = m_decision.on && m_player && item && m_window;
     switch (m_phase) {
     case Phase::Off:
@@ -415,7 +415,7 @@ void HdrOutput::enter()
 #endif
 }
 
-void HdrOutput::renderContextReleased(MpvVideoItem *item, int request)
+void HdrOutput::renderContextReleased(const MpvVideoItem *item, int request)
 {
     if (m_phase != Phase::Entering || !m_session || m_session->released || m_session->item != item
         || m_session->request != request)

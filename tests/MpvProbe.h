@@ -32,7 +32,7 @@ inline double duration(const QString &path)
     QElapsedTimer timer;
     timer.start();
     while (timer.elapsed() < 15000) {
-        mpv_event *event = mpv_wait_event(handle, 0.1);
+        const mpv_event *event = mpv_wait_event(handle, 0.1);
         if (!event)
             break;
         if (event->event_id == MPV_EVENT_FILE_LOADED) {

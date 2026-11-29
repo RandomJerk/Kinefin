@@ -31,8 +31,6 @@ class DlnaRenderer final : public CastRenderer {
     static constexpr int StartTimeoutMs = 30'000;
     // PLAYING this long without the position moving is a refusal of a direct play's stream: a renderer that cannot fetch the URL stays PLAYING at 0 and reports no error
     static constexpr int StallTimeoutMs = 20'000;
-    // The token-less range probe of a direct play
-    static constexpr int ProbeTimeoutMs = 5000;
     // SetAVTransportURI and Play: many renderers fetch the stream before they answer
     static constexpr int LoadTimeoutMs = 15'000;
 

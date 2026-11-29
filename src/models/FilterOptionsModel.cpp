@@ -183,9 +183,9 @@ void FilterOptionsModel::onFiltersReady(const QJsonObject &filters, int channel)
     }
     // A tag is a text the query can carry: the rest (too long, a pipe, control characters) could never be selected
     QStringList tags;
-    QSet<QString> seenTags;
     const QJsonValue tagValues = filters.value(QStringLiteral("Tags"));
     if (tagValues.isArray()) {
+        QSet<QString> seenTags;
         for (const QJsonValue &entry : tagValues.toArray()) {
             if (tags.size() == MaxTagOptions)
                 break;

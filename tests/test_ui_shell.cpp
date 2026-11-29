@@ -947,10 +947,10 @@ class TestUiShell : public UiTestCase {
         QVERIFY(ui.load());
         QVERIFY(buildState(ui, QStringLiteral("home")));
         const int compactLimit = ui.window->property("compactLimit").toInt();
-        QStringList problems;
         for (const int width : {2400, compactLimit + 1}) {
             // Tall enough for the labelled rail, which a window of 640 px no longer has room for
             QVERIFY(ui.opensWindowOfWidth(width, 900));
+            QStringList problems;
             QTRY_VERIFY2((problems = ui.modeProblems(false)).isEmpty(),
                          qPrintable(problems.join(QLatin1Char('\n'))));
             QTRY_COMPARE(ui.tabButtons().size(), 6);

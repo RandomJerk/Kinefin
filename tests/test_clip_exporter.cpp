@@ -55,7 +55,7 @@ QString makeSource(const QTemporaryDir &dir)
         if (!event)
             break;
         if (event->event_id == MPV_EVENT_END_FILE) {
-            auto *end = static_cast<mpv_event_end_file *>(event->data);
+            const auto *end = static_cast<mpv_event_end_file *>(event->data);
             ok = end && end->reason == MPV_END_FILE_REASON_EOF;
             break;
         }

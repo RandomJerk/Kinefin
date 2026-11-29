@@ -971,8 +971,8 @@ class TestPlaybackEngine : public QObject {
     // The colour facts come from `video-params` (emitted here, the clip has no picture): they stay while the property is unavailable, as it is while the video is off during a renderer handover, and go with the file
     void videoParamsFactsCached()
     {
-        QTemporaryDir dir;
-        Chain chain(dir, 30);
+        QTemporaryDir clipDir;
+        Chain chain(clipDir, 30);
         QVERIFY(chain.ok);
         QVERIFY(chain.engine.open(chain.source));
         QTRY_COMPARE(chain.session.state(), PlaybackSession::State::Playing);
@@ -1029,8 +1029,8 @@ class TestPlaybackEngine : public QObject {
     // mpv does not tell paused-for-cache again after a pause: a resume while the cache still holds the playback is a stall again
     void resumeDuringACacheStallBuffersAgain()
     {
-        QTemporaryDir dir;
-        Chain chain(dir, 30);
+        QTemporaryDir clipDir;
+        Chain chain(clipDir, 30);
         QVERIFY(chain.ok);
         QVERIFY(chain.engine.open(chain.source));
         QTRY_COMPARE(chain.session.state(), PlaybackSession::State::Playing);
@@ -1053,10 +1053,10 @@ class TestPlaybackEngine : public QObject {
     // The video item moved to another window and mpv turned the video off with the old render context: the track comes back, the playback goes on
     void restoreVideoSelectsTheTrackTheFileWasShowing()
     {
-        QTemporaryDir dir;
-        Chain chain(dir, 1);
+        QTemporaryDir clipDir;
+        Chain chain(clipDir, 1);
         QVERIFY(chain.ok);
-        chain.source.url = QUrl(writeY4mClip(dir, 4));
+        chain.source.url = QUrl(writeY4mClip(clipDir, 4));
         QVERIFY(chain.source.url.isValid());
         QVERIFY(chain.engine.open(chain.source));
         QTRY_COMPARE(chain.session.state(), PlaybackSession::State::Playing);
@@ -1071,12 +1071,12 @@ class TestPlaybackEngine : public QObject {
     // A file whose video was never on (vid=no from a raw mpv.conf) keeps it off: the renderer did not turn it off
     void restoreVideoLeavesAVideoTheUserTurnedOffAlone()
     {
-        QTemporaryDir dir;
+        QTemporaryDir clipDir;
         // An audio track keeps the file playing with its video off
-        const QString audio = QUrl(TestWav::writeWavClip(dir, 5)).toLocalFile();
-        Chain chain(dir, 1, {QStringLiteral("vid=no"), QStringLiteral("audio-files=") + audio});
+        const QString audio = QUrl(TestWav::writeWavClip(clipDir, 5)).toLocalFile();
+        Chain chain(clipDir, 1, {QStringLiteral("vid=no"), QStringLiteral("audio-files=") + audio});
         QVERIFY(chain.ok);
-        chain.source.url = QUrl(writeY4mClip(dir, 4));
+        chain.source.url = QUrl(writeY4mClip(clipDir, 4));
         QVERIFY(chain.engine.open(chain.source));
         QTRY_COMPARE(chain.session.state(), PlaybackSession::State::Playing);
         chain.engine.restoreVideo();
@@ -1087,12 +1087,12 @@ class TestPlaybackEngine : public QObject {
     // The renderer changed while the file opened, before any track was selected: the choice is made once the file is loaded
     void restoreVideoDuringTheOpeningWaitsForTheLoad()
     {
-        QTemporaryDir dir;
+        QTemporaryDir clipDir;
         // An audio track keeps the file playing with its video off
-        const QString audio = QUrl(TestWav::writeWavClip(dir, 5)).toLocalFile();
-        Chain chain(dir, 1, {QStringLiteral("vid=no"), QStringLiteral("audio-files=") + audio});
+        const QString audio = QUrl(TestWav::writeWavClip(clipDir, 5)).toLocalFile();
+        Chain chain(clipDir, 1, {QStringLiteral("vid=no"), QStringLiteral("audio-files=") + audio});
         QVERIFY(chain.ok);
-        chain.source.url = QUrl(writeY4mClip(dir, 4));
+        chain.source.url = QUrl(writeY4mClip(clipDir, 4));
         QVERIFY(chain.engine.open(chain.source));
         QCOMPARE(chain.session.state(), PlaybackSession::State::Opening);
         chain.engine.restoreVideo();

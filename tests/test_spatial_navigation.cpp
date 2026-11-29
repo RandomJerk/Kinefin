@@ -625,7 +625,7 @@ ApplicationWindow {
     Button { objectName: "late"; x: 10; y: 200; width: 100; height: 30 }
 })"));
         QQuickItem *start = scene.item("start");
-        QQuickItem *late = scene.item("late");
+        const QQuickItem *late = scene.item("late");
         QVERIFY(start && late);
         QCOMPARE(findSpatialTarget(start, NavDirection::Down), nullptr);
         QVERIFY(scene.root->setProperty("filler", 50));

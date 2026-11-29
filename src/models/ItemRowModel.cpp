@@ -151,6 +151,7 @@ QVariant ItemRowModel::data(const QModelIndex &index, int role) const
     case EpisodeCountRole:
     case SeriesProgressRole:
         if (!m_seasonCounts)
+            // cppcheck-suppress duplicateExpressionTernary ; the progress is a real and the counts an int, as the card roles give them
             return role == SeriesProgressRole ? QVariant(qreal(-1)) : QVariant(-1);
         return cardRoleData(item, role);
     default:

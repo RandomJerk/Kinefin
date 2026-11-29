@@ -1849,6 +1849,7 @@ void TestJellyfinLive::playerFallsBackOnAThrottledLink()
     // The link drops to 40 % of what the playback draws now: with the cache full that is the pace of the file at this position, which a variable-rate file keeps far from its average bitrate
     const qint64 drawnFrom = proxy.downstreamBytes();
     QTest::qWait(20000);
+    // cppcheck-suppress duplicateExpression ; the proxy counts on during the wait, so the two reads differ
     const qint64 drawn = (proxy.downstreamBytes() - drawnFrom) * 8 / 20;
     const qint64 bytesPerSecond = drawn * 4 / 10 / 8;
     const qint64 beforeThrottle = controller.positionTicks();
