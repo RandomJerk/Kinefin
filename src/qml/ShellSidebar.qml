@@ -524,8 +524,8 @@ Item {
                 width: Math.max(2, Math.round(Kirigami.Units.smallSpacing * 0.75))
                 height: Math.round(parent.height * 0.6)
                 radius: width / 2
-                // Tinted with the text colour, in RGB (ColorUtils mixes in HSV, where a grey text turns the hue): the plain highlight is 2.2:1 on Breeze Light's window, under the 3:1 of a cue that tells the state
-                color: Qt.tint(Kirigami.Theme.highlightColor, Qt.alpha(Kirigami.Theme.textColor, 0.4))
+                // Tinted with the text colour, in RGB (ColorUtils mixes in HSV, where a grey text turns the hue): the plain highlight is 2.2:1 on Breeze Light's window, under the 3:1 of a cue that tells the state, and 55 % keeps 3:1 on Breeze Light's tint even with a white accent
+                color: Qt.tint(Kirigami.Theme.highlightColor, Qt.alpha(Kirigami.Theme.textColor, 0.55))
             }
         }
     }
