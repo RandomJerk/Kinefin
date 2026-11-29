@@ -2684,6 +2684,49 @@ class TestUiLibrary : public UiTestCase {
         QTRY_VERIFY(grid->hasActiveFocus());
     }
 
+    // A narrowing window takes the label of Return to Top first: while the button shows its label, every action of the toolbar shows its own; there is a width where the button is an icon and the toolbar still whole, and a narrower one where the toolbar gives way too
+    void returnToTopGivesUpItsLabelBeforeTheToolbar()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.opensWindowOfWidth(1400));
+        // The library selector and the Genres sub-tab ask for room enough that the toolbar gives way within the wide header
+        QVERIFY(buildState(ui, QStringLiteral("moviesTwoLibraries")));
+        setSubtabSetting(ui, QStringLiteral("movies.genres"), true);
+        QTRY_VERIFY(subtabButton(ui, QStringLiteral("genres")) != nullptr);
+        QQuickItem *button = ui.item(QStringLiteral("returnToTopButton"));
+        QQuickItem *toolbar = ui.item(QStringLiteral("libraryToolbar"));
+        QVERIFY(button && toolbar);
+        const auto labelled = [&] {
+            return button->property("display").toInt() == int(Qt::ToolButtonTextBesideIcon);
+        };
+        const auto toolbarWhole = [&] {
+            return toolbar->width() >= toolbar->property("maximumContentWidth").toReal() - 0.5;
+        };
+        settleToolbar(ui);
+        QTRY_VERIFY(labelled());
+        QVERIFY(toolbarWhole());
+        bool iconWithWholeToolbar = false;
+        bool toolbarGaveWay = false;
+        const int least = ui.window->property("wideLimit").toInt();
+        for (int width = 1400; width >= least; width -= 20) {
+            QVERIFY(ui.opensWindowOfWidth(width));
+            settleToolbar(ui);
+            QVERIFY2(!labelled() || toolbarWhole(),
+                     qPrintable(QStringLiteral(
+                                    "at %1 the button keeps its label while the toolbar gives way")
+                                    .arg(width)));
+            iconWithWholeToolbar = iconWithWholeToolbar || (!labelled() && toolbarWhole());
+            toolbarGaveWay = toolbarGaveWay || !toolbarWhole();
+        }
+        QVERIFY(iconWithWholeToolbar);
+        QVERIFY(toolbarGaveWay);
+        // Wide again, the label comes back
+        QVERIFY(ui.opensWindowOfWidth(1400));
+        settleToolbar(ui);
+        QTRY_VERIFY(labelled());
+    }
+
     void selectorFromTwoLibraries()
     {
         Ui ui(m_home->path());

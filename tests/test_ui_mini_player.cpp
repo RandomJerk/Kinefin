@@ -1114,12 +1114,13 @@ class TestUiMiniPlayer : public UiTestCase {
         QVERIFY(ui.item(QStringLiteral("playerPage")) == nullptr);
         QVERIFY(stub.active);
         QVERIFY(!stub.calls.contains(QStringLiteral("stop")));
-        // A click on the video pauses
+        // A click on the video does not pause, as on the mini player
         stub.calls.clear();
         QTest::mouseClick(pip, Qt::LeftButton, Qt::NoModifier,
                           QPoint(pip->width() / 2, pip->height() / 2));
-        QTRY_VERIFY(stub.calls.contains(QStringLiteral("togglePause")));
-        // Space pauses too
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100);
+        QVERIFY(!stub.calls.contains(QStringLiteral("togglePause")));
+        // Space pauses
         stub.calls.clear();
         QTest::keyClick(pip, Qt::Key_Space);
         QTRY_VERIFY(stub.calls.contains(QStringLiteral("togglePause")));

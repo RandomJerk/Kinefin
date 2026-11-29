@@ -153,6 +153,13 @@ class TestSettingsParity : public QObject {
         QCOMPARE(fullscreenOnPlayback->defaultValue, QVariant(false));
         QCOMPARE(QString::fromUtf8(fullscreenOnPlayback->group.untranslatedText()),
                  QString::fromUtf8(fullscreen->group.untranslatedText()));
+        // A click on the video of the full player pauses or resumes until the user turns it off
+        const auto *clickToPlayPause =
+            Kinefin::findSetting(QStringLiteral("main"), QStringLiteral("clickToPlayPause"));
+        QVERIFY(clickToPlayPause && !clickToPlayPause->hidden
+                && !clickToPlayPause->label.isEmpty());
+        QCOMPARE(clickToPlayPause->type, SettingDefinition::Type::Bool);
+        QCOMPARE(clickToPlayPause->defaultValue, QVariant(true));
         // The color scheme of the interface: follows the desktop until the user picks one
         const auto *colorScheme =
             Kinefin::findSetting(QStringLiteral("main"), QStringLiteral("colorScheme"));

@@ -1086,6 +1086,9 @@ class TestUiPlayer : public UiTestCase {
         QCOMPARE(time->parentItem(), row);
         QTRY_VERIFY(elapsed->x() + elapsed->width() <= timeline->x());
         QVERIFY(timeline->x() + timeline->width() <= time->x());
+        // The two times take the same room, so the timeline sits in the middle of the row
+        QTRY_COMPARE(elapsed->width(), time->width());
+        QCOMPARE(qRound(timeline->x()), qRound(row->width() - (timeline->x() + timeline->width())));
         QVERIFY(!Ui::itemIn(ui.item(QStringLiteral("playerControlRow")),
                             QStringLiteral("playerTimeButton")));
         // The left time is a label, not a control; the right one is a button
@@ -1719,14 +1722,16 @@ class TestUiPlayer : public UiTestCase {
             QVERIFY2(!overlaps(popupRect(panel), sceneRect(ui.item(row))), qPrintable(row));
         QVERIFY(Ui::closeMenu(panel));
 
-        // The volume slider is above the speaker button
+        // The volume slider stands beside the speaker button and leaves the elapsed time free
         QObject *volume = ui.popup(QStringLiteral("playerVolumePopup"));
         QQuickItem *mute = ui.item(QStringLiteral("playerMuteButton"));
         QVERIFY(volume && mute);
         QVERIFY(QMetaObject::invokeMethod(volume, "open"));
         QTRY_VERIFY(volume->property("opened").toBool());
-        QTRY_VERIFY2(popupProblem(volume, mute, ui.window, true).isEmpty(),
-                     qPrintable(popupProblem(volume, mute, ui.window, true)));
+        QTRY_VERIFY2(popupProblem(volume, mute, ui.window, false, true).isEmpty(),
+                     qPrintable(popupProblem(volume, mute, ui.window, false, true)));
+        QVERIFY(
+            !overlaps(popupRect(volume), sceneRect(ui.item(QStringLiteral("playerElapsedLabel")))));
         QVERIFY(Ui::closeMenu(volume));
     }
 
@@ -2535,7 +2540,7 @@ class TestUiPlayer : public UiTestCase {
         QTRY_COMPARE(button->property("text").toString(), QStringLiteral("Full Screen Mode"));
     }
 
-    void playerVolumePopsUpOverTheSpeakerAndFollowsTheWheel()
+    void playerVolumePopsUpBesideTheSpeakerAndFollowsTheWheel()
     {
         PlayerStub stub;
         stub.volume = 50;
@@ -2550,12 +2555,16 @@ class TestUiPlayer : public UiTestCase {
         QVERIFY(!popup->property("opened").toBool());
         const QPoint onSpeaker =
             speaker->mapToScene(QPointF(speaker->width() / 2, speaker->height() / 2)).toPoint();
-        // The pointer over the speaker shows a vertical slider with the volume
+        // The pointer over the speaker shows a horizontal slider with the volume, beside the speaker, with the level at its far end
         QTest::mouseMove(ui.window, onSpeaker);
         QTRY_VERIFY(popup->property("opened").toBool());
         QQuickItem *slider = ui.item(QStringLiteral("playerVolumeSlider"));
-        QVERIFY(slider);
-        QCOMPARE(slider->property("orientation").toInt(), int(Qt::Vertical));
+        QQuickItem *level = ui.item(QStringLiteral("playerVolumeLevel"));
+        QVERIFY(slider && level);
+        QCOMPARE(slider->property("orientation").toInt(), int(Qt::Horizontal));
+        QTRY_VERIFY(popupRect(popup).left() >= sceneRect(speaker).right());
+        QVERIFY(sceneRect(level).left() >= sceneRect(slider).right());
+        QVERIFY(qAbs(sceneRect(slider).center().y() - sceneRect(speaker).center().y()) <= 1);
         QCOMPARE(slider->property("value").toReal(), 50.0);
         auto *background = slider->property("background").value<QQuickItem *>();
         QVERIFY(background);
@@ -2607,6 +2616,68 @@ class TestUiPlayer : public UiTestCase {
         // The pointer leaving both lets the slider go
         QTest::mouseMove(ui.window, QPoint(ui.window->width() / 2, ui.window->height() / 2));
         QTRY_VERIFY(!popup->property("opened").toBool());
+    }
+
+    void playerVolumePopupLeavesTheNextControlsFree_data()
+    {
+        QTest::addColumn<bool>("rightToLeft");
+        QTest::newRow("left to right") << false;
+        QTest::newRow("right to left") << true;
+    }
+
+    // The volume popup stands beside the speaker on the side of the reading direction and keeps to the room there: with Previous and Next shown it covers none of the controls after it, down to the least width of the window; the two times take the same room, so the timeline stays centred either way
+    void playerVolumePopupLeavesTheNextControlsFree()
+    {
+        QFETCH(bool, rightToLeft);
+        const Qt::LayoutDirection direction = QGuiApplication::layoutDirection();
+        QGuiApplication::setLayoutDirection(rightToLeft ? Qt::RightToLeft : Qt::LeftToRight);
+        const auto restoreDirection =
+            qScopeGuard([direction] { QGuiApplication::setLayoutDirection(direction); });
+        PlayerStub stub;
+        stub.hasPrevious = true;
+        stub.hasNext = true;
+        stub.durationTicks = 72000000000;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.opensWindowOfWidth(1000));
+        QVERIFY(ui.signIn());
+        QVERIFY(openPlayer(ui, stub));
+        QObject *popup = ui.popup(QStringLiteral("playerVolumePopup"));
+        QQuickItem *speaker = ui.item(QStringLiteral("playerMuteButton"));
+        QQuickItem *row = ui.item(QStringLiteral("playerControlRow"));
+        QQuickItem *elapsed = ui.item(QStringLiteral("playerElapsedLabel"));
+        QQuickItem *timeline = ui.item(QStringLiteral("playbackTimeline"));
+        QQuickItem *time = ui.item(QStringLiteral("playerTimeButton"));
+        QVERIFY(popup && speaker && row && elapsed && timeline && time);
+        QTRY_COMPARE(elapsed->width(), time->width());
+        const QQuickItem *timelineRow = timeline->parentItem();
+        QCOMPARE(qRound(timeline->x()),
+                 qRound(timelineRow->width() - (timeline->x() + timeline->width())));
+        // The controls that come after the speaker in the reading direction
+        const auto after = [&](const QQuickItem *control) {
+            return rightToLeft ? sceneRect(control).right() <= sceneRect(speaker).left()
+                               : sceneRect(control).left() >= sceneRect(speaker).right();
+        };
+        for (const int width : {1000, 700, ui.window->minimumWidth()}) {
+            QVERIFY(ui.opensWindowOfWidth(width));
+            QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+            QTRY_VERIFY(popup->property("opened").toBool());
+            QTRY_VERIFY(sceneRect(row).right() <= ui.window->width() + 1);
+            const QRectF shown = popupRect(popup);
+            QVERIFY(rightToLeft ? shown.right() <= sceneRect(speaker).left() + 1
+                                : shown.left() >= sceneRect(speaker).right() - 1);
+            for (QQuickItem *control : row->childItems()) {
+                if (!control->isVisible() || control->width() <= 0 || control == speaker
+                    || !after(control) || control->objectName().isEmpty())
+                    continue;
+                QVERIFY2(!overlaps(shown, sceneRect(control)),
+                         qPrintable(QStringLiteral("at %1 the popup covers %2")
+                                        .arg(width)
+                                        .arg(control->objectName())));
+            }
+            QVERIFY(Ui::closeMenu(popup));
+        }
     }
 
     // The wheel anywhere over the player steps the volume: over the video, a touchpad's half notches adding up, and over the timeline, whose style would seek a tenth of the film per notch
@@ -3248,6 +3319,34 @@ class TestUiPlayer : public UiTestCase {
         QTest::touchEvent(ui.window, touch).release(0, onVideo);
         QTRY_VERIFY(osd->isVisible());
         QVERIFY(!stub.calls.contains(QStringLiteral("togglePause")));
+    }
+
+    // Click Video to Play/Pause off: a click only shows the bars, and a double click still toggles full screen; on again, a click pauses at once
+    void playerClickPausesNothingWhenTheSettingIsOff()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openPlayer(ui, stub);
+        QVERIFY(page);
+        ui.settings.setValue(QStringLiteral("main"), QStringLiteral("clickToPlayPause"), false);
+        QTRY_VERIFY(!ui.window->property("clickToPlayPause").toBool());
+        const QPoint onVideo(ui.window->width() / 2, ui.window->height() / 2);
+        restPointerOnVideo(ui);
+        stub.calls.clear();
+        QTest::mouseClick(ui.window, Qt::LeftButton, Qt::NoModifier, onVideo);
+        QTest::qWait(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100);
+        QVERIFY(!stub.calls.contains(QStringLiteral("togglePause")));
+        QTest::mouseDClick(ui.window, Qt::LeftButton, Qt::NoModifier, onVideo + QPoint(80, 0));
+        QTRY_COMPARE(ui.window->visibility(), QWindow::FullScreen);
+        QTest::qWait(400);
+        QVERIFY(!stub.calls.contains(QStringLiteral("togglePause")));
+        ui.settings.setValue(QStringLiteral("main"), QStringLiteral("clickToPlayPause"), true);
+        QTRY_VERIFY(ui.window->property("clickToPlayPause").toBool());
+        QTest::mouseClick(ui.window, Qt::LeftButton, Qt::NoModifier, onVideo - QPoint(80, 0));
+        QTRY_COMPARE(stub.calls.count(QStringLiteral("togglePause")), 1);
     }
 
     void playerRightClickOpensTheContextMenuAtThePointerAndPausesNothing()

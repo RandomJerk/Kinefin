@@ -53,6 +53,8 @@ Loader {
                 switch (row.key) {
                 case "fullscreenOnPlayback":
                     return i18n("Also when another Jellyfin client starts the playback. Not while casting");
+                case "clickToPlayPause":
+                    return i18n("In the full player. A double click toggles full screen whether this is on or off");
                 case "newBadge":
                     return i18n("Items added within the last 7 days are marked New until they are played");
                 case "ignoreSSLErrors":

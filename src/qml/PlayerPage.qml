@@ -200,7 +200,7 @@ Kirigami.Page {
             page.wakeChrome();
         }
     }
-    // The volume slider pops up centred above the speaker button
+    // The volume slider pops up beside the speaker button, centred on it
     function showVolume() {
         volumeCloser.stop();
         // The slider says the level: a wheel notice still showing has nothing left to add
@@ -504,7 +504,7 @@ Kirigami.Page {
             page.wakeChrome();
         }
     }
-    // A click on the video pauses or resumes after a short wait, so the usual double click, which toggles full screen, never stops the video; a slower double click puts the pause back as the click before it changed it; a tap on a touch screen only shows the bars
+    // A click on the video pauses or resumes after a short wait (unless the setting Click Video to Play/Pause is off), so the usual double click, which toggles full screen, never stops the video; a slower double click puts the pause back as the click before it changed it; a tap on a touch screen only shows the bars
     TapHandler {
         id: videoTap
         // Whether the last click of this run paused or resumed: the double click undoes it
@@ -517,6 +517,8 @@ Kirigami.Page {
             videoTap.toggledPause = false;
             // A click that closed a menu or popup is spent on it
             if (eventPoint.device.type === PointerDevice.TouchScreen || page.menuOpen || volumePopup.opened || Date.now() - page.popupClosedAt < Qt.styleHints.mouseDoubleClickInterval)
+                return;
+            if (!(page.Window.window?.clickToPlayPause ?? true))
                 return;
             // Nothing to pause while an item opens or after it failed
             if (page.player.active && !page.player.loading)
@@ -1084,11 +1086,12 @@ Kirigami.Page {
                     Controls.Label {
                         id: elapsedLabel
                         objectName: "playerElapsedLabel"
-                        // As wide as its widest text and never otherwise, so the timeline does not move while the numbers change
-                        Layout.minimumWidth: widestElapsed.implicitWidth
-                        Layout.preferredWidth: widestElapsed.implicitWidth
-                        Layout.maximumWidth: widestElapsed.implicitWidth
-                        horizontalAlignment: Text.AlignRight
+                        // As wide as the time button at the other end, its text centred as the button's is, so the timeline sits in the middle; never otherwise, so it does not move while the numbers change
+                        readonly property real reservedWidth: page.player.durationTicks > 0 ? Math.max(widestElapsed.implicitWidth, timeButton.implicitWidth, widestTime.implicitWidth) : widestElapsed.implicitWidth
+                        Layout.minimumWidth: reservedWidth
+                        Layout.preferredWidth: reservedWidth
+                        Layout.maximumWidth: reservedWidth
+                        horizontalAlignment: Text.AlignHCenter
                         font.features: { "tnum": 1 }
                         textFormat: Text.PlainText
                         text: page.player.timeText(page.player.positionTicks)
@@ -1388,7 +1391,7 @@ Kirigami.Page {
                         icon.name: page.player.muted || page.player.volume === 0 ? "audio-volume-muted" : page.player.volume < 34 ? "audio-volume-low" : page.player.volume < 67 ? "audio-volume-medium" : "audio-volume-high"
                         text: page.player.muted ? i18n("Unmute") : i18n("Mute")
                         Accessible.description: i18nc("@info volume level", "Volume %1%", page.player.volume)
-                        // The volume slider takes the tooltip's place above the button (a deliberate HIG exception, see the architecture notes)
+                        // The volume slider takes the tooltip's place beside the button (a deliberate HIG exception, see the architecture notes)
                         Controls.ToolTip.visible: (hovered || visualFocus) && !volumePopup.opened
                         onClicked: { page.player.toggleMute(); page.wakeChrome(); }
                         onPressAndHold: page.showVolume()
@@ -1401,7 +1404,11 @@ Kirigami.Page {
                             onStepped: steps => page.stepVolume(steps)
                         }
                     }
-                    Item { Layout.fillWidth: true }
+                    // The room beside the speaker, which the volume popup keeps to
+                    Item {
+                        id: controlGap
+                        Layout.fillWidth: true
+                    }
                     Controls.Label {
                         objectName: "playerEndsAtLabel"
                         // The icon-only row of a narrow window has no room for it
@@ -1660,10 +1667,10 @@ Kirigami.Page {
     Controls.Popup {
         id: volumePopup
         objectName: "playerVolumePopup"
-        // Above the speaker and centred on it, whatever the level label's width or the window does
+        // Beside the speaker, on the side of the reading direction where the panel has room, centred on it: above it, it would cover the elapsed time
         parent: muteButton
-        x: Math.round((muteButton.width - width) / 2)
-        y: -height - Kirigami.Units.smallSpacing
+        x: muteButton.mirrored ? -width - Kirigami.Units.smallSpacing : muteButton.width + Kirigami.Units.smallSpacing
+        y: Math.round((muteButton.height - height) / 2)
         // The keyboard stays with the speaker button and the page; a press on the speaker mutes and keeps the slider. No CloseOnEscape: its Escape shortcut would make the window's ambiguous and neither would fire, so the page's back closes it
         focus: false
         modal: false
@@ -1681,38 +1688,24 @@ Kirigami.Page {
         onAboutToHide: page.popupClosedAt = Date.now()
         onClosed: if (page.showChrome) chromeTimer.restart()
         contentItem: Item {
-            implicitWidth: volumeColumn.implicitWidth
-            implicitHeight: volumeColumn.implicitHeight
+            implicitWidth: volumeRow.implicitWidth
+            implicitHeight: volumeRow.implicitHeight
             HoverHandler {
                 id: volumeHover
                 onHoveredChanged: if (!hovered) volumeCloser.restart()
             }
-            ColumnLayout {
-                id: volumeColumn
+            // The slider, then the level at the far end from the speaker
+            RowLayout {
+                id: volumeRow
                 anchors.fill: parent
                 spacing: Kirigami.Units.smallSpacing
-                // As wide as the widest level, so the popup keeps its width while the level changes
-                Controls.Label {
-                    id: volumeLevel
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: Math.max(implicitWidth, widestVolume.implicitWidth)
-                    horizontalAlignment: Text.AlignHCenter
-                    font.features: { "tnum": 1 }
-                    text: i18nc("@label volume level", "%1%", page.player.volume)
-                }
-                // The level label with the widest level, never shown, measured the way the label renders
-                Controls.Label {
-                    id: widestVolume
-                    visible: false
-                    font: volumeLevel.font
-                    text: i18nc("@label volume level", "%1%", 100)
-                }
                 Controls.Slider {
                     id: volumeSlider
                     objectName: "playerVolumeSlider"
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredHeight: Kirigami.Units.gridUnit * 7
-                    orientation: Qt.Vertical
+                    Layout.alignment: Qt.AlignVCenter
+                    // Seven grid units, or less where the next controls start sooner, so the popup covers none of them; three at least
+                    Layout.preferredWidth: Math.max(Kirigami.Units.gridUnit * 3, Math.min(Kirigami.Units.gridUnit * 7, controlGap.width - volumePopup.leftPadding - volumePopup.rightPadding - volumeRow.spacing - volumeLevel.width))
+                    orientation: Qt.Horizontal
                     focusPolicy: Qt.NoFocus
                     from: 0
                     to: 100
@@ -1723,6 +1716,23 @@ Kirigami.Page {
                     onMoved: { page.player.setVolume(Math.round(value)); page.wakeChrome(); }
                     onPressedChanged: if (!pressed) volumeCloser.restart()
                     Accessible.name: i18n("Volume")
+                }
+                // As wide as the widest level, so the popup keeps its width while the level changes
+                Controls.Label {
+                    id: volumeLevel
+                    objectName: "playerVolumeLevel"
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.preferredWidth: Math.max(implicitWidth, widestVolume.implicitWidth)
+                    horizontalAlignment: Text.AlignRight
+                    font.features: { "tnum": 1 }
+                    text: i18nc("@label volume level", "%1%", page.player.volume)
+                }
+                // The level label with the widest level, never shown, measured the way the label renders
+                Controls.Label {
+                    id: widestVolume
+                    visible: false
+                    font: volumeLevel.font
+                    text: i18nc("@label volume level", "%1%", 100)
                 }
             }
             // Above the slider for the wheel only: presses go through to it

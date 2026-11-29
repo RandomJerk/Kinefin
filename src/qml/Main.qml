@@ -93,6 +93,8 @@ Kirigami.ApplicationWindow {
 
     property bool fullscreenSetting: settings.value("main", "fullscreen")
     property bool fullscreenOnPlayback: settings.value("main", "fullscreenOnPlayback")
+    // Whether a click on the video of the full player pauses or resumes
+    property bool clickToPlayPause: settings.value("main", "clickToPlayPause")
     property string fullscreenOutput: settings.value("main", "forceFSScreen")
     property bool newBadgeEnabled: settings.value("library", "newBadge")
     property bool homeLibrariesEnabled: settings.value("library", "home.libraries")
@@ -558,6 +560,7 @@ Kirigami.ApplicationWindow {
                 return;
             window.fullscreenSetting = window.settings.value("main", "fullscreen");
             window.fullscreenOnPlayback = window.settings.value("main", "fullscreenOnPlayback");
+            window.clickToPlayPause = window.settings.value("main", "clickToPlayPause");
             if (key === "fullscreen")
                 window.startupWindowMode = "";
             window.fullscreenOutput = window.settings.value("main", "forceFSScreen");

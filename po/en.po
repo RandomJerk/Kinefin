@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: kinefin 0\n"
 "Report-Msgid-Bugs-To: https://github.com/the-beper/Kinefin/issues\n"
-"POT-Creation-Date: 2026-11-29 00:37+0000\n"
+"POT-Creation-Date: 2026-11-29 09:55+0000\n"
 "PO-Revision-Date: 2026-11-07 00:00+0000\n"
 "Last-Translator: the-beper\n"
 "Language-Team: English\n"
@@ -221,7 +221,7 @@ msgstr "Google Cast"
 #: src/qml/ResumeItemsPage.qml:150 src/qml/ResumeItemsPage.qml:157
 #: src/qml/SearchPopup.qml:351 src/qml/SearchPopup.qml:358
 #: src/qml/GenreRailsView.qml:226 src/qml/GenreRailsView.qml:233
-#: src/qml/ItemRowGrid.qml:78 src/qml/ItemRowGrid.qml:85 src/qml/Main.qml:1120
+#: src/qml/ItemRowGrid.qml:78 src/qml/ItemRowGrid.qml:85 src/qml/Main.qml:1123
 #: src/qml/MediaListRow.qml:31 src/qml/FavoriteCard.qml:17
 #: src/qml/FavoriteCard.qml:26
 msgctxt "episode label and episode title"
@@ -240,39 +240,39 @@ msgstr "Could not download the subtitle."
 msgid "The video could not be opened. Try again."
 msgstr "The video could not be opened. Try again."
 
-#: src/player/PlayerController.cpp:1516
+#: src/player/PlayerController.cpp:1518
 msgid "The downloaded file could not be opened."
 msgstr "The downloaded file could not be opened."
 
-#: src/player/PlayerController.cpp:1592 src/player/PlayerController.cpp:2035
+#: src/player/PlayerController.cpp:1594 src/player/PlayerController.cpp:2037
 msgid "The device is no longer available: search for it again from Cast."
 msgstr "The device is no longer available: search for it again from Cast."
 
-#: src/player/PlayerController.cpp:1600 src/player/PlayerController.cpp:1643
+#: src/player/PlayerController.cpp:1602 src/player/PlayerController.cpp:1645
 msgid "Unable to request playback from the server."
 msgstr "Unable to request playback from the server."
 
-#: src/player/PlayerController.cpp:1752
+#: src/player/PlayerController.cpp:1754
 msgctxt "@item:inmenu maximum bit rate in Mbit/s"
 msgid "%1 Mbps"
 msgstr "%1 Mbps"
 
-#: src/player/PlayerController.cpp:1755
+#: src/player/PlayerController.cpp:1757
 msgid "Automatic"
 msgstr "Automatic"
 
-#: src/player/PlayerController.cpp:1758
+#: src/player/PlayerController.cpp:1760
 msgctxt "@item:inmenu automatic quality lowered on a slow connection"
 msgid "Automatic (%1 Mbps)"
 msgstr "Automatic (%1 Mbps)"
 
-#: src/player/PlayerController.cpp:1810
+#: src/player/PlayerController.cpp:1812
 msgid ""
 "The selected quality could not be opened. Try again at the previous quality."
 msgstr ""
 "The selected quality could not be opened. Try again at the previous quality."
 
-#: src/player/PlayerController.cpp:1811
+#: src/player/PlayerController.cpp:1813
 msgid ""
 "The lower quality stream could not be opened. Try again at the previous "
 "quality."
@@ -280,15 +280,15 @@ msgstr ""
 "The lower quality stream could not be opened. Try again at the previous "
 "quality."
 
-#: src/player/PlayerController.cpp:1980
+#: src/player/PlayerController.cpp:1982
 msgid "External subtitle %1"
 msgstr "External subtitle %1"
 
-#: src/player/PlayerController.cpp:1987
+#: src/player/PlayerController.cpp:1989
 msgid "The selected media source could not be opened."
 msgstr "The selected media source could not be opened."
 
-#: src/player/PlayerController.cpp:2045
+#: src/player/PlayerController.cpp:2047
 msgid ""
 "The server's stream link would give the device your sign-in, so it was not "
 "sent."
@@ -296,21 +296,21 @@ msgstr ""
 "The server's stream link would give the device your sign-in, so it was not "
 "sent."
 
-#: src/player/PlayerController.cpp:2052
+#: src/player/PlayerController.cpp:2054
 msgctxt "@info %1 is a device name"
 msgid "%1 cannot play this kind of video: play it on this computer instead."
 msgstr "%1 cannot play this kind of video: play it on this computer instead."
 
-#: src/player/PlayerController.cpp:2076
+#: src/player/PlayerController.cpp:2078
 msgid "The playback session could not be opened."
 msgstr "The playback session could not be opened."
 
-#: src/player/PlayerController.cpp:2097 src/player/PlayerController.cpp:2196
+#: src/player/PlayerController.cpp:2099 src/player/PlayerController.cpp:2198
 msgctxt "@info %1 is a device name"
 msgid "%1 could not play this video: check that it can reach the server."
 msgstr "%1 could not play this video: check that it can reach the server."
 
-#: src/player/PlayerController.cpp:2201
+#: src/player/PlayerController.cpp:2203
 msgctxt "@info %1 is a device name"
 msgid ""
 "Kinefin could not verify that %1 is a Google Cast device, so nothing was "
@@ -319,7 +319,7 @@ msgstr ""
 "Kinefin could not verify that %1 is a Google Cast device, so nothing was "
 "sent to it: play on this computer or choose another device."
 
-#: src/player/PlayerController.cpp:2207
+#: src/player/PlayerController.cpp:2209
 msgctxt "@info %1 is a device name"
 msgid ""
 "%1 stopped responding: check that it is turned on and connected to this "
@@ -328,7 +328,7 @@ msgstr ""
 "%1 stopped responding: check that it is turned on and connected to this "
 "network."
 
-#: src/player/PlayerController.cpp:2212
+#: src/player/PlayerController.cpp:2214
 msgid ""
 "The server does not let other devices play its videos without a sign-in, so "
 "this video cannot be cast."
@@ -336,108 +336,108 @@ msgstr ""
 "The server does not let other devices play its videos without a sign-in, so "
 "this video cannot be cast."
 
-#: src/player/PlayerController.cpp:2316
+#: src/player/PlayerController.cpp:2318
 msgctxt "@item a chapter the server gives no name"
 msgid "Chapter %1"
 msgstr "Chapter %1"
 
-#: src/player/PlayerController.cpp:3211
+#: src/player/PlayerController.cpp:3219
 msgid "Audio track %1"
 msgstr "Audio track %1"
 
-#: src/player/PlayerController.cpp:3212
+#: src/player/PlayerController.cpp:3220
 msgid "Subtitle %1"
 msgstr "Subtitle %1"
 
-#: src/player/PlayerController.cpp:3656
+#: src/player/PlayerController.cpp:3664
 msgid "Clips cannot be saved from HDR video"
 msgstr "Clips cannot be saved from HDR video"
 
-#: src/player/PlayerController.cpp:3658
+#: src/player/PlayerController.cpp:3666
 msgid "The start of the clip is no longer buffered"
 msgstr "The start of the clip is no longer buffered"
 
-#: src/player/PlayerController.cpp:3670 src/player/PlayerController.cpp:3691
+#: src/player/PlayerController.cpp:3678 src/player/PlayerController.cpp:3699
 msgid "Set a start and an end"
 msgstr "Set a start and an end"
 
-#: src/player/PlayerController.cpp:3675 src/player/PlayerController.cpp:3723
+#: src/player/PlayerController.cpp:3683 src/player/PlayerController.cpp:3731
 msgid "A GIF lasts at most 15 seconds"
 msgstr "A GIF lasts at most 15 seconds"
 
-#: src/player/PlayerController.cpp:3676 src/player/PlayerController.cpp:3721
+#: src/player/PlayerController.cpp:3684 src/player/PlayerController.cpp:3729
 msgid "A video clip lasts at most 60 seconds"
 msgstr "A video clip lasts at most 60 seconds"
 
-#: src/player/PlayerController.cpp:3682 src/player/PlayerController.cpp:3712
+#: src/player/PlayerController.cpp:3690 src/player/PlayerController.cpp:3720
 msgid "No usable video encoder"
 msgstr "No usable video encoder"
 
-#: src/player/PlayerController.cpp:3693
+#: src/player/PlayerController.cpp:3701
 msgid "End at %1; set a start"
 msgstr "End at %1; set a start"
 
-#: src/player/PlayerController.cpp:3695
+#: src/player/PlayerController.cpp:3703
 msgid "Start at %1; set an end"
 msgstr "Start at %1; set an end"
 
-#: src/player/PlayerController.cpp:3697
+#: src/player/PlayerController.cpp:3705
 msgid "The end of the clip is before its start"
 msgstr "The end of the clip is before its start"
 
-#: src/player/PlayerController.cpp:3698
+#: src/player/PlayerController.cpp:3706
 msgid "%1 to %2 (%3 s)"
 msgstr "%1 to %2 (%3 s)"
 
-#: src/player/PlayerController.cpp:3733
+#: src/player/PlayerController.cpp:3741
 msgid "Clip start at %1"
 msgstr "Clip start at %1"
 
-#: src/player/PlayerController.cpp:3743
+#: src/player/PlayerController.cpp:3751
 msgid "Clip end at %1"
 msgstr "Clip end at %1"
 
-#: src/player/PlayerController.cpp:3784
+#: src/player/PlayerController.cpp:3792
 msgid "Mark a start and an end to loop the part"
 msgstr "Mark a start and an end to loop the part"
 
-#: src/player/PlayerController.cpp:3791
+#: src/player/PlayerController.cpp:3799
 msgid "Looping the marked part"
 msgstr "Looping the marked part"
 
-#: src/player/PlayerController.cpp:3791
+#: src/player/PlayerController.cpp:3799
 msgid "Loop off"
 msgstr "Loop off"
 
-#: src/player/PlayerController.cpp:4203
+#: src/player/PlayerController.cpp:4211
 msgid "Skip Intro"
 msgstr "Skip Intro"
 
-#: src/player/PlayerController.cpp:4204
+#: src/player/PlayerController.cpp:4212
 msgid "Skip Recap"
 msgstr "Skip Recap"
 
-#: src/player/PlayerController.cpp:4205
+#: src/player/PlayerController.cpp:4213
 msgid "Skip Outro"
 msgstr "Skip Outro"
 
-#: src/player/PlayerController.cpp:4436
+#: src/player/PlayerController.cpp:4444
 msgid "Nothing is playing to add a subtitle to"
 msgstr "Nothing is playing to add a subtitle to"
 
-#: src/player/PlayerController.cpp:4438
+#: src/player/PlayerController.cpp:4446
 msgid "A subtitle cannot be added while casting"
 msgstr "A subtitle cannot be added while casting"
 
-#: src/player/PlayerController.cpp:4441
+#: src/player/PlayerController.cpp:4449
 msgid "Wait until the video has started to add a subtitle"
 msgstr "Wait until the video has started to add a subtitle"
 
-#: src/player/PlayerController.cpp:4443
+#: src/player/PlayerController.cpp:4451
 msgid "Only a subtitle file on this computer can be added"
 msgstr "Only a subtitle file on this computer can be added"
 
-#: src/player/PlayerController.cpp:4447
+#: src/player/PlayerController.cpp:4455
 msgid ""
 "The file cannot be opened from here. Choose it with Add Subtitle File in the "
 "Subtitles menu"
@@ -445,25 +445,25 @@ msgstr ""
 "The file cannot be opened from here. Choose it with Add Subtitle File in the "
 "Subtitles menu"
 
-#: src/player/PlayerController.cpp:4454 src/qml/EditSubtitlesDialog.qml:103
+#: src/player/PlayerController.cpp:4462 src/qml/EditSubtitlesDialog.qml:103
 msgid "The file is not an srt, ass, ssa, or vtt subtitle"
 msgstr "The file is not an srt, ass, ssa, or vtt subtitle"
 
-#: src/player/PlayerController.cpp:4456
+#: src/player/PlayerController.cpp:4464
 msgid "No more subtitle files can be added to this item"
 msgstr "No more subtitle files can be added to this item"
 
-#: src/player/PlayerController.cpp:4463
+#: src/player/PlayerController.cpp:4471
 msgid "The subtitle must be a readable file of at most 2 MiB"
 msgstr "The subtitle must be a readable file of at most 2 MiB"
 
-#: src/player/PlayerController.cpp:4466 src/player/PlayerController.cpp:4473
+#: src/player/PlayerController.cpp:4474 src/player/PlayerController.cpp:4481
 msgid ""
 "The subtitle could not be added. Check the free disk space and try again"
 msgstr ""
 "The subtitle could not be added. Check the free disk space and try again"
 
-#: src/player/PlayerController.cpp:4477
+#: src/player/PlayerController.cpp:4485
 msgid "The file could not be read as a subtitle"
 msgstr "The file could not be read as a subtitle"
 
@@ -532,7 +532,7 @@ msgstr "Play"
 #: src/integration/KRunnerProvider.cpp:177 src/qml/ItemDetailsPage.qml:147
 #: src/qml/DownloadsPage.qml:660 src/qml/MediaCard.qml:478
 #: src/qml/CardMenu.qml:78 src/qml/PlayerPage.qml:229
-#: src/qml/MiniPlayer.qml:237 src/qml/PictureInPictureWindow.qml:279
+#: src/qml/MiniPlayer.qml:237 src/qml/PictureInPictureWindow.qml:247
 msgid "Resume"
 msgstr "Resume"
 
@@ -573,7 +573,7 @@ msgid "Force Full Screen Display"
 msgstr "Force Full Screen Display"
 
 #: src/settings/SettingDefinitions.cpp:93
-#: src/settings/SettingDefinitions.cpp:690
+#: src/settings/SettingDefinitions.cpp:702
 msgid "100%"
 msgstr "100%"
 
@@ -605,14 +605,15 @@ msgstr "Interface Scale"
 #: src/settings/SettingDefinitions.cpp:118
 #: src/settings/SettingDefinitions.cpp:129
 #: src/settings/SettingDefinitions.cpp:140
-#: src/settings/SettingDefinitions.cpp:151
-#: src/settings/SettingDefinitions.cpp:162
+#: src/settings/SettingDefinitions.cpp:152
+#: src/settings/SettingDefinitions.cpp:163
+#: src/settings/SettingDefinitions.cpp:174
 msgid "Application"
 msgstr "Application"
 
 #: src/settings/SettingDefinitions.cpp:110
-#: src/settings/SettingDefinitions.cpp:191
-#: src/settings/SettingDefinitions.cpp:318
+#: src/settings/SettingDefinitions.cpp:203
+#: src/settings/SettingDefinitions.cpp:330
 msgid "Auto"
 msgstr "Auto"
 
@@ -636,554 +637,558 @@ msgstr "Gamepad (Experimental)"
 msgid "Enable Input Repeat"
 msgstr "Enable Input Repeat"
 
-#: src/settings/SettingDefinitions.cpp:150
+#: src/settings/SettingDefinitions.cpp:151
+msgid "Click Video to Play/Pause"
+msgstr "Click Video to Play/Pause"
+
+#: src/settings/SettingDefinitions.cpp:162
 msgid "Ignore Certificate Errors"
 msgstr "Ignore Certificate Errors"
 
-#: src/settings/SettingDefinitions.cpp:161
+#: src/settings/SettingDefinitions.cpp:173
 msgid "Auto-Detect Certificate Bundle"
 msgstr "Auto-Detect Certificate Bundle"
 
-#: src/settings/SettingDefinitions.cpp:178
+#: src/settings/SettingDefinitions.cpp:190
 msgid "Basic"
 msgstr "Basic"
 
-#: src/settings/SettingDefinitions.cpp:179
+#: src/settings/SettingDefinitions.cpp:191
 msgid "S/PDIF"
 msgstr "S/PDIF"
 
-#: src/settings/SettingDefinitions.cpp:180
+#: src/settings/SettingDefinitions.cpp:192
 msgid "HDMI"
 msgstr "HDMI"
 
-#: src/settings/SettingDefinitions.cpp:185
+#: src/settings/SettingDefinitions.cpp:197
 msgid "Device Type"
 msgstr "Device Type"
 
-#: src/settings/SettingDefinitions.cpp:186
-#: src/settings/SettingDefinitions.cpp:200
-#: src/settings/SettingDefinitions.cpp:211
-#: src/settings/SettingDefinitions.cpp:222
-#: src/settings/SettingDefinitions.cpp:233
+#: src/settings/SettingDefinitions.cpp:198
+#: src/settings/SettingDefinitions.cpp:212
+#: src/settings/SettingDefinitions.cpp:223
+#: src/settings/SettingDefinitions.cpp:234
+#: src/settings/SettingDefinitions.cpp:245
 msgid "Output"
 msgstr "Output"
 
-#: src/settings/SettingDefinitions.cpp:192
+#: src/settings/SettingDefinitions.cpp:204
 msgid "Stereo (2.0)"
 msgstr "Stereo (2.0)"
 
-#: src/settings/SettingDefinitions.cpp:193
+#: src/settings/SettingDefinitions.cpp:205
 msgid "5.1 surround"
 msgstr "5.1 surround"
 
-#: src/settings/SettingDefinitions.cpp:194
+#: src/settings/SettingDefinitions.cpp:206
 msgid "7.1 surround"
 msgstr "7.1 surround"
 
-#: src/settings/SettingDefinitions.cpp:199
+#: src/settings/SettingDefinitions.cpp:211
 msgid "Channels"
 msgstr "Channels"
 
-#: src/settings/SettingDefinitions.cpp:210
+#: src/settings/SettingDefinitions.cpp:222
 msgid "Device"
 msgstr "Device"
 
-#: src/settings/SettingDefinitions.cpp:221
+#: src/settings/SettingDefinitions.cpp:233
 msgid "Normalize"
 msgstr "Normalize"
 
-#: src/settings/SettingDefinitions.cpp:232 src/qml/PlayerPage.qml:1897
+#: src/settings/SettingDefinitions.cpp:244 src/qml/PlayerPage.qml:1907
 msgid "Night Mode"
 msgstr "Night Mode"
 
-#: src/settings/SettingDefinitions.cpp:243
+#: src/settings/SettingDefinitions.cpp:255
 msgid "AC3"
 msgstr "AC3"
 
-#: src/settings/SettingDefinitions.cpp:244
-#: src/settings/SettingDefinitions.cpp:255
-#: src/settings/SettingDefinitions.cpp:266
-#: src/settings/SettingDefinitions.cpp:277
-#: src/settings/SettingDefinitions.cpp:288
+#: src/settings/SettingDefinitions.cpp:256
+#: src/settings/SettingDefinitions.cpp:267
+#: src/settings/SettingDefinitions.cpp:278
+#: src/settings/SettingDefinitions.cpp:289
+#: src/settings/SettingDefinitions.cpp:300
 msgid "Passthrough"
 msgstr "Passthrough"
 
-#: src/settings/SettingDefinitions.cpp:254
+#: src/settings/SettingDefinitions.cpp:266
 msgid "DTS"
 msgstr "DTS"
 
-#: src/settings/SettingDefinitions.cpp:265
+#: src/settings/SettingDefinitions.cpp:277
 msgid "E-AC3"
 msgstr "E-AC3"
 
-#: src/settings/SettingDefinitions.cpp:276
+#: src/settings/SettingDefinitions.cpp:288
 msgid "DTS-HD"
 msgstr "DTS-HD"
 
-#: src/settings/SettingDefinitions.cpp:287
+#: src/settings/SettingDefinitions.cpp:299
 msgid "TrueHD"
 msgstr "TrueHD"
 
-#: src/settings/SettingDefinitions.cpp:293
+#: src/settings/SettingDefinitions.cpp:305
 msgid "Enabled"
 msgstr "Enabled"
 
-#: src/settings/SettingDefinitions.cpp:294
+#: src/settings/SettingDefinitions.cpp:306
 msgid "Copy"
 msgstr "Copy"
 
-#: src/settings/SettingDefinitions.cpp:295
+#: src/settings/SettingDefinitions.cpp:307
 msgid "Disabled"
 msgstr "Disabled"
 
-#: src/settings/SettingDefinitions.cpp:300
+#: src/settings/SettingDefinitions.cpp:312
 msgid "Hardware Decoding"
 msgstr "Hardware Decoding"
 
-#: src/settings/SettingDefinitions.cpp:301
-#: src/settings/SettingDefinitions.cpp:312
+#: src/settings/SettingDefinitions.cpp:313
 #: src/settings/SettingDefinitions.cpp:324
+#: src/settings/SettingDefinitions.cpp:336
 msgid "Decoding and Display"
 msgstr "Decoding and Display"
 
-#: src/settings/SettingDefinitions.cpp:311
+#: src/settings/SettingDefinitions.cpp:323
 msgid "Deinterlace"
 msgstr "Deinterlace"
 
-#: src/settings/SettingDefinitions.cpp:318 src/qml/ItemDetailsPage.qml:527
-#: src/qml/PlayerPage.qml:2186
+#: src/settings/SettingDefinitions.cpp:330 src/qml/ItemDetailsPage.qml:527
+#: src/qml/PlayerPage.qml:2196
 msgid "Off"
 msgstr "Off"
 
-#: src/settings/SettingDefinitions.cpp:323
+#: src/settings/SettingDefinitions.cpp:335
 msgid "HDR Output"
 msgstr "HDR Output"
 
-#: src/settings/SettingDefinitions.cpp:329 src/qml/ItemDetailsPage.qml:1586
+#: src/settings/SettingDefinitions.cpp:341 src/qml/ItemDetailsPage.qml:1586
 #: src/qml/MediaInfoDialog.qml:75 src/qml/SettingsPage.qml:61
 msgid "Audio"
 msgstr "Audio"
 
-#: src/settings/SettingDefinitions.cpp:330
+#: src/settings/SettingDefinitions.cpp:342
 msgid "Display resample"
 msgstr "Display resample"
 
-#: src/settings/SettingDefinitions.cpp:331
+#: src/settings/SettingDefinitions.cpp:343
 msgid "Display, drop audio"
 msgstr "Display, drop audio"
 
-#: src/settings/SettingDefinitions.cpp:336
+#: src/settings/SettingDefinitions.cpp:348
 msgid "AV Sync Mode"
 msgstr "AV Sync Mode"
 
-#: src/settings/SettingDefinitions.cpp:337
-#: src/settings/SettingDefinitions.cpp:351
-#: src/settings/SettingDefinitions.cpp:380
+#: src/settings/SettingDefinitions.cpp:349
+#: src/settings/SettingDefinitions.cpp:363
 #: src/settings/SettingDefinitions.cpp:392
+#: src/settings/SettingDefinitions.cpp:404
 msgid "Playback"
 msgstr "Playback"
 
-#: src/settings/SettingDefinitions.cpp:342
+#: src/settings/SettingDefinitions.cpp:354
 msgid "10 MB"
 msgstr "10 MB"
 
-#: src/settings/SettingDefinitions.cpp:343
+#: src/settings/SettingDefinitions.cpp:355
 msgid "75 MB"
 msgstr "75 MB"
 
-#: src/settings/SettingDefinitions.cpp:344
+#: src/settings/SettingDefinitions.cpp:356
 msgid "150 MB"
 msgstr "150 MB"
 
-#: src/settings/SettingDefinitions.cpp:345
+#: src/settings/SettingDefinitions.cpp:357
 msgid "500 MB"
 msgstr "500 MB"
 
-#: src/settings/SettingDefinitions.cpp:350
+#: src/settings/SettingDefinitions.cpp:362
 msgid "Cache Size"
 msgstr "Cache Size"
 
-#: src/settings/SettingDefinitions.cpp:379
+#: src/settings/SettingDefinitions.cpp:391
 msgid "Default Playback Speed"
 msgstr "Default Playback Speed"
 
-#: src/settings/SettingDefinitions.cpp:391
+#: src/settings/SettingDefinitions.cpp:403
 msgid "Skip Intros Automatically"
 msgstr "Skip Intros Automatically"
 
-#: src/settings/SettingDefinitions.cpp:457
+#: src/settings/SettingDefinitions.cpp:469
 msgid "Prefer Transcode to H.265"
 msgstr "Prefer Transcode to H.265"
 
-#: src/settings/SettingDefinitions.cpp:458
-#: src/settings/SettingDefinitions.cpp:469
-#: src/settings/SettingDefinitions.cpp:480
-#: src/settings/SettingDefinitions.cpp:491
-#: src/settings/SettingDefinitions.cpp:502
-#: src/settings/SettingDefinitions.cpp:513
-#: src/settings/SettingDefinitions.cpp:524
-#: src/settings/SettingDefinitions.cpp:535
-#: src/settings/SettingDefinitions.cpp:546
+#: src/settings/SettingDefinitions.cpp:470
+#: src/settings/SettingDefinitions.cpp:481
+#: src/settings/SettingDefinitions.cpp:492
+#: src/settings/SettingDefinitions.cpp:503
+#: src/settings/SettingDefinitions.cpp:514
+#: src/settings/SettingDefinitions.cpp:525
+#: src/settings/SettingDefinitions.cpp:536
+#: src/settings/SettingDefinitions.cpp:547
 #: src/settings/SettingDefinitions.cpp:558
+#: src/settings/SettingDefinitions.cpp:570
 msgid "Transcoding"
 msgstr "Transcoding"
 
-#: src/settings/SettingDefinitions.cpp:468
+#: src/settings/SettingDefinitions.cpp:480
 msgid "Allow Transcode to HEVC"
 msgstr "Allow Transcode to HEVC"
 
-#: src/settings/SettingDefinitions.cpp:479
+#: src/settings/SettingDefinitions.cpp:491
 msgid "Force Transcode HEVC"
 msgstr "Force Transcode HEVC"
 
-#: src/settings/SettingDefinitions.cpp:490
+#: src/settings/SettingDefinitions.cpp:502
 msgid "Force Transcode 4K"
 msgstr "Force Transcode 4K"
 
-#: src/settings/SettingDefinitions.cpp:501
+#: src/settings/SettingDefinitions.cpp:513
 msgid "Force Transcode AV1"
 msgstr "Force Transcode AV1"
 
-#: src/settings/SettingDefinitions.cpp:512
+#: src/settings/SettingDefinitions.cpp:524
 msgid "Force Transcode HDR"
 msgstr "Force Transcode HDR"
 
-#: src/settings/SettingDefinitions.cpp:523
+#: src/settings/SettingDefinitions.cpp:535
 msgid "Force Transcode Hi10P"
 msgstr "Force Transcode Hi10P"
 
-#: src/settings/SettingDefinitions.cpp:534
+#: src/settings/SettingDefinitions.cpp:546
 msgid "Force Transcode Dolby Vision"
 msgstr "Force Transcode Dolby Vision"
 
-#: src/settings/SettingDefinitions.cpp:545
+#: src/settings/SettingDefinitions.cpp:557
 msgid "Always Force Transcode"
 msgstr "Always Force Transcode"
 
-#: src/settings/SettingDefinitions.cpp:557
+#: src/settings/SettingDefinitions.cpp:569
 msgid "Lower Quality on Slow Connections"
 msgstr "Lower Quality on Slow Connections"
 
-#: src/settings/SettingDefinitions.cpp:563
-#: src/settings/SettingDefinitions.cpp:581
-#: src/settings/SettingDefinitions.cpp:597
-#: src/settings/SettingDefinitions.cpp:615
-#: src/settings/SettingDefinitions.cpp:632
-#: src/settings/SettingDefinitions.cpp:650
-#: src/settings/SettingDefinitions.cpp:667
-#: src/settings/SettingDefinitions.cpp:685
-#: src/settings/SettingDefinitions.cpp:712 src/qml/ItemDetailsPage.qml:519
+#: src/settings/SettingDefinitions.cpp:575
+#: src/settings/SettingDefinitions.cpp:593
+#: src/settings/SettingDefinitions.cpp:609
+#: src/settings/SettingDefinitions.cpp:627
+#: src/settings/SettingDefinitions.cpp:644
+#: src/settings/SettingDefinitions.cpp:662
+#: src/settings/SettingDefinitions.cpp:679
+#: src/settings/SettingDefinitions.cpp:697
+#: src/settings/SettingDefinitions.cpp:724 src/qml/ItemDetailsPage.qml:519
 #: src/qml/ItemDetailsPage.qml:527 src/qml/MediaInfoDialog.qml:56
 msgid "Default"
 msgstr "Default"
 
-#: src/settings/SettingDefinitions.cpp:564
+#: src/settings/SettingDefinitions.cpp:576
 msgid "Serif"
 msgstr "Serif"
 
-#: src/settings/SettingDefinitions.cpp:565
+#: src/settings/SettingDefinitions.cpp:577
 msgid "Sans-Serif"
 msgstr "Sans-Serif"
 
-#: src/settings/SettingDefinitions.cpp:566
+#: src/settings/SettingDefinitions.cpp:578
 msgid "Script"
 msgstr "Script"
 
-#: src/settings/SettingDefinitions.cpp:567
+#: src/settings/SettingDefinitions.cpp:579
 msgid "Monospace"
 msgstr "Monospace"
 
-#: src/settings/SettingDefinitions.cpp:568
+#: src/settings/SettingDefinitions.cpp:580
 msgid "Display"
 msgstr "Display"
 
-#: src/settings/SettingDefinitions.cpp:569
+#: src/settings/SettingDefinitions.cpp:581
 msgid "Cursive"
 msgstr "Cursive"
 
-#: src/settings/SettingDefinitions.cpp:570
+#: src/settings/SettingDefinitions.cpp:582
 msgid "Fantasy"
 msgstr "Fantasy"
 
-#: src/settings/SettingDefinitions.cpp:575
+#: src/settings/SettingDefinitions.cpp:587
 msgid "Font"
 msgstr "Font"
 
-#: src/settings/SettingDefinitions.cpp:576
-#: src/settings/SettingDefinitions.cpp:592
-#: src/settings/SettingDefinitions.cpp:610
-#: src/settings/SettingDefinitions.cpp:627
+#: src/settings/SettingDefinitions.cpp:588
+#: src/settings/SettingDefinitions.cpp:604
+#: src/settings/SettingDefinitions.cpp:622
+#: src/settings/SettingDefinitions.cpp:639
 msgid "Text"
 msgstr "Text"
 
-#: src/settings/SettingDefinitions.cpp:591
-#: src/settings/SettingDefinitions.cpp:661 src/qml/MediaInfoDialog.qml:70
+#: src/settings/SettingDefinitions.cpp:603
+#: src/settings/SettingDefinitions.cpp:673 src/qml/MediaInfoDialog.qml:70
 msgid "Size"
 msgstr "Size"
 
-#: src/settings/SettingDefinitions.cpp:598
-#: src/settings/SettingDefinitions.cpp:633
-#: src/settings/SettingDefinitions.cpp:668
+#: src/settings/SettingDefinitions.cpp:610
+#: src/settings/SettingDefinitions.cpp:645
+#: src/settings/SettingDefinitions.cpp:680
 msgid "Black"
 msgstr "Black"
 
-#: src/settings/SettingDefinitions.cpp:599
-#: src/settings/SettingDefinitions.cpp:634
-#: src/settings/SettingDefinitions.cpp:669
+#: src/settings/SettingDefinitions.cpp:611
+#: src/settings/SettingDefinitions.cpp:646
+#: src/settings/SettingDefinitions.cpp:681
 msgid "White"
 msgstr "White"
 
-#: src/settings/SettingDefinitions.cpp:600
-#: src/settings/SettingDefinitions.cpp:635
-#: src/settings/SettingDefinitions.cpp:670
+#: src/settings/SettingDefinitions.cpp:612
+#: src/settings/SettingDefinitions.cpp:647
+#: src/settings/SettingDefinitions.cpp:682
 msgid "Light Grey"
 msgstr "Light Grey"
 
-#: src/settings/SettingDefinitions.cpp:601
-#: src/settings/SettingDefinitions.cpp:636
-#: src/settings/SettingDefinitions.cpp:671
+#: src/settings/SettingDefinitions.cpp:613
+#: src/settings/SettingDefinitions.cpp:648
+#: src/settings/SettingDefinitions.cpp:683
 msgid "Blended Light Grey"
 msgstr "Blended Light Grey"
 
-#: src/settings/SettingDefinitions.cpp:602
-#: src/settings/SettingDefinitions.cpp:637
-#: src/settings/SettingDefinitions.cpp:672
+#: src/settings/SettingDefinitions.cpp:614
+#: src/settings/SettingDefinitions.cpp:649
+#: src/settings/SettingDefinitions.cpp:684
 msgid "Yellow"
 msgstr "Yellow"
 
-#: src/settings/SettingDefinitions.cpp:603
-#: src/settings/SettingDefinitions.cpp:638
-#: src/settings/SettingDefinitions.cpp:673
+#: src/settings/SettingDefinitions.cpp:615
+#: src/settings/SettingDefinitions.cpp:650
+#: src/settings/SettingDefinitions.cpp:685
 msgid "Light Yellow"
 msgstr "Light Yellow"
 
-#: src/settings/SettingDefinitions.cpp:604
-#: src/settings/SettingDefinitions.cpp:639
-#: src/settings/SettingDefinitions.cpp:674
+#: src/settings/SettingDefinitions.cpp:616
+#: src/settings/SettingDefinitions.cpp:651
+#: src/settings/SettingDefinitions.cpp:686
 msgid "Blended Light Yellow"
 msgstr "Blended Light Yellow"
 
-#: src/settings/SettingDefinitions.cpp:609
-#: src/settings/SettingDefinitions.cpp:644
-#: src/settings/SettingDefinitions.cpp:679
+#: src/settings/SettingDefinitions.cpp:621
+#: src/settings/SettingDefinitions.cpp:656
+#: src/settings/SettingDefinitions.cpp:691
 msgid "Color"
 msgstr "Color"
 
-#: src/settings/SettingDefinitions.cpp:616
+#: src/settings/SettingDefinitions.cpp:628
 msgid "Left, Bottom"
 msgstr "Left, Bottom"
 
-#: src/settings/SettingDefinitions.cpp:617
+#: src/settings/SettingDefinitions.cpp:629
 msgid "Right, Bottom"
 msgstr "Right, Bottom"
 
-#: src/settings/SettingDefinitions.cpp:618
+#: src/settings/SettingDefinitions.cpp:630
 msgid "Center, Bottom"
 msgstr "Center, Bottom"
 
-#: src/settings/SettingDefinitions.cpp:619
+#: src/settings/SettingDefinitions.cpp:631
 msgid "Left, Top"
 msgstr "Left, Top"
 
-#: src/settings/SettingDefinitions.cpp:620
+#: src/settings/SettingDefinitions.cpp:632
 msgid "Right, Top"
 msgstr "Right, Top"
 
-#: src/settings/SettingDefinitions.cpp:621
+#: src/settings/SettingDefinitions.cpp:633
 msgid "Center, Top"
 msgstr "Center, Top"
 
-#: src/settings/SettingDefinitions.cpp:626
+#: src/settings/SettingDefinitions.cpp:638
 msgid "Placement"
 msgstr "Placement"
 
-#: src/settings/SettingDefinitions.cpp:645
-#: src/settings/SettingDefinitions.cpp:662
+#: src/settings/SettingDefinitions.cpp:657
+#: src/settings/SettingDefinitions.cpp:674
 msgid "Border"
 msgstr "Border"
 
-#: src/settings/SettingDefinitions.cpp:651
+#: src/settings/SettingDefinitions.cpp:663
 msgid "None"
 msgstr "None"
 
-#: src/settings/SettingDefinitions.cpp:652
+#: src/settings/SettingDefinitions.cpp:664
 msgid "Tiny"
 msgstr "Tiny"
 
-#: src/settings/SettingDefinitions.cpp:653
+#: src/settings/SettingDefinitions.cpp:665
 msgid "Small"
 msgstr "Small"
 
-#: src/settings/SettingDefinitions.cpp:654
+#: src/settings/SettingDefinitions.cpp:666
 msgid "Normal"
 msgstr "Normal"
 
-#: src/settings/SettingDefinitions.cpp:655
+#: src/settings/SettingDefinitions.cpp:667
 msgid "Large"
 msgstr "Large"
 
-#: src/settings/SettingDefinitions.cpp:656
+#: src/settings/SettingDefinitions.cpp:668
 msgid "Huge"
 msgstr "Huge"
 
-#: src/settings/SettingDefinitions.cpp:680
-#: src/settings/SettingDefinitions.cpp:696
+#: src/settings/SettingDefinitions.cpp:692
+#: src/settings/SettingDefinitions.cpp:708
 msgid "Background"
 msgstr "Background"
 
-#: src/settings/SettingDefinitions.cpp:686
+#: src/settings/SettingDefinitions.cpp:698
 msgid "0%"
 msgstr "0%"
 
-#: src/settings/SettingDefinitions.cpp:687
+#: src/settings/SettingDefinitions.cpp:699
 msgid "25%"
 msgstr "25%"
 
-#: src/settings/SettingDefinitions.cpp:688
+#: src/settings/SettingDefinitions.cpp:700
 msgid "50%"
 msgstr "50%"
 
-#: src/settings/SettingDefinitions.cpp:689
+#: src/settings/SettingDefinitions.cpp:701
 msgid "75%"
 msgstr "75%"
 
-#: src/settings/SettingDefinitions.cpp:695
+#: src/settings/SettingDefinitions.cpp:707
 msgid "Transparency"
 msgstr "Transparency"
 
-#: src/settings/SettingDefinitions.cpp:706
+#: src/settings/SettingDefinitions.cpp:718
 msgid "Scale Border and Shadow"
 msgstr "Scale Border and Shadow"
 
-#: src/settings/SettingDefinitions.cpp:707
-#: src/settings/SettingDefinitions.cpp:723
+#: src/settings/SettingDefinitions.cpp:719
+#: src/settings/SettingDefinitions.cpp:735
 msgid "ASS Subtitles"
 msgstr "ASS Subtitles"
 
-#: src/settings/SettingDefinitions.cpp:713
+#: src/settings/SettingDefinitions.cpp:725
 msgid "Yes"
 msgstr "Yes"
 
-#: src/settings/SettingDefinitions.cpp:714
+#: src/settings/SettingDefinitions.cpp:726
 msgid "No"
 msgstr "No"
 
-#: src/settings/SettingDefinitions.cpp:715
+#: src/settings/SettingDefinitions.cpp:727
 msgid "Force"
 msgstr "Force"
 
-#: src/settings/SettingDefinitions.cpp:716
+#: src/settings/SettingDefinitions.cpp:728
 msgid "Scale"
 msgstr "Scale"
 
-#: src/settings/SettingDefinitions.cpp:717
+#: src/settings/SettingDefinitions.cpp:729
 msgid "Strip"
 msgstr "Strip"
 
-#: src/settings/SettingDefinitions.cpp:722
+#: src/settings/SettingDefinitions.cpp:734
 msgid "Style Override"
 msgstr "Style Override"
 
-#: src/settings/SettingDefinitions.cpp:733
+#: src/settings/SettingDefinitions.cpp:745
 msgid "Manual MPV Configuration"
 msgstr "Manual MPV Configuration"
 
-#: src/settings/SettingDefinitions.cpp:745 src/qml/HomePage.qml:127
+#: src/settings/SettingDefinitions.cpp:757 src/qml/HomePage.qml:127
 msgid "Libraries"
 msgstr "Libraries"
 
-#: src/settings/SettingDefinitions.cpp:746
-#: src/settings/SettingDefinitions.cpp:757
+#: src/settings/SettingDefinitions.cpp:758
+#: src/settings/SettingDefinitions.cpp:769
 msgid "Show on Home"
 msgstr "Show on Home"
 
-#: src/settings/SettingDefinitions.cpp:756
-#: src/settings/SettingDefinitions.cpp:790
-#: src/settings/SettingDefinitions.cpp:834 src/qml/HomePage.qml:213
+#: src/settings/SettingDefinitions.cpp:768
+#: src/settings/SettingDefinitions.cpp:802
+#: src/settings/SettingDefinitions.cpp:846 src/qml/HomePage.qml:213
 #: src/qml/FavoritesPage.qml:57
 msgid "Favorites"
 msgstr "Favorites"
 
-#: src/settings/SettingDefinitions.cpp:767
+#: src/settings/SettingDefinitions.cpp:779
 msgid "Show New Badge on Recently Added Items"
 msgstr "Show New Badge on Recently Added Items"
 
-#: src/settings/SettingDefinitions.cpp:768
+#: src/settings/SettingDefinitions.cpp:780
 msgid "Cards"
 msgstr "Cards"
 
-#: src/settings/SettingDefinitions.cpp:779
-#: src/settings/SettingDefinitions.cpp:823
+#: src/settings/SettingDefinitions.cpp:791
+#: src/settings/SettingDefinitions.cpp:835
 msgid "Suggestions"
 msgstr "Suggestions"
 
-#: src/settings/SettingDefinitions.cpp:780
-#: src/settings/SettingDefinitions.cpp:791
-#: src/settings/SettingDefinitions.cpp:802
-#: src/settings/SettingDefinitions.cpp:813
+#: src/settings/SettingDefinitions.cpp:792
+#: src/settings/SettingDefinitions.cpp:803
+#: src/settings/SettingDefinitions.cpp:814
+#: src/settings/SettingDefinitions.cpp:825
 msgid "Show Tabs in Movies"
 msgstr "Show Tabs in Movies"
 
-#: src/settings/SettingDefinitions.cpp:801
-#: src/settings/SettingDefinitions.cpp:845 src/qml/SearchPopup.qml:295
+#: src/settings/SettingDefinitions.cpp:813
+#: src/settings/SettingDefinitions.cpp:857 src/qml/SearchPopup.qml:295
 msgid "Collections"
 msgstr "Collections"
 
-#: src/settings/SettingDefinitions.cpp:812
-#: src/settings/SettingDefinitions.cpp:867 src/qml/EditMetadataDialog.qml:210
+#: src/settings/SettingDefinitions.cpp:824
+#: src/settings/SettingDefinitions.cpp:879 src/qml/EditMetadataDialog.qml:210
 #: src/qml/GenreRailsPage.qml:18
 msgid "Genres"
 msgstr "Genres"
 
-#: src/settings/SettingDefinitions.cpp:824
-#: src/settings/SettingDefinitions.cpp:835
-#: src/settings/SettingDefinitions.cpp:846
-#: src/settings/SettingDefinitions.cpp:857
-#: src/settings/SettingDefinitions.cpp:868
-#: src/settings/SettingDefinitions.cpp:879
-#: src/settings/SettingDefinitions.cpp:890
+#: src/settings/SettingDefinitions.cpp:836
+#: src/settings/SettingDefinitions.cpp:847
+#: src/settings/SettingDefinitions.cpp:858
+#: src/settings/SettingDefinitions.cpp:869
+#: src/settings/SettingDefinitions.cpp:880
+#: src/settings/SettingDefinitions.cpp:891
+#: src/settings/SettingDefinitions.cpp:902
 msgid "Show Tabs in Shows"
 msgstr "Show Tabs in Shows"
 
-#: src/settings/SettingDefinitions.cpp:856
+#: src/settings/SettingDefinitions.cpp:868
 msgid "Upcoming"
 msgstr "Upcoming"
 
-#: src/settings/SettingDefinitions.cpp:878
+#: src/settings/SettingDefinitions.cpp:890
 msgid "Networks"
 msgstr "Networks"
 
-#: src/settings/SettingDefinitions.cpp:889 src/qml/ItemDetailsPage.qml:895
+#: src/settings/SettingDefinitions.cpp:901 src/qml/ItemDetailsPage.qml:895
 #: src/qml/ItemDetailsPage.qml:2106 src/qml/SearchPopup.qml:293
 #: src/qml/RuleDialog.qml:109
 msgid "Episodes"
 msgstr "Episodes"
 
-#: src/settings/SettingDefinitions.cpp:908
+#: src/settings/SettingDefinitions.cpp:920
 msgid "1 download"
 msgstr "1 download"
 
-#: src/settings/SettingDefinitions.cpp:909
+#: src/settings/SettingDefinitions.cpp:921
 msgid "2 downloads"
 msgstr "2 downloads"
 
-#: src/settings/SettingDefinitions.cpp:910
+#: src/settings/SettingDefinitions.cpp:922
 msgid "3 downloads"
 msgstr "3 downloads"
 
-#: src/settings/SettingDefinitions.cpp:911
+#: src/settings/SettingDefinitions.cpp:923
 msgid "4 downloads"
 msgstr "4 downloads"
 
-#: src/settings/SettingDefinitions.cpp:916
+#: src/settings/SettingDefinitions.cpp:928
 msgid "Parallel Downloads"
 msgstr "Parallel Downloads"
 
-#: src/settings/SettingDefinitions.cpp:927
+#: src/settings/SettingDefinitions.cpp:939
 msgid "Write Kodi Metadata Files"
 msgstr "Write Kodi Metadata Files"
 
-#: src/settings/SettingDefinitions.cpp:938
+#: src/settings/SettingDefinitions.cpp:950
 msgid "Export When Download Completes"
 msgstr "Export When Download Completes"
 
@@ -1195,8 +1200,8 @@ msgstr "Home"
 #: src/qml/ItemDetailsPage.qml:955 src/qml/ItemDetailsPage.qml:974
 #: src/qml/ItemDetailsPage.qml:1926 src/qml/ItemDetailsPage.qml:1982
 #: src/qml/ItemDetailsPage.qml:2076 src/qml/ItemDetailsPage.qml:2122
-#: src/qml/ItemDetailsPage.qml:2191 src/qml/LibraryPage.qml:641
-#: src/qml/LibraryPage.qml:663 src/qml/LibraryPage.qml:678
+#: src/qml/ItemDetailsPage.qml:2191 src/qml/LibraryPage.qml:668
+#: src/qml/LibraryPage.qml:690 src/qml/LibraryPage.qml:705
 #: src/qml/ResumeItemsPage.qml:52 src/qml/ResumeItemsPage.qml:66
 #: src/qml/PersonPage.qml:72 src/qml/PersonPage.qml:86
 #: src/qml/AddToCollectionDialog.qml:152 src/qml/EditImagesPage.qml:206
@@ -1249,7 +1254,7 @@ msgstr "Show All in %1"
 #: src/qml/HomePage.qml:268 src/qml/ItemDetailsPage.qml:946
 #: src/qml/ItemDetailsPage.qml:1917 src/qml/ItemDetailsPage.qml:1973
 #: src/qml/ItemDetailsPage.qml:2067 src/qml/ItemDetailsPage.qml:2113
-#: src/qml/LibraryPage.qml:768 src/qml/ResumeItemsPage.qml:122
+#: src/qml/LibraryPage.qml:795 src/qml/ResumeItemsPage.qml:122
 #: src/qml/PersonPage.qml:142 src/qml/EditImagesPage.qml:327
 #: src/qml/RemoteImagesPage.qml:372 src/qml/SearchPopup.qml:199
 #: src/qml/QueueDialog.qml:265 src/qml/QueueDialog.qml:274
@@ -1329,13 +1334,13 @@ msgctxt "@action:button"
 msgid "Continue"
 msgstr "Continue"
 
-#: src/qml/ItemDetailsPage.qml:163 src/qml/PlayerPage.qml:1038
+#: src/qml/ItemDetailsPage.qml:163 src/qml/PlayerPage.qml:1040
 msgctxt "@action:button"
 msgid "Cast…"
 msgstr "Cast…"
 
 #: src/qml/ItemDetailsPage.qml:167 src/qml/CardMenu.qml:119
-#: src/qml/PlayerPage.qml:1040
+#: src/qml/PlayerPage.qml:1042
 msgctxt "@info:tooltip"
 msgid "Not available while following a SyncPlay group"
 msgstr "Not available while following a SyncPlay group"
@@ -1443,7 +1448,7 @@ msgid "Only %1 of %2 downloads could be queued"
 msgstr "Only %1 of %2 downloads could be queued"
 
 #: src/qml/ItemDetailsPage.qml:367 src/qml/ItemDetailsPage.qml:369
-#: src/qml/Main.qml:1405
+#: src/qml/Main.qml:1408
 msgid "Show Downloads"
 msgstr "Show Downloads"
 
@@ -1605,7 +1610,7 @@ msgstr ""
 "Could not update Favorites and watched status. Check the connection and try "
 "again"
 
-#: src/qml/ItemDetailsPage.qml:970 src/qml/Main.qml:2191
+#: src/qml/ItemDetailsPage.qml:970 src/qml/Main.qml:2194
 msgid "Could not update Favorites. Check the connection and try again"
 msgstr "Could not update Favorites. Check the connection and try again"
 
@@ -2032,17 +2037,17 @@ msgstr "Card Layout"
 msgid "Browse by Genre"
 msgstr "Browse by Genre"
 
-#: src/qml/LibraryPage.qml:604
+#: src/qml/LibraryPage.qml:631
 msgctxt "@info:placeholder"
 msgid "Search in Movies"
 msgstr "Search in Movies"
 
-#: src/qml/LibraryPage.qml:604
+#: src/qml/LibraryPage.qml:631
 msgctxt "@info:placeholder"
 msgid "Search in Shows"
 msgstr "Search in Shows"
 
-#: src/qml/LibraryPage.qml:637
+#: src/qml/LibraryPage.qml:664
 msgid ""
 "The filters and search are too long for the server: clear the filters or "
 "shorten the search"
@@ -2050,59 +2055,59 @@ msgstr ""
 "The filters and search are too long for the server: clear the filters or "
 "shorten the search"
 
-#: src/qml/LibraryPage.qml:637
+#: src/qml/LibraryPage.qml:664
 msgid ""
 "Could not load this library: check the connection to the server and try again"
 msgstr ""
 "Could not load this library: check the connection to the server and try again"
 
-#: src/qml/LibraryPage.qml:648 src/qml/FilterChips.qml:93
+#: src/qml/LibraryPage.qml:675 src/qml/FilterChips.qml:93
 #: src/qml/LibraryContent.qml:414 src/qml/FavoritesPage.qml:223
 #: src/qml/FavoritesSectionPage.qml:191
 msgid "Clear Filters"
 msgstr "Clear Filters"
 
-#: src/qml/LibraryPage.qml:660 src/qml/ResumeItemsPage.qml:63
+#: src/qml/LibraryPage.qml:687 src/qml/ResumeItemsPage.qml:63
 #: src/qml/PersonPage.qml:83
 msgid "Some items could not be loaded"
 msgstr "Some items could not be loaded"
 
-#: src/qml/LibraryPage.qml:675
+#: src/qml/LibraryPage.qml:702
 msgid ""
 "Could not load this section: check the connection to the server and try again"
 msgstr ""
 "Could not load this section: check the connection to the server and try again"
 
-#: src/qml/LibraryPage.qml:778 src/qml/LibraryContent.qml:396
+#: src/qml/LibraryPage.qml:805 src/qml/LibraryContent.qml:396
 #: src/qml/LibraryContent.qml:408
 msgid "No items"
 msgstr "No items"
 
-#: src/qml/LibraryPage.qml:815
+#: src/qml/LibraryPage.qml:842
 msgid "Because you watched %1"
 msgstr "Because you watched %1"
 
-#: src/qml/LibraryPage.qml:817
+#: src/qml/LibraryPage.qml:844
 msgid "Because you liked %1"
 msgstr "Because you liked %1"
 
-#: src/qml/LibraryPage.qml:819
+#: src/qml/LibraryPage.qml:846
 msgid "Because you watched movies directed by %1"
 msgstr "Because you watched movies directed by %1"
 
-#: src/qml/LibraryPage.qml:821
+#: src/qml/LibraryPage.qml:848
 msgid "Because you watched movies with %1"
 msgstr "Because you watched movies with %1"
 
-#: src/qml/LibraryPage.qml:823
+#: src/qml/LibraryPage.qml:850
 msgid "Because you like movies directed by %1"
 msgstr "Because you like movies directed by %1"
 
-#: src/qml/LibraryPage.qml:825
+#: src/qml/LibraryPage.qml:852
 msgid "Because you like movies with %1"
 msgstr "Because you like movies with %1"
 
-#: src/qml/LibraryPage.qml:827
+#: src/qml/LibraryPage.qml:854
 msgid "Suggested for you"
 msgstr "Suggested for you"
 
@@ -2887,7 +2892,7 @@ msgctxt "@action:button"
 msgid "Follow Again"
 msgstr "Follow Again"
 
-#: src/qml/SyncPlayDialog.qml:51 src/qml/Main.qml:332
+#: src/qml/SyncPlayDialog.qml:51 src/qml/Main.qml:334
 msgctxt "@action:button"
 msgid "Cancel"
 msgstr "Cancel"
@@ -3003,7 +3008,7 @@ msgid "Play %1"
 msgstr "Play %1"
 
 #: src/qml/SyncPlayDialog.qml:319 src/qml/ItemListRow.qml:233
-#: src/qml/MediaCard.qml:550 src/qml/PlayerPage.qml:1656
+#: src/qml/MediaCard.qml:550 src/qml/PlayerPage.qml:1663
 msgid "More Actions"
 msgstr "More Actions"
 
@@ -3324,7 +3329,7 @@ msgid "added %1"
 msgstr "added %1"
 
 #: src/qml/DownloadsPage.qml:278 src/qml/DownloadsPage.qml:283
-#: src/qml/Main.qml:2294 src/qml/Main.qml:2300
+#: src/qml/Main.qml:2297 src/qml/Main.qml:2303
 msgid "Delete Download"
 msgstr "Delete Download"
 
@@ -3332,7 +3337,7 @@ msgstr "Delete Download"
 msgid "Delete %1? The file stays on the server"
 msgstr "Delete %1? The file stays on the server"
 
-#: src/qml/DownloadsPage.qml:298 src/qml/Main.qml:2313
+#: src/qml/DownloadsPage.qml:298 src/qml/Main.qml:2316
 msgid "Delete this download? The file stays on the server"
 msgstr "Delete this download? The file stays on the server"
 
@@ -3341,7 +3346,7 @@ msgid "Export Download"
 msgstr "Export Download"
 
 #: src/qml/DownloadsPage.qml:661 src/qml/PlayerPage.qml:229
-#: src/qml/MiniPlayer.qml:237 src/qml/PictureInPictureWindow.qml:279
+#: src/qml/MiniPlayer.qml:237 src/qml/PictureInPictureWindow.qml:247
 msgid "Pause"
 msgstr "Pause"
 
@@ -3647,7 +3652,7 @@ msgstr ""
 "No online subtitle provider is installed on the server. Ask the server "
 "administrator to install one"
 
-#: src/qml/SubtitleSearchDialog.qml:60 src/qml/Main.qml:1371
+#: src/qml/SubtitleSearchDialog.qml:60 src/qml/Main.qml:1374
 msgid "Could not reach the server. Check the connection and try again"
 msgstr "Could not reach the server. Check the connection and try again"
 
@@ -3909,7 +3914,7 @@ msgctxt "@info accessible name of the list of filter categories"
 msgid "Filter categories"
 msgstr "Filter categories"
 
-#: src/qml/FilterDialog.qml:799 src/qml/PlayerPage.qml:986
+#: src/qml/FilterDialog.qml:799 src/qml/PlayerPage.qml:988
 #: src/qml/PageBackButton.qml:12 src/qml/ShellHeader.qml:97
 msgctxt "@action:button"
 msgid "Back"
@@ -4007,7 +4012,7 @@ msgstr "Delete %1"
 msgid "Saved filters deleted"
 msgstr "Saved filters deleted"
 
-#: src/qml/SavedFiltersDialog.qml:257 src/qml/Main.qml:2203
+#: src/qml/SavedFiltersDialog.qml:257 src/qml/Main.qml:2206
 msgctxt "@action:button"
 msgid "Undo"
 msgstr "Undo"
@@ -4248,7 +4253,7 @@ msgstr "Quick Connect code %1"
 msgid "Waiting for approval…"
 msgstr "Waiting for approval…"
 
-#: src/qml/LoginPage.qml:419 src/qml/PlayerPage.qml:766
+#: src/qml/LoginPage.qml:419 src/qml/PlayerPage.qml:768
 #: src/qml/ServersPage.qml:285
 msgid "Cancel"
 msgstr "Cancel"
@@ -4331,7 +4336,7 @@ msgctxt "@info:tooltip"
 msgid "Asks for the password"
 msgstr "Asks for the password"
 
-#: src/qml/UserTile.qml:145 src/qml/PlayerPage.qml:1444
+#: src/qml/UserTile.qml:145 src/qml/PlayerPage.qml:1451
 msgctxt "@action:button"
 msgid "More Actions"
 msgstr "More Actions"
@@ -4341,16 +4346,16 @@ msgctxt "@label %1 is a user name"
 msgid "More Actions for %1"
 msgstr "More Actions for %1"
 
-#: src/qml/Main.qml:192
+#: src/qml/Main.qml:194
 msgctxt "@action:button"
 msgid "Open Navigation"
 msgstr "Open Navigation"
 
-#: src/qml/Main.qml:326
+#: src/qml/Main.qml:328
 msgid "Preparing Kinefin…"
 msgstr "Preparing Kinefin…"
 
-#: src/qml/Main.qml:566
+#: src/qml/Main.qml:569
 msgid ""
 "The settings could not be saved: check the free space and the permissions of "
 "the profile folder. Changes last until Kinefin closes"
@@ -4358,57 +4363,57 @@ msgstr ""
 "The settings could not be saved: check the free space and the permissions of "
 "the profile folder. Changes last until Kinefin closes"
 
-#: src/qml/Main.qml:784
+#: src/qml/Main.qml:787
 msgid "The video could not be shown in its own window"
 msgstr "The video could not be shown in its own window"
 
-#: src/qml/Main.qml:1067
+#: src/qml/Main.qml:1070
 msgctxt "@info %1 is a bit rate in Mbit/s"
 msgid "Slow connection: playing at a lower quality (%1 Mbps)"
 msgstr "Slow connection: playing at a lower quality (%1 Mbps)"
 
-#: src/qml/Main.qml:1070
+#: src/qml/Main.qml:1073
 msgid "No lower quality available. Playback continues at the current quality"
 msgstr "No lower quality available. Playback continues at the current quality"
 
-#: src/qml/Main.qml:1073
+#: src/qml/Main.qml:1076
 msgid "This quality is not available: playback goes on at the current one"
 msgstr "This quality is not available: playback goes on at the current one"
 
-#: src/qml/Main.qml:1077
+#: src/qml/Main.qml:1080
 msgid "GIF saved: %1"
 msgstr "GIF saved: %1"
 
-#: src/qml/Main.qml:1077
+#: src/qml/Main.qml:1080
 msgid "Clip saved: %1"
 msgstr "Clip saved: %1"
 
-#: src/qml/Main.qml:1080
-msgid ""
-"Another subtitle is still downloading: choose this one again once it has "
-"loaded"
-msgstr ""
-"Another subtitle is still downloading: choose this one again once it has "
-"loaded"
-
 #: src/qml/Main.qml:1083
 msgid ""
+"Another subtitle is still downloading: choose this one again once it has "
+"loaded"
+msgstr ""
+"Another subtitle is still downloading: choose this one again once it has "
+"loaded"
+
+#: src/qml/Main.qml:1086
+msgid ""
 "The server is extracting these subtitles from the video: the first time it "
 "can take a few minutes"
 msgstr ""
 "The server is extracting these subtitles from the video: the first time it "
 "can take a few minutes"
 
-#: src/qml/Main.qml:1093 src/qml/Main.qml:1095
+#: src/qml/Main.qml:1096 src/qml/Main.qml:1098
 msgid "Subtitle added"
 msgstr "Subtitle added"
 
-#: src/qml/Main.qml:1093
+#: src/qml/Main.qml:1096
 msgctxt "@action:button"
 msgid "Upload to Server…"
 msgstr "Upload to Server…"
 
-#: src/qml/Main.qml:1101
+#: src/qml/Main.qml:1104
 msgid ""
 "The clip could not be saved: not enough free disk space. Free some space and "
 "try again"
@@ -4416,15 +4421,15 @@ msgstr ""
 "The clip could not be saved: not enough free disk space. Free some space and "
 "try again"
 
-#: src/qml/Main.qml:1101
+#: src/qml/Main.qml:1104
 msgid "The clip could not be saved. Try again"
 msgstr "The clip could not be saved. Try again"
 
-#: src/qml/Main.qml:1114
+#: src/qml/Main.qml:1117
 msgid "The downloaded file is not available: download the item again"
 msgstr "The downloaded file is not available: download the item again"
 
-#: src/qml/Main.qml:1123
+#: src/qml/Main.qml:1126
 msgid ""
 "The downloaded file could not be played: try again, or download the item "
 "again"
@@ -4432,15 +4437,15 @@ msgstr ""
 "The downloaded file could not be played: try again, or download the item "
 "again"
 
-#: src/qml/Main.qml:1199
+#: src/qml/Main.qml:1202
 msgid "Added to play next in the SyncPlay group"
 msgstr "Added to play next in the SyncPlay group"
 
-#: src/qml/Main.qml:1199
+#: src/qml/Main.qml:1202
 msgid "Added to the SyncPlay group’s queue"
 msgstr "Added to the SyncPlay group’s queue"
 
-#: src/qml/Main.qml:1201
+#: src/qml/Main.qml:1204
 msgid ""
 "Could not add this to the SyncPlay group’s queue. Check the connection and "
 "try again"
@@ -4448,7 +4453,7 @@ msgstr ""
 "Could not add this to the SyncPlay group’s queue. Check the connection and "
 "try again"
 
-#: src/qml/Main.qml:1365
+#: src/qml/Main.qml:1368
 msgid ""
 "The server does not allow downloads for this user: check the permissions of "
 "the account on the server or sign in again"
@@ -4456,53 +4461,53 @@ msgstr ""
 "The server does not allow downloads for this user: check the permissions of "
 "the account on the server or sign in again"
 
-#: src/qml/Main.qml:1367
+#: src/qml/Main.qml:1370
 msgid "The item is no longer on the server: refresh the page to update it"
 msgstr "The item is no longer on the server: refresh the page to update it"
 
-#: src/qml/Main.qml:1369
+#: src/qml/Main.qml:1372
 msgid "This item cannot be downloaded"
 msgstr "This item cannot be downloaded"
 
-#: src/qml/Main.qml:1373
+#: src/qml/Main.qml:1376
 msgid "The download could not be queued: try again"
 msgstr "The download could not be queued: try again"
 
-#: src/qml/Main.qml:1375
+#: src/qml/Main.qml:1378
 msgid "The download could not be started: try again"
 msgstr "The download could not be started: try again"
 
-#: src/qml/Main.qml:1395
+#: src/qml/Main.qml:1398
 msgctxt "@info %1 is a device name"
 msgid "Playback was stopped on %1"
 msgstr "Playback was stopped on %1"
 
-#: src/qml/Main.qml:1405
+#: src/qml/Main.qml:1408
 msgid "Download queued"
 msgstr "Download queued"
 
-#: src/qml/Main.qml:1408
+#: src/qml/Main.qml:1411
 msgid "Another export is still running. Try again when it ends"
 msgstr "Another export is still running. Try again when it ends"
 
-#: src/qml/Main.qml:1411
+#: src/qml/Main.qml:1414
 msgid "Exported to the chosen folder"
 msgstr "Exported to the chosen folder"
 
-#: src/qml/Main.qml:1411
+#: src/qml/Main.qml:1414
 msgid "Could not export the download. Choose another folder and try again"
 msgstr "Could not export the download. Choose another folder and try again"
 
-#: src/qml/Main.qml:1848
+#: src/qml/Main.qml:1851
 msgid "Could not start playback: try again"
 msgstr "Could not start playback: try again"
 
-#: src/qml/Main.qml:1848
+#: src/qml/Main.qml:1851
 msgctxt "@info %1 is a device name"
 msgid "Could not start playback on %1: open Cast again to search for it"
 msgstr "Could not start playback on %1: open Cast again to search for it"
 
-#: src/qml/Main.qml:1946
+#: src/qml/Main.qml:1949
 msgid ""
 "The queue holds the first %1 item of the playlist: this entry is not among "
 "them"
@@ -4516,34 +4521,34 @@ msgstr[1] ""
 "The queue holds the first %1 items of the playlist: this entry is not among "
 "them"
 
-#: src/qml/Main.qml:1950
+#: src/qml/Main.qml:1953
 msgid "Only the first %1 item went into the queue"
 msgid_plural "Only the first %1 items went into the queue"
 msgstr[0] "Only the first %1 item went into the queue"
 msgstr[1] "Only the first %1 items went into the queue"
 
-#: src/qml/Main.qml:1950
+#: src/qml/Main.qml:1953
 msgid "The queue now holds the playlist"
 msgstr "The queue now holds the playlist"
 
-#: src/qml/Main.qml:1952 src/qml/Main.qml:2065
+#: src/qml/Main.qml:1955 src/qml/Main.qml:2068
 msgctxt "@action:button takes the queue back"
 msgid "Undo"
 msgstr "Undo"
 
-#: src/qml/Main.qml:2065
+#: src/qml/Main.qml:2068
 msgid "Another device replaced the queue"
 msgstr "Another device replaced the queue"
 
-#: src/qml/Main.qml:2195 src/qml/Main.qml:2208
+#: src/qml/Main.qml:2198 src/qml/Main.qml:2211
 msgid "Could not change the watched state. Check the connection and try again"
 msgstr "Could not change the watched state. Check the connection and try again"
 
-#: src/qml/Main.qml:2203
+#: src/qml/Main.qml:2206
 msgid "Marked as watched"
 msgstr "Marked as watched"
 
-#: src/qml/Main.qml:2221
+#: src/qml/Main.qml:2224
 msgid ""
 "Could not change the watched state: another change to this item is still "
 "being saved. Try again in a moment"
@@ -4551,37 +4556,37 @@ msgstr ""
 "Could not change the watched state: another change to this item is still "
 "being saved. Try again in a moment"
 
-#: src/qml/Main.qml:2236
+#: src/qml/Main.qml:2239
 msgid "The queue is full: some items were left out, remove some to add more"
 msgstr "The queue is full: some items were left out, remove some to add more"
 
-#: src/qml/Main.qml:2236
+#: src/qml/Main.qml:2239
 msgid "%1 item added to the queue"
 msgid_plural "%1 items added to the queue"
 msgstr[0] "%1 item added to the queue"
 msgstr[1] "%1 items added to the queue"
 
-#: src/qml/Main.qml:2239
+#: src/qml/Main.qml:2242
 msgid "There is nothing to play in this item"
 msgstr "There is nothing to play in this item"
 
-#: src/qml/Main.qml:2242
-msgid ""
-"The queue could not be saved: check the free space and the permissions of "
-"the profile folder. It lasts until Kinefin closes"
-msgstr ""
-"The queue could not be saved: check the free space and the permissions of "
-"the profile folder. It lasts until Kinefin closes"
-
 #: src/qml/Main.qml:2245
 msgid ""
+"The queue could not be saved: check the free space and the permissions of "
+"the profile folder. It lasts until Kinefin closes"
+msgstr ""
+"The queue could not be saved: check the free space and the permissions of "
+"the profile folder. It lasts until Kinefin closes"
+
+#: src/qml/Main.qml:2248
+msgid ""
 "Could not add this to the queue: check the connection to the server and try "
 "again"
 msgstr ""
 "Could not add this to the queue: check the connection to the server and try "
 "again"
 
-#: src/qml/PlayerPage.qml:21 src/qml/PlayerPage.qml:1001
+#: src/qml/PlayerPage.qml:21 src/qml/PlayerPage.qml:1003
 #: src/qml/MiniPlayer.qml:341 src/qml/PictureInPictureWindow.qml:75
 msgid "Now Playing"
 msgstr "Now Playing"
@@ -4596,7 +4601,7 @@ msgctxt "@info:status"
 msgid "Ends at %1"
 msgstr "Ends at %1"
 
-#: src/qml/PlayerPage.qml:148 src/qml/PlayerPage.qml:1506
+#: src/qml/PlayerPage.qml:148 src/qml/PlayerPage.qml:1513
 msgid "Could not save the screenshot"
 msgstr "Could not save the screenshot"
 
@@ -4636,11 +4641,11 @@ msgctxt "@action:button"
 msgid "Full Screen Mode"
 msgstr "Full Screen Mode"
 
-#: src/qml/PlayerPage.qml:241 src/qml/PlayerPage.qml:2129
+#: src/qml/PlayerPage.qml:241 src/qml/PlayerPage.qml:2139
 msgid "Audio delay: %1 s"
 msgstr "Audio delay: %1 s"
 
-#: src/qml/PlayerPage.qml:244 src/qml/PlayerPage.qml:2134
+#: src/qml/PlayerPage.qml:244 src/qml/PlayerPage.qml:2144
 msgid "Subtitle delay: %1 s"
 msgstr "Subtitle delay: %1 s"
 
@@ -4659,204 +4664,204 @@ msgctxt "@action:button"
 msgid "Stop Casting"
 msgstr "Stop Casting"
 
-#: src/qml/PlayerPage.qml:582
+#: src/qml/PlayerPage.qml:584
 msgid "Waiting for the others…"
 msgstr "Waiting for the others…"
 
-#: src/qml/PlayerPage.qml:617 src/qml/PlayerPage.qml:1390
+#: src/qml/PlayerPage.qml:619 src/qml/PlayerPage.qml:1393
 #, javascript-format
 msgctxt "@info volume level"
 msgid "Volume %1%"
 msgstr "Volume %1%"
 
-#: src/qml/PlayerPage.qml:637
+#: src/qml/PlayerPage.qml:639
 msgctxt "@info %1 is a user name"
 msgid "%1 joined the SyncPlay group"
 msgstr "%1 joined the SyncPlay group"
 
-#: src/qml/PlayerPage.qml:637 src/qml/ShellHeader.qml:410
+#: src/qml/PlayerPage.qml:639 src/qml/ShellHeader.qml:410
 msgid "Someone joined the SyncPlay group"
 msgstr "Someone joined the SyncPlay group"
 
-#: src/qml/PlayerPage.qml:641
+#: src/qml/PlayerPage.qml:643
 msgctxt "@info %1 is a user name"
 msgid "%1 left the SyncPlay group"
 msgstr "%1 left the SyncPlay group"
 
-#: src/qml/PlayerPage.qml:641 src/qml/ShellHeader.qml:414
+#: src/qml/PlayerPage.qml:643 src/qml/ShellHeader.qml:414
 msgid "Someone left the SyncPlay group"
 msgstr "Someone left the SyncPlay group"
 
-#: src/qml/PlayerPage.qml:664
+#: src/qml/PlayerPage.qml:666
 msgid "Opening video…"
 msgstr "Opening video…"
 
-#: src/qml/PlayerPage.qml:675
+#: src/qml/PlayerPage.qml:677
 msgctxt "@action:button"
 msgid "Try Again"
 msgstr "Try Again"
 
-#: src/qml/PlayerPage.qml:684
+#: src/qml/PlayerPage.qml:686
 msgctxt "@action:button"
 msgid "Continue Here"
 msgstr "Continue Here"
 
-#: src/qml/PlayerPage.qml:691
+#: src/qml/PlayerPage.qml:693
 msgid "Close Player"
 msgstr "Close Player"
 
-#: src/qml/PlayerPage.qml:740
+#: src/qml/PlayerPage.qml:742
 msgctxt "@info accessible name of the card"
 msgid "Saving the clip"
 msgstr "Saving the clip"
 
-#: src/qml/PlayerPage.qml:752
+#: src/qml/PlayerPage.qml:754
 #, javascript-format
 msgid "Saving the GIF: %1%"
 msgstr "Saving the GIF: %1%"
 
-#: src/qml/PlayerPage.qml:753
+#: src/qml/PlayerPage.qml:755
 #, javascript-format
 msgid "Saving the clip: %1%"
 msgstr "Saving the clip: %1%"
 
-#: src/qml/PlayerPage.qml:806
+#: src/qml/PlayerPage.qml:808
 msgctxt "@info accessible name of the card"
 msgid "Up Next"
 msgstr "Up Next"
 
-#: src/qml/PlayerPage.qml:831
+#: src/qml/PlayerPage.qml:833
 msgctxt "@title the card of the next item"
 msgid "Up Next"
 msgstr "Up Next"
 
-#: src/qml/PlayerPage.qml:856
+#: src/qml/PlayerPage.qml:858
 msgid "Starts in %1 second"
 msgid_plural "Starts in %1 seconds"
 msgstr[0] "Starts in %1 second"
 msgstr[1] "Starts in %1 seconds"
 
-#: src/qml/PlayerPage.qml:867
+#: src/qml/PlayerPage.qml:869
 msgctxt "@action:button starts the next item at once"
 msgid "Play Now"
 msgstr "Play Now"
 
-#: src/qml/PlayerPage.qml:868
+#: src/qml/PlayerPage.qml:870
 msgctxt "@action:button accessible name"
 msgid "Play the Next Item Now"
 msgstr "Play the Next Item Now"
 
-#: src/qml/PlayerPage.qml:876
+#: src/qml/PlayerPage.qml:878
 msgctxt "@action:button the next item does not start"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/qml/PlayerPage.qml:877
+#: src/qml/PlayerPage.qml:879
 msgctxt "@action:button accessible name"
 msgid "Cancel Up Next"
 msgstr "Cancel Up Next"
 
-#: src/qml/PlayerPage.qml:1026
+#: src/qml/PlayerPage.qml:1028
 msgctxt "@action:button"
 msgid "Show SyncPlay Group"
 msgstr "Show SyncPlay Group"
 
-#: src/qml/PlayerPage.qml:1048
+#: src/qml/PlayerPage.qml:1050
 msgctxt "@action:button"
 msgid "Picture-in-Picture"
 msgstr "Picture-in-Picture"
 
-#: src/qml/PlayerPage.qml:1051
+#: src/qml/PlayerPage.qml:1053
 msgctxt "@info:tooltip"
 msgid "Not available while casting"
 msgstr "Not available while casting"
 
-#: src/qml/PlayerPage.qml:1160 src/qml/MiniPlayer.qml:253
-#: src/qml/PictureInPictureWindow.qml:354
+#: src/qml/PlayerPage.qml:1163 src/qml/MiniPlayer.qml:253
+#: src/qml/PictureInPictureWindow.qml:322
 msgid "Playback position"
 msgstr "Playback position"
 
-#: src/qml/PlayerPage.qml:1341
+#: src/qml/PlayerPage.qml:1344
 msgctxt "@action:button accessible name"
 msgid "Remaining time %1"
 msgstr "Remaining time %1"
 
-#: src/qml/PlayerPage.qml:1341
+#: src/qml/PlayerPage.qml:1344
 msgctxt "@action:button accessible name"
 msgid "Total time %1"
 msgstr "Total time %1"
 
-#: src/qml/PlayerPage.qml:1343
+#: src/qml/PlayerPage.qml:1346
 msgctxt "@info:tooltip"
 msgid "Show total time"
 msgstr "Show total time"
 
-#: src/qml/PlayerPage.qml:1343
+#: src/qml/PlayerPage.qml:1346
 msgctxt "@info:tooltip"
 msgid "Show remaining time"
 msgstr "Show remaining time"
 
-#: src/qml/PlayerPage.qml:1364 src/qml/PlayerPage.qml:1614
+#: src/qml/PlayerPage.qml:1367 src/qml/PlayerPage.qml:1621
 msgid "Previous"
 msgstr "Previous"
 
-#: src/qml/PlayerPage.qml:1379 src/qml/PlayerPage.qml:1621
+#: src/qml/PlayerPage.qml:1382 src/qml/PlayerPage.qml:1628
 msgid "Next"
 msgstr "Next"
 
-#: src/qml/PlayerPage.qml:1389 src/qml/PictureInPictureWindow.qml:290
+#: src/qml/PlayerPage.qml:1392 src/qml/PictureInPictureWindow.qml:258
 msgid "Unmute"
 msgstr "Unmute"
 
-#: src/qml/PlayerPage.qml:1389 src/qml/PictureInPictureWindow.qml:290
+#: src/qml/PlayerPage.qml:1392 src/qml/PictureInPictureWindow.qml:258
 msgid "Mute"
 msgstr "Mute"
 
-#: src/qml/PlayerPage.qml:1421 src/qml/PlayerPage.qml:1629
+#: src/qml/PlayerPage.qml:1428 src/qml/PlayerPage.qml:1636
 msgctxt "@action:button audio tracks"
 msgid "Audio"
 msgstr "Audio"
 
-#: src/qml/PlayerPage.qml:1430 src/qml/PlayerPage.qml:1636
+#: src/qml/PlayerPage.qml:1437 src/qml/PlayerPage.qml:1643
 msgctxt "@action:button subtitle tracks"
 msgid "Subtitles"
 msgstr "Subtitles"
 
-#: src/qml/PlayerPage.qml:1492
+#: src/qml/PlayerPage.qml:1499
 msgid "Save GIF"
 msgstr "Save GIF"
 
-#: src/qml/PlayerPage.qml:1492
+#: src/qml/PlayerPage.qml:1499
 msgid "Save Video Clip"
 msgstr "Save Video Clip"
 
-#: src/qml/PlayerPage.qml:1493
+#: src/qml/PlayerPage.qml:1500
 msgid "GIF images (*.gif)"
 msgstr "GIF images (*.gif)"
 
-#: src/qml/PlayerPage.qml:1493
+#: src/qml/PlayerPage.qml:1500
 msgid "Video clips (*.mp4 *.webm)"
 msgstr "Video clips (*.mp4 *.webm)"
 
-#: src/qml/PlayerPage.qml:1502
+#: src/qml/PlayerPage.qml:1509
 msgid "Save Screenshot"
 msgstr "Save Screenshot"
 
-#: src/qml/PlayerPage.qml:1503
+#: src/qml/PlayerPage.qml:1510
 msgid "PNG images (*.png)"
 msgstr "PNG images (*.png)"
 
-#: src/qml/PlayerPage.qml:1516
+#: src/qml/PlayerPage.qml:1523
 msgid "Subtitle downloaded"
 msgstr "Subtitle downloaded"
 
-#: src/qml/PlayerPage.qml:1519
+#: src/qml/PlayerPage.qml:1526
 msgid ""
 "The subtitle could not be downloaded: check the connection and try again"
 msgstr ""
 "The subtitle could not be downloaded: check the connection and try again"
 
-#: src/qml/PlayerPage.qml:1522
+#: src/qml/PlayerPage.qml:1529
 msgid ""
 "The server could not save the subtitle: its administrator can check where "
 "the library stores subtitles"
@@ -4864,282 +4869,282 @@ msgstr ""
 "The server could not save the subtitle: its administrator can check where "
 "the library stores subtitles"
 
-#: src/qml/PlayerPage.qml:1525
+#: src/qml/PlayerPage.qml:1532
 msgid "Night mode is on: passthrough is off until it is turned off"
 msgstr "Night mode is on: passthrough is off until it is turned off"
 
-#: src/qml/PlayerPage.qml:1544 src/qml/PlayerPage.qml:1649
+#: src/qml/PlayerPage.qml:1551 src/qml/PlayerPage.qml:1656
 msgctxt "@action:button"
 msgid "Show Mini Player"
 msgstr "Show Mini Player"
 
-#: src/qml/PlayerPage.qml:1571
+#: src/qml/PlayerPage.qml:1578
 msgctxt "@action:inmenu"
 msgid "Try Again"
 msgstr "Try Again"
 
-#: src/qml/PlayerPage.qml:1579
+#: src/qml/PlayerPage.qml:1586
 msgctxt "@action:inmenu"
 msgid "Close Player"
 msgstr "Close Player"
 
-#: src/qml/PlayerPage.qml:1587
+#: src/qml/PlayerPage.qml:1594
 msgctxt "@action:inmenu"
 msgid "Cancel Saving the GIF"
 msgstr "Cancel Saving the GIF"
 
-#: src/qml/PlayerPage.qml:1587
+#: src/qml/PlayerPage.qml:1594
 msgctxt "@action:inmenu"
 msgid "Cancel Saving the Clip"
 msgstr "Cancel Saving the Clip"
 
-#: src/qml/PlayerPage.qml:1595
+#: src/qml/PlayerPage.qml:1602
 msgctxt "@action:inmenu"
 msgid "Show SyncPlay Group"
 msgstr "Show SyncPlay Group"
 
-#: src/qml/PlayerPage.qml:1701 src/qml/PlayerPage.qml:1708
+#: src/qml/PlayerPage.qml:1718
+msgid "Volume"
+msgstr "Volume"
+
+#: src/qml/PlayerPage.qml:1728 src/qml/PlayerPage.qml:1735
 #, javascript-format
 msgctxt "@label volume level"
 msgid "%1%"
 msgstr "%1%"
 
-#: src/qml/PlayerPage.qml:1725
-msgid "Volume"
-msgstr "Volume"
-
-#: src/qml/PlayerPage.qml:1766 src/qml/PlayerPage.qml:2230
+#: src/qml/PlayerPage.qml:1776 src/qml/PlayerPage.qml:2240
 msgid "Now Playing Queue"
 msgstr "Now Playing Queue"
 
-#: src/qml/PlayerPage.qml:1909
+#: src/qml/PlayerPage.qml:1919
 msgctxt "@item:inmenu no subtitles"
 msgid "Off"
 msgstr "Off"
 
-#: src/qml/PlayerPage.qml:1931
+#: src/qml/PlayerPage.qml:1941
 msgid "Secondary Subtitles"
 msgstr "Secondary Subtitles"
 
-#: src/qml/PlayerPage.qml:1935
+#: src/qml/PlayerPage.qml:1945
 msgctxt "@item:inmenu no second subtitle"
 msgid "Off"
 msgstr "Off"
 
-#: src/qml/PlayerPage.qml:1959
+#: src/qml/PlayerPage.qml:1969
 msgid "Add Subtitle File…"
 msgstr "Add Subtitle File…"
 
-#: src/qml/PlayerPage.qml:1966
+#: src/qml/PlayerPage.qml:1976
 msgid "Search Online Subtitles…"
 msgstr "Search Online Subtitles…"
 
-#: src/qml/PlayerPage.qml:1973
+#: src/qml/PlayerPage.qml:1983
 msgid "Download External Subtitles"
 msgstr "Download External Subtitles"
 
-#: src/qml/PlayerPage.qml:2004
+#: src/qml/PlayerPage.qml:2014
 msgid "Shuffle"
 msgstr "Shuffle"
 
-#: src/qml/PlayerPage.qml:2014
+#: src/qml/PlayerPage.qml:2024
 msgid "Repeat"
 msgstr "Repeat"
 
-#: src/qml/PlayerPage.qml:2018
+#: src/qml/PlayerPage.qml:2028
 msgctxt "@item:inmenu repeat"
 msgid "Off"
 msgstr "Off"
 
-#: src/qml/PlayerPage.qml:2026
+#: src/qml/PlayerPage.qml:2036
 msgctxt "@item:inmenu repeat"
 msgid "All"
 msgstr "All"
 
-#: src/qml/PlayerPage.qml:2036
+#: src/qml/PlayerPage.qml:2046
 msgctxt "@item:inmenu repeat"
 msgid "Current Item"
 msgstr "Current Item"
 
-#: src/qml/PlayerPage.qml:2048
+#: src/qml/PlayerPage.qml:2058
 msgid "Playback Speed"
 msgstr "Playback Speed"
 
-#: src/qml/PlayerPage.qml:2057
+#: src/qml/PlayerPage.qml:2067
 msgctxt "@item:inmenu playback speed, %1 is the factor"
 msgid "%1×"
 msgstr "%1×"
 
-#: src/qml/PlayerPage.qml:2071
+#: src/qml/PlayerPage.qml:2081
 msgctxt "@title:menu"
 msgid "Aspect Ratio"
 msgstr "Aspect Ratio"
 
-#: src/qml/PlayerPage.qml:2074
+#: src/qml/PlayerPage.qml:2084
 msgctxt "@item:inmenu aspect ratio"
 msgid "Auto"
 msgstr "Auto"
 
-#: src/qml/PlayerPage.qml:2075
+#: src/qml/PlayerPage.qml:2085
 msgctxt "@item:inmenu aspect ratio"
 msgid "Zoom"
 msgstr "Zoom"
 
-#: src/qml/PlayerPage.qml:2076
+#: src/qml/PlayerPage.qml:2086
 msgctxt "@item:inmenu aspect ratio"
 msgid "Stretch"
 msgstr "Stretch"
 
-#: src/qml/PlayerPage.qml:2077
+#: src/qml/PlayerPage.qml:2087
 msgctxt "@item:inmenu aspect ratio"
 msgid "4:3"
 msgstr "4:3"
 
-#: src/qml/PlayerPage.qml:2078
+#: src/qml/PlayerPage.qml:2088
 msgctxt "@item:inmenu aspect ratio"
 msgid "16:9"
 msgstr "16:9"
 
-#: src/qml/PlayerPage.qml:2079
+#: src/qml/PlayerPage.qml:2089
 msgctxt "@item:inmenu aspect ratio"
 msgid "Widescreen for 4:3 Video"
 msgstr "Widescreen for 4:3 Video"
 
-#: src/qml/PlayerPage.qml:2080
+#: src/qml/PlayerPage.qml:2090
 msgctxt "@item:inmenu aspect ratio"
 msgid "Original Size"
 msgstr "Original Size"
 
-#: src/qml/PlayerPage.qml:2086
+#: src/qml/PlayerPage.qml:2096
 msgid "Quality"
 msgstr "Quality"
 
-#: src/qml/PlayerPage.qml:2106
+#: src/qml/PlayerPage.qml:2116
 msgctxt "@title:menu"
 msgid "Chapters"
 msgstr "Chapters"
 
-#: src/qml/PlayerPage.qml:2115
+#: src/qml/PlayerPage.qml:2125
 msgctxt "@item:inmenu chapter, %1 is its start time and %2 its name"
 msgid "%1 — %2"
 msgstr "%1 — %2"
 
-#: src/qml/PlayerPage.qml:2126
+#: src/qml/PlayerPage.qml:2136
 msgid "AV Sync"
 msgstr "AV Sync"
 
-#: src/qml/PlayerPage.qml:2130
+#: src/qml/PlayerPage.qml:2140
 msgid "Audio earlier (−0.1 s)"
 msgstr "Audio earlier (−0.1 s)"
 
-#: src/qml/PlayerPage.qml:2131
+#: src/qml/PlayerPage.qml:2141
 msgid "Audio later (+0.1 s)"
 msgstr "Audio later (+0.1 s)"
 
-#: src/qml/PlayerPage.qml:2132
+#: src/qml/PlayerPage.qml:2142
 msgid "Reset the Audio Delay"
 msgstr "Reset the Audio Delay"
 
-#: src/qml/PlayerPage.qml:2135
+#: src/qml/PlayerPage.qml:2145
 msgid "Subtitles earlier (−0.1 s)"
 msgstr "Subtitles earlier (−0.1 s)"
 
-#: src/qml/PlayerPage.qml:2136
+#: src/qml/PlayerPage.qml:2146
 msgid "Subtitles later (+0.1 s)"
 msgstr "Subtitles later (+0.1 s)"
 
-#: src/qml/PlayerPage.qml:2137
+#: src/qml/PlayerPage.qml:2147
 msgid "Reset the Subtitle Delay"
 msgstr "Reset the Subtitle Delay"
 
-#: src/qml/PlayerPage.qml:2143
+#: src/qml/PlayerPage.qml:2153
 msgctxt "@title:menu"
 msgid "Video Enhancement"
 msgstr "Video Enhancement"
 
-#: src/qml/PlayerPage.qml:2149
+#: src/qml/PlayerPage.qml:2159
 msgctxt "@action:inmenu"
 msgid "Deband"
 msgstr "Deband"
 
-#: src/qml/PlayerPage.qml:2157
+#: src/qml/PlayerPage.qml:2167
 msgctxt "@info:status in a menu"
 msgid "No shader files in the profile’s shaders folder"
 msgstr "No shader files in the profile’s shaders folder"
 
-#: src/qml/PlayerPage.qml:2180
+#: src/qml/PlayerPage.qml:2190
 msgid "Sleep: End of Current Item"
 msgstr "Sleep: End of Current Item"
 
-#: src/qml/PlayerPage.qml:2181
+#: src/qml/PlayerPage.qml:2191
 msgid "Sleep: End of Queue"
 msgstr "Sleep: End of Queue"
 
-#: src/qml/PlayerPage.qml:2182
+#: src/qml/PlayerPage.qml:2192
 msgid "Sleep: %1 min"
 msgstr "Sleep: %1 min"
 
-#: src/qml/PlayerPage.qml:2183
+#: src/qml/PlayerPage.qml:2193
 msgid "Sleep Timer"
 msgstr "Sleep Timer"
 
-#: src/qml/PlayerPage.qml:2193
+#: src/qml/PlayerPage.qml:2203
 msgid "End of Current Item"
 msgstr "End of Current Item"
 
-#: src/qml/PlayerPage.qml:2200
+#: src/qml/PlayerPage.qml:2210
 msgid "End of Queue"
 msgstr "End of Queue"
 
-#: src/qml/PlayerPage.qml:2211
+#: src/qml/PlayerPage.qml:2221
 msgid "%1 minute"
 msgid_plural "%1 minutes"
 msgstr[0] "%1 minute"
 msgstr[1] "%1 minutes"
 
-#: src/qml/PlayerPage.qml:2222
+#: src/qml/PlayerPage.qml:2232
 msgctxt "@action:inmenu"
 msgid "Forget Series Choices"
 msgstr "Forget Series Choices"
 
-#: src/qml/PlayerPage.qml:2236
+#: src/qml/PlayerPage.qml:2246
 msgid "Screenshot"
 msgstr "Screenshot"
 
-#: src/qml/PlayerPage.qml:2248
+#: src/qml/PlayerPage.qml:2258
 msgid "Clip"
 msgstr "Clip"
 
-#: src/qml/PlayerPage.qml:2253
+#: src/qml/PlayerPage.qml:2263
 msgid "Set Start"
 msgstr "Set Start"
 
-#: src/qml/PlayerPage.qml:2259
+#: src/qml/PlayerPage.qml:2269
 msgid "Set End"
 msgstr "Set End"
 
-#: src/qml/PlayerPage.qml:2265
+#: src/qml/PlayerPage.qml:2275
 msgid "Loop the Marked Part"
 msgstr "Loop the Marked Part"
 
-#: src/qml/PlayerPage.qml:2293
+#: src/qml/PlayerPage.qml:2303
 msgid "Save Video Clip…"
 msgstr "Save Video Clip…"
 
-#: src/qml/PlayerPage.qml:2302
+#: src/qml/PlayerPage.qml:2312
 msgid "Save GIF…"
 msgstr "Save GIF…"
 
-#: src/qml/PlayerPage.qml:2312
+#: src/qml/PlayerPage.qml:2322
 msgid "Clear Clip"
 msgstr "Clear Clip"
 
-#: src/qml/PlayerPage.qml:2319
+#: src/qml/PlayerPage.qml:2329
 msgctxt "@action:inmenu"
 msgid "Playback Info"
 msgstr "Playback Info"
 
-#: src/qml/PlayerPage.qml:2329
+#: src/qml/PlayerPage.qml:2339
 msgctxt "@action:inmenu"
 msgid "Keep Controls Visible"
 msgstr "Keep Controls Visible"
@@ -5159,24 +5164,24 @@ msgctxt "@action:button stops playback and closes the mini player"
 msgid "Close Mini Player"
 msgstr "Close Mini Player"
 
-#: src/qml/PictureInPictureWindow.qml:246
+#: src/qml/PictureInPictureWindow.qml:214
 msgctxt ""
 "@action:button gives the video back to the full player, which plays on"
 msgid "Back to Player"
 msgstr "Back to Player"
 
-#: src/qml/PictureInPictureWindow.qml:257
+#: src/qml/PictureInPictureWindow.qml:225
 msgctxt ""
 "@action:button stops the playback and closes the picture-in-picture window"
 msgid "Stop Playback and Close"
 msgstr "Stop Playback and Close"
 
-#: src/qml/PictureInPictureWindow.qml:370
+#: src/qml/PictureInPictureWindow.qml:338
 msgctxt "@info:status elapsed and total time of the video"
 msgid "%1 / %2"
 msgstr "%1 / %2"
 
-#: src/qml/PictureInPictureWindow.qml:373
+#: src/qml/PictureInPictureWindow.qml:341
 msgctxt "@info accessible name of the elapsed and total time"
 msgid "%1 of %2"
 msgstr "%1 of %2"
@@ -6437,25 +6442,33 @@ msgstr ""
 "Also when another Jellyfin client starts the playback. Not while casting"
 
 #: src/qml/SettingRow.qml:57
+msgid ""
+"In the full player. A double click toggles full screen whether this is on or "
+"off"
+msgstr ""
+"In the full player. A double click toggles full screen whether this is on or "
+"off"
+
+#: src/qml/SettingRow.qml:59
 msgid "Items added within the last 7 days are marked New until they are played"
 msgstr ""
 "Items added within the last 7 days are marked New until they are played"
 
-#: src/qml/SettingRow.qml:59
+#: src/qml/SettingRow.qml:61
 msgid "On for this run: Kinefin was started with --ignore-certificate-errors"
 msgstr "On for this run: Kinefin was started with --ignore-certificate-errors"
 
-#: src/qml/SettingRow.qml:60
+#: src/qml/SettingRow.qml:62
 msgid ""
 "Accepts invalid server certificates. Unsafe on networks you do not trust"
 msgstr ""
 "Accepts invalid server certificates. Unsafe on networks you do not trust"
 
-#: src/qml/SettingRow.qml:62
+#: src/qml/SettingRow.qml:64
 msgid "Writes a .nfo and a poster next to each exported file"
 msgstr "Writes a .nfo and a poster next to each exported file"
 
-#: src/qml/SettingRow.qml:64
+#: src/qml/SettingRow.qml:66
 msgid ""
 "Quiet dialogue louder and loud scenes quieter. Audio passthrough is off "
 "while it is on"
@@ -6463,11 +6476,11 @@ msgstr ""
 "Quiet dialogue louder and loud scenes quieter. Audio passthrough is off "
 "while it is on"
 
-#: src/qml/SettingRow.qml:66
+#: src/qml/SettingRow.qml:68
 msgid "Disabled until a persistent folder is granted on this system"
 msgstr "Disabled until a persistent folder is granted on this system"
 
-#: src/qml/SettingRow.qml:82
+#: src/qml/SettingRow.qml:84
 msgid "Takes effect the next time Kinefin starts"
 msgstr "Takes effect the next time Kinefin starts"
 

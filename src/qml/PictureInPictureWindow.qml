@@ -157,35 +157,17 @@ Controls.ApplicationWindow {
             id: slot
             objectName: "pictureInPictureVideoSlot"
             anchors.fill: parent
-            // As in the full player: a click pauses or resumes after a short wait, so a double click, which returns to the full player, never pauses; a slower double click puts the pause back as the click before it changed it
+            // A click never pauses, as on the mini player: the button of the panel and Space do; a double click returns to the full player, and a touch tap only shows the controls
             TapHandler {
                 id: videoTap
                 objectName: "pictureInPictureTap"
-                // Whether the last click of this run paused or resumed: the double click undoes it
-                property bool toggledPause: false
                 onTapped: (eventPoint, button) => {
-                    // A touch tap only shows the controls, as on the mini player
-                    if (eventPoint.device.type === PointerDevice.TouchScreen) {
+                    if (eventPoint.device.type === PointerDevice.TouchScreen)
                         pip.reveal();
-                        return;
-                    }
-                    // Only the first click of a run pauses: the second is a double click
-                    if (tapCount > 1)
-                        return;
-                    videoTap.toggledPause = false;
-                    if (pip.player?.active && !pip.player.loading)
-                        clickPauseTimer.restart();
                 }
                 onDoubleTapped: (eventPoint, button) => {
-                    if (eventPoint.device.type === PointerDevice.TouchScreen)
-                        return;
-                    if (clickPauseTimer.running) {
-                        clickPauseTimer.stop();
-                    } else if (videoTap.toggledPause) {
-                        pip.shell.playerAction("playpause");
-                        videoTap.toggledPause = false;
-                    }
-                    pip.returnToPlayer();
+                    if (eventPoint.device.type !== PointerDevice.TouchScreen)
+                        pip.returnToPlayer();
                 }
             }
             // A drag on the video moves the window; a click stays a click
@@ -193,22 +175,8 @@ Controls.ApplicationWindow {
                 objectName: "pictureInPictureMove"
                 target: null
                 onActiveChanged: {
-                    if (active) {
-                        clickPauseTimer.stop();
+                    if (active)
                         pip.startSystemMove();
-                    }
-                }
-            }
-            // The full player's wait: shorter than Plasma's double-click interval (400 ms), long enough for a usual double click
-            Timer {
-                id: clickPauseTimer
-                objectName: "pictureInPictureClickPauseTimer"
-                interval: 250
-                onTriggered: {
-                    if (!pip.player?.active || pip.player.loading)
-                        return;
-                    pip.shell.playerAction("playpause");
-                    videoTap.toggledPause = true;
                 }
             }
         }

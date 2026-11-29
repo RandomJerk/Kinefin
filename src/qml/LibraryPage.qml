@@ -557,16 +557,43 @@ Kirigami.Page {
                 text: i18np("%1 episode", "%1 episodes", page.subtabs.episodeCount)
             }
 
-            // At the right end, apart from the controls of the view, and never in the toolbar's overflow menu
+            // At the right end, apart from the controls of the view, and never in the toolbar's overflow menu. A narrowing window takes its label first, before the toolbar's: it keeps it only while every action of the toolbar has its own too. The toolbar and the button share the width the row leaves them, whatever the button shows, so the choice never swings back
             Controls.ToolButton {
+                id: returnToTopButton
                 objectName: "returnToTopButton"
                 flat: false
+                // Apart from the controls of the view also once the toolbar folds into its menu
+                Layout.leftMargin: Kirigami.Units.largeSpacing
                 visible: page.listModel !== null
                 action: returnToTopAction
-                display: page.wideShell ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
+                // Worked out after each layout pass, not bound: the button's own width is part of the sum
+                property bool labelFits: true
+                function updateLabelFits() {
+                    labelFits = toolbar.width + width >= toolbar.maximumContentWidth + labelledReturnToTop.implicitWidth - 0.5;
+                }
+                onWidthChanged: Qt.callLater(updateLabelFits)
+                Connections {
+                    target: toolbar
+                    function onWidthChanged() { Qt.callLater(returnToTopButton.updateLabelFits); }
+                    function onMaximumContentWidthChanged() { Qt.callLater(returnToTopButton.updateLabelFits); }
+                }
+                Connections {
+                    target: labelledReturnToTop
+                    function onImplicitWidthChanged() { Qt.callLater(returnToTopButton.updateLabelFits); }
+                }
+                display: page.wideShell && labelFits ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
                 Controls.ToolTip.text: text
                 Controls.ToolTip.visible: (hovered || visualFocus) && display === Controls.AbstractButton.IconOnly
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+            }
+            // The button with its label, never shown: only the style can say how wide that is
+            Controls.ToolButton {
+                id: labelledReturnToTop
+                visible: false
+                flat: false
+                text: returnToTopAction.text
+                icon.name: returnToTopAction.icon.name
+                display: Controls.AbstractButton.TextBesideIcon
             }
         }
 
