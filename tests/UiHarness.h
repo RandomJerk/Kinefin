@@ -876,7 +876,7 @@ struct Ui {
     }
 
     // The drawer of a Compact window: opened with the button floating in the top corner, closed on a choice
-    // The offscreen platform's pointer rests at (10, 10), on the rail's Search entry or the corner button, whose tooltip opens after its delay: it counts as an open popup for a remote Back and takes the press meant for the button. The pointer leaves the window, as a user's hand on a remote does
+    // The offscreen platform's pointer rests at (10, 10), on the Search entry of the compact rail or the corner button, whose tooltip opens after its delay: it counts as an open popup for a remote Back and takes the press meant for the button. The pointer leaves the window, as a user's hand on a remote does
     bool pointerLeaves()
     {
         QEvent leave(QEvent::Leave);

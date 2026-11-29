@@ -3984,12 +3984,22 @@ class TestUiPlayer : public UiTestCase {
         QVERIFY(page->property("playbackInfoShown").toBool());
         press(Qt::Key_I, Qt::ShiftModifier);
         QVERIFY(!page->property("playbackInfoShown").toBool());
-        // A file on this device has no Playback Info: the key leaves it alone
+        // A file on this device has Playback Info too
         stub.localPlayback = true;
         Q_EMIT stub.changed();
         press(Qt::Key_I, Qt::ShiftModifier);
         QVERIFY(stub.calls.isEmpty());
+        QVERIFY(page->property("playbackInfoShown").toBool());
+        press(Qt::Key_I, Qt::ShiftModifier);
         QVERIFY(!page->property("playbackInfoShown").toBool());
+        // and the entry of More Actions
+        QObject *menu = ui.popup(QStringLiteral("playerMoreMenu"));
+        QVERIFY(menu && QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QObject *entry = menu->findChild<QObject *>(QStringLiteral("playerPlaybackInfoItem"));
+        QVERIFY(entry && entry->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
     }
 
     // Z and X step the subtitle delay, Shift in half seconds, Ctrl+- and Ctrl++ the audio delay and Ctrl+0 clears it; each says the new value over the picture, the limits are ten seconds, and a renderer takes none of it

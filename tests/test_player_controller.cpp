@@ -2644,6 +2644,40 @@ class TestPlayerController : public QObject {
         QVERIFY(chain.server.reportLog.isEmpty());
     }
 
+    // Playback Info of a local file comes from what mpv reads in it, with no server source and nothing of a transcode
+    void aLocalFileHasPlaybackInfoFromTheFile()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        const QString clip = QUrl(TestWav::writeWavClip(chain.dir, 4)).toLocalFile();
+        QVERIFY(!clip.isEmpty());
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        QVERIFY(chain.controller.playLocalFile(clip, kMovie, QStringLiteral("Local Movie"), {}));
+        QTRY_COMPARE(chain.controller.playbackInfo().value(QStringLiteral("playMethod")).toString(),
+                     QStringLiteral("Local"));
+        const QVariantMap info = chain.controller.playbackInfo();
+        QCOMPARE(info.value(QStringLiteral("container")).toString(), QStringLiteral("wav"));
+        QCOMPARE(info.value(QStringLiteral("sizeBytes")).toLongLong(), QFileInfo(clip).size());
+        QCOMPARE(info.value(QStringLiteral("audioCodec")).toString(), QStringLiteral("pcm_s16le"));
+        QVERIFY(info.value(QStringLiteral("audioChannels")).toInt() > 0);
+        QVERIFY(info.value(QStringLiteral("audioSampleRate")).toInt() > 0);
+        for (const char *key :
+             {"streamType", "protocol", "transcodeReasons", "targetAudioCodec", "videoCodec"})
+            QVERIFY2(!info.contains(QLatin1String(key)), key);
+        // Another local file in its place gives its own facts, never the previous file's
+        const QString next = QUrl(TestWav::writeWavClip(chain.dir, 6)).toLocalFile();
+        QVERIFY(QFileInfo(next).size() != QFileInfo(clip).size());
+        QVERIFY(chain.controller.playLocalFile(next, kMovie, QStringLiteral("Next Movie"), {}));
+        QVERIFY(chain.controller.playbackInfo().value(QStringLiteral("sizeBytes")).toLongLong()
+                != QFileInfo(clip).size());
+        QTRY_COMPARE(
+            chain.controller.playbackInfo().value(QStringLiteral("sizeBytes")).toLongLong(),
+            QFileInfo(next).size());
+        QCOMPARE(chain.server.playbackInfoRequests, 0);
+        chain.controller.stop();
+        QTRY_VERIFY(chain.controller.playbackInfo().isEmpty());
+    }
+
     // A download's own chapters and subtitle files come with it; a file outside its `subs` folder, a link or another extension is not loaded
     void aLocalFileCarriesItsChaptersAndSubtitles()
     {

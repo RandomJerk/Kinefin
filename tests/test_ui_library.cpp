@@ -2240,6 +2240,66 @@ class TestUiLibrary : public UiTestCase {
         }
     }
 
+    // The divider between the sub-tab buttons and Filters… stands as far from the button before it as from the one after it, on Movies and on Shows
+    void theToolbarDividerHasTheSameGapOnBothSides()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.opensWindowOfWidth(1200));
+        QVERIFY(buildState(ui, QStringLiteral("library")));
+        // What the eye sees: the drawn line of the separator and the frames of the buttons
+        const auto drawn = [](QQuickItem *item) {
+            auto *shown =
+                item->property(item->inherits("QQuickToolSeparator") ? "contentItem" : "background")
+                    .value<QQuickItem *>();
+            if (!shown || !shown->isVisible() || shown->width() <= 0)
+                shown = item;
+            return shown->mapRectToScene(QRectF(0, 0, shown->width(), shown->height()));
+        };
+        const auto dividerProblem = [&]() -> QString {
+            QQuickItem *bar = ui.item(QStringLiteral("libraryToolbar"));
+            QQuickItem *filters = toolbarButton(ui, QStringLiteral("filtersAction"));
+            if (!bar || !filters)
+                return QStringLiteral("no toolbar or no Filters… button");
+            QQuickItem *divider = nullptr;
+            QList<QQuickItem *> buttons;
+            for (QQuickItem *item : allItems(bar)) {
+                if (!item->isVisible() || item->width() <= 0 || item->height() <= 0)
+                    continue;
+                if (item->inherits("QQuickToolSeparator"))
+                    divider = item;
+                else if (item->inherits("QQuickAbstractButton") && item != filters)
+                    buttons.append(item);
+            }
+            if (!divider)
+                return QStringLiteral("no divider");
+            const QRectF line = drawn(divider);
+            qreal before = -1;
+            for (QQuickItem *button : std::as_const(buttons)) {
+                const QRectF frame = drawn(button);
+                if (frame.right() <= line.left() + 0.5)
+                    before = std::max(before, frame.right());
+            }
+            if (before < 0)
+                return QStringLiteral("no button before the divider");
+            const qreal left = line.left() - before;
+            const qreal right = drawn(filters).left() - line.right();
+            if (std::abs(left - right) > 1)
+                return QStringLiteral("gap before the divider %1, after it %2")
+                    .arg(left)
+                    .arg(right);
+            return {};
+        };
+        QTRY_VERIFY(subtabButton(ui, QStringLiteral("collections")) != nullptr);
+        settleToolbar(ui);
+        QTRY_VERIFY2(dividerProblem().isEmpty(), qPrintable(dividerProblem()));
+        QVERIFY(ui.clickTab(QStringLiteral("Shows")));
+        QTRY_COMPARE(ui.rootTab(), QStringLiteral("tvshows"));
+        QTRY_VERIFY(toolbarButton(ui, QStringLiteral("filtersAction")) != nullptr);
+        settleToolbar(ui);
+        QTRY_VERIFY2(dividerProblem().isEmpty(), qPrintable(dividerProblem()));
+    }
+
     void aSubtabEntryTogglesBackToTheMainList()
     {
         Ui ui(m_home->path());

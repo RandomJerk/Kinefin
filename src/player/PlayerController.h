@@ -430,7 +430,7 @@ class PlayerController final : public QObject {
     // The next episodes of this series start from the settings again; this one keeps what it plays with
     Q_INVOKABLE void forgetSeriesChoices();
     // What the Playback Info overlay shows, from the negotiated source and the facts the engine cached from mpv (no network, no mpv call); a key is present only when its value is known. Never holds the URL or the token
-    // - `playMethod`: DirectPlay or Transcode
+    // - `playMethod`: DirectPlay, Transcode or Local (a file of this device: its container is the file's extension, its tracks come from mpv's track list, read with the tracks, and `colorPrimaries` and `colorTransfer` from mpv's video-params, with mpv's names)
     // - `streamType`, `protocol`: File, HLS or the container extension; http or https
     // - `videoWidth`, `videoHeight`, `droppedFrames`, `decoderDroppedFrames`, `hwdec`: mpv's dwidth, dheight, frame-drop-count, decoder-frame-drop-count and hwdec-current
     // - `targetVideoCodec`, `targetAudioCodec`, `transcodeReasons` (a list of the server's enum names): of a transcode
@@ -769,6 +769,9 @@ class PlayerController final : public QObject {
     // The audio and subtitle tracks of the file in mpv's order, with their language and forced flag
     QList<TrackFact> m_audioFacts;
     QList<TrackFact> m_subtitleFacts;
+    // What Playback Info shows of a local file, built with the track list from the file and mpv's tracks: the server has no source for it
+    QVariantMap m_localMediaFacts;
+    QVariantMap localMediaFacts(const QVariantList &tracks) const;
     // The aspect of the video as last read from mpv's dwidth and dheight, zero when unknown
     qreal m_videoAspect = 0;
     bool m_videoAspectPending = false;

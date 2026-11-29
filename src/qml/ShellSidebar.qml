@@ -375,10 +375,11 @@ Item {
             text: tab.text
         }
 
-        // The rail may elide a long label; the drawer shows it whole. The text can hold server text (a group name): plain. It follows the pointer and the keyboard focus (the avatar has no label, and a count or the group's state is said only here), and stands beside the entry so that it never covers the next one
+        // The rail shows the tooltip only where it hides something: the name of an entry without a label (the compact rail, the avatar), a label cut short, a count or the group's state; elsewhere the label is enough (the accessible name keeps the longer one), and the drawer shows it all. The text can hold server text (a group name): plain. It follows the pointer and the keyboard focus, and stands beside the entry so that it never covers the next one
+        readonly property bool railTipNeeded: compact || text.length === 0 || entryText.truncated || badgeCount > 0 || stateText.length > 0
         PlainToolTip {
             text: tab.entryLabel
-            visible: !tab.labelled && (tab.hovered || tab.visualFocus || tab.held) && !tab.opened
+            visible: !tab.labelled && tab.railTipNeeded && (tab.hovered || tab.visualFocus || tab.held) && !tab.opened
             x: tab.mirrored ? -width - Kirigami.Units.smallSpacing : tab.width + Kirigami.Units.smallSpacing
             y: Math.round((tab.height - height) / 2)
         }
@@ -461,6 +462,7 @@ Item {
                 Layout.fillWidth: true
 
                 QQC2.Label {
+                    id: entryText
                     objectName: tab.labelObjectName
                     text: tab.text
                     color: tab.foreground

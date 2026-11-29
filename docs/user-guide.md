@@ -491,7 +491,7 @@ To have the player open in full screen, also when another Jellyfin client starts
 
 The Audio menu ends with **Night Mode**, which raises quiet dialogue and lowers loud scenes. It is the same switch as in **Settings**, **Audio**.
 
-**Playback Info**, also in **More Actions**, opens a panel over the video with the play method, stream sizes, hardware decoding, whether HDR output is on (see [HDR video](#hdr-video)), dropped frames and the reasons for a transcode.
+**Playback Info**, also in **More Actions**, opens a panel over the video with the play method, stream sizes, hardware decoding, whether HDR output is on (see [HDR video](#hdr-video)), dropped frames and the reasons for a transcode. For a downloaded file it shows the file's container and size and the codecs of its tracks as mpv reads them.
 
 ### Audio and subtitle tracks
 
@@ -602,7 +602,7 @@ In a group the player waits for the others, and notifications name members who j
 
 Closing the player stops following the group but keeps you in it. **Follow Again** in the dialog catches up. A lost connection joins the group again.
 
-While you are in a group, **SyncPlay** opens the group's menu instead of the dialog. The entry's tooltip says the group's name and how many people are in it, **Not following** when the playback is not in step with the group (the icon dims) and **Waiting for others** when the group waits for someone (a dot appears on the icon); in the drawer the row shows the state under its label. The menu lists the group and its members, up to ten, and has **Stop Following** or **Follow Again**, **Leave Group** and **SyncPlay…**, which opens the dialog.
+While you are in a group, **SyncPlay** opens the group's menu instead of the dialog. When the playback is not in step with the group the icon dims and the entry's tooltip says **Not following**; when the group waits for someone a dot appears on the icon and the tooltip says **Waiting for others**. That tooltip also gives the group's name and how many people are in it, and the compact rail shows it at any time. In the drawer the row shows the state under its label. The menu lists the group and its members, up to ten, and has **Stop Following** or **Follow Again**, **Leave Group** and **SyncPlay…**, which opens the dialog.
 
 ### Control other sessions
 

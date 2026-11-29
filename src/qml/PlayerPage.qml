@@ -316,11 +316,11 @@ Kirigami.Page {
             return;
         case Qt.Key_M: page.playerAction("togglemute"); break;
         case Qt.Key_F: page.playerAction("togglefullscreen"); break;
-        // Shift+I shows or hides Playback Info (the entry of More Actions has none for a local file either); I alone marks the clip start
+        // Shift+I shows or hides Playback Info; I alone marks the clip start
         case Qt.Key_I:
             if (!(event.modifiers & Qt.ShiftModifier))
                 page.player.markClipStart();
-            else if (!page.player.localPlayback)
+            else
                 page.playbackInfoShown = !page.playbackInfoShown;
             break;
         case Qt.Key_O: page.player.markClipEnd(); break;
@@ -2318,7 +2318,6 @@ Kirigami.Page {
             objectName: moreRoot.namePrefix + "PlaybackInfoItem"
             text: i18nc("@action:inmenu", "Playback Info")
             icon.name: "dialog-information"
-            visible: !page.player.localPlayback
             checkable: true
             checked: page.playbackInfoShown
             onTriggered: page.playbackInfoShown = !page.playbackInfoShown

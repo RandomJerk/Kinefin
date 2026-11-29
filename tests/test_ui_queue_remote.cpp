@@ -130,7 +130,7 @@ class TestUiQueueRemote : public UiTestCase {
         QVERIFY(!failed->isVisible());
     }
 
-    // The rail's SyncPlay entry opens the dialog; while a group is joined it opens the group's menu with the quick actions of the dialog, and its tooltip and accessible name say who is in it, whether the playback keeps in step and whether the group waits
+    // The rail's SyncPlay entry opens the dialog; while a group is joined it opens the group's menu with the quick actions of the dialog, and its accessible name, and its tooltip while the playback is out of step or the group waits, say who is in it, whether the playback keeps in step and whether the group waits
     void theRailShowsTheJoinedSyncPlayGroupAndItsQuickActions()
     {
         Ui ui(m_home->path());

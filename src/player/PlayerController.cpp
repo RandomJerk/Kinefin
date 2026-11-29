@@ -1233,6 +1233,7 @@ bool PlayerController::startItem(const QString &id, qint64 resumeTicks, bool gro
     m_audioTracks.clear();
     m_subtitleTracks.clear();
     m_audioFacts.clear();
+    m_localMediaFacts.clear();
     m_subtitleFacts.clear();
     m_selectedAudioIndex.reset();
     m_selectedSubtitleIndex.reset();
@@ -1391,6 +1392,8 @@ bool PlayerController::playLocalFile(const QString &path, const QString &itemId,
     finishScreenshot(false);
     dropClipMarks();
     m_localSourcePath = path;
+    // What Playback Info knew is the previous item's
+    m_localMediaFacts.clear();
     m_pendingLocal.path = path;
     m_pendingLocal.itemId = itemId;
     m_pendingLocal.title = title.left(512);
@@ -1501,6 +1504,7 @@ bool PlayerController::openLocal()
     m_audioTracks.clear();
     m_subtitleTracks.clear();
     m_audioFacts.clear();
+    m_localMediaFacts.clear();
     m_subtitleFacts.clear();
     Q_EMIT tracksChanged();
     m_mpvSettings.apply();
@@ -2688,6 +2692,7 @@ void PlayerController::clearCurrent()
     setSegments({});
     resetForNextItem();
     m_source = PlaybackSource{};
+    m_localMediaFacts.clear();
     resetVideoIsHdr();
     m_keptRate.reset();
     m_mpvSettings.setAspectOverride({});
@@ -3062,6 +3067,20 @@ void PlayerController::setNightMode(bool enabled)
 QVariantMap PlayerController::playbackInfo() const
 {
     QVariantMap info;
+    if (m_localPlayback) {
+        // Nothing until mpv has listed the file's tracks
+        if (m_localMediaFacts.isEmpty())
+            return info;
+        info = m_localMediaFacts;
+        info.insert(QStringLiteral("playMethod"), QStringLiteral("Local"));
+        const HdrVideoFacts colours = m_engine.hdrVideoFacts();
+        if (!colours.primaries.isEmpty())
+            info.insert(QStringLiteral("colorPrimaries"), colours.primaries);
+        if (!colours.gamma.isEmpty())
+            info.insert(QStringLiteral("colorTransfer"), colours.gamma);
+        info.insert(m_engine.videoFacts());
+        return info;
+    }
     if (m_source.itemId.isEmpty() || m_source.itemId != m_itemId)
         return info;
     const PlaybackMediaInfo &media = m_source.media;
@@ -3128,6 +3147,45 @@ QString PlayerController::timeText(qint64 ticks) const
     return playbackTimeText(ticks, durationTicks() >= 3600 * TicksPerSecond);
 }
 
+QVariantMap PlayerController::localMediaFacts(const QVariantList &tracks) const
+{
+    QVariantMap facts;
+    // The strings come from the file, so they are capped like the engine's facts
+    const auto put = [&facts](const char *key, const QVariant &value) {
+        const bool text = value.typeId() == QMetaType::QString;
+        if (text ? !value.toString().isEmpty() : value.toDouble() > 0)
+            facts.insert(QString::fromLatin1(key),
+                         text ? QVariant(value.toString().left(64)) : value);
+    };
+    // An empty list has not arrived yet
+    if (tracks.isEmpty())
+        return facts;
+    // The download is named after its container, as the server names a source's (mpv's file-format lists the demuxer's names instead)
+    put("container", QFileInfo(m_localSourcePath).suffix().toLower());
+    // Read from the disk once per file: the tracks are read again every few seconds
+    const qint64 known = m_localMediaFacts.value(QStringLiteral("sizeBytes")).toLongLong();
+    put("sizeBytes", known > 0 ? known : QFileInfo(m_localSourcePath).size());
+    for (const QVariant &entry : tracks) {
+        const QVariantMap track = entry.toMap();
+        if (!track.value(QStringLiteral("selected")).toBool())
+            continue;
+        const QString type = track.value(QStringLiteral("type")).toString();
+        if (type == QLatin1String("video") && !facts.contains(QStringLiteral("videoCodec"))) {
+            put("videoCodec", track.value(QStringLiteral("codec")).toString());
+            put("videoProfile", track.value(QStringLiteral("codec-profile")).toString());
+            put("videoBitrate", track.value(QStringLiteral("demux-bitrate")).toLongLong());
+            put("videoFps", track.value(QStringLiteral("demux-fps")).toDouble());
+        } else if (type == QLatin1String("audio")
+                   && !facts.contains(QStringLiteral("audioCodec"))) {
+            put("audioCodec", track.value(QStringLiteral("codec")).toString());
+            put("audioChannels", track.value(QStringLiteral("demux-channel-count")).toInt());
+            put("audioBitrate", track.value(QStringLiteral("demux-bitrate")).toLongLong());
+            put("audioSampleRate", track.value(QStringLiteral("demux-samplerate")).toInt());
+        }
+    }
+    return facts;
+}
+
 void PlayerController::refreshTracks()
 {
     if (!m_engine.isInitialized() || m_session.state() == PlaybackSession::State::Idle)
@@ -3143,6 +3201,9 @@ void PlayerController::refreshTracks()
     m_selectedSubtitleId = 0;
     m_secondarySubtitleId = 0;
     m_addedSubtitleTracks.clear();
+    // A local file waiting for the previous item to end would get that item's tracks
+    m_localMediaFacts =
+        m_localPlayback && !m_pendingLocal.pending ? localMediaFacts(tracks) : QVariantMap();
     QString selectedFile;
     for (const QVariant &entry : tracks) {
         const QVariantMap map = entry.toMap();

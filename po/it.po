@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: kinefin 0\n"
 "Report-Msgid-Bugs-To: https://github.com/the-beper/Kinefin/issues\n"
-"POT-Creation-Date: 2026-11-28 16:39+0000\n"
+"POT-Creation-Date: 2026-11-29 00:37+0000\n"
 "PO-Revision-Date: 2026-11-07 00:00+0000\n"
 "Last-Translator: the-beper\n"
 "Language-Team: Italian\n"
@@ -227,7 +227,7 @@ msgstr "Google Cast"
 #: src/qml/ResumeItemsPage.qml:150 src/qml/ResumeItemsPage.qml:157
 #: src/qml/SearchPopup.qml:351 src/qml/SearchPopup.qml:358
 #: src/qml/GenreRailsView.qml:226 src/qml/GenreRailsView.qml:233
-#: src/qml/ItemRowGrid.qml:78 src/qml/ItemRowGrid.qml:85 src/qml/Main.qml:1117
+#: src/qml/ItemRowGrid.qml:78 src/qml/ItemRowGrid.qml:85 src/qml/Main.qml:1120
 #: src/qml/MediaListRow.qml:31 src/qml/FavoriteCard.qml:17
 #: src/qml/FavoriteCard.qml:26
 msgctxt "episode label and episode title"
@@ -246,40 +246,40 @@ msgstr "Impossibile scaricare i sottotitoli."
 msgid "The video could not be opened. Try again."
 msgstr "Impossibile aprire il video. Riprova."
 
-#: src/player/PlayerController.cpp:1514
+#: src/player/PlayerController.cpp:1516
 msgid "The downloaded file could not be opened."
 msgstr "Impossibile aprire il file scaricato."
 
-#: src/player/PlayerController.cpp:1590 src/player/PlayerController.cpp:2033
+#: src/player/PlayerController.cpp:1592 src/player/PlayerController.cpp:2035
 msgid "The device is no longer available: search for it again from Cast."
 msgstr "Il dispositivo non è più disponibile: cercalo di nuovo da Cast."
 
-#: src/player/PlayerController.cpp:1598 src/player/PlayerController.cpp:1641
+#: src/player/PlayerController.cpp:1600 src/player/PlayerController.cpp:1643
 msgid "Unable to request playback from the server."
 msgstr "Impossibile richiedere la riproduzione al server."
 
-#: src/player/PlayerController.cpp:1750
+#: src/player/PlayerController.cpp:1752
 msgctxt "@item:inmenu maximum bit rate in Mbit/s"
 msgid "%1 Mbps"
 msgstr "%1 Mbps"
 
-#: src/player/PlayerController.cpp:1753
+#: src/player/PlayerController.cpp:1755
 msgid "Automatic"
 msgstr "Automatica"
 
-#: src/player/PlayerController.cpp:1756
+#: src/player/PlayerController.cpp:1758
 msgctxt "@item:inmenu automatic quality lowered on a slow connection"
 msgid "Automatic (%1 Mbps)"
 msgstr "Automatica (%1 Mbps)"
 
-#: src/player/PlayerController.cpp:1808
+#: src/player/PlayerController.cpp:1810
 msgid ""
 "The selected quality could not be opened. Try again at the previous quality."
 msgstr ""
 "Impossibile aprire il video alla qualità selezionata. Riprova con la qualità "
 "precedente."
 
-#: src/player/PlayerController.cpp:1809
+#: src/player/PlayerController.cpp:1811
 msgid ""
 "The lower quality stream could not be opened. Try again at the previous "
 "quality."
@@ -287,15 +287,15 @@ msgstr ""
 "Non è stato possibile aprire lo stream a qualità inferiore. Riprova con la "
 "qualità precedente."
 
-#: src/player/PlayerController.cpp:1978
+#: src/player/PlayerController.cpp:1980
 msgid "External subtitle %1"
 msgstr "Sottotitolo esterno %1"
 
-#: src/player/PlayerController.cpp:1985
+#: src/player/PlayerController.cpp:1987
 msgid "The selected media source could not be opened."
 msgstr "Impossibile aprire la sorgente multimediale selezionata."
 
-#: src/player/PlayerController.cpp:2043
+#: src/player/PlayerController.cpp:2045
 msgid ""
 "The server's stream link would give the device your sign-in, so it was not "
 "sent."
@@ -303,25 +303,25 @@ msgstr ""
 "Il collegamento allo stream del server darebbe al dispositivo i tuoi dati di "
 "accesso, quindi non è stato inviato."
 
-#: src/player/PlayerController.cpp:2050
+#: src/player/PlayerController.cpp:2052
 msgctxt "@info %1 is a device name"
 msgid "%1 cannot play this kind of video: play it on this computer instead."
 msgstr ""
 "%1 non può riprodurre questo tipo di video: riproducilo invece su questo "
 "computer."
 
-#: src/player/PlayerController.cpp:2074
+#: src/player/PlayerController.cpp:2076
 msgid "The playback session could not be opened."
 msgstr "Impossibile aprire la sessione di riproduzione."
 
-#: src/player/PlayerController.cpp:2095 src/player/PlayerController.cpp:2194
+#: src/player/PlayerController.cpp:2097 src/player/PlayerController.cpp:2196
 msgctxt "@info %1 is a device name"
 msgid "%1 could not play this video: check that it can reach the server."
 msgstr ""
 "%1 non è riuscito a riprodurre questo video: verifica che possa raggiungere "
 "il server."
 
-#: src/player/PlayerController.cpp:2199
+#: src/player/PlayerController.cpp:2201
 msgctxt "@info %1 is a device name"
 msgid ""
 "Kinefin could not verify that %1 is a Google Cast device, so nothing was "
@@ -331,7 +331,7 @@ msgstr ""
 "quindi non gli è stato inviato nulla: riproduci su questo computer o scegli "
 "un altro dispositivo."
 
-#: src/player/PlayerController.cpp:2205
+#: src/player/PlayerController.cpp:2207
 msgctxt "@info %1 is a device name"
 msgid ""
 "%1 stopped responding: check that it is turned on and connected to this "
@@ -339,7 +339,7 @@ msgid ""
 msgstr ""
 "%1 non risponde più: verifica che sia acceso e collegato a questa rete."
 
-#: src/player/PlayerController.cpp:2210
+#: src/player/PlayerController.cpp:2212
 msgid ""
 "The server does not let other devices play its videos without a sign-in, so "
 "this video cannot be cast."
@@ -347,109 +347,109 @@ msgstr ""
 "Il server non consente ad altri dispositivi di riprodurre i suoi video senza "
 "accesso, quindi questo video non può essere trasmesso."
 
-#: src/player/PlayerController.cpp:2314
+#: src/player/PlayerController.cpp:2316
 msgctxt "@item a chapter the server gives no name"
 msgid "Chapter %1"
 msgstr "Capitolo %1"
 
-#: src/player/PlayerController.cpp:3158
+#: src/player/PlayerController.cpp:3211
 msgid "Audio track %1"
 msgstr "Traccia audio %1"
 
-#: src/player/PlayerController.cpp:3159
+#: src/player/PlayerController.cpp:3212
 msgid "Subtitle %1"
 msgstr "Sottotitolo %1"
 
-#: src/player/PlayerController.cpp:3603
+#: src/player/PlayerController.cpp:3656
 msgid "Clips cannot be saved from HDR video"
 msgstr "Impossibile salvare clip da video HDR"
 
-#: src/player/PlayerController.cpp:3605
+#: src/player/PlayerController.cpp:3658
 msgid "The start of the clip is no longer buffered"
 msgstr "L'inizio della clip non è più in cache"
 
-#: src/player/PlayerController.cpp:3617 src/player/PlayerController.cpp:3638
+#: src/player/PlayerController.cpp:3670 src/player/PlayerController.cpp:3691
 msgid "Set a start and an end"
 msgstr "Imposta un inizio e una fine"
 
-#: src/player/PlayerController.cpp:3622 src/player/PlayerController.cpp:3670
+#: src/player/PlayerController.cpp:3675 src/player/PlayerController.cpp:3723
 msgid "A GIF lasts at most 15 seconds"
 msgstr "Una GIF dura al massimo 15 secondi"
 
-#: src/player/PlayerController.cpp:3623 src/player/PlayerController.cpp:3668
+#: src/player/PlayerController.cpp:3676 src/player/PlayerController.cpp:3721
 msgid "A video clip lasts at most 60 seconds"
 msgstr "Una clip video dura al massimo 60 secondi"
 
-#: src/player/PlayerController.cpp:3629 src/player/PlayerController.cpp:3659
+#: src/player/PlayerController.cpp:3682 src/player/PlayerController.cpp:3712
 msgid "No usable video encoder"
 msgstr "Nessun encoder video utilizzabile"
 
-#: src/player/PlayerController.cpp:3640
+#: src/player/PlayerController.cpp:3693
 msgid "End at %1; set a start"
 msgstr "Fine a %1; imposta un inizio"
 
-#: src/player/PlayerController.cpp:3642
+#: src/player/PlayerController.cpp:3695
 msgid "Start at %1; set an end"
 msgstr "Inizio a %1; imposta una fine"
 
-#: src/player/PlayerController.cpp:3644
+#: src/player/PlayerController.cpp:3697
 msgid "The end of the clip is before its start"
 msgstr "La fine della clip è prima del suo inizio"
 
-#: src/player/PlayerController.cpp:3645
+#: src/player/PlayerController.cpp:3698
 msgid "%1 to %2 (%3 s)"
 msgstr "%1 – %2 (%3 s)"
 
-#: src/player/PlayerController.cpp:3680
+#: src/player/PlayerController.cpp:3733
 msgid "Clip start at %1"
 msgstr "Inizio clip a %1"
 
-#: src/player/PlayerController.cpp:3690
+#: src/player/PlayerController.cpp:3743
 msgid "Clip end at %1"
 msgstr "Fine clip a %1"
 
-#: src/player/PlayerController.cpp:3731
+#: src/player/PlayerController.cpp:3784
 msgid "Mark a start and an end to loop the part"
 msgstr "Imposta un inizio e una fine per ripetere la parte"
 
-#: src/player/PlayerController.cpp:3738
+#: src/player/PlayerController.cpp:3791
 msgid "Looping the marked part"
 msgstr "Ripetizione della parte segnata"
 
-#: src/player/PlayerController.cpp:3738
+#: src/player/PlayerController.cpp:3791
 msgid "Loop off"
 msgstr "Ripetizione disattivata"
 
-#: src/player/PlayerController.cpp:4150
+#: src/player/PlayerController.cpp:4203
 msgid "Skip Intro"
 msgstr "Salta introduzione"
 
-#: src/player/PlayerController.cpp:4151
+#: src/player/PlayerController.cpp:4204
 msgid "Skip Recap"
 msgstr "Salta riepilogo"
 
-#: src/player/PlayerController.cpp:4152
+#: src/player/PlayerController.cpp:4205
 msgid "Skip Outro"
 msgstr "Salta conclusione"
 
-#: src/player/PlayerController.cpp:4383
+#: src/player/PlayerController.cpp:4436
 msgid "Nothing is playing to add a subtitle to"
 msgstr "Non c’è nulla in riproduzione a cui aggiungere un sottotitolo"
 
-#: src/player/PlayerController.cpp:4385
+#: src/player/PlayerController.cpp:4438
 msgid "A subtitle cannot be added while casting"
 msgstr "Non si può aggiungere un sottotitolo durante la trasmissione"
 
-#: src/player/PlayerController.cpp:4388
+#: src/player/PlayerController.cpp:4441
 msgid "Wait until the video has started to add a subtitle"
 msgstr "Attendi che il video sia partito per aggiungere un sottotitolo"
 
-#: src/player/PlayerController.cpp:4390
+#: src/player/PlayerController.cpp:4443
 msgid "Only a subtitle file on this computer can be added"
 msgstr ""
 "Si può aggiungere solo un file di sottotitoli presente su questo computer"
 
-#: src/player/PlayerController.cpp:4394
+#: src/player/PlayerController.cpp:4447
 msgid ""
 "The file cannot be opened from here. Choose it with Add Subtitle File in the "
 "Subtitles menu"
@@ -457,26 +457,26 @@ msgstr ""
 "Da qui non è possibile aprire il file. Sceglilo con “Aggiungi file di "
 "sottotitoli” nel menu Sottotitoli"
 
-#: src/player/PlayerController.cpp:4401 src/qml/EditSubtitlesDialog.qml:103
+#: src/player/PlayerController.cpp:4454 src/qml/EditSubtitlesDialog.qml:103
 msgid "The file is not an srt, ass, ssa, or vtt subtitle"
 msgstr "Il file non è un sottotitolo srt, ass, ssa o vtt"
 
-#: src/player/PlayerController.cpp:4403
+#: src/player/PlayerController.cpp:4456
 msgid "No more subtitle files can be added to this item"
 msgstr "Non si possono aggiungere altri file di sottotitoli a questo elemento"
 
-#: src/player/PlayerController.cpp:4410
+#: src/player/PlayerController.cpp:4463
 msgid "The subtitle must be a readable file of at most 2 MiB"
 msgstr "Il sottotitolo deve essere un file leggibile di al massimo 2 MiB"
 
-#: src/player/PlayerController.cpp:4413 src/player/PlayerController.cpp:4420
+#: src/player/PlayerController.cpp:4466 src/player/PlayerController.cpp:4473
 msgid ""
 "The subtitle could not be added. Check the free disk space and try again"
 msgstr ""
 "Impossibile aggiungere il sottotitolo: controlla lo spazio libero su disco e "
 "riprova"
 
-#: src/player/PlayerController.cpp:4424
+#: src/player/PlayerController.cpp:4477
 msgid "The file could not be read as a subtitle"
 msgstr "Impossibile leggere il file come sottotitolo"
 
@@ -1251,7 +1251,7 @@ msgid "Recently Added in %1"
 msgstr "Aggiunti di recente in %1"
 
 #: src/qml/HomePage.qml:252 src/qml/GenreRailsView.qml:158
-#: src/qml/LoginPage.qml:223 src/qml/FavoritesPage.qml:272
+#: src/qml/LoginPage.qml:237 src/qml/FavoritesPage.qml:272
 msgid "Show All"
 msgstr "Mostra tutto"
 
@@ -1456,7 +1456,7 @@ msgid "Only %1 of %2 downloads could be queued"
 msgstr "Solo %1 di %2 download sono stati messi in coda"
 
 #: src/qml/ItemDetailsPage.qml:367 src/qml/ItemDetailsPage.qml:369
-#: src/qml/Main.qml:1402
+#: src/qml/Main.qml:1405
 msgid "Show Downloads"
 msgstr "Mostra i download"
 
@@ -1618,7 +1618,7 @@ msgstr ""
 "Impossibile aggiornare i preferiti e lo stato di visione. Controlla la "
 "connessione e riprova"
 
-#: src/qml/ItemDetailsPage.qml:970 src/qml/Main.qml:2186
+#: src/qml/ItemDetailsPage.qml:970 src/qml/Main.qml:2191
 msgid "Could not update Favorites. Check the connection and try again"
 msgstr "Impossibile aggiornare i preferiti. Controlla la connessione e riprova"
 
@@ -1707,7 +1707,7 @@ msgid_plural "%1 subtitles"
 msgstr[0] "%1 sottotitolo"
 msgstr[1] "%1 sottotitoli"
 
-#: src/qml/ItemDetailsPage.qml:1785 src/qml/LoginPage.qml:223
+#: src/qml/ItemDetailsPage.qml:1785 src/qml/LoginPage.qml:237
 msgid "Show Less"
 msgstr "Mostra meno"
 
@@ -2367,7 +2367,7 @@ msgstr ""
 "e riprova"
 
 #: src/qml/IdentifyDialog.qml:170 src/qml/SubtitleSearchDialog.qml:113
-#: src/qml/ShellSidebar.qml:539
+#: src/qml/ShellSidebar.qml:541
 msgctxt "@action:button"
 msgid "Search"
 msgstr "Cerca"
@@ -2584,7 +2584,8 @@ msgstr "Sostituisci"
 
 #: src/qml/RemoteImagesPage.qml:147
 msgid "Replace the current image on the server? It cannot be recovered"
-msgstr "Sostituire l'immagine attuale sul server? Non sarà possibile recuperarla"
+msgstr ""
+"Sostituire l'immagine attuale sul server? Non sarà possibile recuperarla"
 
 #: src/qml/RemoteImagesPage.qml:147
 msgid ""
@@ -2908,7 +2909,7 @@ msgctxt "@action:button"
 msgid "Follow Again"
 msgstr "Segui di nuovo"
 
-#: src/qml/SyncPlayDialog.qml:51 src/qml/Main.qml:329
+#: src/qml/SyncPlayDialog.qml:51 src/qml/Main.qml:332
 msgctxt "@action:button"
 msgid "Cancel"
 msgstr "Annulla"
@@ -2966,7 +2967,7 @@ msgid "Joining the group…"
 msgstr "Accesso al gruppo…"
 
 #: src/qml/SyncPlayDialog.qml:204 src/qml/SyncPlayDialog.qml:406
-#: src/qml/ShellHeader.qml:246 src/qml/ShellSidebar.qml:577
+#: src/qml/ShellHeader.qml:246 src/qml/ShellSidebar.qml:579
 msgid "Unnamed group"
 msgstr "Gruppo senza nome"
 
@@ -3352,7 +3353,7 @@ msgid "added %1"
 msgstr "aggiunto il %1"
 
 #: src/qml/DownloadsPage.qml:278 src/qml/DownloadsPage.qml:283
-#: src/qml/Main.qml:2289 src/qml/Main.qml:2295
+#: src/qml/Main.qml:2294 src/qml/Main.qml:2300
 msgid "Delete Download"
 msgstr "Elimina download"
 
@@ -3360,7 +3361,7 @@ msgstr "Elimina download"
 msgid "Delete %1? The file stays on the server"
 msgstr "Eliminare %1? Il file resta sul server"
 
-#: src/qml/DownloadsPage.qml:298 src/qml/Main.qml:2308
+#: src/qml/DownloadsPage.qml:298 src/qml/Main.qml:2313
 msgid "Delete this download? The file stays on the server"
 msgstr "Eliminare questo download? Il file resta sul server"
 
@@ -3676,7 +3677,7 @@ msgstr ""
 "Nessun provider di sottotitoli online è installato sul server. Chiedi "
 "all'amministratore del server di installarne uno"
 
-#: src/qml/SubtitleSearchDialog.qml:60 src/qml/Main.qml:1368
+#: src/qml/SubtitleSearchDialog.qml:60 src/qml/Main.qml:1371
 msgid "Could not reach the server. Check the connection and try again"
 msgstr "Impossibile raggiungere il server. Controlla la connessione e riprova"
 
@@ -4036,7 +4037,7 @@ msgstr "Elimina %1"
 msgid "Saved filters deleted"
 msgstr "Filtri salvati eliminati"
 
-#: src/qml/SavedFiltersDialog.qml:257 src/qml/Main.qml:2198
+#: src/qml/SavedFiltersDialog.qml:257 src/qml/Main.qml:2203
 msgctxt "@action:button"
 msgid "Undo"
 msgstr "Annulla"
@@ -4218,51 +4219,51 @@ msgctxt "@action:button %1 is the name of a row of cards"
 msgid "Next in %1"
 msgstr "Successivo in %1"
 
-#: src/qml/LoginPage.qml:27
+#: src/qml/LoginPage.qml:41
 msgctxt "@title"
 msgid "Users on This Server"
 msgstr "Utenti di questo server"
 
-#: src/qml/LoginPage.qml:29 src/qml/LoginPage.qml:311
+#: src/qml/LoginPage.qml:43 src/qml/LoginPage.qml:325
 msgid "Sign In"
 msgstr "Accedi"
 
-#: src/qml/LoginPage.qml:200
+#: src/qml/LoginPage.qml:214
 msgctxt "@label %1 is a user name"
 msgid "Use %1"
 msgstr "Usa %1"
 
-#: src/qml/LoginPage.qml:255
+#: src/qml/LoginPage.qml:269
 msgid "Username"
 msgstr "Nome utente"
 
-#: src/qml/LoginPage.qml:265
+#: src/qml/LoginPage.qml:279
 msgid "Username:"
 msgstr "Nome utente:"
 
-#: src/qml/LoginPage.qml:293
+#: src/qml/LoginPage.qml:307
 msgid "Password"
 msgstr "Password"
 
-#: src/qml/LoginPage.qml:303
+#: src/qml/LoginPage.qml:317
 msgid "Password:"
 msgstr "Password:"
 
-#: src/qml/LoginPage.qml:352
+#: src/qml/LoginPage.qml:366
 msgid "Use Quick Connect"
 msgstr "Usa Quick Connect"
 
-#: src/qml/LoginPage.qml:359
+#: src/qml/LoginPage.qml:373
 msgctxt "@action:button Opens the list of the saved users of this server"
 msgid "Choose Another User"
 msgstr "Scegli un altro utente"
 
-#: src/qml/LoginPage.qml:367 src/qml/UserPickerPage.qml:396
+#: src/qml/LoginPage.qml:381 src/qml/UserPickerPage.qml:410
 msgctxt "@action:button Goes back to the list of servers"
 msgid "Switch Server"
 msgstr "Cambia server"
 
-#: src/qml/LoginPage.qml:383
+#: src/qml/LoginPage.qml:397
 msgid ""
 "On a device that is already signed in, open Quick Connect in the Jellyfin "
 "settings and enter this code"
@@ -4270,50 +4271,55 @@ msgstr ""
 "Su un dispositivo già connesso, apri Quick Connect nelle impostazioni di "
 "Jellyfin e inserisci questo codice"
 
-#: src/qml/LoginPage.qml:391
+#: src/qml/LoginPage.qml:405
 msgid "Quick Connect code %1"
 msgstr "Codice Quick Connect %1"
 
-#: src/qml/LoginPage.qml:400
+#: src/qml/LoginPage.qml:414
 msgid "Waiting for approval…"
 msgstr "In attesa di approvazione…"
 
-#: src/qml/LoginPage.qml:405 src/qml/PlayerPage.qml:766
+#: src/qml/LoginPage.qml:419 src/qml/PlayerPage.qml:766
 #: src/qml/ServersPage.qml:285
 msgid "Cancel"
 msgstr "Annulla"
 
-#: src/qml/UserPickerPage.qml:27
+#: src/qml/LoginPage.qml:427 src/qml/UserPickerPage.qml:371
+#: src/qml/ServersPage.qml:283
+msgid "Connecting…"
+msgstr "Connessione in corso…"
+
+#: src/qml/UserPickerPage.qml:29
 msgctxt "@title"
 msgid "Who is watching?"
 msgstr "Chi sta guardando?"
 
-#: src/qml/UserPickerPage.qml:107
+#: src/qml/UserPickerPage.qml:109
 msgctxt "@action:inmenu"
 msgid "Sign Out…"
 msgstr "Esci…"
 
-#: src/qml/UserPickerPage.qml:118
+#: src/qml/UserPickerPage.qml:120
 msgctxt "@action:inmenu"
 msgid "Ask for Password"
 msgstr "Chiedi la password"
 
-#: src/qml/UserPickerPage.qml:135
+#: src/qml/UserPickerPage.qml:137
 msgctxt "@action:inmenu"
 msgid "Remove User…"
 msgstr "Rimuovi utente…"
 
-#: src/qml/UserPickerPage.qml:153
+#: src/qml/UserPickerPage.qml:155
 msgctxt "@title:window"
 msgid "Sign Out"
 msgstr "Esci"
 
-#: src/qml/UserPickerPage.qml:158
+#: src/qml/UserPickerPage.qml:160
 msgctxt "@action:button"
 msgid "Sign Out"
 msgstr "Esci"
 
-#: src/qml/UserPickerPage.qml:173
+#: src/qml/UserPickerPage.qml:175
 msgctxt "@info %1 is a user name"
 msgid ""
 "Sign out %1? Saved credentials and the local queue will be removed. The "
@@ -4322,17 +4328,17 @@ msgstr ""
 "Uscire da %1? Le credenziali salvate e la coda locale verranno rimosse. "
 "L'account sul server non viene modificato."
 
-#: src/qml/UserPickerPage.qml:184
+#: src/qml/UserPickerPage.qml:186
 msgctxt "@title:window"
 msgid "Remove User"
 msgstr "Rimuovi utente"
 
-#: src/qml/UserPickerPage.qml:188 src/qml/PlaylistPage.qml:164
+#: src/qml/UserPickerPage.qml:190 src/qml/PlaylistPage.qml:164
 msgctxt "@action:button"
 msgid "Remove"
 msgstr "Rimuovi"
 
-#: src/qml/UserPickerPage.qml:203
+#: src/qml/UserPickerPage.qml:205
 msgctxt "@info %1 is a user name"
 msgid ""
 "Remove %1 and the saved queue from this system? The account on the server is "
@@ -4341,12 +4347,12 @@ msgstr ""
 "Rimuovere %1 e la coda salvata da questo sistema? L'account sul server non "
 "viene modificato"
 
-#: src/qml/UserPickerPage.qml:327
+#: src/qml/UserPickerPage.qml:330
 msgctxt "@info under the name of the user of the session"
 msgid "Signed in"
 msgstr "Connesso"
 
-#: src/qml/UserPickerPage.qml:350
+#: src/qml/UserPickerPage.qml:353
 msgctxt "@action:button"
 msgid "Add User"
 msgstr "Aggiungi utente"
@@ -4366,16 +4372,16 @@ msgctxt "@label %1 is a user name"
 msgid "More Actions for %1"
 msgstr "Altre azioni per %1"
 
-#: src/qml/Main.qml:190
+#: src/qml/Main.qml:192
 msgctxt "@action:button"
 msgid "Open Navigation"
 msgstr "Apri la navigazione"
 
-#: src/qml/Main.qml:323
+#: src/qml/Main.qml:326
 msgid "Preparing Kinefin…"
 msgstr "Preparazione di Kinefin…"
 
-#: src/qml/Main.qml:563
+#: src/qml/Main.qml:566
 msgid ""
 "The settings could not be saved: check the free space and the permissions of "
 "the profile folder. Changes last until Kinefin closes"
@@ -4384,35 +4390,35 @@ msgstr ""
 "della cartella del profilo. Le modifiche restano fino alla chiusura di "
 "Kinefin"
 
-#: src/qml/Main.qml:781
+#: src/qml/Main.qml:784
 msgid "The video could not be shown in its own window"
 msgstr "Non è stato possibile mostrare il video in una finestra separata"
 
-#: src/qml/Main.qml:1064
+#: src/qml/Main.qml:1067
 msgctxt "@info %1 is a bit rate in Mbit/s"
 msgid "Slow connection: playing at a lower quality (%1 Mbps)"
 msgstr "Connessione lenta: riproduzione a qualità inferiore (%1 Mbps)"
 
-#: src/qml/Main.qml:1067
+#: src/qml/Main.qml:1070
 msgid "No lower quality available. Playback continues at the current quality"
 msgstr ""
 "Nessuna qualità inferiore disponibile. La riproduzione continua con quella "
 "attuale"
 
-#: src/qml/Main.qml:1070
+#: src/qml/Main.qml:1073
 msgid "This quality is not available: playback goes on at the current one"
 msgstr ""
 "Questa qualità non è disponibile: la riproduzione continua a quella attuale"
 
-#: src/qml/Main.qml:1074
+#: src/qml/Main.qml:1077
 msgid "GIF saved: %1"
 msgstr "GIF salvata: %1"
 
-#: src/qml/Main.qml:1074
+#: src/qml/Main.qml:1077
 msgid "Clip saved: %1"
 msgstr "Clip salvata: %1"
 
-#: src/qml/Main.qml:1077
+#: src/qml/Main.qml:1080
 msgid ""
 "Another subtitle is still downloading: choose this one again once it has "
 "loaded"
@@ -4420,7 +4426,7 @@ msgstr ""
 "Un altro sottotitolo è ancora in fase di scaricamento: seleziona di nuovo "
 "questo quando sarà caricato"
 
-#: src/qml/Main.qml:1080
+#: src/qml/Main.qml:1083
 msgid ""
 "The server is extracting these subtitles from the video: the first time it "
 "can take a few minutes"
@@ -4428,16 +4434,16 @@ msgstr ""
 "Il server sta estraendo questi sottotitoli dal video: la prima volta può "
 "richiedere alcuni minuti"
 
-#: src/qml/Main.qml:1090 src/qml/Main.qml:1092
+#: src/qml/Main.qml:1093 src/qml/Main.qml:1095
 msgid "Subtitle added"
 msgstr "Sottotitolo aggiunto"
 
-#: src/qml/Main.qml:1090
+#: src/qml/Main.qml:1093
 msgctxt "@action:button"
 msgid "Upload to Server…"
 msgstr "Carica sul server…"
 
-#: src/qml/Main.qml:1098
+#: src/qml/Main.qml:1101
 msgid ""
 "The clip could not be saved: not enough free disk space. Free some space and "
 "try again"
@@ -4445,15 +4451,15 @@ msgstr ""
 "Impossibile salvare la clip: spazio su disco insufficiente. Libera spazio e "
 "riprova"
 
-#: src/qml/Main.qml:1098
+#: src/qml/Main.qml:1101
 msgid "The clip could not be saved. Try again"
 msgstr "Impossibile salvare la clip. Riprova"
 
-#: src/qml/Main.qml:1111
+#: src/qml/Main.qml:1114
 msgid "The downloaded file is not available: download the item again"
 msgstr "Il file scaricato non è disponibile: scarica di nuovo l’elemento"
 
-#: src/qml/Main.qml:1120
+#: src/qml/Main.qml:1123
 msgid ""
 "The downloaded file could not be played: try again, or download the item "
 "again"
@@ -4461,15 +4467,15 @@ msgstr ""
 "Impossibile riprodurre il file scaricato: riprova o scarica di nuovo "
 "l’elemento"
 
-#: src/qml/Main.qml:1196
+#: src/qml/Main.qml:1199
 msgid "Added to play next in the SyncPlay group"
 msgstr "Aggiunto a Riproduci dopo nel gruppo SyncPlay"
 
-#: src/qml/Main.qml:1196
+#: src/qml/Main.qml:1199
 msgid "Added to the SyncPlay group’s queue"
 msgstr "Aggiunto alla coda del gruppo SyncPlay"
 
-#: src/qml/Main.qml:1198
+#: src/qml/Main.qml:1201
 msgid ""
 "Could not add this to the SyncPlay group’s queue. Check the connection and "
 "try again"
@@ -4477,7 +4483,7 @@ msgstr ""
 "Impossibile aggiungere questo elemento alla coda del gruppo SyncPlay: "
 "controlla la connessione e riprova"
 
-#: src/qml/Main.qml:1362
+#: src/qml/Main.qml:1365
 msgid ""
 "The server does not allow downloads for this user: check the permissions of "
 "the account on the server or sign in again"
@@ -4485,54 +4491,54 @@ msgstr ""
 "Il server non consente i download per questo utente: controlla i permessi "
 "dell’account sul server o accedi di nuovo"
 
-#: src/qml/Main.qml:1364
+#: src/qml/Main.qml:1367
 msgid "The item is no longer on the server: refresh the page to update it"
 msgstr "L’elemento non è più presente sul server: aggiorna la pagina"
 
-#: src/qml/Main.qml:1366
+#: src/qml/Main.qml:1369
 msgid "This item cannot be downloaded"
 msgstr "Impossibile scaricare questo elemento"
 
-#: src/qml/Main.qml:1370
+#: src/qml/Main.qml:1373
 msgid "The download could not be queued: try again"
 msgstr "Impossibile accodare il download: riprova"
 
-#: src/qml/Main.qml:1372
+#: src/qml/Main.qml:1375
 msgid "The download could not be started: try again"
 msgstr "Impossibile avviare il download: riprova"
 
-#: src/qml/Main.qml:1392
+#: src/qml/Main.qml:1395
 msgctxt "@info %1 is a device name"
 msgid "Playback was stopped on %1"
 msgstr "La riproduzione è stata interrotta su %1"
 
-#: src/qml/Main.qml:1402
+#: src/qml/Main.qml:1405
 msgid "Download queued"
 msgstr "Download in coda"
 
-#: src/qml/Main.qml:1405
+#: src/qml/Main.qml:1408
 msgid "Another export is still running. Try again when it ends"
 msgstr "Un'altra esportazione è ancora in corso. Riprova quando è terminata"
 
-#: src/qml/Main.qml:1408
+#: src/qml/Main.qml:1411
 msgid "Exported to the chosen folder"
 msgstr "Esportato nella cartella scelta"
 
-#: src/qml/Main.qml:1408
+#: src/qml/Main.qml:1411
 msgid "Could not export the download. Choose another folder and try again"
 msgstr "Impossibile esportare il download. Scegli un'altra cartella e riprova"
 
-#: src/qml/Main.qml:1845
+#: src/qml/Main.qml:1848
 msgid "Could not start playback: try again"
 msgstr "Impossibile avviare la riproduzione: riprova"
 
-#: src/qml/Main.qml:1845
+#: src/qml/Main.qml:1848
 msgctxt "@info %1 is a device name"
 msgid "Could not start playback on %1: open Cast again to search for it"
 msgstr ""
 "Impossibile avviare la riproduzione su %1: apri di nuovo Cast per cercarlo"
 
-#: src/qml/Main.qml:1943
+#: src/qml/Main.qml:1946
 msgid ""
 "The queue holds the first %1 item of the playlist: this entry is not among "
 "them"
@@ -4545,36 +4551,36 @@ msgstr[1] ""
 "La coda contiene solo i primi %1 elementi della scaletta: questa voce non è "
 "compresa"
 
-#: src/qml/Main.qml:1947
+#: src/qml/Main.qml:1950
 msgid "Only the first %1 item went into the queue"
 msgid_plural "Only the first %1 items went into the queue"
 msgstr[0] "Solo %1 elemento è stato aggiunto alla coda"
 msgstr[1] "Solo %1 elementi sono stati aggiunti alla coda"
 
-#: src/qml/Main.qml:1947
+#: src/qml/Main.qml:1950
 msgid "The queue now holds the playlist"
 msgstr "La coda contiene ora la scaletta"
 
-#: src/qml/Main.qml:1949 src/qml/Main.qml:2062
+#: src/qml/Main.qml:1952 src/qml/Main.qml:2065
 msgctxt "@action:button takes the queue back"
 msgid "Undo"
 msgstr "Annulla"
 
-#: src/qml/Main.qml:2062
+#: src/qml/Main.qml:2065
 msgid "Another device replaced the queue"
 msgstr "Un altro dispositivo ha sostituito la coda"
 
-#: src/qml/Main.qml:2190 src/qml/Main.qml:2203
+#: src/qml/Main.qml:2195 src/qml/Main.qml:2208
 msgid "Could not change the watched state. Check the connection and try again"
 msgstr ""
 "Impossibile aggiornare lo stato di visione. Controlla la connessione e "
 "riprova"
 
-#: src/qml/Main.qml:2198
+#: src/qml/Main.qml:2203
 msgid "Marked as watched"
 msgstr "Segnato come visto"
 
-#: src/qml/Main.qml:2216
+#: src/qml/Main.qml:2221
 msgid ""
 "Could not change the watched state: another change to this item is still "
 "being saved. Try again in a moment"
@@ -4582,23 +4588,23 @@ msgstr ""
 "Impossibile aggiornare lo stato di visione: un'altra modifica a questo "
 "elemento è ancora in salvataggio. Riprova tra poco"
 
-#: src/qml/Main.qml:2231
+#: src/qml/Main.qml:2236
 msgid "The queue is full: some items were left out, remove some to add more"
 msgstr ""
 "La coda è piena: alcuni elementi sono stati esclusi, rimuovine alcuni per "
 "aggiungerne altri"
 
-#: src/qml/Main.qml:2231
+#: src/qml/Main.qml:2236
 msgid "%1 item added to the queue"
 msgid_plural "%1 items added to the queue"
 msgstr[0] "%1 elemento aggiunto alla coda"
 msgstr[1] "%1 elementi aggiunti alla coda"
 
-#: src/qml/Main.qml:2234
+#: src/qml/Main.qml:2239
 msgid "There is nothing to play in this item"
 msgstr "Non c'è nulla da riprodurre in questo elemento"
 
-#: src/qml/Main.qml:2237
+#: src/qml/Main.qml:2242
 msgid ""
 "The queue could not be saved: check the free space and the permissions of "
 "the profile folder. It lasts until Kinefin closes"
@@ -4606,7 +4612,7 @@ msgstr ""
 "Impossibile salvare la coda: controlla lo spazio libero e i permessi della "
 "cartella del profilo. Resta fino alla chiusura di Kinefin"
 
-#: src/qml/Main.qml:2240
+#: src/qml/Main.qml:2245
 msgid ""
 "Could not add this to the queue: check the connection to the server and try "
 "again"
@@ -4615,7 +4621,7 @@ msgstr ""
 "al server e riprova"
 
 #: src/qml/PlayerPage.qml:21 src/qml/PlayerPage.qml:1001
-#: src/qml/MiniPlayer.qml:335 src/qml/PictureInPictureWindow.qml:75
+#: src/qml/MiniPlayer.qml:341 src/qml/PictureInPictureWindow.qml:75
 msgid "Now Playing"
 msgstr "In riproduzione"
 
@@ -5174,7 +5180,7 @@ msgctxt "@action:inmenu"
 msgid "Playback Info"
 msgstr "Informazioni di riproduzione"
 
-#: src/qml/PlayerPage.qml:2330
+#: src/qml/PlayerPage.qml:2329
 msgctxt "@action:inmenu"
 msgid "Keep Controls Visible"
 msgstr "Mantieni visibili i controlli"
@@ -5504,287 +5510,292 @@ msgctxt "@item:intext how the item plays"
 msgid "Transcoding"
 msgstr "Transcodifica"
 
-#: src/qml/PlaybackInfoOverlay.qml:94
+#: src/qml/PlaybackInfoOverlay.qml:88
+msgctxt "@item:intext how the item plays: a downloaded file on this device"
+msgid "Local File"
+msgstr "File locale"
+
+#: src/qml/PlaybackInfoOverlay.qml:95
 msgctxt "@item:intext transcoding reason"
 msgid "The container is not supported"
 msgstr "Il contenitore non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:95
+#: src/qml/PlaybackInfoOverlay.qml:96
 msgctxt "@item:intext transcoding reason"
 msgid "The video codec is not supported"
 msgstr "Il codec video non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:96
+#: src/qml/PlaybackInfoOverlay.qml:97
 msgctxt "@item:intext transcoding reason"
 msgid "The audio codec is not supported"
 msgstr "Il codec audio non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:97
+#: src/qml/PlaybackInfoOverlay.qml:98
 msgctxt "@item:intext transcoding reason"
 msgid "The subtitle codec is not supported"
 msgstr "Il codec dei sottotitoli non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:98
+#: src/qml/PlaybackInfoOverlay.qml:99
 msgctxt "@item:intext transcoding reason"
 msgid "The audio is in an external file"
 msgstr "L'audio si trova in un file esterno"
 
-#: src/qml/PlaybackInfoOverlay.qml:99
+#: src/qml/PlaybackInfoOverlay.qml:100
 msgctxt "@item:intext transcoding reason"
 msgid "Secondary audio is not supported"
 msgstr "L'audio secondario non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:100
+#: src/qml/PlaybackInfoOverlay.qml:101
 msgctxt "@item:intext transcoding reason"
 msgid "The video profile is not supported"
 msgstr "Il profilo video non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:101
+#: src/qml/PlaybackInfoOverlay.qml:102
 msgctxt "@item:intext transcoding reason"
 msgid "The video level is not supported"
 msgstr "Il livello video non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:102
+#: src/qml/PlaybackInfoOverlay.qml:103
 msgctxt "@item:intext transcoding reason"
 msgid "The video resolution is not supported"
 msgstr "La risoluzione video non è supportata"
 
-#: src/qml/PlaybackInfoOverlay.qml:103
+#: src/qml/PlaybackInfoOverlay.qml:104
 msgctxt "@item:intext transcoding reason"
 msgid "The video bit depth is not supported"
 msgstr "La profondità di bit video non è supportata"
 
-#: src/qml/PlaybackInfoOverlay.qml:104
+#: src/qml/PlaybackInfoOverlay.qml:105
 msgctxt "@item:intext transcoding reason"
 msgid "The video frame rate is not supported"
 msgstr "La frequenza dei fotogrammi video non è supportata"
 
-#: src/qml/PlaybackInfoOverlay.qml:105
+#: src/qml/PlaybackInfoOverlay.qml:106
 msgctxt "@item:intext transcoding reason"
 msgid "The number of reference frames is not supported"
 msgstr "Il numero di frame di riferimento non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:106
+#: src/qml/PlaybackInfoOverlay.qml:107
 msgctxt "@item:intext transcoding reason"
 msgid "Anamorphic video is not supported"
 msgstr "Il video anamorfico non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:107
+#: src/qml/PlaybackInfoOverlay.qml:108
 msgctxt "@item:intext transcoding reason"
 msgid "Interlaced video is not supported"
 msgstr "Il video interlacciato non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:108
+#: src/qml/PlaybackInfoOverlay.qml:109
 msgctxt "@item:intext transcoding reason"
 msgid "The number of audio channels is not supported"
 msgstr "Il numero di canali audio non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:109
+#: src/qml/PlaybackInfoOverlay.qml:110
 msgctxt "@item:intext transcoding reason"
 msgid "The audio profile is not supported"
 msgstr "Il profilo audio non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:110
+#: src/qml/PlaybackInfoOverlay.qml:111
 msgctxt "@item:intext transcoding reason"
 msgid "The audio sample rate is not supported"
 msgstr "La frequenza di campionamento audio non è supportata"
 
-#: src/qml/PlaybackInfoOverlay.qml:111
+#: src/qml/PlaybackInfoOverlay.qml:112
 msgctxt "@item:intext transcoding reason"
 msgid "The audio bit depth is not supported"
 msgstr "La profondità di bit audio non è supportata"
 
-#: src/qml/PlaybackInfoOverlay.qml:112
+#: src/qml/PlaybackInfoOverlay.qml:113
 msgctxt "@item:intext transcoding reason"
 msgid "The container bitrate exceeds the limit"
 msgstr "Il bitrate del contenitore supera il limite"
 
-#: src/qml/PlaybackInfoOverlay.qml:113
+#: src/qml/PlaybackInfoOverlay.qml:114
 msgctxt "@item:intext transcoding reason"
 msgid "The video bitrate is not supported"
 msgstr "Il bitrate video non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:114
+#: src/qml/PlaybackInfoOverlay.qml:115
 msgctxt "@item:intext transcoding reason"
 msgid "The audio bitrate is not supported"
 msgstr "Il bitrate audio non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:115
+#: src/qml/PlaybackInfoOverlay.qml:116
 msgctxt "@item:intext transcoding reason"
 msgid "The video stream information is unknown"
 msgstr "Le informazioni sul flusso video sono sconosciute"
 
-#: src/qml/PlaybackInfoOverlay.qml:116
+#: src/qml/PlaybackInfoOverlay.qml:117
 msgctxt "@item:intext transcoding reason"
 msgid "The audio stream information is unknown"
 msgstr "Le informazioni sul flusso audio sono sconosciute"
 
-#: src/qml/PlaybackInfoOverlay.qml:117
+#: src/qml/PlaybackInfoOverlay.qml:118
 msgctxt "@item:intext transcoding reason"
 msgid "Direct Play failed"
 msgstr "La riproduzione diretta non è riuscita"
 
-#: src/qml/PlaybackInfoOverlay.qml:118
+#: src/qml/PlaybackInfoOverlay.qml:119
 msgctxt "@item:intext transcoding reason"
 msgid "The video range type is not supported"
 msgstr "Il tipo di gamma video non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:119
+#: src/qml/PlaybackInfoOverlay.qml:120
 msgctxt "@item:intext transcoding reason"
 msgid "The video codec tag is not supported"
 msgstr "Il tag del codec video non è supportato"
 
-#: src/qml/PlaybackInfoOverlay.qml:120
+#: src/qml/PlaybackInfoOverlay.qml:121
 msgctxt "@item:intext transcoding reason"
 msgid "The number of streams exceeds the limit"
 msgstr "Il numero di flussi supera il limite"
 
-#: src/qml/PlaybackInfoOverlay.qml:128
+#: src/qml/PlaybackInfoOverlay.qml:129
 msgctxt "@item:intext the size of the player, then the size of the video"
 msgid "%1 / %2"
 msgstr "%1 / %2"
 
-#: src/qml/PlaybackInfoOverlay.qml:149
+#: src/qml/PlaybackInfoOverlay.qml:150
 msgctxt "@title:group"
 msgid "Playback Info"
 msgstr "Informazioni di riproduzione"
 
-#: src/qml/PlaybackInfoOverlay.qml:150
+#: src/qml/PlaybackInfoOverlay.qml:151
 msgctxt "@label"
 msgid "Player"
 msgstr "Lettore"
 
-#: src/qml/PlaybackInfoOverlay.qml:151
+#: src/qml/PlaybackInfoOverlay.qml:152
 msgctxt "@label"
 msgid "Stream type"
 msgstr "Tipo di flusso"
 
-#: src/qml/PlaybackInfoOverlay.qml:152
+#: src/qml/PlaybackInfoOverlay.qml:153
 msgctxt "@label"
 msgid "Player sizes"
 msgstr "Dimensioni del lettore"
 
-#: src/qml/PlaybackInfoOverlay.qml:153
+#: src/qml/PlaybackInfoOverlay.qml:154
 msgctxt "@label"
 msgid "Hardware decoding"
 msgstr "Decodifica hardware"
 
-#: src/qml/PlaybackInfoOverlay.qml:153
+#: src/qml/PlaybackInfoOverlay.qml:154
 msgctxt "@item:intext hardware decoding is off"
 msgid "Off"
 msgstr "Disattivata"
 
-#: src/qml/PlaybackInfoOverlay.qml:154
+#: src/qml/PlaybackInfoOverlay.qml:155
 msgctxt "@label"
 msgid "HDR output"
 msgstr "Uscita HDR"
 
-#: src/qml/PlaybackInfoOverlay.qml:155
+#: src/qml/PlaybackInfoOverlay.qml:156
 msgctxt "@label"
 msgid "Frames dropped"
 msgstr "Fotogrammi scartati"
 
-#: src/qml/PlaybackInfoOverlay.qml:156
+#: src/qml/PlaybackInfoOverlay.qml:157
 msgctxt "@label"
 msgid "Frames dropped by the decoder"
 msgstr "Fotogrammi scartati dal decodificatore"
 
-#: src/qml/PlaybackInfoOverlay.qml:161
+#: src/qml/PlaybackInfoOverlay.qml:162
 msgctxt "@title:group"
 msgid "Transcoding Info"
 msgstr "Informazioni sulla transcodifica"
 
-#: src/qml/PlaybackInfoOverlay.qml:162
+#: src/qml/PlaybackInfoOverlay.qml:163
 msgctxt "@label"
 msgid "Target codecs"
 msgstr "Codec di destinazione"
 
-#: src/qml/PlaybackInfoOverlay.qml:163
+#: src/qml/PlaybackInfoOverlay.qml:164
 msgctxt "@label"
 msgid "Reasons"
 msgstr "Motivi"
 
-#: src/qml/PlaybackInfoOverlay.qml:167
+#: src/qml/PlaybackInfoOverlay.qml:168
 msgctxt "@title:group"
 msgid "Original Media Info"
 msgstr "Informazioni multimediali originali"
 
-#: src/qml/PlaybackInfoOverlay.qml:168
+#: src/qml/PlaybackInfoOverlay.qml:169
 msgctxt "@label"
 msgid "Container"
 msgstr "Contenitore"
 
-#: src/qml/PlaybackInfoOverlay.qml:169
+#: src/qml/PlaybackInfoOverlay.qml:170
 msgctxt "@label"
 msgid "Video codec"
 msgstr "Codec video"
 
-#: src/qml/PlaybackInfoOverlay.qml:170
+#: src/qml/PlaybackInfoOverlay.qml:171
 msgctxt "@label"
 msgid "Video attributes"
 msgstr "Attributi video"
 
-#: src/qml/PlaybackInfoOverlay.qml:172
+#: src/qml/PlaybackInfoOverlay.qml:173
 msgctxt "@item:intext video level"
 msgid "Lv %1"
 msgstr "Lv %1"
 
-#: src/qml/PlaybackInfoOverlay.qml:174
+#: src/qml/PlaybackInfoOverlay.qml:175
 msgctxt "@item:intext frames per second"
 msgid "%1 fps"
 msgstr "%1 fps"
 
-#: src/qml/PlaybackInfoOverlay.qml:176
+#: src/qml/PlaybackInfoOverlay.qml:177
 msgctxt "@label"
 msgid "Video bit depth"
 msgstr "Profondità di bit video"
 
-#: src/qml/PlaybackInfoOverlay.qml:177
+#: src/qml/PlaybackInfoOverlay.qml:178
 msgctxt "@item:intext bits per colour channel"
 msgid "%1 bit"
 msgstr "%1 bit"
 
-#: src/qml/PlaybackInfoOverlay.qml:181
+#: src/qml/PlaybackInfoOverlay.qml:182
 msgctxt "@label"
 msgid "Video colors"
 msgstr "Colori video"
 
-#: src/qml/PlaybackInfoOverlay.qml:182
+#: src/qml/PlaybackInfoOverlay.qml:183
 msgctxt "@label"
 msgid "Audio codec"
 msgstr "Codec audio"
 
-#: src/qml/PlaybackInfoOverlay.qml:183
+#: src/qml/PlaybackInfoOverlay.qml:184
 msgctxt "@label"
 msgid "Audio attributes"
 msgstr "Attributi audio"
 
-#: src/qml/PlaybackInfoOverlay.qml:184
+#: src/qml/PlaybackInfoOverlay.qml:185
 msgctxt "@item:intext number of audio channels"
 msgid "%1 Ch"
 msgstr "%1 Ch"
 
-#: src/qml/PlaybackInfoOverlay.qml:185
+#: src/qml/PlaybackInfoOverlay.qml:186
 msgctxt "@item:intext audio bitrate"
 msgid "%1 kbps"
 msgstr "%1 kbps"
 
-#: src/qml/PlaybackInfoOverlay.qml:186
+#: src/qml/PlaybackInfoOverlay.qml:187
 msgctxt "@item:intext audio sample rate"
 msgid "%1 Hz"
 msgstr "%1 Hz"
 
-#: src/qml/PlaybackInfoOverlay.qml:242
+#: src/qml/PlaybackInfoOverlay.qml:243
 msgctxt "@info:status"
 msgid "Waiting for playback"
 msgstr "In attesa della riproduzione"
 
-#: src/qml/PlaybackInfoOverlay.qml:315
+#: src/qml/PlaybackInfoOverlay.qml:316
 msgctxt "@action:button"
 msgid "Close Playback Info"
 msgstr "Chiudi informazioni di riproduzione"
 
-#: src/qml/ShellHeader.qml:127 src/qml/ShellSidebar.qml:610
+#: src/qml/ShellHeader.qml:127 src/qml/ShellSidebar.qml:612
 msgctxt "@action:button"
 msgid "Main Menu"
 msgstr "Menu principale"
@@ -5820,7 +5831,7 @@ msgstr ""
 "Impossibile aprire il pannello di amministrazione: controlla il browser "
 "predefinito"
 
-#: src/qml/ShellHeader.qml:206 src/qml/ShellSidebar.qml:564
+#: src/qml/ShellHeader.qml:206 src/qml/ShellSidebar.qml:566
 msgctxt "@action:inmenu"
 msgid "Remote Sessions"
 msgstr "Sessioni remote"
@@ -5900,63 +5911,63 @@ msgctxt "@label more than 99 downloads in the badge of the sidebar"
 msgid "99+"
 msgstr "99+"
 
-#: src/qml/ShellSidebar.qml:549
+#: src/qml/ShellSidebar.qml:551
 msgctxt "@action:button"
 msgid "Queue"
 msgstr "Coda"
 
-#: src/qml/ShellSidebar.qml:552
+#: src/qml/ShellSidebar.qml:554
 msgctxt "@info:tooltip the queue button and how many items the queue holds"
 msgid "Queue, %1 item"
 msgid_plural "Queue, %1 items"
 msgstr[0] "Coda, %1 elemento"
 msgstr[1] "Coda, %1 elementi"
 
-#: src/qml/ShellSidebar.qml:554
+#: src/qml/ShellSidebar.qml:556
 msgctxt "@label more than 99 items in the queue badge"
 msgid "99+"
 msgstr "99+"
 
-#: src/qml/ShellSidebar.qml:563
+#: src/qml/ShellSidebar.qml:565
 msgctxt ""
 "@action:button short label under the icon of the Remote Sessions button"
 msgid "Remote"
 msgstr "Remoto"
 
-#: src/qml/ShellSidebar.qml:578
+#: src/qml/ShellSidebar.qml:580
 msgctxt "@info:tooltip %2 is the name of the group"
 msgid "SyncPlay group %2: %1 person"
 msgid_plural "SyncPlay group %2: %1 people"
 msgstr[0] "Gruppo SyncPlay %2: %1 persona"
 msgstr[1] "Gruppo SyncPlay %2: %1 persone"
 
-#: src/qml/ShellSidebar.qml:585
+#: src/qml/ShellSidebar.qml:587
 msgctxt ""
 "@action:button Watching together with other users, the server's feature name"
 msgid "SyncPlay"
 msgstr "SyncPlay"
 
-#: src/qml/ShellSidebar.qml:594
+#: src/qml/ShellSidebar.qml:596
 msgctxt "@info:tooltip the playback does not keep in step with the group"
 msgid "Not following"
 msgstr "Non sincronizzato con il gruppo"
 
-#: src/qml/ShellSidebar.qml:596
+#: src/qml/ShellSidebar.qml:598
 msgctxt "@info:tooltip the group waits for someone"
 msgid "Waiting for others"
 msgstr "In attesa degli altri"
 
-#: src/qml/ShellSidebar.qml:609
+#: src/qml/ShellSidebar.qml:611
 msgctxt "@action:button short label under the icon of the main menu button"
 msgid "Menu"
 msgstr "Menu"
 
-#: src/qml/ShellSidebar.qml:621
+#: src/qml/ShellSidebar.qml:623
 msgctxt "@action:button Opens the users of this server"
 msgid "Switch User"
 msgstr "Cambia utente"
 
-#: src/qml/ShellSidebar.qml:626
+#: src/qml/ShellSidebar.qml:628
 msgctxt "@info:tooltip %1 is a user name"
 msgid "Switch User, signed in as %1"
 msgstr "Cambia utente, connesso come %1"
@@ -6431,10 +6442,6 @@ msgstr "Connessione a %1 in corso…"
 #: src/qml/ServersPage.qml:273 src/qml/ServersPage.qml:335
 msgid "Connect"
 msgstr "Connetti"
-
-#: src/qml/ServersPage.qml:283
-msgid "Connecting…"
-msgstr "Connessione in corso…"
 
 #: src/qml/ServersPage.qml:306
 msgid "Saved Servers"

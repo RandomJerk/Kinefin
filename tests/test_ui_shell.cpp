@@ -7,6 +7,63 @@ class TestUiShell : public UiTestCase {
     Q_OBJECT
 
   private Q_SLOTS:
+    // The rail with its labels shows a tooltip only where it says what the entry does not: the user's avatar, a count; an entry whose label says it all has none
+    void theLabelledRailHasTooltipsOnlyWhereTheySayMore()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.opensWindowOfWidth(1200, 900));
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        QQuickItem *home = ui.item(QStringLiteral("sidebarEntry_home"));
+        QQuickItem *menu = ui.item(QStringLiteral("sidebarMenuButton"));
+        QQuickItem *queue = ui.item(QStringLiteral("queueButton"));
+        QQuickItem *user = ui.item(QStringLiteral("sidebarUserButton"));
+        QVERIFY(home && menu && queue && user);
+        QVERIFY(!ui.item(QStringLiteral("shellSidebar"))->property("compact").toBool());
+        for (const QQuickItem *entry : {home, menu, queue, user})
+            QVERIFY2(entry->property("railTipNeeded").isValid(), qPrintable(entry->objectName()));
+        const auto needed = [](const QQuickItem *entry) {
+            return entry->property("railTipNeeded").toBool();
+        };
+        QVERIFY(!needed(home));
+        QVERIFY(!needed(menu));
+        QVERIFY(!needed(queue));
+        QVERIFY(needed(user));
+        ui.fillQueue();
+        QTRY_VERIFY(needed(queue));
+        ui.controller.queue()->clear();
+        QTRY_VERIFY(!needed(queue));
+
+        // Under the pointer: Home stays without a tooltip, the avatar names the user
+        const auto tipOf = [](QQuickItem *entry) -> QObject * {
+            for (QObject *child : entry->children()) {
+                if (child->inherits("QQuickToolTip"))
+                    return child;
+            }
+            return nullptr;
+        };
+        QObject *homeTip = tipOf(home);
+        QObject *userTip = tipOf(user);
+        QVERIFY(homeTip && userTip);
+        QTest::mouseMove(
+            ui.window, home->mapToScene(QPointF(home->width() / 2, home->height() / 2)).toPoint());
+        QTRY_VERIFY(home->property("hovered").toBool());
+        QTest::qWait(scaled(1500));
+        QVERIFY(!homeTip->property("visible").toBool());
+        QTest::mouseMove(
+            ui.window, user->mapToScene(QPointF(user->width() / 2, user->height() / 2)).toPoint());
+        QTRY_VERIFY(userTip->property("visible").toBool());
+        QVERIFY(userTip->property("text").toString().startsWith(QStringLiteral("Switch User")));
+        QVERIFY(ui.pointerLeaves());
+        // The keyboard focus names it too, and not Home
+        user->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(userTip->property("visible").toBool());
+        home->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(!userTip->property("visible").toBool());
+        QTest::qWait(scaled(1500));
+        QVERIFY(!homeTip->property("visible").toBool());
+    }
+
     void aPlainToolTipShowsMarkupAsText()
     {
         Ui ui(m_home->path());

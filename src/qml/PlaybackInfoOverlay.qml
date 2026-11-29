@@ -85,6 +85,7 @@ Rectangle {
         case "Direct":
         case "DirectPlay": return i18nc("@item:intext how the item plays", "Direct Play");
         case "Transcode": return i18nc("@item:intext how the item plays", "Transcoding");
+        case "Local": return i18nc("@item:intext how the item plays: a downloaded file on this device", "Local File");
         default: return "";
         }
     }
