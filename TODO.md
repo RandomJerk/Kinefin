@@ -3,7 +3,7 @@
 ## Planned
 
 - Choosing between the versions of an item
-- Desktop notifications
+- Download progress, completion and failure in Plasma's notifications
 - Plasma Bigscreen support, with theme songs, theme videos and a backdrop screensaver
 - ARM64 builds
 - AppImage, deb, rpm, Arch and portable tar.gz packages
