@@ -16,7 +16,7 @@ These hold before any tag:
 - [ ] The tag ruleset and the `main` ruleset are active.
 - [ ] `flatpak_image_sha256` in `build/flatpak/runtime-pins.conf` is the reviewed image digest (see [Image and runtime pins](README.md#image-and-runtime-pins)).
 - [ ] The repository is public.
-- [ ] After any change to `release.yml`, a [manual run](README.md#manual-run) of the Release workflow (Actions, Release, Run workflow, which builds without releasing) is green on `main` before the first tag. The signing-environment check of `ci-gate` reads GitHub API endpoints, and access to them with the workflow token has not been verified.
+- [ ] After any change to `release.yml`, a [manual run](README.md#manual-run) of the Release workflow (Actions, Release, Run workflow, which builds without releasing) is green on `main` before the first tag.
 
 ## Before 1.0.0
 
