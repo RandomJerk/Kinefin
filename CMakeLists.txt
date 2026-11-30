@@ -45,7 +45,6 @@ FetchContent_Declare(mpvqt
     COMMAND ${CMAKE_COMMAND} -E echo "vendored mpvqt renderer ${KINEFIN_MPVQT_RENDERER_CPP} ${KINEFIN_MPVQT_RENDERER_H}"
 )
 set(BUILD_SHARED_LIBS OFF)
-# Populated by hand to add it EXCLUDE_FROM_ALL, a keyword FetchContent_Declare takes only from CMake 3.28: mpvqt's install rules (static library, headers, CMake package) then never run, so no install or native package ships files that collide with a distribution's own mpvqt. CMake 3.30 deprecates this form of FetchContent_Populate, hence the policy
 if(POLICY CMP0169)
     cmake_policy(SET CMP0169 OLD)
 endif()

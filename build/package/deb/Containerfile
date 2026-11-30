@@ -1,8 +1,0 @@
-# SPDX-FileCopyrightText: 2026 Kinefin contributors
-# SPDX-License-Identifier: GPL-3.0-or-later
-FROM docker.io/library/ubuntu:26.04
-
-# The deb build container (localhost/kinefin-package:deb, built by build/package/build-package.sh at every run): Ubuntu 26.04 with dpkg-buildpackage, debhelper and what recipes.py needs (`ca-certificates` for the download of the mpvqt tarball). The Build-Depends of debian/control are installed when the package is built, so one that the control file lacks fails the build, and test-package.sh installs the package into this FROM image
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends dpkg-dev debhelper git python3 ca-certificates \
-    && rm -rf /var/lib/apt/lists/*

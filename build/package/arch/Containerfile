@@ -1,8 +1,0 @@
-# SPDX-FileCopyrightText: 2026 Kinefin contributors
-# SPDX-License-Identifier: GPL-3.0-or-later
-FROM docker.io/library/archlinux:base
-
-# The Arch build container (localhost/kinefin-package:arch, built by build/package/build-package.sh at every run): current Arch Linux with makepkg, what recipes.py needs and the unprivileged user makepkg requires. Tracking the current Arch is the point of this package, so build-package.sh updates the system again with the PKGBUILD's dependencies at every build, and test-package.sh does the same in this FROM image
-RUN pacman -Syu --noconfirm --needed base-devel git python \
-    && rm -rf /var/cache/pacman/pkg/* \
-    && useradd --create-home builder
