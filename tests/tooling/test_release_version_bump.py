@@ -38,19 +38,21 @@ class VersionBumpTest(unittest.TestCase):
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(SOURCE / name, destination)
         reset_to_skeleton(self.root)
-        self.git("init", "--quiet")
-        self.git("commit", "--quiet", "--allow-empty", "-m", "base")
         self.cmake = self.root / "CMakeLists.txt"
         self.meta = self.root / "data/io.github.the_beper.Kinefin.metainfo.xml"
+        self.images = [self.root / re.sub(r"^.*?/(docs/images/)", r"\1", url) for url in self.screenshots()]
+        self.git("init", "--quiet")
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "-m", "base")
         self.script = self.root / "build/release/version-bump.sh"
         self.notes = Path(self.tmp.name) / "notes.txt"
         self.notes.write_text("Notes of the release.\n", encoding="utf-8")
 
-    def git(self, *args: str) -> None:
-        subprocess.run(
+    def git(self, *args: str) -> str:
+        return subprocess.run(
             ["git", "-C", str(self.root), "-c", "user.name=test", "-c", "user.email=test@example.com", *args],
-            check=True, capture_output=True, timeout=30,
-        )
+            check=True, capture_output=True, text=True, timeout=30,
+        ).stdout.strip()
 
     def run_bump(self, *args: str) -> subprocess.CompletedProcess[str]:
         # Every bump needs notes: the tests that are not about them pass the default file
@@ -100,14 +102,33 @@ class VersionBumpTest(unittest.TestCase):
     def screenshots(self) -> list[str]:
         return [image.text for image in ET.fromstring(self.meta.read_bytes()).findall("screenshots/screenshot/image")]
 
-    def test_screenshots_move_to_the_tag_of_each_bump(self) -> None:
+    def test_screenshots_move_to_the_commit_each_bump_sits_on(self) -> None:
         files = [re.sub(r"^.*?/(docs/images/)", r"\1", url) for url in self.screenshots()]
         self.assertTrue(files)
         for version in ("0.0.2", "0.1.0-rc.1"):
             with self.subTest(version=version):
+                head = self.git("rev-parse", "HEAD")
                 result = self.run_bump(version, "--date", "2026-11-11")
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(self.screenshots(), [f"https://raw.githubusercontent.com/the-beper/Kinefin/v{version}/{file}" for file in files])
+                self.assertEqual(self.screenshots(), [f"https://raw.githubusercontent.com/the-beper/Kinefin/{head}/{file}" for file in files])
+                # The next bump sits on the commit of this one
+                self.git("commit", "--quiet", "--all", "-m", f"bump {version}")
+
+    def test_a_screenshot_the_commit_lacks_or_changes_refuses_the_bump_without_writing(self) -> None:
+        self.images[0].write_bytes(b"other pixels")
+        original = self.contents()
+        for flags in ((), ("--dry-run",)):
+            with self.subTest(flags=flags):
+                result = self.run_bump(*flags, "0.0.2", "--date", "2026-11-11")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("the screenshots have uncommitted changes", result.stderr)
+                self.assertEqual(self.contents(), original)
+        self.git("rm", "--quiet", "--cached", str(self.images[0].relative_to(self.root)))
+        self.git("commit", "--quiet", "-m", "drop a screenshot from the history")
+        result = self.run_bump("0.0.2", "--date", "2026-11-11")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("is not committed", result.stderr)
+        self.assertEqual(self.contents(), original)
 
     def test_a_screenshot_outside_docs_images_refuses_the_bump_without_writing(self) -> None:
         content = self.meta.read_text(encoding="utf-8")
@@ -476,7 +497,7 @@ class VersionBumpTest(unittest.TestCase):
             with self.subTest(flags=flags):
                 result = self.run_bump(*flags, "0.0.2", "--date", "2026-11-11")
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("could not list the Git tags", result.stderr)
+                self.assertIn("could not read the commit the bump sits on", result.stderr)
                 self.assertEqual(self.contents(), original)
 
 

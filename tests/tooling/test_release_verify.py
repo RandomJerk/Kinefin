@@ -152,9 +152,10 @@ class ReleaseVerifyTest(unittest.TestCase):
         reset_to_skeleton(self.root)
         self.cmake = self.root / "CMakeLists.txt"
         self.meta = self.root / METAINFO
-        # The bump reads the local tags, so the checkout is a repository from the start
+        # The bump reads the local tags and links the screenshots at its commit, so the checkout is a repository that holds them from the start
         self.git("init", "--quiet")
-        self.git("commit", "--quiet", "--allow-empty", "-m", "base")
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "-m", "base")
 
     def run_script(self, *args: str) -> subprocess.CompletedProcess[str]:
         # A checkout without a repository of its own must not find one above it

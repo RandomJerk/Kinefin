@@ -125,6 +125,17 @@ class Workflows(unittest.TestCase):
         downloads = [with_of(step)["name"] for step in steps_of(job) if "uses: actions/download-artifact@" in step]
         self.assertEqual(downloads, ["flatpak-repo-x86_64"])
 
+    def test_the_jobs_that_verify_the_screenshot_links_fetch_the_whole_history(self) -> None:
+        # The links name a commit before the bump, which a shallow checkout lacks: changes runs the preflight, gates the Python tests that run it
+        jobs = split_jobs(CI)
+        for name in ("changes", "gates"):
+            with self.subTest(job=name):
+                checkout = next(step for step in steps_of(jobs[name]) if "uses: actions/checkout@" in step)
+                self.assertEqual(with_of(checkout).get("fetch-depth"), "0")
+        # gates runs git in its job container, as root on the runner's checkout
+        steps = steps_of(jobs["gates"])
+        self.assertLess(step_index(steps, 'git config --global --add safe.directory "$GITHUB_WORKSPACE"'), step_index(steps, "build/check.sh gates"))
+
     def test_only_the_prune_job_may_write_actions(self) -> None:
         writers = {name for name, job in split_jobs(CI).items() if re.search(r"^      actions: write$", job, flags=re.MULTILINE)}
         self.assertEqual(writers, {"prune-caches"})

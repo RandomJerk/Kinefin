@@ -15,7 +15,7 @@ exceptions=$(mktemp)
 trap 'rm -f "$exceptions"' EXIT
 printf '{"%s": ["appstream-external-screenshot-url", "appstream-screenshots-not-mirrored-in-ostree", "finish-args-only-wayland"]}\n' "$id" > "$exceptions"
 
-# Offline, since the screenshots name the release tag, which a version bump pushes only after its CI run
+# Offline, as the metainfo check needs no network: an unreachable screenshot fails the repository check below, since appstreamcli compose drops it from the catalogue
 podman run --rm --network=none --security-opt label=disable -e AS_VALIDATE_NONET=1 \
     -v "$root/data/$id.metainfo.xml:/lint/$id.metainfo.xml:ro" \
     "$image" appstream "/lint/$id.metainfo.xml"

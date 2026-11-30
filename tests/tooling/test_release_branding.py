@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -34,6 +35,10 @@ class BrandingTest(unittest.TestCase):
         for path in [self.svg, self.desktop, self.metainfo, *self.rasters]:
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / path.relative_to(self.root), path)
+        # The links at the tag of the newest release, whatever the checkout names: the commit form is tested on a repository of its own
+        meta = self.metainfo.read_text(encoding="utf-8")
+        tag = "v" + ET.fromstring(meta).find("releases/release").get("version")
+        self.metainfo.write_text(re.sub(r"(Kinefin/)[^/<\s]+(/docs/images/)", rf"\g<1>{tag}\g<2>", meta), encoding="utf-8")
         # The screenshot check needs the files, not their pixels
         self.screenshots = []
         for image in ET.fromstring(self.metainfo.read_bytes()).findall("screenshots/screenshot/image"):
@@ -129,17 +134,60 @@ class BrandingTest(unittest.TestCase):
                          ("https://raw.githubusercontent.com/the-beper/Kinefin/", "https://example.com/Kinefin/")):
             with self.subTest(new=new):
                 self.metainfo.write_text(text.replace(old, new, 1), encoding="utf-8")
-                with self.assertRaisesRegex(branding.BrandingError, "must be a file of docs/images at the tag"):
+                with self.assertRaisesRegex(branding.BrandingError, "must be a file of docs/images at a full commit id or at the tag"):
                     branding.verify(self.root)
         self.metainfo.write_text(text, encoding="utf-8")
         self.screenshots[0].unlink()
         with self.assertRaisesRegex(branding.BrandingError, "names no file of the checkout"):
             branding.verify(self.root)
 
+    def git(self, *args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(self.root), "-c", "user.name=test", "-c", "user.email=test@example.com", *args],
+            check=True, capture_output=True, text=True, timeout=30,
+        ).stdout.strip()
+
+    def link_at(self, ref: str) -> None:
+        text = self.metainfo.read_text(encoding="utf-8")
+        self.metainfo.write_text(re.sub(r"(Kinefin/)[^/<\s]+(/docs/images/)", rf"\g<1>{ref}\g<2>", text), encoding="utf-8")
+
+    def test_screenshots_link_their_files_at_a_commit_of_the_history(self) -> None:
+        self.git("init", "--quiet")
+        self.git("commit", "--quiet", "--allow-empty", "-m", "before the screenshots")
+        before = self.git("rev-parse", "HEAD")
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "-m", "screenshots")
+        pinned = self.git("rev-parse", "HEAD")
+        self.git("commit", "--quiet", "--allow-empty", "-m", "later work")
+        self.link_at(pinned)
+        branding.verify(self.root)
+        self.git("checkout", "--quiet", "-b", "side")
+        self.git("commit", "--quiet", "--allow-empty", "-m", "elsewhere")
+        side = self.git("rev-parse", "HEAD")
+        self.git("checkout", "--quiet", "-")
+        for ref, error in ((side, "not an ancestor of HEAD"), ("0123456789abcdef" * 2 + "01234567", "cannot follow to HEAD"),
+                           (before, "has no docs/images/"), (pinned[:12], "must be a file of docs/images at a full commit id")):
+            with self.subTest(ref=ref):
+                self.link_at(ref)
+                with self.assertRaisesRegex(branding.BrandingError, error):
+                    branding.verify(self.root)
+        # A shallow clone, which CI's default checkout is, lacks the commit
+        self.link_at(pinned)
+        self.git("add", "--all")
+        self.git("commit", "--quiet", "-m", "links at the screenshot commit")
+        self.git("commit", "--quiet", "--allow-empty", "-m", "one more")
+        clones = tempfile.TemporaryDirectory()
+        self.addCleanup(clones.cleanup)
+        shallow = Path(clones.name) / "shallow"
+        subprocess.run(["git", "clone", "--quiet", "--depth", "1", f"file://{self.root}", str(shallow)], check=True, capture_output=True, timeout=30)
+        branding.verify(self.root)
+        with self.assertRaisesRegex(branding.BrandingError, "cannot follow to HEAD"):
+            branding.verify(shallow)
+
     def test_cli_passes_on_the_checkout(self) -> None:
         result = subprocess.run(
             [sys.executable, "-I", str(ROOT / "build/release/verify_release_branding.py")],
-            cwd=self.root, capture_output=True, text=True, timeout=10,
+            cwd=self.root, capture_output=True, text=True, timeout=30,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("verified", result.stdout)

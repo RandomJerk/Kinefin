@@ -15,6 +15,7 @@ import re
 from configparser import ConfigParser, Error as ConfigError
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 import zlib
@@ -182,8 +183,26 @@ def verify(root: Path = ROOT) -> None:
     verify_screenshots(meta, root)
 
 
+def git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise BrandingError(f"could not run git for the screenshot links: {error}") from error
+
+
+def verify_screenshot_commit(root: Path, commit: str, path: str, url: str) -> None:
+    """The commit of a link is in the history of the checkout and holds the file, so GitHub serves it from the pushed history."""
+    ancestor = git(root, "merge-base", "--is-ancestor", commit, "HEAD")
+    if ancestor.returncode == 1:
+        raise BrandingError(f"screenshot {url!r} names a commit that is not an ancestor of HEAD")
+    if ancestor.returncode != 0:
+        raise BrandingError(f"screenshot {url!r} names a commit git cannot follow to HEAD, which a shallow clone lacks: {ancestor.stderr.strip()}")
+    if git(root, "cat-file", "-e", f"{commit}:{path}").returncode != 0:
+        raise BrandingError(f"screenshot {url!r} names a commit that has no {path}")
+
+
 def verify_screenshots(meta: ET.Element, root: Path) -> None:
-    """Every screenshot links its file of docs/images at the tag of the newest release, never at a branch."""
+    """Every screenshot links its file of docs/images at a commit of the history or at the tag of the newest release, never at a branch."""
     newest = meta.find("releases/release")
     if newest is None:
         raise BrandingError("AppStream has no release for the screenshot links to name")
@@ -194,10 +213,12 @@ def verify_screenshots(meta: ET.Element, root: Path) -> None:
     for image in images:
         url = (image.text or "").strip()
         match = verify_release.SCREENSHOT.fullmatch(url)
-        if match is None or match["ref"] != tag:
-            raise BrandingError(f"screenshot {url!r} must be a file of docs/images at the tag {tag} (version-bump.sh moves the links)")
+        if match is None or (match["ref"] != tag and not verify_release.COMMIT.fullmatch(match["ref"])):
+            raise BrandingError(f"screenshot {url!r} must be a file of docs/images at a full commit id or at the tag {tag} (version-bump.sh moves the links)")
         if ".." in match["path"].split("/") or not (root / match["path"]).is_file():
             raise BrandingError(f"screenshot {url!r} names no file of the checkout")
+        if match["ref"] != tag:
+            verify_screenshot_commit(root, match["ref"], match["path"], url)
 
 
 def main() -> int:

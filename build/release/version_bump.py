@@ -7,7 +7,8 @@ Usage: build/release/version-bump.sh [--date YYYY-MM-DD] [--dry-run] --notes FIL
 
 CMake's project version is the single source for the binary, Flatpak bundle and
 release.yml tag check. AppStream keeps the release history for software centers,
-and its screenshot links move to the new tag.
+and its screenshot links move to the commit the bump sits on, which GitHub serves
+as soon as the bump commit is pushed, before its tag exists.
 The version and its order are the grammar of verify_release.py: the version must
 have no tag yet and pass its ordering rule against the local tags, so run
 git fetch --tags first: only the local tags are read, nothing is fetched.
@@ -33,6 +34,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
@@ -135,14 +137,14 @@ def drop_entry(metainfo: str, version: str) -> str:
     return result
 
 
-def pin_screenshots(metainfo: str, tag: str) -> str:
-    """The metainfo with every screenshot linked to its file of docs/images at tag, which exists once the bump is tagged and pushed."""
+def pin_screenshots(metainfo: str, commit: str) -> str:
+    """The metainfo with every screenshot linked to its file of docs/images at commit."""
     def pin(image: re.Match[str]) -> str:
         url = image["url"].strip()
         match = verify_release.SCREENSHOT.fullmatch(url)
         if match is None:
             raise BumpError(f"the screenshot {url!r} is not a file of docs/images in the repository; fix its link by hand")
-        return f"{image['open']}{verify_release.SCREENSHOT_BASE}{tag}/{match['path']}</image>"
+        return f"{image['open']}{verify_release.SCREENSHOT_BASE}{commit}/{match['path']}</image>"
     return SCREENSHOT_IMAGE.sub(pin, metainfo)
 
 
@@ -157,7 +159,7 @@ def description_blocks(release: ET.Element) -> list[Block]:
     ]
 
 
-def updated_contents(cmake: str, metainfo: str, version: str, released: str, notes: list[Block]) -> tuple[str, str, str]:
+def updated_contents(cmake: str, metainfo: str, version: str, released: str, notes: list[Block], commit: str) -> tuple[str, str, str]:
     """The version before the bump and the new CMake and AppStream texts; the notes become the description of the new entry."""
     new_number = parse_version(version)
     parse_date(released)
@@ -233,7 +235,7 @@ def updated_contents(cmake: str, metainfo: str, version: str, released: str, not
             raise BumpError("cannot insert AppStream releases: content_rating anchor not found")
         block = RELEASE_OPEN + entry + "  </releases>\n"
         new_meta = new_meta.replace(anchor, block + anchor, 1)
-    new_meta = pin_screenshots(new_meta, f"v{version}")
+    new_meta = pin_screenshots(new_meta, commit)
     try:
         verify = ET.fromstring(new_meta)
     except ET.ParseError as error:
@@ -264,6 +266,33 @@ def require_new_tag(version: str, root: Path) -> None:
         verify_release.require_new(parse_version(version), tags, f"version {version}")
     except verify_release.ReleaseError as error:
         raise BumpError(f"{error}; only the local tags are read, so run git fetch --tags before bumping") from error
+
+
+def git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise BumpError(f"could not run git: {error}") from error
+
+
+def head_commit(root: Path) -> str:
+    """The commit the bump sits on, which the screenshot links name: GitHub serves it once the bump commit, its child, is pushed."""
+    result = git(root, "rev-parse", "--verify", "HEAD^{commit}")
+    commit = result.stdout.strip()
+    if result.returncode != 0 or not verify_release.COMMIT.fullmatch(commit):
+        raise BumpError(f"could not read the commit the bump sits on: run it in a Git checkout with a commit ({result.stderr.strip()})")
+    return commit
+
+
+def require_committed_screenshots(metainfo: str, root: Path) -> None:
+    """Refuse a linked screenshot that the commit the bump sits on lacks or that differs from it, as the link would show other pixels than the checkout."""
+    paths = [verify_release.SCREENSHOT.fullmatch(image["url"].strip())["path"] for image in SCREENSHOT_IMAGE.finditer(metainfo)]
+    for path in paths:
+        if git(root, "cat-file", "-e", f"HEAD:{path}").returncode != 0:
+            raise BumpError(f"the screenshot {path} is not committed: commit it before the bump")
+    changed = git(root, "--no-optional-locks", "status", "--porcelain", "--", *paths)
+    if changed.returncode != 0 or changed.stdout.strip():
+        raise BumpError(f"the screenshots have uncommitted changes, commit them before the bump: {changed.stdout.strip() or changed.stderr.strip()}")
 
 
 def stage_file(path: Path, data: bytes) -> Path:
@@ -318,8 +347,10 @@ def main() -> int:
         old_cmake = CMAKE.read_text(encoding="utf-8")
         old_meta = METAINFO.read_text(encoding="utf-8")
         notes = read_notes(args.notes)
-        before, new_cmake, new_meta = updated_contents(old_cmake, old_meta, args.version, args.date, notes)
+        commit = head_commit(ROOT)
+        before, new_cmake, new_meta = updated_contents(old_cmake, old_meta, args.version, args.date, notes, commit)
         require_new_tag(args.version, ROOT)
+        require_committed_screenshots(new_meta, ROOT)
         updates = [(CMAKE, new_cmake), (METAINFO, new_meta)]
         if args.dry_run:
             for path, content in updates:

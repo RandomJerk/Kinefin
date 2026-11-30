@@ -44,8 +44,9 @@ TAG = re.compile("v" + _VERSION)
 PROJECT = re.compile(r"^project\(kinefin VERSION ([^\s)]+) LANGUAGES CXX\)$", re.MULTILINE)
 RELEASE_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 SCREENSHOT_BASE = "https://raw.githubusercontent.com/the-beper/Kinefin/"
-# A metainfo screenshot is a file of docs/images at the tag of the newest release: Flathub wants the link of a tag or a commit, never of a branch. version_bump.py moves the links, verify_release_branding.py checks them
+# A metainfo screenshot is a file of docs/images at a commit (what version_bump.py writes) or at the tag of the newest release: Flathub wants the link of a tag or a commit, never of a branch. version_bump.py moves the links, verify_release_branding.py checks them
 SCREENSHOT = re.compile(re.escape(SCREENSHOT_BASE) + r"(?P<ref>[^/<\s]+)/(?P<path>docs/images/[A-Za-z0-9_./-]+\.png)")
+COMMIT = re.compile(r"[0-9a-f]{40}\Z")
 
 
 class ReleaseError(Exception):
