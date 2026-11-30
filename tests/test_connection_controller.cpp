@@ -3031,6 +3031,48 @@ class TestConnectionController : public QObject {
         QVERIFY(Kinefin::loadServerCredentials(kProfile).isEmpty());
     }
 
+    // Signing out or removing the signed-in user revokes its token on the server, once and without waiting for the answer; switching user and signing another user out send nothing
+    void signingOutRevokesTheTokenOnTheServer()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        addTwoUsers(server);
+        QVERIFY(saveBothUsers(server));
+        auto controller = makeController();
+        controller->start();
+        QTRY_COMPARE(controller->state(), ConnectionController::ChoosingUser);
+        controller->chooseUser(kBen);
+        QTRY_VERIFY(controller->state() == ConnectionController::Authenticated);
+        // Switch User keeps the token on the server: it restores Ben without a password
+        controller->switchUser();
+        QCOMPARE(controller->state(), ConnectionController::ChoosingUser);
+        controller->chooseUser(kBen);
+        QTRY_VERIFY(controller->state() == ConnectionController::Authenticated);
+        // Another user signed out loses the token on this computer only: no session of it carries the token
+        controller->signOutUser(kAnna);
+        QCOMPARE(controller->state(), ConnectionController::Authenticated);
+        QTest::qWait(200);
+        QVERIFY(server.logoutAuthorizations.isEmpty());
+        // A server that does not answer holds nothing back: the picker comes at once, and the Logout carries Ben's token
+        server.holdLogout = true;
+        controller->signOut();
+        QCOMPARE(controller->state(), ConnectionController::ChoosingUser);
+        QTRY_COMPARE(server.logoutAuthorizations.size(), 1);
+        QVERIFY(server.logoutAuthorizations.constFirst().contains("Token=\"bentoken\""));
+        // Removing the signed-in user revokes its token too
+        server.holdLogout = false;
+        controller->chooseUser(kAnna);
+        QCOMPARE(controller->state(), ConnectionController::NeedsLogin);
+        controller->login(QStringLiteral("Anna"), QStringLiteral("fixture-password"));
+        QTRY_VERIFY(controller->state() == ConnectionController::Authenticated);
+        controller->removeUser(kAnna);
+        QCOMPARE(controller->state(), ConnectionController::Idle);
+        QTRY_COMPARE(server.logoutAuthorizations.size(), 2);
+        QVERIFY(server.logoutAuthorizations.constLast().contains("Token=\"annatoken\""));
+        QTest::qWait(200);
+        QCOMPARE(server.logoutAuthorizations.size(), 2);
+    }
+
     void removeUserDeletesQueueAndToken()
     {
         FakeJellyfin server;
@@ -3747,6 +3789,9 @@ class TestConnectionController : public QObject {
         QVERIFY(controller->offlineUserName().isEmpty());
         QVERIFY(controller->downloads()->ownerUserId().isEmpty());
         QVERIFY(controller->canWorkOffline());
+        // Offline has no session, and Cancel keeps the token: nothing is revoked on the server
+        QTest::qWait(100);
+        QVERIFY(server.logoutAuthorizations.isEmpty());
     }
 
   private:

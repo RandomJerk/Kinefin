@@ -14,7 +14,7 @@
 #include <QVariantList>
 
 namespace Kinefin {
-// The data behind one details page: the item itself (one `GET /Items?ids=`) and, for an item that has them, its similar items. One model per open page, so a chain of pages (an item, a similar item, back) keeps each page's own state; it takes a listing channel of its own. A reload keeps the old data on screen until the answer replaces it. The model empties itself when the client loses its credentials. Everything shown is server data: render it as plain text
+// The data behind one details page: the item itself (one `GET /Items?ids=`) and, for an item that has them, its similar items and its special features. One model per open page, so a chain of pages (an item, a similar item, back) keeps each page's own state; it takes a listing channel of its own. A reload keeps the old data on screen until the answer replaces it. The model empties itself when the client loses its credentials. Everything shown is server data: render it as plain text
 class ItemDetailsModel final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString itemId READ itemId CONSTANT)
@@ -37,8 +37,6 @@ class ItemDetailsModel final : public QObject {
     Q_PROPERTY(QString seriesStatus READ seriesStatus NOTIFY detailsChanged)
     // Percent, -1 when unknown
     Q_PROPERTY(qreal criticRating READ criticRating NOTIFY detailsChanged)
-    // Entries of the first media source: kind (resolution, hdr, video, audio or subtitles), text (a count for subtitles, which the page words), in that order
-    Q_PROPERTY(QVariantList mediaBadges READ mediaBadges NOTIFY detailsChanged)
     Q_PROPERTY(QStringList directors READ directors NOTIFY detailsChanged)
     Q_PROPERTY(QStringList writers READ writers NOTIFY detailsChanged)
     Q_PROPERTY(bool played READ played NOTIFY detailsChanged)
@@ -74,9 +72,11 @@ class ItemDetailsModel final : public QObject {
     Q_PROPERTY(QVariantList trailers READ trailers NOTIFY detailsChanged)
     // Entries: name, startTicks, time (h:mm:ss)
     Q_PROPERTY(QVariantList chapters READ chapters NOTIFY detailsChanged)
-    // Entries: id, name, container, size, bitrate, video, audio, subtitles (lists of stream maps: index, type, codec, language, title, width, height, channels, bitrate, isDefault, isForced, isExternal)
+    // Entries: id, name, container, size, bitrate, resolution (of the first video stream), badges (entries of kind resolution, hdr, video, audio or subtitles, in that order, and text: a count for subtitles, which the page words), video, audio, subtitles (lists of stream maps: index, type, codec, language, title, width, height, channels, bitrate, isDefault, isForced, isExternal)
     Q_PROPERTY(QVariantList mediaSources READ mediaSources NOTIFY detailsChanged)
     Q_PROPERTY(Kinefin::ItemRowModel *similar READ similar CONSTANT)
+    // The extras of a movie or a series the server counts any of (`GET /Items/{id}/SpecialFeatures`), empty otherwise; a failed listing leaves the row as it was
+    Q_PROPERTY(Kinefin::ItemRowModel *specialFeatures READ specialFeatures CONSTANT)
     // What hangs below the item: the seasons and next episode of a series, the episodes of a season, the items of a collection
     Q_PROPERTY(Kinefin::ItemChildrenModel *below READ below CONSTANT)
 
@@ -87,7 +87,7 @@ class ItemDetailsModel final : public QObject {
     // The listing channels of details models count up from here
     static constexpr int FirstChannel = 65536;
     static constexpr int SimilarLimit = 12;
-    // A model uses its own channel for the item and the next one for what is below it
+    // A model uses its own channel for the item, its similar items and its special features (three families), and the next one for what is below it
     static constexpr int ChannelsPerModel = 2;
     static constexpr int BelowChannelOffset = 1;
 
@@ -120,7 +120,6 @@ class ItemDetailsModel final : public QObject {
     QString endDate() const { return m_details.endDate.toString(Qt::ISODate); }
     QString seriesStatus() const { return m_details.seriesStatus; }
     qreal criticRating() const { return m_details.criticRating; }
-    QVariantList mediaBadges() const;
     QStringList directors() const { return m_details.directors; }
     QStringList writers() const { return m_details.writers; }
     bool played() const { return m_details.played; }
@@ -154,6 +153,7 @@ class ItemDetailsModel final : public QObject {
     QVariantList chapters() const;
     QVariantList mediaSources() const;
     ItemRowModel *similar() { return &m_similar; }
+    ItemRowModel *specialFeatures() { return &m_specialFeatures; }
     ItemChildrenModel *below() { return &m_below; }
 
   Q_SIGNALS:
@@ -166,8 +166,10 @@ class ItemDetailsModel final : public QObject {
   private:
     void onItemsReady(const QJsonArray &items, int total, int channel);
     void onSimilarReady(const QJsonArray &items, int total, int channel);
+    void onSpecialFeaturesReady(const QJsonArray &items, int channel);
     void onListingFailed(const QString &family, int status, const QString &reason, int channel);
     void requestSimilar();
+    void requestSpecialFeatures();
     void clear();
     void setStatus(Status status);
     void setSimilarStatus(Status status);
@@ -189,5 +191,7 @@ class ItemDetailsModel final : public QObject {
     bool m_reloadOverlapsPlayedWrite = false;
     ItemRowModel m_similar;
     ItemChildrenModel m_below;
+    ItemRowModel m_specialFeatures;
+    bool m_specialFeaturesLoading = false;
 };
 } // namespace Kinefin

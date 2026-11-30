@@ -1107,8 +1107,10 @@ class TestUiQueueRemote : public UiTestCase {
             QTRY_VERIFY(!dialog->property("opened").toBool());
         };
         // With an item, This Computer plays that item here
+        // A QML function is invoked with all its parameters: the version and the tracks are the server's
         QVERIFY(QMetaObject::invokeMethod(root, "playOn", Q_ARG(QVariant, kMovieId),
-                                          Q_ARG(QVariant, 12345)));
+                                          Q_ARG(QVariant, 12345), Q_ARG(QVariant, QString()),
+                                          Q_ARG(QVariant, -1), Q_ARG(QVariant, -2)));
         chooseThisComputer();
         QVERIFY(stub.calls.contains(QStringLiteral("playItemOn local %1 12345").arg(kMovieId)));
         QTRY_VERIFY(ui.item(QStringLiteral("playerPage")) != nullptr);
@@ -2002,6 +2004,12 @@ class TestUiQueueRemote : public UiTestCase {
                         .toJson(QJsonDocument::Compact));
             films.append(id);
         }
+        // Not a video: a queue leaves it out
+        const QString collection = QStringLiteral("b4%1").arg(1, 30, 16, QLatin1Char('0'));
+        const QJsonObject box{{QStringLiteral("Id"), collection},
+                              {QStringLiteral("Name"), QStringLiteral("Collection")},
+                              {QStringLiteral("Type"), QStringLiteral("BoxSet")}};
+        ui.server.itemsById.insert(collection, QJsonDocument(box).toJson(QJsonDocument::Compact));
         QVERIFY(ui.load());
         QVERIFY(ui.signIn());
         Kinefin::RemoteCommands *remote = ui.controller.remoteCommands();
@@ -2037,32 +2045,54 @@ class TestUiQueueRemote : public UiTestCase {
         QTest::qWait(50);
         QVERIFY(!stub.calls.contains(QStringLiteral("toggleMute")));
         // PlayNow of several videos makes them the queue and starts at the one named, at its position
-        remote->handlePlay({QStringLiteral("PlayNow"), films, 500, 1});
+        remote->handlePlay({QStringLiteral("PlayNow"), films, 500, 1, {}});
         QTRY_VERIFY(stub.calls.contains(QStringLiteral("playQueue 1")));
         QCOMPARE(stub.lastStartTicks, 500);
+        QCOMPARE(stub.lastQueueSourceId, QString());
+        QCOMPARE(ui.controller.queue()->itemIds(), films);
+        // A version named plays for the start item
+        const QString version = QStringLiteral("0a1b2c3d4e5f60718293a4b5c6d7e8f9");
+        stub.calls.clear();
+        remote->handlePlay({QStringLiteral("PlayNow"), films, 700, 2, version});
+        QTRY_VERIFY(stub.calls.contains(QStringLiteral("playQueue 2")));
+        QCOMPARE(stub.lastStartTicks, 700);
+        QCOMPARE(stub.lastQueueSourceId, version);
+        // A start item the queue left out starts at the top, from the beginning, in no named version
+        stub.calls.clear();
+        const QStringList withCollection{films.at(0), collection, films.at(1), films.at(2)};
+        remote->handlePlay({QStringLiteral("PlayNow"), withCollection, 700, 1, version});
+        QTRY_VERIFY(stub.calls.contains(QStringLiteral("playQueue 0")));
+        QCOMPARE(stub.lastStartTicks, 0);
+        QCOMPARE(stub.lastQueueSourceId, QString());
         QCOMPARE(ui.controller.queue()->itemIds(), films);
         // One video plays on its own and leaves the queue alone
         stub.calls.clear();
-        remote->handlePlay({QStringLiteral("PlayNow"), {kMovieId}, 300, -1});
+        remote->handlePlay({QStringLiteral("PlayNow"), {kMovieId}, 300, -1, {}});
         QTRY_VERIFY(stub.calls.contains(QStringLiteral("playItem ") + kMovieId));
+        QCOMPARE(ui.controller.queue()->itemIds(), films);
+        // In the version named
+        stub.calls.clear();
+        remote->handlePlay({QStringLiteral("PlayNow"), {kMovieId}, 300, -1, version});
+        QTRY_VERIFY(stub.calls.contains(QStringLiteral("playItemWithStreams ") + kMovieId
+                                        + QLatin1Char(' ') + version));
         QCOMPARE(ui.controller.queue()->itemIds(), films);
         // PlayLast puts the items at the end, PlayNext after the current one in the order sent
         QTRY_VERIFY(!ui.controller.queue()->busy());
-        remote->handlePlay({QStringLiteral("PlayLast"), {kMovieId}, -1, -1});
+        remote->handlePlay({QStringLiteral("PlayLast"), {kMovieId}, -1, -1, {}});
         QTRY_COMPARE(ui.controller.queue()->itemIds().size(), 4);
         QCOMPARE(ui.controller.queue()->itemIds().constLast(), kMovieId);
         QTRY_VERIFY(!ui.controller.queue()->busy());
         ui.controller.queue()->setCurrentPlaybackItemId(films.at(0));
-        remote->handlePlay({QStringLiteral("PlayNext"), {films.at(2), kMovieId}, -1, -1});
+        remote->handlePlay({QStringLiteral("PlayNext"), {films.at(2), kMovieId}, -1, -1, {}});
         QTRY_COMPARE(ui.controller.queue()->itemIds(),
                      (QStringList{films.at(0), films.at(2), kMovieId, films.at(1)}));
         // Commands that come while the queue is busy run after it, in their order
         QTRY_VERIFY(!ui.controller.queue()->busy());
         ui.server.holdListings = true;
-        remote->handlePlay({QStringLiteral("PlayLast"), {films.at(0)}, -1, -1});
+        remote->handlePlay({QStringLiteral("PlayLast"), {films.at(0)}, -1, -1, {}});
         QTRY_VERIFY(ui.controller.queue()->busy());
         stub.calls.clear();
-        remote->handlePlay({QStringLiteral("PlayNow"), {films.at(1), films.at(2)}, -1, 0});
+        remote->handlePlay({QStringLiteral("PlayNow"), {films.at(1), films.at(2)}, -1, 0, {}});
         ui.server.holdListings = false;
         ui.server.releaseHeld();
         QTRY_VERIFY(stub.calls.contains(QStringLiteral("playQueue 0")));

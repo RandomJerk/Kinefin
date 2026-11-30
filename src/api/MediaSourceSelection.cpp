@@ -278,8 +278,55 @@ const StreamSummary *pickStream(const SourceSummary &source, QStringView type, i
     return fallback ? fallback : first;
 }
 
+namespace {
+// The static route serves the original file
+std::optional<PlaybackSource> directSource(const QJsonObject &source, const QString &itemId,
+                                           const QString &playSessionId, const QUrl &serverBase,
+                                           QByteArrayView accessToken)
+{
+    if (!flag(source, QStringLiteral("SupportsDirectPlay")))
+        return std::nullopt;
+    const QString mediaSourceId = source.value(QStringLiteral("Id")).toString();
+    QUrl url =
+        absoluteUrl(serverBase, QStringLiteral("/Videos/") + itemId + QStringLiteral("/stream"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("static"), QStringLiteral("true"));
+    query.addQueryItem(QStringLiteral("mediaSourceId"), mediaSourceId);
+    query.addQueryItem(QStringLiteral("playSessionId"), playSessionId);
+    url.setQuery(query);
+    PlaybackSource result =
+        baseSource(itemId, mediaSourceId, playSessionId, PlaybackSource::Method::Direct);
+    result.url = url;
+    result.media = mediaInfo(source, url, {});
+    addExternalSubtitles(result, source, serverBase, accessToken);
+    return result;
+}
+
+// Direct stream alone is not used: the static URL would bypass the force-transcode rules, and the server's remux comes back as a TranscodingUrl
+std::optional<PlaybackSource> transcodedSource(const QJsonObject &source, const QString &itemId,
+                                               const QString &playSessionId, const QUrl &serverBase,
+                                               QByteArrayView accessToken)
+{
+    if (!flag(source, QStringLiteral("SupportsTranscoding")))
+        return std::nullopt;
+    const QJsonValue raw = source.value(QStringLiteral("TranscodingUrl"));
+    if (!raw.isString())
+        return std::nullopt;
+    const std::optional<QUrl> url = transcodingUrl(serverBase, raw.toString(), accessToken);
+    if (!url)
+        return std::nullopt;
+    PlaybackSource result = baseSource(itemId, source.value(QStringLiteral("Id")).toString(),
+                                       playSessionId, PlaybackSource::Method::Transcode);
+    result.url = *url;
+    result.media = mediaInfo(source, *url, raw.toString());
+    addExternalSubtitles(result, source, serverBase, accessToken);
+    return result;
+}
+} // namespace
+
 SourceSelection selectPlaybackSource(const QJsonObject &response, const QString &itemId,
-                                     const QUrl &serverBase, QByteArrayView accessToken)
+                                     const QUrl &serverBase, QByteArrayView accessToken,
+                                     const QString &wantedSourceId, bool preferFirst)
 {
     const bool baseUsable = serverBase.isValid() && !serverBase.host().isEmpty()
                             && serverBase.userInfo().isEmpty()
@@ -289,15 +336,22 @@ SourceSelection selectPlaybackSource(const QJsonObject &response, const QString 
         return failure(QStringLiteral("Invalid server address"));
     if (!isValidJellyfinId(itemId))
         return failure(QStringLiteral("Invalid item id"));
+    if (!wantedSourceId.isEmpty() && !isValidJellyfinId(wantedSourceId))
+        return failure(QStringLiteral("Invalid media source id"));
     // Fail closed: the token check below needs the token, and nothing plays unauthenticated anyway
     if (accessToken.isEmpty())
         return failure(QStringLiteral("Not authenticated"));
 
-    const QJsonValue code = response.value(QStringLiteral("ErrorCode"));
-    if (code.isString() && !code.toString().isEmpty())
-        return failure(errorCodeReason(code.toString()));
-
     const QJsonValue sources = response.value(QStringLiteral("MediaSources"));
+    const QJsonValue code = response.value(QStringLiteral("ErrorCode"));
+    if (code.isString() && !code.toString().isEmpty()) {
+        // A MediaSourceId the item does not list: the server answers NoCompatibleStream with no source at all
+        if (!wantedSourceId.isEmpty() && code.toString() == QStringLiteral("NoCompatibleStream")
+            && (!sources.isArray() || sources.toArray().isEmpty()))
+            return failure(QStringLiteral("Version not available"));
+        return failure(errorCodeReason(code.toString()));
+    }
+
     const QJsonValue session = response.value(QStringLiteral("PlaySessionId"));
     if (!sources.isArray() || sources.toArray().isEmpty() || !session.isString()
         || !isValidJellyfinId(session.toString()))
@@ -313,43 +367,37 @@ SourceSelection selectPlaybackSource(const QJsonObject &response, const QString 
             && !flag(source, QStringLiteral("RequiresOpening")))
             candidates.append(source);
     }
-
-    // Direct play first, across all sources: the static route serves the original file
-    for (const QJsonObject &source : candidates) {
-        if (!flag(source, QStringLiteral("SupportsDirectPlay")))
-            continue;
-        const QString mediaSourceId = source.value(QStringLiteral("Id")).toString();
-        QUrl url = absoluteUrl(serverBase,
-                               QStringLiteral("/Videos/") + itemId + QStringLiteral("/stream"));
-        QUrlQuery query;
-        query.addQueryItem(QStringLiteral("static"), QStringLiteral("true"));
-        query.addQueryItem(QStringLiteral("mediaSourceId"), mediaSourceId);
-        query.addQueryItem(QStringLiteral("playSessionId"), playSessionId);
-        url.setQuery(query);
-        PlaybackSource result =
-            baseSource(itemId, mediaSourceId, playSessionId, PlaybackSource::Method::Direct);
-        result.url = url;
-        result.media = mediaInfo(source, url, {});
-        addExternalSubtitles(result, source, serverBase, accessToken);
-        return {result, {}};
+    const bool severalVersions = candidates.size() > 1;
+    // A version asked for by id is the only one that may play: another cut is never opened in its place
+    if (!wantedSourceId.isEmpty()) {
+        candidates.removeIf([&wantedSourceId](const QJsonObject &source) {
+            const QString id = source.value(QStringLiteral("Id")).toString();
+            return id.compare(wantedSourceId, Qt::CaseInsensitive) != 0;
+        });
+        if (candidates.isEmpty())
+            return failure(QStringLiteral("Version not available"));
     }
+    const auto chosen = [severalVersions](PlaybackSource source) -> SourceSelection {
+        source.media.severalVersions = severalVersions;
+        return {source, {}};
+    };
 
-    // Direct stream alone is not used: the static URL would bypass the force-transcode rules, and the server's remux comes back as a TranscodingUrl
+    // A resume point belongs to the version the server lists first (the one in progress): it plays by either method before another cut direct-plays
+    if (preferFirst && !candidates.isEmpty()) {
+        const QJsonObject &first = candidates.constFirst();
+        if (auto source = directSource(first, itemId, playSessionId, serverBase, accessToken))
+            return chosen(*source);
+        if (auto source = transcodedSource(first, itemId, playSessionId, serverBase, accessToken))
+            return chosen(*source);
+    }
+    // Direct play first, across all sources
     for (const QJsonObject &source : candidates) {
-        if (!flag(source, QStringLiteral("SupportsTranscoding")))
-            continue;
-        const QJsonValue raw = source.value(QStringLiteral("TranscodingUrl"));
-        if (!raw.isString())
-            continue;
-        const std::optional<QUrl> url = transcodingUrl(serverBase, raw.toString(), accessToken);
-        if (!url)
-            continue;
-        PlaybackSource result = baseSource(itemId, source.value(QStringLiteral("Id")).toString(),
-                                           playSessionId, PlaybackSource::Method::Transcode);
-        result.url = *url;
-        result.media = mediaInfo(source, *url, raw.toString());
-        addExternalSubtitles(result, source, serverBase, accessToken);
-        return {result, {}};
+        if (auto result = directSource(source, itemId, playSessionId, serverBase, accessToken))
+            return chosen(*result);
+    }
+    for (const QJsonObject &source : candidates) {
+        if (auto result = transcodedSource(source, itemId, playSessionId, serverBase, accessToken))
+            return chosen(*result);
     }
     return failure(QStringLiteral("No playable media source"));
 }

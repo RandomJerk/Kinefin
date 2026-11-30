@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2026 Kinefin contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# A template: build/package/recipes.py fills in the version and the mpvqt pin of the root CMakeLists.txt and the checksums, and build/package/build-package.sh builds the result
+pkgname=kinefin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Native KDE Plasma client for Jellyfin servers'
+arch=('x86_64')
+url='https://github.com/the-beper/Kinefin'
+license=('GPL-3.0-or-later' 'LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL' 'BSD-3-Clause' 'MIT' 'CC0-1.0')
+depends=(
+  qt6-base qt6-declarative qt6-websockets qt6-svg qt6-wayland
+  kirigami kirigami-addons qqc2-desktop-style kconfig kcolorscheme kcoreaddons ki18n kdbusaddons kwindowsystem kjobwidgets knotifications
+  qtkeychain-qt6 sdl3 mpv openssl hicolor-icon-theme iso-codes
+)
+makedepends=(cmake ninja extra-cmake-modules python wayland wayland-protocols)
+# The release source, and mpvqt, which CMake compiles into the binary with the renderer of third_party/mpvqt
+source=("kinefin-$pkgver.tar.gz" "@MPVQT_URL@")
+noextract=("@MPVQT_FILE@")
+sha256sums=('@SOURCE_SHA256@' '@MPVQT_SHA256@')
+
+build() {
+  # The mpvqt tarball is a local file: FetchContent must still unpack and patch it, which a disconnected FetchContent skips
+  cmake -S "kinefin-$pkgver" -B build -G Ninja \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DCMAKE_BUILD_TYPE=None \
+    -DBUILD_TESTING=OFF \
+    -DKINEFIN_REQUIRE_WAYLAND_FEATURES=ON \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=OFF \
+    -DKINEFIN_MPVQT_URL="file://$srcdir/@MPVQT_FILE@"
+  cmake --build build
+}
+
+# A package function of its own name, the form in which makepkg lets it add to depends
+package_kinefin() {
+  # Qt versions its private API per minor release, and kinefin uses it (QtWaylandClient for picture in picture and HDR, QtGui and QtQml in the QML that qmlcachegen compiles): the package holds Qt to the minor version it was built against, so after an Arch Qt update it needs a rebuild
+  local qt minor pins=()
+  for qt in qt6-base qt6-declarative; do
+    minor=$(pacman -Q "$qt" | cut -d' ' -f2 | cut -d. -f1,2)
+    pins+=("$qt>=$minor" "$qt<${minor%.*}.$((${minor##*.} + 1))")
+  done
+  # Through an array: makepkg's lint reads every depends assignment of the function on its own, where the loop's variables are empty
+  depends+=("${pins[@]}")
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 "kinefin-$pkgver"/LICENSES/*.txt -t "$pkgdir/usr/share/licenses/$pkgname/"
+}

@@ -17,15 +17,16 @@ const QString kService = QStringLiteral("org.freedesktop.portal.Desktop");
 const QString kPath = QStringLiteral("/org/freedesktop/portal/desktop");
 const QString kInhibit = QStringLiteral("org.freedesktop.portal.Inhibit");
 const QString kRequest = QStringLiteral("org.freedesktop.portal.Request");
-// The Inhibit portal's flags: 4 is Suspend (1 Logout, 2 User Switch, 8 Idle)
+// The Inhibit portal's flags: 4 is Suspend, 8 is Idle (1 Logout, 2 User Switch)
 constexpr uint kSuspend = 4;
+constexpr uint kIdle = 8;
 // The longest the exit waits for the release; the portal drops a dead client's inhibitions anyway
 constexpr int kReleaseTimeoutMs = 500;
 } // namespace
 
 SuspendInhibitor::SuspendInhibitor(PlayerController &player, const QDBusConnection &bus,
-                                   QObject *parent)
-    : QObject(parent), m_player(player), m_bus(bus)
+                                   Scope scope, QObject *parent)
+    : QObject(parent), m_player(player), m_bus(bus), m_scope(scope)
 {
     m_settle.setSingleShot(true);
     m_settle.setInterval(0);
@@ -43,41 +44,57 @@ SuspendInhibitor::~SuspendInhibitor()
     m_bus.call(call, QDBus::Block, kReleaseTimeoutMs);
 }
 
+uint SuspendInhibitor::wantedFlags() const
+{
+    if (m_player.status() != PlayerController::Status::Playing)
+        return 0;
+    if (m_player.casting())
+        return kSuspend;
+    return m_scope == Scope::CastAndScreen ? kIdle : 0;
+}
+
 void SuspendInhibitor::update()
 {
-    const bool wanted =
-        m_player.casting() && m_player.status() == PlayerController::Status::Playing;
-    if (!wanted) {
-        m_failed = false;
+    const uint wanted = wantedFlags();
+    if (m_failedFlags != wanted)
+        m_failedFlags = 0;
+    if (m_heldFlags != wanted)
         release();
+    if (wanted == 0 || !m_handle.isEmpty() || m_pending || m_failedFlags != 0
+        || !m_bus.isConnected())
         return;
-    }
-    if (!m_handle.isEmpty() || m_pending || m_failed || !m_bus.isConnected())
-        return;
+    const QString reason =
+        wanted == kSuspend
+            ? i18nc("@info reason the desktop shows for staying awake",
+                    "Casting a video to another device")
+            : i18nc("@info reason the desktop shows for keeping the screen on", "Playing a video");
     QDBusMessage call =
         QDBusMessage::createMethodCall(kService, kPath, kInhibit, QStringLiteral("Inhibit"));
-    call << QString() << kSuspend
-         << QVariantMap{
-                {QStringLiteral("reason"), i18nc("@info reason the desktop shows for staying awake",
-                                                 "Casting a video to another device")}};
+    call << QString() << wanted << QVariantMap{{QStringLiteral("reason"), reason}};
     m_pending = true;
     auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(call), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this](QDBusPendingCallWatcher *finished) {
+            [this, wanted](QDBusPendingCallWatcher *finished) {
                 finished->deleteLater();
                 m_pending = false;
                 const QDBusPendingReply<QDBusObjectPath> reply = *finished;
                 if (reply.isError()) {
-                    if (!m_warned)
-                        qWarning("The computer may suspend while casting: %s",
-                                 qPrintable(reply.error().message()));
-                    m_warned = true;
-                    m_failed = true;
+                    if (!(m_warnedFlags & wanted)) {
+                        if (wanted == kSuspend)
+                            qWarning("The computer may suspend while casting: %s",
+                                     qPrintable(reply.error().message()));
+                        else
+                            qWarning("The screen may turn off during playback: %s",
+                                     qPrintable(reply.error().message()));
+                    }
+                    m_warnedFlags |= wanted;
+                    m_failedFlags = wanted;
                     update();
                     return;
                 }
                 m_handle = reply.value().path();
-                // The cast may have paused or ended while the answer was on its way
+                m_heldFlags = wanted;
+                // Playback may have paused, ended or moved between this screen and a cast while the answer was on its way
                 update();
             });
 }
@@ -89,6 +106,7 @@ void SuspendInhibitor::release()
     const QDBusMessage call =
         QDBusMessage::createMethodCall(kService, m_handle, kRequest, QStringLiteral("Close"));
     m_handle.clear();
+    m_heldFlags = 0;
     m_bus.asyncCall(call);
 }
 } // namespace Kinefin

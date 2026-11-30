@@ -153,6 +153,7 @@ class RepoConsistency(unittest.TestCase):
             "build/release/sign-flatpak-repo.sh", "build/release/finish-flatpak-repo.sh", "build/release/check-flatpak-bundle.sh",
             "build/release/pull-pinned-image.sh", "build/release/version-bump.sh",
             "build/flatpak/publish-repo.sh", "build/flatpak/write-site-files.sh", "build/flatpak/test-repo-update.sh",
+            "build/package/build-package.sh", "build/package/test-package.sh", "build/package/deb/debian/rules",
             "build/release/testdata/fake-flatpak", "build/release/testdata/fake-gh", "build/release/testdata/fake-ostree",
         )
         for name in scripts:

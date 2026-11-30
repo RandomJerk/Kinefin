@@ -6,7 +6,10 @@ src/app/ConnectionController.cpp
 src/app/EpisodeLabelQml.cpp
 src/app/HdrOutput.cpp
 src/cast/CastController.cpp
+src/downloads/DownloadManager.cpp
 src/player/PlayerController.cpp
+src/player/TrackLabel.cpp
+src/integration/DownloadProgress.cpp
 src/integration/GamepadInput.cpp
 src/integration/KRunnerProvider.cpp
 src/integration/ScreenSaverInhibitor.cpp

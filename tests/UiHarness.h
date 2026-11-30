@@ -300,10 +300,10 @@ struct Ui {
                                  5000);
     }
 
-    // The fixture movie everywhere: in the library grid, in Continue Watching and behind the details route
-    void serveMovie()
+    // The fixture movie everywhere: in the library grid, in Continue Watching and behind the details route; `movie_item_versions` is the same movie with two versions (the first source's id is the item's)
+    void serveMovie(const QString &fixtureName = QStringLiteral("movie_item"))
     {
-        const QJsonObject movie = QJsonDocument::fromJson(fixture(QStringLiteral("movie_item")))
+        const QJsonObject movie = QJsonDocument::fromJson(fixture(fixtureName))
                                       .object()
                                       .value(QStringLiteral("Items"))
                                       .toArray()
@@ -2516,11 +2516,12 @@ class QuickPlayStub : public QObject {
         qint64 resumeTicks = 0;
         int audio = 0;
         int subtitle = 0;
+        QString sourceId;
     };
     Q_INVOKABLE bool playItemWithStreams(const QString &id, qint64 resumeTicks, int audio,
-                                         int subtitle)
+                                         int subtitle, const QString &sourceId = {})
     {
-        streamCalls.push_back({id, resumeTicks, audio, subtitle});
+        streamCalls.push_back({id, resumeTicks, audio, subtitle, sourceId});
         return false;
     }
     QList<Call> calls;
@@ -2642,9 +2643,22 @@ class PlayerStub : public QObject {
         Q_EMIT changed();
         return true;
     }
-    Q_INVOKABLE bool playQueue(int index, qint64 startTicks = 0)
+    // Recorded with the version when one is asked for
+    Q_INVOKABLE bool playItemWithStreams(const QString &id, qint64, int, int,
+                                         const QString &sourceId = {})
+    {
+        record(QStringLiteral("playItemWithStreams"),
+               sourceId.isEmpty() ? id : id + QLatin1Char(' ') + sourceId);
+        if (playRefused)
+            return false;
+        active = true;
+        Q_EMIT changed();
+        return true;
+    }
+    Q_INVOKABLE bool playQueue(int index, qint64 startTicks = 0, const QString &sourceId = {})
     {
         lastStartTicks = startTicks;
+        lastQueueSourceId = sourceId;
         return record(QStringLiteral("playQueue"), index);
     }
     Q_INVOKABLE bool selectAudioStreamIndex(int index)
@@ -2857,10 +2871,13 @@ class PlayerStub : public QObject {
         record(QStringLiteral("castTo"), udn);
         return !castRefused;
     }
-    Q_INVOKABLE bool playItemOn(const QString &udn, const QString &id, qint64 resumeTicks)
+    Q_INVOKABLE bool playItemOn(const QString &udn, const QString &id, qint64 resumeTicks,
+                                const QString &sourceId = {})
     {
-        const QString call =
+        QString call =
             udn + QLatin1Char(' ') + id + QLatin1Char(' ') + QString::number(resumeTicks);
+        if (!sourceId.isEmpty())
+            call += QLatin1Char(' ') + sourceId;
         record(QStringLiteral("playItemOn"), call);
         return !castRefused;
     }
@@ -2968,6 +2985,8 @@ class PlayerStub : public QObject {
     QStringList calls;
     // The start position of the last playQueue
     qint64 lastStartTicks = 0;
+    // The version asked of the last playQueue
+    QString lastQueueSourceId;
 
   Q_SIGNALS:
     void changed();
@@ -4054,9 +4073,10 @@ inline QString downloadRowProblem(const Ui &ui, const QString &id)
     return {};
 }
 
-// Puts the fixture movie in the queue of the signed-in user in `state` (fetching unless said otherwise), with `bytesWritten` of `size` bytes written (-1 is a size the server did not give), and has the page list it. The engine holds no transfer for it, so its speed reads zero and the fake server is not asked for anything; a second call changes the same card in place
+// Puts the fixture movie in the queue of the signed-in user in `state` (fetching unless said otherwise, with the reason token `error` for a failed one), with `bytesWritten` of `size` bytes written (-1 is a size the server did not give), and has the page list it. The engine holds no transfer for it, so its speed reads zero and the fake server is not asked for anything; a second call changes the same card in place
 inline bool putDownload(Ui &ui, qint64 size, qint64 bytesWritten,
-                        const QString &state = QStringLiteral("fetching"))
+                        const QString &state = QStringLiteral("fetching"),
+                        const QString &error = {})
 {
     Kinefin::DownloadsController *downloads = ui.controller.downloads();
     Kinefin::DownloadRecord record;
@@ -4067,6 +4087,7 @@ inline bool putDownload(Ui &ui, qint64 size, qint64 bytesWritten,
     record.type = QStringLiteral("Movie");
     record.container = QStringLiteral("mkv");
     record.state = state;
+    record.error = error;
     record.size = size;
     record.bytesWritten = bytesWritten;
     record.addedAt = QDateTime::currentMSecsSinceEpoch();

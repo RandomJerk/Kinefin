@@ -343,7 +343,8 @@ QVariantMap Mpris::metadata() const
         values.insert(QStringLiteral("xesam:title"), title);
     if (episode && !m_player.title().isEmpty())
         values.insert(QStringLiteral("xesam:artist"), QStringList{mprisText(m_player.title())});
-    if (m_artItem == itemId && m_artFile.isValid())
+    // Only while casting: Plasma's task manager shows an exported cover instead of the live window thumbnail, which is the better preview while the video plays in the window
+    if (m_player.casting() && m_artItem == itemId && m_artFile.isValid())
         values.insert(QStringLiteral("mpris:artUrl"), m_artFile.toString());
     return values;
 }

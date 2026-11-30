@@ -108,7 +108,7 @@ jobs:
       CCACHE_NOHASHDIR: "1"
     container:
       # By digest, not by the :fedora45 tag that images.yml moves: a CI result does not depend on when the image was last rebuilt. The container key reads no file and no env, so the digest is a literal here and in `gates`, and a test keeps the two equal. Bump both together in a reviewed commit, from the Digest line of the Images run on main
-      image: ghcr.io/the-beper/kinefin-build@sha256:323294b81624d101761c2b054ca335d3918a81544dfb854d22887d16508930ec
+      image: ghcr.io/the-beper/kinefin-build@sha256:f996142a06ae9201f2d623a8f0c61299ff3afca9b9f7caf3072e842fd7852807
       # Without credentials the pull is anonymous, and ghcr answers 403 for a private image.
       credentials:
         username: ${{ github.actor }}
@@ -154,7 +154,7 @@ jobs:
       KINEFIN_RELEASE_SIMULATION: ${{ needs.changes.outputs.release }}
     container:
       # The digest of `check`
-      image: ghcr.io/the-beper/kinefin-build@sha256:323294b81624d101761c2b054ca335d3918a81544dfb854d22887d16508930ec
+      image: ghcr.io/the-beper/kinefin-build@sha256:f996142a06ae9201f2d623a8f0c61299ff3afca9b9f7caf3072e842fd7852807
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -166,12 +166,72 @@ jobs:
       - name: Gates
         run: build/check.sh gates
 
+  # The oldest Qt, KDE Frameworks and kirigami-addons that CMakeLists.txt accepts, from Ubuntu 26.04: a change that needs newer ones fails here instead of on a user's distribution
+  minimum:
+    needs: changes
+    # As in `check`
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    env:
+      # As in `check`
+      KINEFIN_TEST_TIMEOUT_SCALE: 3
+      CCACHE_DIR: /buildtmp/ccache
+      # Half of check's, and prune-caches keeps one entry: with check's two and the Flatpak states the repository stays under its 10 GB of caches
+      CCACHE_MAXSIZE: 1G
+      CCACHE_COMPRESS: "1"
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "1"
+    container:
+      # The kinefin-build:ubuntu26.04 digest of the Images run on main, bumped in a reviewed commit like that of `check`
+      image: ghcr.io/the-beper/kinefin-build@sha256:1a4fc42a6ca59d6b398fc7854a87e6bf91f87a0563b217cef87dc8fb93322d45
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /buildtmp/ccache
+          key: ccache-minimum-${{ hashFiles('build/minimum/Containerfile') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-minimum-${{ hashFiles('build/minimum/Containerfile') }}-
+            ccache-minimum-
+
+      - name: Build and tests
+        run: build/check.sh build
+
+      - name: Save the compiler cache
+        if: always() && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /buildtmp/ccache
+          key: ccache-minimum-${{ hashFiles('build/minimum/Containerfile') }}-${{ github.sha }}
+
+  # Each arch builds and smoke-tests natively on its own runner, with no emulation. The release builds x86_64 only
   flatpak:
     needs: changes
     # As in `check`
     if: needs.changes.outputs.packaging == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    # The cold build time of the aarch64 leg is not measured yet: measure it before the release builds aarch64, since a release always builds cold (release.yml has no cache)
     timeout-minutes: 45
+    strategy:
+      # A failing arch must not cancel the other one, which still shows whether the failure is that arch's
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
     permissions:
       contents: read
       # The flatpak image is private on ghcr: log podman into it with this token.
@@ -192,7 +252,7 @@ jobs:
         id: month
         run: echo "value=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
 
-      # The module cache, the sources and the ccache, without the build trees (most of the size, and rebuilt anyway). The v1 in the key is bumped to drop every saved state at once
+      # The module cache, the sources and the ccache, without the build trees (most of the size, and rebuilt anyway), one state per arch so that the two never evict each other. The v2 in the key is bumped to drop every saved state at once
       - name: Restore the Flatpak build state
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -202,8 +262,8 @@ jobs:
             ${{ runner.temp }}/flatpak-state/downloads
             ${{ runner.temp }}/flatpak-state/git
             ${{ runner.temp }}/flatpak-state/ccache
-          key: flatpak-state-v1-${{ steps.month.outputs.value }}-${{ github.sha }}
-          restore-keys: flatpak-state-v1-${{ steps.month.outputs.value }}-
+          key: flatpak-state-v2-${{ matrix.arch }}-${{ steps.month.outputs.value }}-${{ github.sha }}
+          restore-keys: flatpak-state-v2-${{ matrix.arch }}-${{ steps.month.outputs.value }}-
 
       - name: Build Flatpak
         id: build
@@ -222,15 +282,22 @@ jobs:
             ${{ runner.temp }}/flatpak-state/downloads
             ${{ runner.temp }}/flatpak-state/git
             ${{ runner.temp }}/flatpak-state/ccache
-          key: flatpak-state-v1-${{ steps.month.outputs.value }}-${{ github.sha }}
+          key: flatpak-state-v2-${{ matrix.arch }}-${{ steps.month.outputs.value }}-${{ github.sha }}
 
+      # build-flatpak.sh names the bundle after the arch that flatpak reports in the container, so a build of another arch than the leg's fails here on the missing file
       - name: Smoke test (mandatory after packaging succeeds)
-        run: build/flatpak/test-flatpak.sh dist/Kinefin-x86_64.flatpak
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: build/flatpak/test-flatpak.sh "dist/Kinefin-$ARCH.flatpak"
+
+      # Flathub's linter, by the digest pinned in the script, on the metainfo and on the repository this leg built
+      - name: Lint for Flathub
+        run: build/flatpak/lint-flatpak.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Kinefin-x86_64.flatpak
-          path: dist/Kinefin-x86_64.flatpak
+          name: Kinefin-${{ matrix.arch }}.flatpak
+          path: dist/Kinefin-${{ matrix.arch }}.flatpak
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
@@ -240,7 +307,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: flatpak-repo
+          name: flatpak-repo-${{ matrix.arch }}
           path: dist/flatpak-repo.tar
           if-no-files-found: error
           retention-days: 1
@@ -248,7 +315,7 @@ jobs:
 
   # The one job with `actions: write`, so that the build jobs, which run the tests and the Flatpak build, do not hold it. Every cache save adds an entry that nothing replaces: keep the two newest, or the 10 GB of the repository fill up and push out the other caches. A failed `check` or `flatpak` still prunes, and a cancelled run does not. The steps never fail the run, so this job is not in `required` (the release gate needs the whole run green)
   prune-caches:
-    needs: [check, flatpak]
+    needs: [check, minimum, flatpak]
     if: ${{ !cancelled() && github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -266,11 +333,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I build/ci/prune_caches.py ccache-fedora45- 2
 
-      - name: Prune the old Flatpak build states
+      - name: Prune the old compiler caches of the minimum versions
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 -I build/ci/prune_caches.py flatpak-state-v1- 2
+        run: python3 -I build/ci/prune_caches.py ccache-minimum- 1
+
+      - name: Prune the old x86_64 Flatpak build states
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I build/ci/prune_caches.py flatpak-state-v2-x86_64- 2
+
+      - name: Prune the old aarch64 Flatpak build states
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I build/ci/prune_caches.py flatpak-state-v2-aarch64- 2
 
   repo-update:
     needs: [changes, flatpak]
@@ -298,9 +377,10 @@ jobs:
           readlink -f /bin/sh
           /bin/sh build/release/simulate.sh
 
+      # test-repo-update.sh exercises the x86_64 ref, which is the one the release publishes
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: flatpak-repo
+          name: flatpak-repo-x86_64
           path: built
 
       - name: Repository update test
@@ -310,7 +390,7 @@ jobs:
 
   required:
     if: always()
-    needs: [changes, images, gates, check, flatpak, repo-update]
+    needs: [changes, images, gates, check, minimum, flatpak, repo-update]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -329,6 +409,7 @@ jobs:
               "images": "images",
               "gates": "code",
               "check": "code",
+              "minimum": "code",
               "flatpak": "packaging",
               "repo-update": "packaging",
           }

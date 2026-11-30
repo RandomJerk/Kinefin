@@ -104,7 +104,8 @@ QHash<int, QByteArray> ItemRowModel::roleNames() const
                                  {PlayedRole, "played"},
                                  {UnplayedCountRole, "unplayedCount"},
                                  {PlayedPercentageRole, "playedPercentage"},
-                                 {FavoriteRole, "favorite"}};
+                                 {FavoriteRole, "favorite"},
+                                 {ExtraTypeRole, "extraType"}};
     names.insert(cardRoleNames());
     return names;
 }
@@ -147,6 +148,8 @@ QVariant ItemRowModel::data(const QModelIndex &index, int role) const
         return item.playedPercentage;
     case FavoriteRole:
         return item.favorite;
+    case ExtraTypeRole:
+        return item.extraType;
     case SeasonCountRole:
     case EpisodeCountRole:
     case SeriesProgressRole:

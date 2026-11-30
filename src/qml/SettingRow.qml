@@ -68,6 +68,8 @@ Loader {
                     return i18n("Disabled until a persistent folder is granted on this system");
                 case "deleteWatched":
                     return i18n("Deletes a download when you close it in this player after 90 percent. Exported copies stay");
+                case "desktopNotifications":
+                    return i18n("Shows the progress in Plasma’s notifications and Task Manager, and notifies when the queue is done or a download fails");
                 }
                 return "";
             }
@@ -130,7 +132,8 @@ Loader {
                     return value;
                 }
             }
-            onValueModified: row.model.value = value / divisor
+            // kirigami-addons 1.11 (the minimum image's) has no valueModified: the binding above sets the same value back, so only a value the user changed differs from the setting
+            onValueChanged: if (value !== Math.round(row.value * divisor)) row.model.value = value / divisor
         }
     }
 

@@ -20,40 +20,45 @@
     </ul>
   </description>
   <launchable type="desktop-id">io.github.the_beper.Kinefin.desktop</launchable>
+  <translation type="gettext">kinefin</translation>
   <screenshots>
     <screenshot type="default">
       <caption>A movie library with filters and sorting</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/main/docs/images/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/library.png</image>
     </screenshot>
     <screenshot>
       <caption>The details page of a movie</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/main/docs/images/details.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/details.png</image>
     </screenshot>
     <screenshot>
       <caption>The player with its controls</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/main/docs/images/player.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/player.png</image>
     </screenshot>
     <screenshot>
       <caption>A series with its next episode</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/main/docs/images/series.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/series.png</image>
     </screenshot>
     <screenshot>
       <caption>Home with libraries, Continue Watching, and Next Up</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/main/docs/images/home.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/home.png</image>
     </screenshot>
     <screenshot>
       <caption>The subtitle menu in the player</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/main/docs/images/player-subtitles.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/player-subtitles.png</image>
     </screenshot>
     <screenshot environment="plasma:dark">
       <caption>A movie library in the dark color scheme</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/main/docs/images/dark/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/dark/library.png</image>
     </screenshot>
   </screenshots>
   <url type="homepage">https://github.com/the-beper/Kinefin</url>
   <url type="bugtracker">https://github.com/the-beper/Kinefin/issues</url>
   <url type="vcs-browser">https://github.com/the-beper/Kinefin</url>
   <url type="help">https://github.com/the-beper/Kinefin/blob/main/docs/user-guide.md</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#ddd0f5</color>
+    <color type="primary" scheme_preference="dark">#3a2463</color>
+  </branding>
   <releases>
     <release version="0.9.6" date="2026-11-28">
       <description>

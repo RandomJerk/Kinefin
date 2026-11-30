@@ -11,10 +11,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "build/release"))
 import verify_release_branding as branding  # noqa: E402
+import verify_release  # noqa: E402
 
 
 class BrandingTest(unittest.TestCase):
@@ -32,6 +34,13 @@ class BrandingTest(unittest.TestCase):
         for path in [self.svg, self.desktop, self.metainfo, *self.rasters]:
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / path.relative_to(self.root), path)
+        # The screenshot check needs the files, not their pixels
+        self.screenshots = []
+        for image in ET.fromstring(self.metainfo.read_bytes()).findall("screenshots/screenshot/image"):
+            path = self.root / verify_release.SCREENSHOT.fullmatch(image.text.strip())["path"]
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+            self.screenshots.append(path)
 
     def test_valid_release_assets(self) -> None:
         branding.verify(self.root)
@@ -111,6 +120,20 @@ class BrandingTest(unittest.TestCase):
         self.metainfo.write_text(self.metainfo.read_text().replace(
             "<binary>kinefin</binary>", "<binary>other</binary>"))
         with self.assertRaisesRegex(branding.BrandingError, "AppStream identity"):
+            branding.verify(self.root)
+
+    def test_screenshots_link_their_files_at_the_tag_of_the_newest_release(self) -> None:
+        text = self.metainfo.read_text(encoding="utf-8")
+        tag = "v" + ET.fromstring(text).find("releases/release").get("version")
+        for old, new in ((f"/{tag}/docs/images/", "/main/docs/images/"), (f"/{tag}/docs/images/", "/v0.0.1/docs/images/"),
+                         ("https://raw.githubusercontent.com/the-beper/Kinefin/", "https://example.com/Kinefin/")):
+            with self.subTest(new=new):
+                self.metainfo.write_text(text.replace(old, new, 1), encoding="utf-8")
+                with self.assertRaisesRegex(branding.BrandingError, "must be a file of docs/images at the tag"):
+                    branding.verify(self.root)
+        self.metainfo.write_text(text, encoding="utf-8")
+        self.screenshots[0].unlink()
+        with self.assertRaisesRegex(branding.BrandingError, "names no file of the checkout"):
             branding.verify(self.root)
 
     def test_cli_passes_on_the_checkout(self) -> None:

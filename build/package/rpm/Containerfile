@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Kinefin contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+FROM registry.fedoraproject.org/fedora:45
+
+# The rpm build container (localhost/kinefin-package:rpm, built by build/package/build-package.sh at every run): Fedora 45 with rpmbuild and what recipes.py needs. The spec's BuildRequires are installed when the package is built, so one that the spec lacks fails the build, and test-package.sh installs the package into this FROM image
+RUN dnf install -y --setopt=install_weak_deps=False rpm-build git-core python3 \
+    && dnf clean all

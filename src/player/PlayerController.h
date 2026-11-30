@@ -60,6 +60,9 @@ struct RememberedTracks {
 RememberedTracks rememberedTracks(const QJsonObject &item, const SeriesChoice &series,
                                   const QList<TrackFact> &audio, const QList<TrackFact> &subtitles,
                                   bool rememberAudio, bool rememberSubtitles);
+// The item's remembered entry when its mpv ids were saved on the file that plays: its `source` (the item's own file when absent) against `sourceId`, else nothing. An empty `sourceId` (not known) keeps the entry
+QJsonObject rememberedOnSource(const QJsonObject &entry, const QString &itemId,
+                               const QString &sourceId);
 
 // A subtitle codec mpv renders as text: only these can take the second slot
 bool textSubtitleCodec(const QString &codec);
@@ -306,13 +309,15 @@ class PlayerController final : public QObject {
     void videoRendererChanged(MpvAbstractItem *item);
 
     Q_INVOKABLE bool playItem(const QString &id, qint64 resumeTicks = 0);
-    // As playItem, with the audio and subtitle stream indexes chosen on the details page before playback: -1 leaves the choice to mpv or the server, a subtitle -1 turns subtitles off. The indexes are the server's (a direct play) and also go in the PlaybackInfo request (a transcode)
+    // As playItem, with the audio and subtitle stream indexes chosen on the details page before playback: -1 leaves the choice to mpv or the server, a subtitle -1 turns subtitles off. The indexes are the server's (a direct play) and also go in the PlaybackInfo request (a transcode). A `sourceId` is the version to play (the media source the indexes belong to), empty for the server's choice
     Q_INVOKABLE bool playItemWithStreams(const QString &id, qint64 resumeTicks,
-                                         int audioStreamIndex, int subtitleStreamIndex);
+                                         int audioStreamIndex, int subtitleStreamIndex,
+                                         const QString &sourceId = {});
     // Hands the current playback to a renderer at the current position; `local` brings a cast back here at the renderer's position, or a failed cast's item from where it stopped
     Q_INVOKABLE bool castTo(const QString &udn);
-    // Starts `id` on a renderer, or here for `local` (a cast stops first)
-    Q_INVOKABLE bool playItemOn(const QString &udn, const QString &id, qint64 resumeTicks = 0);
+    // Starts `id` on a renderer, or here for `local` (a cast stops first); `sourceId` as for playItemWithStreams
+    Q_INVOKABLE bool playItemOn(const QString &udn, const QString &id, qint64 resumeTicks = 0,
+                                const QString &sourceId = {});
     Q_INVOKABLE void stopCasting();
     // A subtitle file of a download, checked to be one of its own
     struct LocalSubtitle {
@@ -324,8 +329,8 @@ class PlayerController final : public QObject {
     Q_INVOKABLE bool playLocalFile(const QString &path, const QString &itemId, const QString &title,
                                    const QString &subtitle = QString(), qint64 resumeTicks = 0,
                                    const QVariantMap &extras = {});
-    // Plays the queue from a row, at `startTicks` (0 to 24 h; else refused)
-    Q_INVOKABLE bool playQueue(int index, qint64 startTicks = 0);
+    // Plays the queue from a row, at `startTicks` (0 to 24 h; else refused); `sourceId` is the version of that row's item (another session's Play), the next rows play the server's choice
+    Q_INVOKABLE bool playQueue(int index, qint64 startTicks = 0, const QString &sourceId = {});
     Q_INVOKABLE bool resumeQueue();
     Q_INVOKABLE void pause();
     Q_INVOKABLE void resume();
@@ -544,7 +549,10 @@ class PlayerController final : public QObject {
     void reportLocalPosition(bool ended);
 
     // `grouped` starts an item of a watching-together group (see openGroupItem)
-    bool startItem(const QString &id, qint64 resumeTicks, bool grouped = false);
+    // `sourceId` is the version a play asks for (empty for the server's choice); none keeps the current item's on a reopen
+    bool startItem(const QString &id, qint64 resumeTicks, bool grouped = false,
+                   const std::optional<QString> &sourceId = std::nullopt);
+    bool playAlone(const QString &id, qint64 resumeTicks, const QString &sourceId);
     // Whether the user's playback actions go to a group now
     bool grouped() const { return m_group && m_group->routesPlayback(); }
     void seekLocally(qint64 ticks);
@@ -685,6 +693,8 @@ class PlayerController final : public QObject {
     void setSegments(const QVariantList &segments);
     void updateSkip();
     QString memoryKey() const;
+    // The media source the mpv track ids of the item belong to: the stream's, or the download's version (the item id for its own file)
+    QString trackSourceId() const;
     void restoreTracks();
     void rememberTracks(int audioId, int subtitleId, int secondaryId);
     void loadMemory();
@@ -897,6 +907,8 @@ class PlayerController final : public QObject {
     std::optional<PendingStreams> m_pendingStreams;
     // What the details page picked for the current item: a reopen at the unlimited cap asks for it again
     std::optional<PendingStreams> m_detailsStreams;
+    // The version (media source) every request for the current item asks for: a play's explicit one, else the one that opened when the item has several; empty leaves it to the server. Never in a group
+    QString m_itemSourceId;
     void applyPendingStreams();
     // The cap before the step that failed, and where it failed: what Try Again opens again
     qint64 m_capBeforeStep = UnlimitedBitrate;
@@ -927,8 +939,11 @@ class PlayerController final : public QObject {
         qint64 resumeTicks = 0;
         QList<ChapterSummary> chapters;
         QList<LocalSubtitle> subtitles;
+        // The version the download is, empty for the item's own file
+        QString sourceId;
         bool pending = false;
     } m_pendingLocal;
+    QString m_localSourceId;
     // The subtitle files of the download that plays, added to mpv once it loaded
     QList<LocalSubtitle> m_localSubtitles;
     // The subtitle files the viewer added by hand to this item, added to mpv again when the item reopens

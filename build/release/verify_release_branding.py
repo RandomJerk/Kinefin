@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Check first-release icon assets, desktop entry and AppStream identity.
+"""Check first-release icon assets, desktop entry, AppStream identity and screenshot links.
 
 Pure Python: the same checks run on a host and on GitHub's Ubuntu runners.
 They intentionally do not claim that a real Flatpak build or a desktop review
@@ -18,6 +18,10 @@ import struct
 import sys
 import xml.etree.ElementTree as ET
 import zlib
+
+# Python -I does not include the script's directory on sys.path
+sys.path.append(str(Path(__file__).resolve().parent))
+import verify_release  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 APP_ID = "io.github.the_beper.Kinefin"
@@ -175,6 +179,25 @@ def verify(root: Path = ROOT) -> None:
         raise BrandingError("AppStream identity does not match the installed desktop entry")
     if not meta.findtext("summary") or meta.find("description/p") is None:
         raise BrandingError("AppStream summary/description is missing")
+    verify_screenshots(meta, root)
+
+
+def verify_screenshots(meta: ET.Element, root: Path) -> None:
+    """Every screenshot links its file of docs/images at the tag of the newest release, never at a branch."""
+    newest = meta.find("releases/release")
+    if newest is None:
+        raise BrandingError("AppStream has no release for the screenshot links to name")
+    tag = f"v{newest.get('version')}"
+    images = meta.findall("screenshots/screenshot/image")
+    if not images:
+        raise BrandingError("AppStream has no screenshots")
+    for image in images:
+        url = (image.text or "").strip()
+        match = verify_release.SCREENSHOT.fullmatch(url)
+        if match is None or match["ref"] != tag:
+            raise BrandingError(f"screenshot {url!r} must be a file of docs/images at the tag {tag} (version-bump.sh moves the links)")
+        if ".." in match["path"].split("/") or not (root / match["path"]).is_file():
+            raise BrandingError(f"screenshot {url!r} names no file of the checkout")
 
 
 def main() -> int:

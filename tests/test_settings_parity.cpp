@@ -181,6 +181,13 @@ class TestSettingsParity : public QObject {
             Kinefin::findSetting(QStringLiteral("downloads"), QStringLiteral("exportOnCompletion"));
         QVERIFY(autoExport && !autoExport->hidden && autoExport->disabled);
         QCOMPARE(autoExport->defaultValue, QVariant(false));
+        // The queue in Plasma's notifications is on until the user turns it off
+        const auto *desktopNotifications = Kinefin::findSetting(
+            QStringLiteral("downloads"), QStringLiteral("desktopNotifications"));
+        QVERIFY(desktopNotifications && !desktopNotifications->hidden
+                && !desktopNotifications->disabled && !desktopNotifications->label.isEmpty());
+        QCOMPARE(desktopNotifications->type, SettingDefinition::Type::Bool);
+        QCOMPARE(desktopNotifications->defaultValue, QVariant(true));
         // The library sub-tab switches: only the Favorites and Collections of Movies and TV Shows are on by default
         const QStringList subTabs{
             QStringLiteral("tabs.movies.suggestions"), QStringLiteral("tabs.movies.favorites"),

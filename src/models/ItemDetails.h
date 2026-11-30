@@ -113,6 +113,8 @@ struct ItemDetails {
     bool virtualItem = false;
     // `CanDelete` from the server; false unless it says so, so no delete is ever sent blindly
     bool canDelete = false;
+    // The extras the server counts for the item (`SpecialFeatureCount`, sent only when asked for), 0 when absent
+    int specialFeatureCount = 0;
     qreal playedPercentage = 0;
     int unplayedCount = -1;
     qint64 resumePositionTicks = 0;

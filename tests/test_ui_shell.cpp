@@ -241,13 +241,77 @@ class TestUiShell : public UiTestCase {
         QTRY_VERIFY(ui.showsText(QStringLiteral("Keep typing")));
         ui.type(QStringLiteral("byss"));
         QTRY_COMPARE(ui.controller.search()->state(), Kinefin::SearchModel::Results);
-        for (const QString &heading : {QStringLiteral("Movies"), QStringLiteral("Series"),
-                                       QStringLiteral("Episodes"), QStringLiteral("Collections")})
+        for (const QString &heading :
+             {QStringLiteral("Movies"), QStringLiteral("Series"), QStringLiteral("Episodes"),
+              QStringLiteral("Collections"), QStringLiteral("People")})
             QTRY_VERIFY2(ui.showsText(heading), qPrintable(heading));
         QTRY_VERIFY(Ui::itemIn(ui.item(QStringLiteral("searchResults")),
                                QStringLiteral("mediaCard_") + kMovieId)
                     != nullptr);
+        QTRY_VERIFY(Ui::itemIn(ui.item(QStringLiteral("searchResults")),
+                               QStringLiteral("personCard_a1b2c3d4e5f60718293a4b5c6d7e8f01"))
+                    != nullptr);
         QCOMPARE(ui.controller.search()->term(), QStringLiteral("abyss"));
+    }
+
+    void choosingAPersonInTheSearchOpensThePersonPage()
+    {
+        Ui ui(m_home->path());
+        ui.serveSearch();
+        // Only people match: their row is the first with cards, at the top of the results
+        ui.server.itemsByType.clear();
+        ui.server.listingRawBody.insert(QStringLiteral("Items"), envelope({}));
+        ui.server.personItems.insert(QStringLiteral("Movie,Series"),
+                                     QJsonArray{fixtureObject(QStringLiteral("movie_item"))});
+        const QString personId = QStringLiteral("a1b2c3d4e5f60718293a4b5c6d7e8f01");
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QVERIFY(ui.openSearchPopup() != nullptr);
+        ui.type(QStringLiteral("mira"));
+        QTRY_COMPARE(ui.controller.search()->state(), Kinefin::SearchModel::Results);
+        QTRY_VERIFY(ui.showsText(QStringLiteral("People")));
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = ui.item(QStringLiteral("searchRow_4"))) != nullptr);
+        QTRY_VERIFY(listBuilt(row));
+        // The name is server text, shown as plain text
+        QTRY_VERIFY(!ui.itemsWithText(QStringLiteral("Mira Vale"), false).isEmpty());
+        for (QQuickItem *label : ui.itemsWithText(QStringLiteral("Mira Vale"), false))
+            QCOMPARE(label->property("textFormat").toInt(), int(Qt::PlainText));
+        // Down and Return: the person page opens above the page in front, and the popup closes
+        const int depth = ui.stackDepth();
+        QTest::keyClick(ui.window, Qt::Key_Down);
+        QTRY_VERIFY(row->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_COMPARE(ui.stackDepth(), depth + 1);
+        QTRY_VERIFY(!ui.searchPopup()->property("visible").toBool());
+        QQuickItem *personPage = ui.item(QStringLiteral("personPage"));
+        QVERIFY(personPage);
+        QCOMPARE(ui.currentDetails(), personPage);
+        QCOMPARE(personPage->property("personId").toString(), personId);
+        QCOMPARE(personPage->property("personName").toString(), QStringLiteral("Mira Vale"));
+        QTRY_VERIFY(std::any_of(ui.server.itemsRoutes.cbegin(), ui.server.itemsRoutes.cend(),
+                                [&](const QByteArray &route) {
+                                    return route.contains(
+                                        QByteArray("personIds=" + personId.toLatin1()));
+                                }));
+        QQuickItem *grid = ui.item(QStringLiteral("personItemsGrid"));
+        QVERIFY(grid);
+        QTRY_VERIFY(grid->property("count").toInt() > 0);
+        // Back, then a click on the card of the popup opens the person again
+        auto *stack = ui.window->property("pageStack").value<QObject *>();
+        QVERIFY(QMetaObject::invokeMethod(stack, "pop", Q_ARG(QVariant, QVariant())));
+        QTRY_COMPARE(ui.stackDepth(), depth);
+        QVERIFY(ui.openSearchPopup() != nullptr);
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = Ui::itemIn(ui.item(QStringLiteral("searchResults")),
+                                       QStringLiteral("personCard_") + personId))
+                        != nullptr
+                    && card->isVisible());
+        ui.clickCenter(card);
+        QTRY_COMPARE(ui.stackDepth(), depth + 1);
+        QTRY_VERIFY(!ui.searchPopup()->property("visible").toBool());
+        QTRY_VERIFY((personPage = ui.item(QStringLiteral("personPage"))) != nullptr);
+        QCOMPARE(personPage->property("personId").toString(), personId);
     }
 
     void downThenReturnOpensTheResultClosesThePopupAndKeepsTheResults()
@@ -324,6 +388,7 @@ class TestUiShell : public UiTestCase {
         ui.serveSearch();
         ui.server.itemsByType.clear();
         ui.server.listingRawBody.insert(QStringLiteral("Items"), envelope({}));
+        ui.server.listingRawBody.insert(QStringLiteral("Persons"), envelope({}));
         QVERIFY(ui.load());
         QVERIFY(ui.signIn());
         QVERIFY(ui.openSearchPopup() != nullptr);

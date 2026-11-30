@@ -7,6 +7,7 @@
 #include "downloads/ExportNames.h"
 #include "models/ItemSummary.h"
 #include "models/PlayQueue.h"
+#include "player/TrackLabel.h"
 #include "settings/ClientSettings.h"
 #include "settings/ProfilePaths.h"
 
@@ -198,6 +199,16 @@ qint64 chapterStepTarget(const QList<ChapterSummary> &chapters, qint64 positionT
     if (current >= 0 && positionTicks - chapters.at(current).startTicks > 3 * TicksPerSecond)
         return chapters.at(current).startTicks;
     return current > 0 ? chapters.at(current - 1).startTicks : 0;
+}
+
+QJsonObject rememberedOnSource(const QJsonObject &entry, const QString &itemId,
+                               const QString &sourceId)
+{
+    // Another version's file numbers its tracks its own way: only the series' choice applies there
+    const QString savedOn = entry.value(QStringLiteral("source")).toString(itemId);
+    if (!sourceId.isEmpty() && savedOn.compare(sourceId, Qt::CaseInsensitive) != 0)
+        return {};
+    return entry;
 }
 
 RememberedTracks rememberedTracks(const QJsonObject &item, const SeriesChoice &series,
@@ -936,8 +947,15 @@ void PlayerController::onAccountLeaving()
 
 bool PlayerController::playItem(const QString &id, qint64 resumeTicks)
 {
-    if (!isValidJellyfinId(id) || resumeTicks < 0 || m_client.userId().isEmpty())
+    return playAlone(id, resumeTicks, {});
+}
+
+bool PlayerController::playAlone(const QString &id, qint64 resumeTicks, const QString &sourceId)
+{
+    if (!isValidJellyfinId(id) || resumeTicks < 0 || m_client.userId().isEmpty()
+        || (!sourceId.isEmpty() && !isValidJellyfinId(sourceId)))
         return false;
+    // A group plays each item's default version: the queue it shares holds item ids only
     if (grouped())
         return resumeTicks <= 24LL * 3600 * TicksPerSecond
                && m_group->requestQueue({id}, 0, resumeTicks);
@@ -946,7 +964,7 @@ bool PlayerController::playItem(const QString &id, qint64 resumeTicks)
     m_queueIndex = -1;
     m_playlistEphemeral = false;
     m_queue.setCurrentPlaybackItemId({});
-    if (!startItem(id, resumeTicks))
+    if (!startItem(id, resumeTicks, false, sourceId))
         return false;
     // An episode started alone learns its series from the item reply and then lists the episodes to step through
     m_seriesPlaylistWanted = true;
@@ -954,15 +972,16 @@ bool PlayerController::playItem(const QString &id, qint64 resumeTicks)
 }
 
 bool PlayerController::playItemWithStreams(const QString &id, qint64 resumeTicks,
-                                           int audioStreamIndex, int subtitleStreamIndex)
+                                           int audioStreamIndex, int subtitleStreamIndex,
+                                           const QString &sourceId)
 {
     if (audioStreamIndex < -1 || audioStreamIndex > 1024 || subtitleStreamIndex < -2
-        || subtitleStreamIndex > 1024)
+        || subtitleStreamIndex > 1024 || (!sourceId.isEmpty() && !isValidJellyfinId(sourceId)))
         return false;
     if (grouped())
         return playItem(id, resumeTicks);
     m_pendingStreams = PendingStreams{id, audioStreamIndex, subtitleStreamIndex};
-    if (!playItem(id, resumeTicks)) {
+    if (!playAlone(id, resumeTicks, sourceId)) {
         m_pendingStreams.reset();
         return false;
     }
@@ -1031,14 +1050,16 @@ bool PlayerController::castTo(const QString &udn)
     return startItem(m_itemId, std::max<qint64>(0, start));
 }
 
-bool PlayerController::playItemOn(const QString &udn, const QString &id, qint64 resumeTicks)
+bool PlayerController::playItemOn(const QString &udn, const QString &id, qint64 resumeTicks,
+                                  const QString &sourceId)
 {
-    if (!isValidJellyfinId(id) || resumeTicks < 0 || grouped())
+    if (!isValidJellyfinId(id) || resumeTicks < 0 || grouped()
+        || (!sourceId.isEmpty() && !isValidJellyfinId(sourceId)))
         return false;
     if (udn.isEmpty() || udn == QLatin1String("local")) {
         // playItem keeps the queue's cursor where the cast got to, then startItem closes the cast
         clearCastTarget();
-        return playItem(id, resumeTicks);
+        return playAlone(id, resumeTicks, sourceId);
     }
     if (!m_cast->hasTarget(udn))
         return false;
@@ -1046,7 +1067,7 @@ bool PlayerController::playItemOn(const QString &udn, const QString &id, qint64 
     m_castName = m_cast->nameFor(udn);
     m_castTranscodeOnly = false;
     m_castFailed = false;
-    if (playItem(id, resumeTicks))
+    if (playAlone(id, resumeTicks, sourceId))
         return true;
     clearCastTarget();
     return false;
@@ -1113,7 +1134,8 @@ bool PlayerController::openGroupItem(const QString &id, qint64 startTicks)
     return startItem(id, startTicks, true);
 }
 
-bool PlayerController::startItem(const QString &id, qint64 resumeTicks, bool grouped)
+bool PlayerController::startItem(const QString &id, qint64 resumeTicks, bool grouped,
+                                 const std::optional<QString> &sourceId)
 {
     if (!isValidJellyfinId(id) || resumeTicks < 0 || m_client.userId().isEmpty())
         return false;
@@ -1158,7 +1180,10 @@ bool PlayerController::startItem(const QString &id, qint64 resumeTicks, bool gro
         m_requestedStreams = {};
         m_detailsStreams.reset();
         m_requestedCap = UnlimitedBitrate;
+        m_itemSourceId.clear();
     }
+    if (sourceId && !grouped)
+        m_itemSourceId = *sourceId;
     if (m_pendingStreams && m_pendingStreams->itemId == id) {
         if (m_pendingStreams->audio >= 0)
             m_requestedStreams.audioStreamIndex = m_pendingStreams->audio;
@@ -1433,6 +1458,8 @@ bool PlayerController::playLocalFile(const QString &path, const QString &itemId,
     m_pendingLocal.chapters = localChapters(extras.value(QStringLiteral("chapters")).toList());
     m_pendingLocal.subtitles =
         localSubtitles(extras.value(QStringLiteral("subtitles")).toList(), info);
+    const QString version = extras.value(QStringLiteral("mediaSourceId")).toString();
+    m_pendingLocal.sourceId = isValidJellyfinId(version) ? version : QString();
     m_pendingLocal.pending = true;
     m_loading = true;
     m_errorText.clear();
@@ -1468,6 +1495,7 @@ bool PlayerController::openLocal()
     m_manualCap = 0;
     m_requestedStreams = {};
     m_detailsStreams.reset();
+    m_itemSourceId.clear();
     m_requestedCap = UnlimitedBitrate;
     m_canRetry = false;
     m_seriesPlaylistWanted = false;
@@ -1531,6 +1559,7 @@ bool PlayerController::openLocal()
     m_itemChapters = request.chapters;
     updateChapters();
     m_localSubtitles = request.subtitles;
+    m_localSourceId = request.sourceId;
     resetUpNext();
     m_audioTracks.clear();
     m_subtitleTracks.clear();
@@ -1554,17 +1583,18 @@ bool PlayerController::openLocal()
     return true;
 }
 
-bool PlayerController::playQueue(int index, qint64 startTicks)
+bool PlayerController::playQueue(int index, qint64 startTicks, const QString &sourceId)
 {
     if (index < 0 || index >= m_queue.count() || startTicks < 0
-        || startTicks > 24LL * 3600 * TicksPerSecond)
+        || startTicks > 24LL * 3600 * TicksPerSecond
+        || (!sourceId.isEmpty() && !isValidJellyfinId(sourceId)))
         return false;
     if (grouped())
         return m_group->requestQueue(m_queue.itemIds(), index, startTicks);
     dropSeriesPlaylist();
     m_playlist = m_queue.itemIds();
     m_queueIndex = index;
-    if (!startItem(m_playlist.at(index), startTicks)) {
+    if (!startItem(m_playlist.at(index), startTicks, false, sourceId)) {
         m_playlist.clear();
         m_queueIndex = -1;
         return false;
@@ -1602,7 +1632,7 @@ bool PlayerController::resumeQueue()
     dropSeriesPlaylist();
     m_playlist = ids;
     m_queueIndex = index;
-    if (!startItem(ids.at(index), ticks)) {
+    if (!startItem(ids.at(index), ticks, false, QString())) {
         m_playlist.clear();
         m_queueIndex = -1;
         return false;
@@ -1627,6 +1657,8 @@ void PlayerController::requestPending()
         }
         const QJsonObject profile =
             m_cast->deviceProfile(m_castTarget, castBurnIn(), m_castTranscodeOnly);
+        if (!m_itemSourceId.isEmpty())
+            m_requestedStreams.mediaSourceId = m_itemSourceId;
         if (!m_client.requestPlaybackInfo(m_itemId, m_resumeTicks, profile, UnlimitedBitrate,
                                           m_requestedStreams)) {
             m_loading = false;
@@ -1656,6 +1688,8 @@ void PlayerController::requestPending()
     m_requestedCap = effectiveCap();
     if (m_requestedCap >= UnlimitedBitrate)
         m_requestedStreams = {};
+    if (!m_itemSourceId.isEmpty())
+        m_requestedStreams.mediaSourceId = m_itemSourceId;
     // A repeat or another reopen of the same item keeps the tracks the details page picked
     if (m_detailsStreams && m_detailsStreams->itemId == m_itemId) {
         if (m_detailsStreams->audio >= 0)
@@ -1992,6 +2026,10 @@ void PlayerController::onSource(const PlaybackSource &source)
     }
     if (m_stopping || source.itemId != m_itemId)
         return;
+    // A reopen of an item with several versions (Try Again, Repeat One, a cast, a lowered stream) plays the same cut as the one opening now
+    if (m_itemSourceId.isEmpty() && !m_groupItem && source.media.severalVersions
+        && isValidJellyfinId(source.mediaSourceId))
+        m_itemSourceId = source.mediaSourceId;
     if (castTarget()) {
         startCast(source);
         return;
@@ -2006,11 +2044,13 @@ void PlayerController::onSource(const PlaybackSource &source)
     m_loadedSubtitles.clear();
     m_loadedSubtitleOrder.clear();
     m_externalSubtitles.clear();
-    for (const ExternalSubtitle &entry : m_subtitleOptions)
-        m_externalSubtitles.append(QVariantMap{
-            {QStringLiteral("index"), entry.index},
-            {QStringLiteral("name"),
-             entry.label.isEmpty() ? i18n("External subtitle %1").arg(entry.index) : entry.label}});
+    for (const ExternalSubtitle &entry : m_subtitleOptions) {
+        const QString label = trackLabel(entry.language, entry.label);
+        m_externalSubtitles.append(
+            QVariantMap{{QStringLiteral("index"), entry.index},
+                        {QStringLiteral("name"),
+                         label.isEmpty() ? i18n("External subtitle %1").arg(entry.index) : label}});
+    }
     Q_EMIT tracksChanged();
     if (!m_engine.open(source, m_groupItem || std::exchange(m_reopenPaused, false))) {
         // A lowered stream that cannot even start offers Try Again, as one that fails while opening does
@@ -2056,7 +2096,7 @@ std::optional<CastTextTrack> PlayerController::castTextTrack(qint64 startTicks) 
         if (track.url.isEmpty())
             return std::nullopt;
         track.language = stream.language;
-        track.name = stream.title.isEmpty() ? stream.language : stream.title;
+        track.name = trackLabel(stream.language, stream.title);
         return track;
     }
     return std::nullopt;
@@ -2705,6 +2745,7 @@ void PlayerController::clearCurrent()
     m_requestedCap = UnlimitedBitrate;
     m_requestedStreams = {};
     m_detailsStreams.reset();
+    m_itemSourceId.clear();
     m_manualCap = 0;
     m_qualitySwitching = false;
     dropSeriesPlaylist();
@@ -3250,9 +3291,8 @@ void PlayerController::refreshTracks()
         if (id <= 0 || id > 1024
             || (type != QLatin1String("audio") && type != QLatin1String("sub")))
             continue;
-        QString label = map.value(QStringLiteral("title")).toString().left(120);
-        if (label.isEmpty())
-            label = map.value(QStringLiteral("lang")).toString().left(24);
+        QString label = trackLabel(map.value(QStringLiteral("lang")).toString(),
+                                   map.value(QStringLiteral("title")).toString());
         if (label.isEmpty())
             label = type == QLatin1String("audio") ? i18n("Audio track %1").arg(id)
                                                    : i18n("Subtitle %1").arg(id);
@@ -4309,18 +4349,28 @@ void PlayerController::rememberTracks(int audioId, int subtitleId, int secondary
     // Absent for none: a track's mpv id means nothing once the file is replaced
     if (secondaryId > 0)
         entry.insert(QStringLiteral("subtitle2"), secondaryId);
+    // Absent for the item's own file, the only one most items have: the file stays under its 256 KiB cap
+    if (const QString source = trackSourceId();
+        isValidJellyfinId(source) && source.compare(m_itemId, Qt::CaseInsensitive) != 0)
+        entry.insert(QStringLiteral("source"), source.toLower());
     const QString key = memoryKey();
     m_memory.insert(key, entry);
     evictOldestChoices(m_memory, key);
     saveMemory();
 }
+QString PlayerController::trackSourceId() const
+{
+    if (m_localPlayback)
+        return m_localSourceId.isEmpty() ? m_itemId : m_localSourceId;
+    return m_source.mediaSourceId;
+}
 void PlayerController::restoreTracks()
 {
     const SeriesChoice series =
         m_itemSeriesId.isEmpty() ? SeriesChoice() : seriesStore().choice(m_itemSeriesId);
-    const RememberedTracks tracks =
-        rememberedTracks(m_memory.value(memoryKey()).toObject(), series, m_audioFacts,
-                         m_subtitleFacts, m_rememberAudio, m_rememberSubtitles);
+    const RememberedTracks tracks = rememberedTracks(
+        rememberedOnSource(m_memory.value(memoryKey()).toObject(), m_itemId, trackSourceId()),
+        series, m_audioFacts, m_subtitleFacts, m_rememberAudio, m_rememberSubtitles);
     if (tracks.audio > 0)
         m_engine.setMpvProperty(QStringLiteral("aid"), tracks.audio);
     if (tracks.subtitleOff)

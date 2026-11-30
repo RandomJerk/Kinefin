@@ -381,6 +381,40 @@ class TestJellyfinSocketClient : public QObject {
         QCOMPARE(plays.count(), 0);
     }
 
+    void routesPlayMediaSourceId()
+    {
+        ConnectedSocket flow;
+        QVERIFY(flow.connectAndAuthenticate());
+        FakeSocketConnection *connection = flow.waitConnection();
+        QVERIFY(connection);
+        QSignalSpy plays(&flow.socket, &Kinefin::JellyfinSocketClient::playRequested);
+        const auto withSource = [](const QJsonValue &source) {
+            QJsonObject data{{QStringLiteral("PlayCommand"), QStringLiteral("PlayNow")},
+                             {QStringLiteral("ItemIds"), QJsonArray{QJsonValue(kPlayItem)}}};
+            if (!source.isUndefined())
+                data.insert(QStringLiteral("MediaSourceId"), source);
+            return data;
+        };
+        const QString version = QStringLiteral("0a1b2c3d4e5f60718293a4b5c6d7e8f9");
+        connection->sendText(enveloped(QStringLiteral("Play"), withSource(version)));
+        QTRY_COMPARE(plays.count(), 1);
+        QCOMPARE(plays.takeFirst().first().value<Kinefin::RemotePlayRequest>().mediaSourceId,
+                 version);
+        // Absent, of another type or not an id: the frame still plays, in no named version
+        QList<QJsonValue> notIds{QJsonValue::Undefined, QJsonValue::Null, 7};
+        notIds.append(QJsonArray{version});
+        notIds.append(QString());
+        notIds.append(QStringLiteral("..\\C:"));
+        notIds.append(QString(65, QLatin1Char('a')));
+        for (const QJsonValue &source : notIds) {
+            connection->sendText(enveloped(QStringLiteral("Play"), withSource(source)));
+            QTRY_COMPARE(plays.count(), 1);
+            const auto request = plays.takeFirst().first().value<Kinefin::RemotePlayRequest>();
+            QCOMPARE(request.itemIds, QStringList{kPlayItem});
+            QVERIFY2(request.mediaSourceId.isEmpty(), qPrintable(request.mediaSourceId));
+        }
+    }
+
     void routesSessionsOnlyWhenSubscribed()
     {
         ConnectedSocket flow;

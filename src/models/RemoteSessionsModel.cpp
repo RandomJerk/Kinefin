@@ -10,10 +10,9 @@
 #include <utility>
 
 namespace Kinefin {
-namespace {
-QString plainLine(const QJsonValue &value)
+QString RemoteSessionsModel::plainLine(const QJsonValue &value)
 {
-    QString clean = value.toString().left(RemoteSessionsModel::MaxTextChars);
+    QString clean = value.toString().left(MaxTextChars);
     for (QChar &character : clean) {
         const QChar::Category category = character.category();
         if (category == QChar::Other_Control || category == QChar::Other_Format
@@ -22,7 +21,6 @@ QString plainLine(const QJsonValue &value)
     }
     return clean.simplified();
 }
-} // namespace
 
 QString RemoteSessionsModel::deviceKind(const QString &client, const QString &device)
 {
@@ -149,9 +147,10 @@ void RemoteSessionsModel::setStatus(Status status)
     Q_EMIT statusChanged();
 }
 
-void RemoteSessionsModel::onSessionsReady(const QJsonArray &sessions)
+void RemoteSessionsModel::onSessionsReady(const QJsonArray &sessions, int channel)
 {
-    if (!m_open || m_status != Loading)
+    // Channel 0 is this model's: the Cast dialog's Jellyfin apps ask on their own
+    if (!m_open || m_status != Loading || channel != 0)
         return;
     std::vector<Session> rows;
     rows.reserve(std::min(int(sessions.size()), MaxSessions));

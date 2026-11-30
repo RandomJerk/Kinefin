@@ -71,39 +71,6 @@ jobs:
         id: current
         run: python3 -I build/release/verify_release.py --current --outputs >> "$GITHUB_OUTPUT"
 
-      # Review artifact for a future Flathub submission, for a release only: a candidate is not submitted. This never publishes
-      # anything and is independent of the GitHub Flatpak bundle release.
-      - name: Prepare commit-pinned Flathub manifest
-        if: github.event_name == 'push' && steps.check.outputs.branch == 'stable'
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: python3 -I build/release/prepare_flathub.py "$RELEASE_TAG"
-
-      - name: Verify generated Flathub sources
-        if: github.event_name == 'push' && steps.check.outputs.branch == 'stable'
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          python3 -I build/release/verify_flatpak_sources.py \
-            --manifest "dist/flathub/$RELEASE_TAG/io.github.the_beper.Kinefin.yml" \
-            --flathub-tag "$RELEASE_TAG" --flathub-commit "$(git rev-parse HEAD)"
-
-      - name: Verify generated Flathub permissions
-        if: github.event_name == 'push' && steps.check.outputs.branch == 'stable'
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          python3 -I build/release/verify_flatpak_permissions.py \
-            --manifest "dist/flathub/$RELEASE_TAG/io.github.the_beper.Kinefin.yml"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'push' && steps.check.outputs.branch == 'stable'
-        with:
-          name: flathub-manifest
-          path: dist/flathub/${{ github.ref_name }}/io.github.the_beper.Kinefin.yml
-          if-no-files-found: error
-          retention-days: 14
-
   ci-gate:
     needs: validate
     runs-on: ubuntu-24.04

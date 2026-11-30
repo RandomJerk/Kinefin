@@ -167,6 +167,8 @@ class JellyfinClient final : public QObject {
                        int channel = 0, bool forRuleScan = false, bool withVirtual = false);
     // Similar items of any item kind (the generic `/Items/{itemId}/Similar` route)
     bool fetchSimilarItems(const QString &itemId, int limit, int channel = 0);
+    // The extras of an item (`GET /Items/{itemId}/SpecialFeatures`): a bare array with no paging of behind the scenes, deleted scenes, featurettes, interviews and the like, each with its ExtraType. `specialFeaturesReady` carries it, failures arrive as listingFailed("SpecialFeatures")
+    bool fetchSpecialFeatures(const QString &itemId, int channel = 0);
     // Drops the pending requests of one channel (silently, like a superseded one) and forgets its bookkeeping: for a consumer that is going away, or one that abandons what it asked for and may use the channel again later. Channel 0 is not releasable
     void releaseListingChannel(int channel);
     // Genre rails: `/Genres` validated as an envelope (the items carry Name and Id). An empty `parentId` sends none (every library of the kinds)
@@ -188,12 +190,18 @@ class JellyfinClient final : public QObject {
     // The studios (the networks of a series library): `GET /Studios`, items with Name and Id. An empty `parentId` sends none; `startIndex` and `limit` -1 send none
     bool fetchStudios(const QString &parentId, const QString &includeItemTypes, int startIndex,
                       int limit, int channel = 0);
-    // The connected sessions of the server (`GET /Sessions`): the Remote page's data. With `controllableByUserOnly` the server is asked for the sessions this user may control
-    bool fetchSessions(bool controllableByUserOnly);
+    // The people whose name matches `searchTerm` (actors, directors and the other credits): `GET /Persons`, an envelope of full items with their Primary image tag, asked with the signed-in user's id. `searchTerm` is 1 to 512 characters and goes percent-encoded like the one of fetchItems, `limit` is 1 to 100. Same channel rules as fetchItems; the outcome is personsReady or listingFailed("Persons")
+    bool fetchPersons(const QString &searchTerm, int limit, int channel = 0);
+    // The connected sessions of the server (`GET /Sessions`): the Remote page's data and the Cast dialog's Jellyfin apps, each on its own channel. With `controllableByUserOnly` the server is asked for the sessions this user may control
+    bool fetchSessions(bool controllableByUserOnly, int channel = 0);
     // Control another session returned by /Sessions. The session id uses the same
     // bounded path-token grammar as other Jellyfin ids; the command is restricted
     // to Pause, Unpause and Stop. No arbitrary path, URL or JSON reaches the wire.
     bool sendSessionPlaystate(const QString &sessionId, const QString &command);
+    // Starts an item on another session returned by /Sessions (`POST /Sessions/{id}/Playing`, playCommand PlayNow), as jellyfin-web's cast menu does: the session plays it with its own player. `startTicks` 0 sends no position, an empty `mediaSourceId` leaves the version to the session, `audioStreamIndex` -1 and `subtitleStreamIndex` -2 leave the tracks to it (subtitle -1 turns subtitles off). Ids are validated and everything rides as query parameters, the token only in the header; the outcome is sessionPlaySucceeded or sessionPlayFailed
+    bool sendSessionPlay(const QString &sessionId, const QString &itemId, qint64 startTicks = 0,
+                         const QString &mediaSourceId = {}, int audioStreamIndex = -1,
+                         int subtitleStreamIndex = -2);
     // Update the signed-in user's favorite flag for one item. Only one write per
     // item may be in flight; 401 expires the session and all other failures
     // leave the displayed state unchanged. Replies after logout are ignored.
@@ -248,14 +256,14 @@ class JellyfinClient final : public QObject {
     // The server's time (`GET /GetUtcTime`) for the SyncPlay clock: utcTimeReady carries the server's reception and transmission times (ms since the epoch), utcTimeFailed the status. A newer call supersedes a pending one silently. Returns false, without a request, when not authenticated
     bool fetchUtcTime();
 
-    // The streams a PlaybackInfo request asks the server for, so a lowered stream keeps the audio and subtitles that played; empty fields are left to the server
+    // The streams a PlaybackInfo request asks the server for, so a lowered stream keeps the audio and subtitles that played; empty fields are left to the server. A `mediaSourceId` is the version to play: no other source of the reply is opened
     struct StreamChoice {
         QString mediaSourceId;
         std::optional<int> audioStreamIndex;
         // -1 asks for no subtitles
         std::optional<int> subtitleStreamIndex;
     };
-    // Asks the server how to play `itemId` and emits playbackInfoReady with the chosen source (media URL without the token) or playbackInfoFailed. Everything goes in the JSON body (the query parameters of this route are deprecated in 12.4); `maxStreamingBitrate` must be sent, the server default is 8 Mbps. Exactly one of the two signals follows a request, except that a newer request, cancelPlaybackInfo(), disconnectFromServer() and a session lost elsewhere (a 401 on another call) end it with no signal of its own; a 401 on this very request emits sessionExpired and then playbackInfoFailed. Returns false, without a request, when not authenticated or on invalid input
+    // Asks the server how to play `itemId` and emits playbackInfoReady with the chosen source (media URL without the token) or playbackInfoFailed. Everything goes in the JSON body (the query parameters of this route are deprecated in 12.4); `maxStreamingBitrate` must be sent, the server default is 8 Mbps. Exactly one of the two signals follows a request, except that a newer request, cancelPlaybackInfo(), disconnectFromServer() and a session lost elsewhere (a 401 on another call) end it with no signal of its own; a 401 on this very request emits sessionExpired and then playbackInfoFailed. A start past 0 with no `mediaSourceId` (a resume) plays the first listed source, the version in progress, when it can play at all. Returns false, without a request, when not authenticated or on invalid input
     bool requestPlaybackInfo(const QString &itemId, qint64 startTimeTicks,
                              const QJsonObject &deviceProfile,
                              qint64 maxStreamingBitrate = DefaultMaxStreamingBitrate,
@@ -269,7 +277,7 @@ class JellyfinClient final : public QObject {
     bool downloadExternalSubtitle(const QUrl &url, bool extracted = false);
     // Drops the subtitle download under way, if any: its answer is never signalled
     void cancelExternalSubtitle();
-    // The item being played (`GET /Users/{id}/Items/{id}`): its title fields, chapters and trickplay metadata; a stale reply is dropped and a failed one is silent
+    // The item being played (`GET /Items/{id}?userId=`): its title fields, chapters and trickplay metadata; a stale reply is dropped and a failed one is silent
     bool fetchPlaybackItem(const QString &itemId);
     // Trickplay thumbnails are authenticated on the same origin and bounded in
     // size. Superseded image requests never update the currently playing item.
@@ -295,7 +303,7 @@ class JellyfinClient final : public QObject {
     bool addToCollection(const QString &collectionId, const QString &itemId);
     // Deletes one media item (`DELETE /Items/{id}`) after reading it back and finding `CanDelete`: an administrator only, and never a playlist or a collection. One delete in flight; the outcome is itemDeleted/itemDeleteFailed
     bool deleteItem(const QString &itemId);
-    // Updates the metadata fields Kinefin edits (`POST /Items/{id}` with a BaseItemDto): `Name`, `Overview`, `ProductionYear`, `OfficialRating`, `Genres`. Administrators only; unknown keys, invalid values and an empty map are refused. One update in flight per item; the outcome is itemUpdated/itemUpdateFailed
+    // Updates the metadata fields Kinefin edits: `Name`, `Overview`, `ProductionYear`, `OfficialRating`, `Genres`. The server overwrites every field of the item with the posted BaseItemDto, so the item is read first (`GET /Items/{id}?userId=`), the edits are merged into it and the whole object goes back (`POST /Items/{id}`) without `People`, which the server then leaves alone; a read that fails, or answers another item, posts nothing and ends in itemUpdateFailed with its status. Administrators only; unknown keys, invalid values and an empty map are refused. One update in flight per item; the outcome is itemUpdated/itemUpdateFailed
     bool updateItem(const QString &itemId, const QVariantMap &fields);
     // Identify: searches the metadata providers of one movie or series (`POST /Items/RemoteSearch/{Movie|Series}`) and applies the chosen RemoteSearchResult (`POST /Items/RemoteSearch/Apply/{itemId}?replaceAllImages=false`). Administrators only; results and provider ids are validated and capped. The outcomes are remoteSearchFinished/remoteSearchFailed and remoteSearchApplied/remoteSearchApplyFailed
     bool remoteSearch(const QString &itemId, const QString &type, const QString &name, int year);
@@ -346,6 +354,9 @@ class JellyfinClient final : public QObject {
     void disconnectFromServer();
     // Drops the session in memory without disconnecting: the server stays probed (Ready), only the token goes. What Switch User needs: the sign-in page of the same server is next
     void forgetSession();
+    // Sign Out: revokes the token on the server (`POST /Sessions/Logout`, 204), then forgets the session as forgetSession() does. The request is fire-and-forget with a short timeout (LogoutTimeoutMs) and outlives the session, so a server that does not answer never holds sign-out back and its outcome is never reported; nothing is sent without an authenticated session
+    void logout();
+    static constexpr int LogoutTimeoutMs = 3000;
 
     // Internal, only the WebSocket component flips it: remote media control is announced while an authenticated socket exists, and every socket entry re-posts the capabilities
     void setMediaControlAnnounced(bool announced);
@@ -403,7 +414,7 @@ class JellyfinClient final : public QObject {
     void requestFailed(int httpStatus, const QString &reason);
     // The server probe of connectToServer ended on a TLS certificate that failed verification (self-signed, expired, wrong host, untrusted): emitted instead of requestFailed, so a caller never takes it for a network failure
     void serverCertificateRejected();
-    // A listing family failed (status 0 for a transport error): `family` is the fixed name of the fetcher ("Items", "Resume", "Latest", "NextUp", "Seasons", "Episodes", "Similar", "Genres", "Filters", "MovieRecommendations", "Suggestions", "Upcoming", "Studios", "PlaylistEntries", "RemoteImages", "RemoteImageProviders", "ItemImages", "Sessions"), the reason a fixed English string; a 401 also expires the session. Listings never emit requestFailed (fetchUserViews, the libraries call, still does), so the Home page error stays about the libraries only. "FiltersLegacy" never emits it: legacyFiltersFailed is its failure
+    // A listing family failed (status 0 for a transport error): `family` is the fixed name of the fetcher ("Items", "Resume", "Latest", "NextUp", "Seasons", "Episodes", "Similar", "SpecialFeatures", "Genres", "Filters", "MovieRecommendations", "Suggestions", "Upcoming", "Studios", "PlaylistEntries", "RemoteImages", "RemoteImageProviders", "ItemImages", "Sessions"), the reason a fixed English string; a 401 also expires the session. Listings never emit requestFailed (fetchUserViews, the libraries call, still does), so the Home page error stays about the libraries only. "FiltersLegacy" never emits it: legacyFiltersFailed is its failure
     void listingFailed(const QString &family, int httpStatus, const QString &reason, int channel);
     // `userId` is the user whose session ended (userId() is already empty by then)
     void sessionExpired(const QString &userId);
@@ -434,6 +445,7 @@ class JellyfinClient final : public QObject {
     void seasonsReady(const QJsonArray &items, int totalRecordCount, int channel);
     void episodesReady(const QJsonArray &items, int totalRecordCount, int channel);
     void similarItemsReady(const QJsonArray &items, int totalRecordCount, int channel);
+    void specialFeaturesReady(const QJsonArray &items, int channel);
     void genresReady(const QJsonArray &items, int totalRecordCount, int channel);
     void filtersReady(const QJsonObject &filters, int channel);
     void legacyFiltersReady(const QJsonObject &filters, int channel);
@@ -444,13 +456,14 @@ class JellyfinClient final : public QObject {
     void suggestionsReady(const QJsonArray &items, int totalRecordCount, int channel);
     void upcomingReady(const QJsonArray &items, int totalRecordCount, int channel);
     void studiosReady(const QJsonArray &items, int totalRecordCount, int channel);
+    void personsReady(const QJsonArray &items, int totalRecordCount, int channel);
     void playlistEntriesReady(const QJsonArray &items, int totalRecordCount, int channel);
     // `createdId` is the new playlist's id for Create and empty otherwise (`playlistId` is empty for Create); `httpStatus` is 0 for a transport error, the status of the reply otherwise (so 200 for a create reply without a valid id, and for a delete that named no playlist), and 403 for a delete of a playlist the user may not delete
     void playlistWriteSucceeded(Kinefin::JellyfinClient::PlaylistOp op, const QString &playlistId,
                                 const QString &createdId);
     void playlistWriteFailed(Kinefin::JellyfinClient::PlaylistOp op, const QString &playlistId,
                              int httpStatus);
-    void sessionsReady(const QJsonArray &sessions);
+    void sessionsReady(const QJsonArray &sessions, int channel);
     void syncPlayGroupsReady(const QList<Kinefin::SyncPlay::GroupInfo> &groups);
     void syncPlayGroupsFailed(int httpStatus);
     void syncPlayRequestFinished(Kinefin::SyncPlay::Route route, bool accepted, int httpStatus);
@@ -458,6 +471,9 @@ class JellyfinClient final : public QObject {
     void utcTimeFailed(int httpStatus);
     void sessionPlaystateSucceeded(const QString &sessionId, const QString &command);
     void sessionPlaystateFailed(const QString &sessionId, const QString &command, int httpStatus);
+    // `httpStatus` is 0 for a transport error; a 401 also expires the session
+    void sessionPlaySucceeded(const QString &sessionId);
+    void sessionPlayFailed(const QString &sessionId, int httpStatus);
     void itemFavoriteUpdated(const QString &itemId, bool favorite);
     void itemFavoriteUpdateFailed(const QString &itemId, bool favorite, int httpStatus);
     // A metadata refresh of one item: `ok` for a 204, `httpStatus` 0 for a transport error
@@ -516,7 +532,7 @@ class JellyfinClient final : public QObject {
 
     void startProbe(const QUrl &endpoint, quint64 generation, int redirectCount);
     void invalidateSession();
-    // The item's external subtitle streams (`MediaStreams` of /Users/{id}/Items/{item}): how many, and their languages; nullopt when the item could not be read
+    // The item's external subtitle streams (`MediaStreams` of `GET /Items/{id}?userId=`): how many, and their languages; nullopt when the item could not be read
     struct ExternalSubtitles {
         int count = 0;
         QStringList languages;
@@ -645,7 +661,7 @@ class JellyfinClient final : public QObject {
     // Flipped by the WebSocket component while an authenticated socket exists; `reportCapabilities()` carries it
     bool m_mediaControlAnnounced = false;
     bool m_verifyInFlight = false;
-    // The listing families: `Items`, `Resume`, `Latest`, `NextUp`, `Seasons`, `Episodes`, `Similar`, `Genres`, `Filters`, `FiltersLegacy`, `MovieRecommendations`, `Suggestions`, `Upcoming`, `Studios`, `PlaylistEntries`, `RemoteImages`, `RemoteImageProviders`, `ItemImages`, `Sessions` — the serial each accepted request holds and the reply of the one in flight (for supersede aborts)
+    // The listing families: `Items`, `Resume`, `Latest`, `NextUp`, `Seasons`, `Episodes`, `Similar`, `SpecialFeatures`, `Genres`, `Filters`, `FiltersLegacy`, `MovieRecommendations`, `Suggestions`, `Upcoming`, `Studios`, `PlaylistEntries`, `RemoteImages`, `RemoteImageProviders`, `ItemImages`, `Sessions` — the serial each accepted request holds and the reply of the one in flight (for supersede aborts)
     QHash<QString, quint64> m_listingSerials;
     QHash<QString, QPointer<QNetworkReply>> m_listingReplies;
 };

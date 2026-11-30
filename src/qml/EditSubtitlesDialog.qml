@@ -16,7 +16,13 @@ Kirigami.Dialog {
     // The window shows the notifications
     required property var shell
 
-    readonly property var subtitles: details.mediaSources.length > 0 ? details.mediaSources[0].subtitles : []
+    // Upload and delete act on the item's own file: with several versions the first source can be another one
+    readonly property var ownSource: {
+        const sources = details.mediaSources;
+        const key = details.itemId.replace(/-/g, "").toLowerCase();
+        return sources.find(source => source.id.replace(/-/g, "").toLowerCase() === key) ?? sources[0];
+    }
+    readonly property var subtitles: ownSource ? ownSource.subtitles : []
     property int deleteIndex: -1
     // Empty means undetermined; the client refuses anything but two or three letters
     readonly property bool languageValid: languageField.length === 0 || languageField.acceptableInput
@@ -57,17 +63,15 @@ Kirigami.Dialog {
     }
 
     function trackLabel(track) {
-        if (track.title.length > 0)
-            return track.title;
-        if (track.language.length > 0)
-            return track.language;
+        if (track.label.length > 0)
+            return track.label;
         return i18nc("@label subtitle track", "Subtitle %1", track.index);
     }
 
     // The title of a track is the server's own description (language, codec and flags): only a track without one gets its details written out
     function trackText(track) {
         if (track.title.length > 0)
-            return track.title;
+            return track.label;
         const parts = [trackLabel(track)];
         if (track.codec.length > 0)
             parts.push(track.codec);

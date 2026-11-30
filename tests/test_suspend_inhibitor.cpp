@@ -168,6 +168,55 @@ class TestSuspendInhibitor : public QObject {
         QVERIFY(!inhibitor.inhibiting());
     }
 
+    void theScreenScopeHoldsIdleWhileThePlayerPlaysHere()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        QVERIFY(chain.servePortal());
+        SuspendInhibitor inhibitor(chain.controller, QDBusConnection::sessionBus(),
+                                   SuspendInhibitor::Scope::CastAndScreen);
+        // Loading counts as playing
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_VERIFY(inhibitor.inhibiting());
+        QCOMPARE(chain.portal.flags, QList<uint>{8});
+        QCOMPARE(chain.portal.windows, QStringList{QString()});
+        QVERIFY(!chain.portal.reasons.constFirst().isEmpty());
+        // The many changes of a running playback ask for nothing more
+        QTest::qWait(300);
+        QCOMPARE(chain.portal.flags.size(), 1);
+        chain.controller.stop();
+        QTRY_COMPARE(chain.portal.closes, 1);
+        QVERIFY(!inhibitor.inhibiting());
+        // A cast holds suspend instead: the screen may turn off, the video plays elsewhere
+        QVERIFY(chain.cast());
+        QTRY_COMPARE(chain.portal.flags.constLast(), 4u);
+        QTRY_VERIFY(inhibitor.inhibiting());
+        // The cast's opening, before the renderer plays, may have held the screen for a moment: every request but the cast's is closed
+        QTRY_COMPARE(chain.portal.closes, static_cast<int>(chain.portal.flags.size()) - 1);
+        chain.controller.stopCasting();
+        QTRY_COMPARE(chain.portal.closes, static_cast<int>(chain.portal.flags.size()));
+        QVERIFY(!inhibitor.inhibiting());
+    }
+
+    void aMissingPortalIsWarnedAboutOnceForTheScreen()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        SuspendInhibitor inhibitor(chain.controller, QDBusConnection::sessionBus(),
+                                   SuspendInhibitor::Scope::CastAndScreen);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral(
+                                               "^The screen may turn off during playback")));
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTest::qWait(300);
+        QVERIFY(!inhibitor.inhibiting());
+        // A later run tries again, quietly
+        QTest::failOnWarning(QRegularExpression(QStringLiteral("screen may turn off")));
+        chain.controller.stop();
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTest::qWait(300);
+        QVERIFY(!inhibitor.inhibiting());
+    }
+
     void destructionClosesTheRequest()
     {
         Chain chain;

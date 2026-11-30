@@ -41,6 +41,8 @@ class RemoteSessionsModel final : public QAbstractListModel {
 
     // What kind of device a session runs on, guessed from its client and device names (the server says no more): "tv", "tablet", "phone", "browser", "computer", or "other"
     static QString deviceKind(const QString &client, const QString &device);
+    // A session's text as a row shows it: one line of at most MaxTextChars, control, format and line-separator characters as spaces
+    static QString plainLine(const QJsonValue &value);
 
     Q_INVOKABLE bool open();
     Q_INVOKABLE void reload();
@@ -80,7 +82,7 @@ class RemoteSessionsModel final : public QAbstractListModel {
     void clearRows();
     void applySessions(std::vector<Session> rows);
     void clear();
-    void onSessionsReady(const QJsonArray &sessions);
+    void onSessionsReady(const QJsonArray &sessions, int channel);
     void onListingFailed(const QString &family, int status, const QString &reason, int channel);
     void onCommandFinished(const QString &sessionId, const QString &command, bool success);
 

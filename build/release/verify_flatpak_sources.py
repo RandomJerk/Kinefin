@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Offline, fail-closed pin audit for the Kinefin Flatpak manifest.
 
-The checked-in manifest uses a single local directory source for Kinefin. The
-Flathub submission replaces it with an immutable Git commit. Both manifests
-must pin every downloaded source; this deliberately accepts only the small
-YAML source-list layout used by this project, rather than pretending that a
-regular expression is a general-purpose YAML parser.
+The checked-in manifest uses a single local directory source for Kinefin, so
+every build compiles the checked-out tree, and must pin every downloaded
+source. This deliberately accepts only the small YAML source-list layout used
+by this project, rather than pretending that a regular expression is a
+general-purpose YAML parser.
 """
 
 from __future__ import annotations
@@ -23,10 +23,8 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 APP_ID = "io.github.the_beper.Kinefin"
 DEFAULT_MANIFEST = ROOT / "build/flatpak" / f"{APP_ID}.yml"
-APP_GIT_URL = "https://github.com/the-beper/Kinefin.git"
 GIT_COMMIT = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
-TAG = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\Z")
 SAFE_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/+\-]*\Z")
 SOURCE_HEADER = re.compile(r"( *)sources:(?: *#.*)?\Z")
 SOURCE_LINE = re.compile(r"- type: ([a-z]+)(?: *#.*)?\Z")
@@ -179,23 +177,16 @@ def check_https(url: str, source: Source) -> None:
         source.fail("source URL must be an unambiguous HTTPS URL without credentials or query")
 
 
-def check(manifest: str, *, flathub_tag: str | None = None, flathub_commit: str | None = None) -> int:
+def check(manifest: str) -> int:
     """Verify immutable source identifiers and the intended Kinefin source."""
-    flathub = flathub_tag is not None or flathub_commit is not None
-    if flathub:
-        if not flathub_tag or not flathub_commit or not TAG.fullmatch(flathub_tag) or not GIT_COMMIT.fullmatch(flathub_commit):
-            raise SourceError("Flathub validation requires a valid release tag and full commit")
-
     sources = source_lists(manifest)
-    app_sources = 0
     local_directories = 0
     for source in sources:
         props = source.properties
         if source.kind == "dir":
-            if flathub or not source.app_module or props != {"path": "../..", "skip": "[.git, dist]"}:
+            if not source.app_module or props != {"path": "../..", "skip": "[.git, dist]"}:
                 source.fail("local directory sources are permitted only for the checked-in Kinefin module")
             local_directories += 1
-            app_sources += 1
             continue
         check_https(props.get("url", ""), source)
         if source.kind == "git":
@@ -205,9 +196,7 @@ def check(manifest: str, *, flathub_tag: str | None = None, flathub_commit: str 
             if "tag" in props and not SAFE_REF.fullmatch(props["tag"]):
                 source.fail("invalid pinned Git tag")
             if source.app_module:
-                if not flathub or props.get("url") != APP_GIT_URL or props.get("tag") != flathub_tag or commit != flathub_commit:
-                    source.fail("Kinefin Flathub source must match the release tag and checked-out commit")
-                app_sources += 1
+                source.fail("the Kinefin module builds the checked-out tree, not a Git source")
         else:
             checksum = props.get("sha256", "")
             if not SHA256.fullmatch(checksum) or set(checksum) == {"0"}:
@@ -216,7 +205,7 @@ def check(manifest: str, *, flathub_tag: str | None = None, flathub_commit: str 
                 # The Kinefin module also contains a pinned mpvqt archive.
                 if source.kind != "file":
                     source.fail("unexpected source in the application module")
-    if local_directories != (0 if flathub else 1) or app_sources != 1:
+    if local_directories != 1:
         raise SourceError("expected exactly one approved Kinefin application source")
     return len(sources)
 
@@ -224,15 +213,9 @@ def check(manifest: str, *, flathub_tag: str | None = None, flathub_commit: str 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Audit immutable Flatpak source pins")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
-    parser.add_argument("--flathub-tag", help="release tag for the generated Flathub manifest")
-    parser.add_argument("--flathub-commit", help="checked-out Git commit for the generated manifest")
     args = parser.parse_args()
     try:
-        count = check(
-            args.manifest.read_text(encoding="utf-8"),
-            flathub_tag=args.flathub_tag,
-            flathub_commit=args.flathub_commit,
-        )
+        count = check(args.manifest.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, SourceError) as error:
         print(f"flatpak-source-verify: {error}", file=sys.stderr)
         return 1

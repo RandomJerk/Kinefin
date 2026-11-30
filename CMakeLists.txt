@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-cmake_minimum_required(VERSION 3.25)
+# KDE Frameworks 6.24's own minimum
+cmake_minimum_required(VERSION 3.27)
 project(kinefin VERSION 0.9.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -15,19 +16,18 @@ include(KDEInstallDirs6)
 include(KDECMakeSettings)
 include(KDECompilerSettings NO_POLICY_SCOPE)
 
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui Widgets Quick Qml QuickControls2 DBus Network WebSockets)
+# The Qt and KDE Frameworks minimums are those of Ubuntu 26.04, the oldest distribution found with Kirigami 6.24: build/minimum/Containerfile checks them and tests/tooling/test_minimum_image.py keeps the two in step
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Quick Qml QuickControls2 DBus Network WebSockets)
 # libcrypto verifies the device authentication of Cast devices (CastDeviceAuth.cpp): Qt has no RSA signature API and checks chains against the process-wide CA list
-find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
-# The QML files are flattened with resource aliases, so there is no extra directory whose qmldir the new behaviour of this policy would generate
-if(QT_KNOWN_POLICY_QTP0004)
-    qt_policy(SET QTP0004 OLD)
-endif()
-find_package(KF6 6.24 REQUIRED COMPONENTS Config ColorScheme CoreAddons I18n DBusAddons WindowSystem)
-find_package(Qt6Keychain REQUIRED)
+find_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto)
+find_package(KF6 6.24 REQUIRED COMPONENTS Config ColorScheme CoreAddons I18n DBusAddons WindowSystem Kirigami JobWidgets Notifications)
+find_package(Qt6Keychain 0.15 REQUIRED)
 # The KDE runtime 6.11 ships SDL 3.2; the gamepad input needs nothing but the library
 find_package(SDL3 3.2 REQUIRED CONFIG)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-qt_standard_project_setup(REQUIRES 6.6)
+qt_standard_project_setup(REQUIRES 6.10)
+# The QML files are flattened with resource aliases, so there is no extra directory whose qmldir the new behaviour of this policy would generate; set after the setup call, which turns on the policies of the Qt it requires
+qt_policy(SET QTP0004 OLD)
 set(KINEFIN_MPVQT_URL "https://download.kde.org/stable/mpvqt/mpvqt-1.2.1.tar.xz"
     CACHE STRING "URL of the pinned mpvqt 1.2.1 tarball (see the Flatpak manifest)")
 include(FetchContent)
@@ -45,7 +45,15 @@ FetchContent_Declare(mpvqt
     COMMAND ${CMAKE_COMMAND} -E echo "vendored mpvqt renderer ${KINEFIN_MPVQT_RENDERER_CPP} ${KINEFIN_MPVQT_RENDERER_H}"
 )
 set(BUILD_SHARED_LIBS OFF)
-FetchContent_MakeAvailable(mpvqt)
+# Populated by hand to add it EXCLUDE_FROM_ALL, a keyword FetchContent_Declare takes only from CMake 3.28: mpvqt's install rules (static library, headers, CMake package) then never run, so no install or native package ships files that collide with a distribution's own mpvqt. CMake 3.30 deprecates this form of FetchContent_Populate, hence the policy
+if(POLICY CMP0169)
+    cmake_policy(SET CMP0169 OLD)
+endif()
+FetchContent_GetProperties(mpvqt)
+if(NOT mpvqt_POPULATED)
+    FetchContent_Populate(mpvqt)
+    add_subdirectory(${mpvqt_SOURCE_DIR} ${mpvqt_BINARY_DIR} EXCLUDE_FROM_ALL)
+endif()
 unset(BUILD_SHARED_LIBS)
 
 add_library(kinefin_core STATIC
@@ -138,6 +146,8 @@ add_library(kinefin_core STATIC
     src/models/CollectionsModel.h
     src/models/RemoteSessionsModel.cpp
     src/models/RemoteSessionsModel.h
+    src/models/SessionTargetsModel.cpp
+    src/models/SessionTargetsModel.h
     src/models/EditImagesModel.cpp
     src/models/EditImagesModel.h
     src/models/RemoteImagesModel.cpp
@@ -158,6 +168,8 @@ add_library(kinefin_core STATIC
     src/player/PlaybackReporter.cpp
     src/player/PlaybackReporter.h
     src/player/PlaybackSession.cpp
+    src/player/TrackLabel.cpp
+    src/player/TrackLabel.h
     src/integration/LinkRouter.cpp
     src/settings/BrowseStateStore.cpp
     src/settings/BrowseStateStore.h
@@ -222,10 +234,12 @@ endif()
 # The QML module registers SyncPlayController as a foreign type: its type registrar needs this library's metatypes
 qt_extract_metatypes(kinefin_player)
 
-# The desktop around the app: MPRIS and the screensaver inhibition on the session bus, the remote-control socket
+# The desktop around the app: MPRIS and the screensaver inhibition on the session bus, the download queue in Plasma's notifications, the remote-control socket
 add_library(kinefin_integration STATIC
     src/app/InputFilter.cpp
     src/app/InputFilter.h
+    src/integration/DownloadProgress.cpp
+    src/integration/DownloadProgress.h
     src/integration/GamepadInput.cpp
     src/integration/GamepadInput.h
     src/integration/GamepadMapper.cpp
@@ -246,7 +260,7 @@ add_library(kinefin_integration STATIC
     src/integration/SpatialNavigation.h
 )
 target_compile_definitions(kinefin_integration PRIVATE TRANSLATION_DOMAIN="kinefin")
-target_link_libraries(kinefin_integration PUBLIC kinefin_player Qt6::DBus Qt6::Gui Qt6::Network Qt6::Quick KF6::I18n SDL3::SDL3)
+target_link_libraries(kinefin_integration PUBLIC kinefin_player Qt6::DBus Qt6::Gui Qt6::Network Qt6::Quick KF6::CoreAddons KF6::I18n SDL3::SDL3)
 
 # Cast-out building blocks: SSDP and mDNS search, UPnP descriptions, SOAP, DIDL, the renderer device profile and the Cast V2 channel with its device authentication; Qt Core and Network, and libcrypto
 add_library(kinefin_cast STATIC
@@ -443,7 +457,7 @@ target_link_libraries(kinefin_ui PUBLIC
     Qt6::Gui Qt6::Quick Qt6::Qml Qt6::QuickControls2
     KF6::I18n KF6::I18nQml KF6::WindowSystem
 )
-# KWin's picture-in-picture surface needs QtWaylandClient's private headers: the Flatpak SDK ships them, and so does the Fedora build image (qt6-qtbase-private-devel). Without them PipSurface reports itself unavailable and the window stays an ordinary one
+# KWin's picture-in-picture surface needs QtWaylandClient's private headers: the Flatpak SDK ships them, and so do the Fedora build image (qt6-qtbase-private-devel) and the minimum image (qt6-base-private-dev). Without them PipSurface reports itself unavailable and the window stays an ordinary one
 find_package(Qt6 QUIET COMPONENTS WaylandClient WaylandClientPrivate WaylandScannerTools)
 find_program(KINEFIN_WAYLAND_SCANNER wayland-scanner)
 set(KINEFIN_XX_PIP OFF)
@@ -478,7 +492,7 @@ if(TARGET Qt6::WaylandClientPrivate AND COMMAND qt6_generate_wayland_protocol_cl
 endif()
 message(STATUS "KWin picture-in-picture surface (xx_pip_v1): ${KINEFIN_XX_PIP}")
 
-# HDR video on a subsurface below the window needs QtWaylandClient's private headers, among them Qt's own wrappers of color-management-v1 (the Fedora build image has them, and so does the Flatpak SDK; build/flatpak/test-flatpak.sh checks that the bundle has the path). Every request goes through those exported wrappers, so no interface tables of the protocol are built here. Without the headers HdrOutput reports that this build has no HDR output
+# HDR video on a subsurface below the window needs QtWaylandClient's private headers, among them Qt's own wrappers of color-management-v1 (the Fedora build image and the minimum image have them, and so does the Flatpak SDK; build/flatpak/test-flatpak.sh checks that the bundle has the path). Every request goes through those exported wrappers, so no interface tables of the protocol are built here. Without the headers HdrOutput reports that this build has no HDR output
 set(KINEFIN_HDR_OUTPUT OFF)
 if(TARGET Qt6::WaylandClientPrivate)
     find_path(KINEFIN_COLOR_MANAGEMENT_DIR QtWaylandClient/private/qwayland-color-management-v1.h
@@ -499,6 +513,11 @@ if(TARGET Qt6::WaylandClientPrivate)
     endif()
 endif()
 message(STATUS "HDR video output (color-management-v1): ${KINEFIN_HDR_OUTPUT}")
+# build/check.sh turns it on: the build images have everything both features need, so a feature that builds OFF there is a broken image, not a smaller build
+option(KINEFIN_REQUIRE_WAYLAND_FEATURES "Fail the configuration when the picture-in-picture surface or the HDR output would build OFF" OFF)
+if(KINEFIN_REQUIRE_WAYLAND_FEATURES AND NOT (KINEFIN_XX_PIP AND KINEFIN_HDR_OUTPUT))
+    message(FATAL_ERROR "KINEFIN_REQUIRE_WAYLAND_FEATURES is ON, but the picture-in-picture surface is ${KINEFIN_XX_PIP} and the HDR output ${KINEFIN_HDR_OUTPUT}: QtWaylandClient's private headers, qtwaylandscanner or wayland-scanner are missing")
+endif()
 
 add_executable(kinefin src/main.cpp)
 qt_add_resources(kinefin "licenses"
@@ -509,7 +528,7 @@ qt_add_resources(kinefin "licenses"
 target_link_libraries(kinefin PRIVATE
     kinefin_ui kinefin_uiplugin kinefin_core kinefin_player kinefin_integration
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Qml Qt6::QuickControls2 Qt6::DBus
-    KF6::CoreAddons KF6::I18n KF6::I18nQml KF6::DBusAddons
+    KF6::CoreAddons KF6::I18n KF6::I18nQml KF6::DBusAddons KF6::JobWidgets KF6::Notifications
 )
 target_include_directories(kinefin PRIVATE src/app)
 # A development Flatpak names itself after its build time in About (build/flatpak/build-flatpak.sh writes the file for the length of the build); the version the server sees stays PROJECT_VERSION
@@ -555,6 +574,8 @@ install(FILES data/io.github.the_beper.Kinefin.desktop DESTINATION ${KDE_INSTALL
 install(FILES data/krunner/io.github.the_beper.Kinefin.desktop DESTINATION ${KDE_INSTALL_DATADIR}/krunner/dbusplugins)
 install(DIRECTORY data/icons/hicolor DESTINATION ${KDE_INSTALL_ICONDIR})
 install(FILES data/io.github.the_beper.Kinefin.metainfo.xml DESTINATION ${KDE_INSTALL_METAINFODIR})
+# KNotification looks the events up by the application name, Kinefin
+install(FILES data/Kinefin.notifyrc DESTINATION ${KDE_INSTALL_KNOTIFYRCDIR})
 
 include(CTest)
 if(BUILD_TESTING)
@@ -638,6 +659,7 @@ if(BUILD_TESTING)
     kinefin_add_test(speed_average LIBS kinefin_core Qt6::Test)
     kinefin_add_test(download_transfer SOURCE_DIR LIBS kinefin_core Qt6::Test Qt6::Network)
     kinefin_add_test(download_manager SOURCE_DIR LIBS kinefin_core Qt6::Test Qt6::Network)
+    kinefin_add_test(download_progress SOURCE_DIR LIBS kinefin_integration kinefin_core Qt6::Test Qt6::Network KF6::CoreAddons)
     kinefin_add_test(downloads_model LIBS kinefin_core Qt6::Test)
     kinefin_add_test(downloads_controller SOURCE_DIR I18N LIBS kinefin_ui kinefin_core Qt6::Test Qt6::Gui Qt6::Qml KF6::I18n)
     kinefin_add_test(download_export LIBS kinefin_core Qt6::Test)

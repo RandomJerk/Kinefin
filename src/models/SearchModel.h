@@ -13,7 +13,7 @@
 #include <vector>
 
 namespace Kinefin {
-// The results of a search as four groups (movies, series, episodes, collections), one `/Items` request per group on a listing channel of its own. Typing sets `term`; a pause of `DebounceMs` (or `searchNow()`) sends the requests, a newer term aborts the ones still in flight, and a term shorter than `MinTermLength` sends nothing. A group is `Loading`, `Ready` (shown only with results) or `Failed` with its own `retry()`. The model empties itself when the client loses its credentials. Everything shown is server data, and the typed term is never echoed back
+// The results of a search as five groups (movies, series, episodes, collections, people): one `/Items` request per title group and one `/Persons` request for the people, each on a listing channel of its own. Typing sets `term`; a pause of `DebounceMs` (or `searchNow()`) sends the requests, a newer term aborts the ones still in flight, and a term shorter than `MinTermLength` sends nothing. A group is `Loading`, `Ready` (shown only with results) or `Failed` with its own `retry()`. The model empties itself when the client loses its credentials. Everything shown is server data, and the typed term is never echoed back
 class SearchModel final : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QString term READ term WRITE setTerm NOTIFY termChanged)
@@ -23,7 +23,7 @@ class SearchModel final : public QAbstractListModel {
   public:
     enum State { Empty, TooShort, Searching, Results, NoResults, AllFailed };
     Q_ENUM(State)
-    enum Kind { Movies, Series, Episodes, Collections };
+    enum Kind { Movies, Series, Episodes, Collections, People };
     Q_ENUM(Kind)
     enum Status { Idle, Loading, Ready, Failed };
     Q_ENUM(Status)
@@ -40,9 +40,10 @@ class SearchModel final : public QAbstractListModel {
     static constexpr int MinTermLength = 2;
     static constexpr int MaxTermLength = 128;
     static constexpr int ItemsPerGroup = 24;
-    // The listing channels of the four groups (the library grid uses 1, the details pages 65536 up)
+    // The listing channels: the four title groups from FirstChannel (2 to 5), the People group PeopleChannel (the library grid uses 1, the details pages 65536 up)
     static constexpr int FirstChannel = 2;
-    static constexpr int GroupCount = 4;
+    static constexpr int PeopleChannel = 6149;
+    static constexpr int GroupCount = 5;
 
     explicit SearchModel(JellyfinClient *client, QObject *parent = nullptr);
 
@@ -83,8 +84,11 @@ class SearchModel final : public QAbstractListModel {
     void abortRequests();
     void resetGroups();
     void onItemsReady(const QJsonArray &items, int total, int channel);
+    void onPersonsReady(const QJsonArray &items, int total, int channel);
+    void setGroupItems(int group, const QJsonArray &items);
     void onListingFailed(const QString &family, int status, const QString &reason, int channel);
     static int groupFor(int channel);
+    static int channelFor(int group);
     void setGroupStatus(int group, Status status);
     void updateState();
     void setState(State state);

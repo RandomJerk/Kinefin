@@ -2,12 +2,10 @@
 
 ## Planned
 
-- Choosing between the versions of an item
-- Download progress, completion and failure in Plasma's notifications
 - Plasma Bigscreen support, with theme songs, theme videos and a backdrop screensaver
 - ARM64 builds
-- AppImage, deb, rpm, Arch and portable tar.gz packages
-- A build against the oldest supported Qt and KDE Frameworks versions
+- deb, rpm and Arch packages on GitHub releases
+- AppImage, after 1.0
 - Flathub
 
 ## Ideas, not planned

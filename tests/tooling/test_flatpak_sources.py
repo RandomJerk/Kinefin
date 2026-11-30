@@ -13,13 +13,8 @@ import unittest
 
 
 SOURCE = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(SOURCE / "build/release"))
-from prepare_flathub import render  # noqa: E402
-
 MANIFEST = "build/flatpak/io.github.the_beper.Kinefin.yml"
 VERIFIER = "build/release/verify_flatpak_sources.py"
-TAG = "v0.0.2"
-COMMIT = "a" * 40
 
 
 class FlatpakSourcesTest(unittest.TestCase):
@@ -50,47 +45,19 @@ class FlatpakSourcesTest(unittest.TestCase):
         self.assertNotEqual(process.returncode, 0, process.stdout)
         self.assertIn(message, process.stderr)
 
-    def generated(self) -> Path:
-        output = self.root / "generated.yml"
-        output.write_text(render(self.manifest.read_text(encoding="utf-8"), TAG, COMMIT), encoding="utf-8")
-        return output
-
     def test_local_sources_valid_from_any_directory_and_read_only(self) -> None:
         original = self.manifest.read_bytes()
         result = self.run_verify()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("11 immutable or approved local sources", result.stdout)
+        self.assertIn("8 immutable or approved local sources", result.stdout)
         self.assertEqual(self.manifest.read_bytes(), original)
 
-    def test_real_flathub_generator_output_accepted_with_matching_tag_and_commit(self) -> None:
-        generated = self.generated()
-        result = self.run_verify(
-            "--manifest", str(generated), "--flathub-tag", TAG,
-            "--flathub-commit", COMMIT,
+    def test_the_kinefin_module_builds_the_checkout_not_a_git_source(self) -> None:
+        self.replace(
+            "      - type: dir\n        path: ../..\n        skip: [.git, dist]",
+            "      - type: git\n        url: https://github.com/the-beper/Kinefin.git\n        tag: v0.0.2\n        commit: " + "a" * 40,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("11 immutable", result.stdout)
-
-    def test_flathub_fails_without_both_release_identifiers(self) -> None:
-        generated = self.generated()
-        self.fails("requires a valid release tag and full commit", "--manifest", str(generated), "--flathub-tag", TAG)
-        self.fails("requires a valid release tag and full commit", "--manifest", str(generated), "--flathub-commit", COMMIT)
-        self.fails("requires a valid release tag and full commit", "--manifest", str(generated), "--flathub-tag", "v1.2.3-rc1", "--flathub-commit", COMMIT)
-
-    def test_flathub_rejects_wrong_tag_commit_and_git_url(self) -> None:
-        generated = self.generated()
-        args = ("--manifest", str(generated), "--flathub-tag", TAG, "--flathub-commit", COMMIT)
-        self.fails("must match the release tag", "--manifest", str(generated), "--flathub-tag", "v1.0.0", "--flathub-commit", COMMIT)
-        self.fails("must match the release tag", "--manifest", str(generated), "--flathub-tag", TAG, "--flathub-commit", "b" * 40)
-        contents = generated.read_text(encoding="utf-8")
-        generated.write_text(contents.replace("https://github.com/the-beper/Kinefin.git", "https://example.com/Kinefin.git"), encoding="utf-8")
-        self.fails("must match the release tag", *args)
-
-    def test_local_directory_source_is_not_allowed_for_flathub(self) -> None:
-        self.fails(
-            "local directory sources are permitted only",
-            "--manifest", str(self.manifest), "--flathub-tag", TAG, "--flathub-commit", COMMIT,
-        )
+        self.fails("the Kinefin module builds the checked-out tree")
 
     def test_local_directory_source_is_not_allowed_in_dependencies(self) -> None:
         self.replace("          - type: git\n            url: https://github.com/haasn/libplacebo.git", "          - type: dir\n            path: ../..\n            skip: [.git, dist]\n          - type: git\n            url: https://github.com/haasn/libplacebo.git")
@@ -151,7 +118,7 @@ class FlatpakSourcesTest(unittest.TestCase):
         self.fails("YAML anchors, aliases and merges are not supported")
 
     def test_yaml_merge_anchors_outside_sources_are_rejected(self) -> None:
-        self.replace("  - name: qtwebsockets\n", "  - name: qtwebsockets\n    <<: *unknown")
+        self.replace("  - name: qtkeychain\n", "  - name: qtkeychain\n    <<: *unknown")
         self.fails("YAML anchors, aliases and merges are not supported")
 
     def test_duplicate_source_keys_fail_closed(self) -> None:
@@ -161,13 +128,6 @@ class FlatpakSourcesTest(unittest.TestCase):
     def test_missing_application_source_is_rejected(self) -> None:
         self.replace("      - type: dir\n        path: ../..\n        skip: [.git, dist]", "      # application source missing")
         self.fails("expected exactly one approved Kinefin application source")
-
-    def test_release_checks_the_generated_flathub_manifest_before_artifact_upload(self) -> None:
-        release = (SOURCE / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        self.assertEqual(release.count("python3 -I build/release/verify_flatpak_sources.py"), 1)
-        self.assertLess(release.index("Prepare commit-pinned Flathub manifest"), release.index("Verify generated Flathub sources"))
-        self.assertLess(release.index("Verify generated Flathub sources"), release.index("          name: flathub-manifest"))
-        self.assertLess(release.index("Verify generated Flathub sources"), release.index("  build-flatpak:"))
 
 
 if __name__ == "__main__":

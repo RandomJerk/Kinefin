@@ -70,7 +70,7 @@ Kinefin is a native KDE Plasma client for Jellyfin media servers. The interface 
 It needs:
 
 - A Jellyfin server you can sign in to. Kinefin is tested with Jellyfin 12.4.
-- Plasma on Wayland.
+- Plasma on Wayland. A native build (one that is not the Flatpak) may also start on X11, which is untested.
 - Flatpak, the only way Kinefin is packaged.
 
 Kinefin covers movies and shows. Music and audiobooks are not supported: those libraries show on Home but stay disabled with "Not supported yet", and they have no rail entries.
@@ -81,7 +81,7 @@ The [settings reference](settings.md) lists every setting with its default. Wher
 
 ## Install and update
 
-Kinefin has no Flathub listing yet. It comes from its own signed Flatpak repository, `https://the-beper.github.io/Kinefin`.
+Kinefin has no Flathub listing yet. It comes from its own signed Flatpak repository, `https://the-beper.github.io/Kinefin`, and needs Flatpak 1.16 or later (`flatpak --version` shows yours).
 
 ### Install from the repository
 
@@ -151,7 +151,7 @@ After the server answers, the sign-in page offers a password or Quick Connect. U
 
 To use Quick Connect, choose it on the sign-in page and confirm the code it shows from a Jellyfin client that is already signed in to the same server.
 
-Kinefin never stores your password. The access token is kept in the system keyring through the Secret portal (on Plasma 6.2 or later, KWallet's portal backend; on GNOME, GNOME Keyring). Without a Secret portal the session stays in memory and you sign in again at the next start; see [Security](../SECURITY.md).
+Kinefin never stores your password. The access token is kept in the system keyring. The Flatpak reaches it through the Secret portal (on Plasma 6.2 or later, KWallet's portal backend; on GNOME, GNOME Keyring); a native build uses KWallet on Plasma and the Secret Service, such as GNOME Keyring, elsewhere. Without a keyring the session stays in memory and you sign in again at the next start; see [Security](../SECURITY.md).
 
 ### Several users on one server
 
@@ -173,11 +173,11 @@ The Menu key, Shift+F10, a right click or the overflow button of a tile opens it
 
 | Entry                 | Effect                                                                                                                                                                                                  |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Sign Out…**         | Only for a user with a stored session or the signed-in user. After confirmation, deletes that user's saved credentials and queue on this computer, and the tile stays with the lock badge; the server session and account are not changed. For the signed-in user it also ends the session and shows the picker |
+| **Sign Out…**         | Only for a user with a stored session or the signed-in user. After confirmation, deletes that user's saved credentials and queue on this computer, and the tile stays with the lock badge; the server account is not changed. For the signed-in user it also ends the session, asks the server to revoke its token and shows the picker; Kinefin does not wait for the server's answer, so signing out works when the server cannot be reached |
 | **Ask for Password**  | Checkable. Stores no token for that user, so Kinefin asks every time. Off by default                                                                                                                    |
-| **Remove User…**      | After confirmation, removes the tile, the token and the queue                                                                                                                                           |
+| **Remove User…**      | After confirmation, removes the tile, the token and the queue. For the signed-in user it also ends the session and asks the server to revoke its token, as **Sign Out…** does                          |
 
-**Remove User…** and removing a server both delete the saved session and queue. Downloads stay on disk and come back when that user signs in to that server again.
+**Remove User…** and removing a server both delete the saved session and queue. Only the signed-in user's token is revoked on the server, and only if the request reaches it: signing out or removing another user, and removing a server, delete the token from this computer only. Downloads stay on disk and come back when that user signs in to that server again.
 
 ## Browse
 
@@ -357,11 +357,15 @@ Selecting a card opens the details page: a hero with the backdrop, logo, a facts
 
 **Show Media Info**, a button in the toolbar of the page, opens a dialog with the container, size, bit rate and streams of each source, and **Copy** puts the text on the clipboard.
 
-Before you play, choose the audio track and the subtitles (or **Off**) with the selectors **Audio** and **Subtitles** (each with an icon) in the row under the facts, which appears only when there is a choice; **Play** and **Resume** use them. When the item has a resume point, **Play from Beginning** appears left of **Resume** and starts from the first second. **Play Trailer** opens the item's first trailer in your browser. **Copy Stream URL** puts the URL of the first source on the clipboard, without a token. **Refresh Metadata** asks the server to fetch the item's metadata and images again.
+Before you play, choose the audio track and the subtitles (or **Off**) with the selectors **Audio** and **Subtitles** (each with an icon) in the row under the facts, which appears only when there is a choice; **Play** and **Resume** use them. When the item has a resume point, **Play from Beginning** appears left of **Resume** and starts from the first second. **Play Trailer** opens the item's first trailer in your browser. **Copy Stream URL** puts the URL of the version shown on the clipboard, without a token. **Refresh Metadata** asks the server to fetch the item's metadata and images again.
 
-On a movie or show page, **Add to Collection…** puts the item into an existing collection or a new one. An administrator can change the item on the server. **Delete Media…** removes a movie, episode or video when the server allows it, after a confirmation; the server deletes the file and it cannot be recovered. **Edit Metadata…** changes the name, overview, year, official rating and genres. **Identify…** on a movie or a show searches the metadata providers; select a match and press **Apply Match** to apply it. **Edit Images…** opens the page described in [Edit images](#edit-images). **Edit Subtitles…** uploads an external subtitle file or deletes an external track. Clicking a cast member opens the movies and shows that person appears in, up to 1000. A show where the person appears only in episodes has one card that counts them, for example "4 episodes", and opens a page with those episodes grouped by season; the person's episodes count up to 1000 in all.
+When a movie or an episode has more than one version (for example a 4K file and a 1080p one, or a director's cut), the row starts with **Version**. **Default**, its first entry, leaves the choice to the server, which lists first the version you were watching. The other entries name each version with its resolution, size and container. The badges, the **Audio** and **Subtitles** choices, **Play**, **Cast…**, **Copy Stream URL** and **Download** follow the version you pick, and a chosen track that version does not have goes back to its default. The server keeps a resume point per version, and the one the page shows is the first version's: with another version picked, **Play** starts it from the beginning. With **Default** and a track chosen, the first version plays, because the tracks listed are its own. The pick lasts while the page is open. **Version** is disabled while you follow a SyncPlay group.
+
+On a movie or show page, **Add to Collection…** puts the item into an existing collection or a new one. An administrator can change the item on the server. **Delete Media…** removes a movie, episode or video when the server allows it, after a confirmation; the server deletes the file and it cannot be recovered. **Edit Metadata…** changes the name, overview, year, official rating and genres. Kinefin reads the whole item from the server first and sends it back with your changes, so the fields the dialog does not show, such as the original title, the community and critic ratings, the episode numbers, the cast and the metadata lock, stay as they are. **Identify…** on a movie or a show searches the metadata providers; select a match and press **Apply Match** to apply it. **Edit Images…** opens the page described in [Edit images](#edit-images). **Edit Subtitles…** uploads an external subtitle file or deletes an external track. Clicking a cast member opens the movies and shows that person appears in, up to 1000. A show where the person appears only in episodes has one card that counts them, for example "4 episodes", and opens a page with those episodes grouped by season; the person's episodes count up to 1000 in all.
 
 A series page lists seasons and one Next Up entry, a season page lists its episodes, and an episode page has buttons for its series and season, in the text colour with the series' name in bold. On a season page of a wide window the series name and the season name share one line, and no episode is highlighted until you move into the list. Episodes and cast stay within the reading width of a very wide window. A series or a season has **Play**, which plays its first episode (a series starts from its first regular season, not from the Specials). **Mark as Watched** or **Mark as Unwatched** in the toolbar marks every episode of a series or a season; the seasons, the episode to continue with and the episode list are read again afterwards. Once you have watched part of it, **Continue** goes on with the series' Next Up episode, or the season's first unwatched one (it reads **Resume** and picks up where you stopped when that episode is in progress), and **Play from Beginning** starts over from the first episode. The buttons appear when the server has answered for both. Each plays one episode, like opening that episode and pressing Play. A collection page lists its first 100 items. **Add to Playlist…** is on movie, episode and video pages.
+
+A movie or a show with extras on the server (behind the scenes, deleted scenes, featurettes, interviews, scenes, shorts, clips) has a **Special Features** row under the cast, up to 100 cards, each with the kind of extra under its name. Selecting a card plays that extra in the player, from where you stopped if you watched part of it; its card menu has the usual actions. Without extras the row does not appear.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/dark/series.png">
@@ -389,7 +393,7 @@ A series page lists seasons and one Next Up entry, a season page lists its episo
 
 ### Search
 
-**Search** in the rail, the **Search** row of the drawer in a Compact window, or Ctrl+F opens a search popup near the top of the window. It shows four groups of up to 24 results: Movies, Series, Episodes and Collections. Selecting a result opens its details page above the page you were on and closes the popup. Search covers titles only, not people.
+**Search** in the rail, the **Search** row of the drawer in a Compact window, or Ctrl+F opens a search popup near the top of the window. It shows five groups of up to 24 results: Movies, Series, Episodes, Collections and People. People are the actors, directors and other credited people the server knows, each with their photo and name. Selecting a title opens its details page, and selecting a person opens the page of the movies and shows they appear in, the same page a cast card opens; either one opens above the page you were on and closes the popup.
 
 ### Favorites
 
@@ -500,7 +504,7 @@ The Audio menu ends with **Night Mode**, which raises quiet dialogue and lowers 
   <img alt="The Subtitles menu of the player, listing the tracks and Add Subtitle File" src="images/player-subtitles.png">
 </picture>
 
-The **Audio** and **Subtitles** menus list the tracks of the file. **Subtitles** also lists the external subtitle files the server has for the item, and **Off**.
+The **Audio** and **Subtitles** menus list the tracks of the file. **Subtitles** also lists the external subtitle files the server has for the item, and **Off**. Each entry names the track's language in the language of the interface, with the region when the track has one ("Portuguese (BR)"), followed by the track's own title unless that title already names the language, as in "Italian · AC3".
 
 To show a second subtitle line, for example a translation, choose a text track in **Secondary Subtitles** at the end of the Subtitles menu. The second line sits at the opposite edge of the screen from the first. One delay setting moves both.
 
@@ -516,7 +520,7 @@ To search for a subtitle online:
 
 The entry shows only when your server user is allowed to manage subtitles, the item comes from the server and you are not in a SyncPlay group. Searching needs the OpenSubtitles plugin on the server, because Kinefin never contacts OpenSubtitles itself; without it the dialog says that no provider is installed. After the download the video reopens at the current position with the new track available. If the server cannot save the file, a message says so and the server's administrator can check where the library stores subtitles.
 
-Kinefin remembers an explicit track choice per item, for up to 1000 items across all servers and users; past that, the choice made longest ago is forgotten. For an episode played directly it also remembers it per series and applies it to the following episodes, matching by language and forced flag. **Remember the audio track** and **Remember the subtitle track** in **Settings**, **User** turn this off.
+Kinefin remembers an explicit track choice per item, for up to 1000 items across all servers and users; past that, the choice made longest ago is forgotten. The choice belongs to the version of the item it was made on: another version gets the series' choice instead. For an episode played directly it also remembers it per series and applies it to the following episodes, matching by language and forced flag. **Remember the audio track** and **Remember the subtitle track** in **Settings**, **User** turn this off.
 
 ### Keep watching while you browse
 
@@ -606,11 +610,11 @@ While you are in a group, **SyncPlay** opens the group's menu instead of the dia
 
 ### Control other sessions
 
-**Remote** in the rail (the **Remote Sessions** row of the drawer in a Compact window) opens a dialog listing the other sessions on the server. It refreshes every 5 seconds while open. Each session has **Pause**, **Resume** and **Stop**.
+**Remote** in the rail (the **Remote Sessions** row of the drawer in a Compact window) opens a dialog listing the other sessions on the server. It refreshes every 5 seconds while open. Each session has **Pause**, **Resume** and **Stop**. To start a movie or an episode on another Jellyfin app, choose **Cast…** on its card or details page and pick the app under **Jellyfin Apps** (see [Cast to another device](#cast-to-another-device)); it then appears in this dialog.
 
-Other Jellyfin clients can also control Kinefin while you are signed in: in the web interface or the Jellyfin app on a phone, open the list behind the cast button and pick Kinefin. They can play, pause, stop, seek, skip to the next or previous item, and send navigation keys, volume, mute, full screen, repeat, shuffle, track and quality choices. A remote **Play** of one video plays it. Several videos replace the queue and play from the one chosen, with an **Undo** notice when they replace a queue you had; a remote Play Next adds them after the current item, a remote Play Last at the end of the queue. Remote navigation keys are ignored while a text field or a dialog has focus. Remote text messages are not shown.
+Other Jellyfin clients can also control Kinefin while you are signed in: in the web interface or the Jellyfin app on a phone, open the list behind the cast button and pick Kinefin. They can play, pause, stop, seek, skip to the next or previous item, and send navigation keys, volume, mute, full screen, repeat, shuffle, track and quality choices. A remote **Play** of one video plays it, in the version the other client names, if any. Several videos replace the queue and play from the one chosen (in the version named for it), with an **Undo** notice when they replace a queue you had; a remote Play Next adds them after the current item, a remote Play Last at the end of the queue. Remote navigation keys are ignored while a text field or a dialog has focus. Remote text messages are not shown.
 
-MPRIS is supported: media keys and the Plasma media controls see the current item, and `Next` and `Previous` follow the queue or the series. Any program on your session bus can read the title, the series and episode label, the item id and the artwork. The server address, your user name, the stream URL and the access token are never published.
+MPRIS is supported: media keys and the Plasma media controls see the current item, and `Next` and `Previous` follow the queue or the series. Any program on your session bus can read the title, the series and episode label, the item id and, while casting, the artwork. During playback in Kinefin's window the artwork is left out, so that the preview of Plasma's task manager shows the video instead of the poster. The server address, your user name, the stream URL and the access token are never published.
 
 While playback runs, Kinefin keeps the screen from blanking. Opening and buffering count as playing.
 
@@ -618,7 +622,7 @@ While playback runs, Kinefin keeps the screen from blanking. Opening and bufferi
 
 The **Downloads** tab holds a download queue, saved files and offline playback. It needs a server user who is allowed to download media. Without that permission the Download actions are hidden and the tab shows a note.
 
-To download an item, choose **Download** on its details page or in a card menu. Kinefin fetches the original file with no re-encoding and resumes an interrupted transfer. External text subtitles (up to 8) and chapters are saved with it, once the file completes. Embedded subtitles stay in the file.
+To download an item, choose **Download** on its details page or in a card menu. Kinefin fetches the original file with no re-encoding and resumes an interrupted transfer. Of an item with several versions it fetches the version picked in **Version** on the details page, and otherwise the item's own file (also for a card menu, **Download All…** and automatic downloads). An item has one download: to get another version, delete the download and download again. External text subtitles (up to 8) and chapters are saved with it, once the file completes. Embedded subtitles stay in the file.
 
 To download a whole series or season, choose **Download** in the toolbar of its page, then **Download All…**. A dialog reads the episodes and says how many it will fetch and how much space they take together (when the server gives every size). **Only unwatched episodes** is on by default; switch it off to include the ones you watched. An episode you watched offline counts as watched until the server has its watched mark. When every episode has been watched, the dialog says so and offers that switch. Episodes that are already on this device or have no file are left out, a series of more than 1000 episodes is cut at 1000, and nothing starts before you press **Download**. The batch joins the queue in order, and a notification names how many entered it.
 
@@ -632,7 +636,9 @@ The Downloads page has an active section and a completed one, each a grid of car
 
 The buttons show icons only, and their names are the tooltips. **Cancel Download** acts at once, and **Delete Download…** asks first. A click on a completed card plays it. With the keyboard, each section's grid is one Tab stop and the buttons of its cards come after it. The arrows move between the cards. Down from the last row goes to the first row of the next section, in the same column, and Up from the first row goes back to the last row of the previous one. Return plays a downloaded card and Delete asks to delete it. The footer shows the number of downloads (or "No downloads"), the speed of the running ones together, the storage used, the free space on the disk that holds the downloads and the number of changes waiting to sync.
 
-**Download Settings**, the last button of the Downloads toolbar, opens **Settings**, **Downloads**: how many downloads run at once, the files written with an export, and **Delete Watched Downloads**, which deletes a download when you close the item in this player at or past 90 percent. The [settings reference](settings.md#downloads-downloads) has its rules.
+While downloads run, Plasma's notifications and Kinefin's entry in the task manager show the queue as one entry: the item being downloaded, how many items and how much of their size are done, the speed and how many failed. Downloads that only automatic rules started have no entry there. When the queue has nothing left to download, a notification says how many downloads finished, or which failed and why, and **Show Downloads** opens the tab; downloads that only automatic rules started get that notification only when one failed. A pause or a lost connection also ends the entry, and the next download that starts opens a new one. While the Kinefin window is in front, it shows that message itself instead of a desktop notification, and shows nothing while the Downloads tab is open. Pause and cancel stay in the Downloads tab. Closing Kinefin stops the downloads; they continue the next time it starts.
+
+**Download Settings**, the last button of the Downloads toolbar, opens **Settings**, **Downloads**: how many downloads run at once, the files written with an export, **Delete Watched Downloads**, which deletes a download when you close the item in this player at or past 90 percent, and **Show Downloads in Notifications**, which turns the entry and the message above on or off. The [settings reference](settings.md#downloads-downloads) has their rules.
 
 ### Automatic downloads for a series
 
@@ -673,7 +679,9 @@ To cast:
 2. Pick a device in the dialog. The list is built while the dialog is open. **This Computer** is the first row.
 3. Wait for the device to start.
 
-A cast from a card or details page starts at the resume point. From the player the playing video moves to the device at its position, with its audio and subtitle choice. **This Computer** brings the video back at the device's position.
+A cast from a card or details page starts at the resume point, in the version picked on the details page. From the player the playing video moves to the device at its position, with its audio and subtitle choice and in the same version. **This Computer** brings the video back at the device's position.
+
+From a card or a details page, the dialog also lists under **Jellyfin Apps** your other Jellyfin apps that take remote commands and play video: the Jellyfin app on a TV or a phone, the web interface in a browser, another Kinefin. When the server lets you control other users' sessions, their apps are listed too, with the user's name beside the app. When the server cannot list them, a message takes their place, with **Try Again**. Picking one tells that app, through the server, to play the item at the resume point, in the version and with the audio and subtitle tracks chosen on the details page. The app streams the video with its own sign-in and player, so the player controls and subtitle handling described below are for devices only; **Show Remote Sessions** in the notification that follows opens the dialog that pauses, resumes or stops it (see [Control other sessions](#control-other-sessions)). The player's **Cast…** lists devices only.
 
 The controls of the player, the keyboard, MPRIS and other sessions act on the device: pause, resume, seek, chapters, **Next**, **Previous**, volume and mute where the device supports them. Speed, aspect, track menus, subtitle search, screenshots, clips, picture-in-picture, automatic quality lowering and the Up Next card are off while casting. On a DLNA renderer a chosen subtitle is burned in, which makes the server transcode. On a Google Cast device a text subtitle (SubRip, ASS, SSA, WebVTT, MOV text) goes to the device as a track, and an image subtitle (PGS, DVD, DVB) is burned in by the server. When the server transcodes and first has to take a text subtitle out of a large file, which can take minutes, the video starts without it and reloads at its position with the subtitle once the server has it. A subtitle file you added yourself is not sent to the device, neither as a track nor burned in. If a device refuses a direct play, Kinefin asks the server once more for a transcode.
 
@@ -741,7 +749,7 @@ Kinefin reads SDL3 gamepads and shows no notice when one connects or leaves. The
 
 The pad only works while a Kinefin window has focus. To turn gamepad input off, switch off **Gamepad (Experimental)** in **Settings**, **General**, or set `sdlEnabled=false` in the `[main]` group of `kinefin.conf` while Kinefin is closed; Kinefin then never opens an input device. The mapping is fixed: buttons cannot be remapped. [Where Kinefin keeps its files](#where-kinefin-keeps-its-files) has the folder.
 
-If the Flatpak does not see your pad, check two things: the Flatpak version must be 1.15.6 or later (the sandbox gets `/dev/input` through `--device=input`, which older versions ignore), and your user must be able to read the pad's device node, which the desktop session normally grants when the pad is plugged in.
+If the Flatpak does not see your pad, check that your user can read the pad's device node, which the desktop session normally grants when the pad is plugged in. The sandbox gets `/dev/input` alone, which is why the app needs Flatpak 1.16 or later to install.
 
 ## Control Kinefin from a script
 
@@ -793,13 +801,14 @@ A user set to **Ask for Password** is asked every time. Otherwise the saved toke
 
 ### Playback stutters
 
-Playback stutters when the connection cannot keep up with the stream or the machine cannot decode it.
+Playback stutters when the connection cannot keep up with the stream, when the machine cannot decode it, or when Kinefin gets too little CPU time while other programs are busy.
 
 1. Pin a lower bit rate in **More Actions**, **Quality**, so the server transcodes.
 2. Check that **Lower Quality on Slow Connections** is on in **Settings**, **Video**.
 3. Increase **Cache Size** in **Settings**, **Video**.
 4. Try another **Hardware Decoding** value in **Settings**, **Video**.
 5. Press **Playback Info** in **More Actions** to see whether the item direct-plays or transcodes, and how many frames drop.
+6. If it stutters only while other programs load the CPU, check Kinefin's priority with `ps -o ni,comm -C kinefin`. A value above 0 means it runs below normal programs. Some distributions run a process-priority daemon: CachyOS, for example, ships ananicy-cpp with a rule that gives every Flatpak sandbox (`bwrap`) the priority of a background service, which Kinefin then inherits. A rule that classes `kinefin` as a video player fixes it; with ananicy-cpp, for example, a file `/etc/ananicy.d/99-local/kinefin.rules` with the line `{ "name": "kinefin", "type": "Player-Video" }`, then a restart of the `ananicy-cpp` service.
 
 ### A video transcodes when it should direct-play
 
@@ -866,9 +875,9 @@ Everything is per profile. A profile is a separate set of servers, users and set
 | Downloads          | `~/.local/share/kinefin/profiles/<id>/downloads/`       |
 | Clips staging      | `~/.local/share/kinefin/profiles/<id>/clips/`           |
 
-In the Flatpak these paths are under `~/.var/app/io.github.the_beper.Kinefin/`.
+These are the paths of a native build. In the Flatpak they are under `~/.var/app/io.github.the_beper.Kinefin/`. Both claim the same single-instance name on the session bus, so starting one while the other runs only raises the running window. They keep separate data and tokens: moving from one to the other means adding the servers and signing in again.
 
-The data folder also holds the settings (`kinefin.conf`), the server records (`servers.json`, without tokens), the queue and browse state, and the remembered track choices. Access tokens are in the keyring: in the Flatpak that is `~/.var/app/io.github.the_beper.Kinefin/data/keyrings/default.keyring`, one file for every profile, which deleting a profile's folder does not remove.
+The data folder also holds the settings (`kinefin.conf`), the server records (`servers.json`, without tokens), the queue and browse state, and the remembered track choices. Access tokens are in the keyring: in the Flatpak that is `~/.var/app/io.github.the_beper.Kinefin/data/keyrings/default.keyring`, one file for every profile, which deleting a profile's folder does not remove. A native build keeps them in KWallet on Plasma, in the wallet folder `io.github.the_beper.Kinefin`, and in the Secret Service keyring on other desktops.
 
 The log holds the newest 10 sessions: `kinefin.log` and `kinefin.log.1` to `.9`. Access tokens are never written to it. `--log-level` on the command line raises or lowers its detail for one run.
 

@@ -20,7 +20,12 @@ PIN_FILE = ROOT / "build/flatpak/runtime-pins.conf"
 MANIFEST = ROOT / "build/flatpak/io.github.the_beper.Kinefin.yml"
 BUILD = ROOT / "build/flatpak/build-flatpak.sh"
 SMOKE = ROOT / "build/flatpak/test-flatpak.sh"
-PIN_KEYS = frozenset({"sdk", "platform", "sdk_commit", "platform_commit", "flatpak_image_sha256"})
+# The arches the Flatpak is built for: the OSTree commits of a runtime differ per arch, so each has its own pair
+ARCHES = ("x86_64", "aarch64")
+COMMIT_KEYS = tuple(f"{name}_{arch}" for arch in ARCHES for name in ("sdk_commit", "platform_commit"))
+PIN_KEYS = frozenset({"sdk", "platform", *COMMIT_KEYS, "flatpak_image_sha256"})
+# A script assigning one of these copies a pin; the unsuffixed names are those of the single-arch file
+ASSIGNED = re.compile(r"^\s*(?:export\s+)?(?:" + "|".join(sorted(PIN_KEYS | {"sdk_commit", "platform_commit"})) + r")=", re.MULTILINE)
 PIN_LINE = re.compile(r"([a-z0-9_]+)=([A-Za-z0-9./]+)\Z")
 SHA256 = re.compile(r"[a-f0-9]{64}\Z")
 VERSION = re.compile(r"[1-9][0-9]*(?:\.[0-9]+)+\Z")
@@ -47,7 +52,7 @@ def read_pins(contents: str) -> dict[str, str]:
         values[key] = value
     if values.keys() != PIN_KEYS:
         raise PinError(f"runtime-pins.conf is missing keys: {', '.join(sorted(PIN_KEYS - values.keys()))}")
-    for key, what in (("sdk_commit", "OSTree commit"), ("platform_commit", "OSTree commit"), ("flatpak_image_sha256", "image digest")):
+    for key, what in (*((key, "OSTree commit") for key in COMMIT_KEYS), ("flatpak_image_sha256", "image digest")):
         if not SHA256.fullmatch(values[key]) or values[key] == "0" * 64:
             raise PinError(f"{key} must be a nonzero lowercase SHA-256 {what}")
     return values
@@ -82,7 +87,7 @@ def check(pins: str, manifest: str, build_script: str, smoke_script: str) -> dic
     for script, label in ((build_script, "build-flatpak.sh"), (smoke_script, "test-flatpak.sh")):
         if script.count(source) != 1:
             raise PinError(f"{label} must source the shared runtime-pins.conf exactly once")
-        if re.search(r"^(?:sdk|platform|sdk_commit|platform_commit|flatpak_image_sha256)=", script, re.MULTILINE):
+        if ASSIGNED.search(script):
             raise PinError(f"{label} contains duplicate hard-coded runtime pins")
     mount = '-v "$root/build/flatpak/runtime-pins.conf:/runtime-pins.conf:ro"'
     if smoke_script.count(mount) != 1:

@@ -6,7 +6,8 @@
 Usage: build/release/version-bump.sh [--date YYYY-MM-DD] [--dry-run] --notes FILE X.Y.Z[-rc.N]
 
 CMake's project version is the single source for the binary, Flatpak bundle and
-release.yml tag check. AppStream keeps the release history for software centers.
+release.yml tag check. AppStream keeps the release history for software centers,
+and its screenshot links move to the new tag.
 The version and its order are the grammar of verify_release.py: the version must
 have no tag yet and pass its ordering rule against the local tags, so run
 git fetch --tags first: only the local tags are read, nothing is fetched.
@@ -47,6 +48,8 @@ CMAKE = ROOT / "CMakeLists.txt"
 METAINFO = ROOT / "data/io.github.the_beper.Kinefin.metainfo.xml"
 PROJECT_RE = re.compile(r"^project\(kinefin VERSION ([0-9.]+) LANGUAGES CXX\)$", re.MULTILINE)
 RELEASE_OPEN = "  <releases>\n"
+# The metainfo has <image> elements in its screenshots only
+SCREENSHOT_IMAGE = re.compile(r"(?P<open><image\b[^>]*>)(?P<url>[^<]*)</image>")
 
 # ("p", text) or ("ul", [item, ...])
 Block = tuple[str, str | list[str]]
@@ -130,6 +133,17 @@ def drop_entry(metainfo: str, version: str) -> str:
     if count != 1:
         raise BumpError(f"unsupported layout of the AppStream release {version}; remove its entry by hand")
     return result
+
+
+def pin_screenshots(metainfo: str, tag: str) -> str:
+    """The metainfo with every screenshot linked to its file of docs/images at tag, which exists once the bump is tagged and pushed."""
+    def pin(image: re.Match[str]) -> str:
+        url = image["url"].strip()
+        match = verify_release.SCREENSHOT.fullmatch(url)
+        if match is None:
+            raise BumpError(f"the screenshot {url!r} is not a file of docs/images in the repository; fix its link by hand")
+        return f"{image['open']}{verify_release.SCREENSHOT_BASE}{tag}/{match['path']}</image>"
+    return SCREENSHOT_IMAGE.sub(pin, metainfo)
 
 
 def description_blocks(release: ET.Element) -> list[Block]:
@@ -219,6 +233,7 @@ def updated_contents(cmake: str, metainfo: str, version: str, released: str, not
             raise BumpError("cannot insert AppStream releases: content_rating anchor not found")
         block = RELEASE_OPEN + entry + "  </releases>\n"
         new_meta = new_meta.replace(anchor, block + anchor, 1)
+    new_meta = pin_screenshots(new_meta, f"v{version}")
     try:
         verify = ET.fromstring(new_meta)
     except ET.ParseError as error:

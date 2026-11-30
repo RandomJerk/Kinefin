@@ -50,8 +50,8 @@ Kirigami.Dialog {
             parts.push(stream.width + "×" + stream.height);
         if (kind === "audio" && stream.channels > 0)
             parts.push(i18np("%1 channel", "%1 channels", stream.channels));
-        if (stream.language.length > 0)
-            parts.push(stream.language);
+        if (stream.languageName.length > 0)
+            parts.push(stream.languageName);
         if (stream.isDefault)
             parts.push(i18n("Default"));
         if (stream.isForced)

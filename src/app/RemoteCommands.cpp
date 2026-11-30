@@ -126,7 +126,8 @@ void RemoteCommands::handlePlay(const RemotePlayRequest &request)
             request.startPositionTicks >= 0 && request.startPositionTicks <= MaxTicks
                 ? request.startPositionTicks
                 : 0;
-        Q_EMIT playNowRequested(request.itemIds, std::max(0, request.startIndex), ticks);
+        Q_EMIT playNowRequested(request.itemIds, std::max(0, request.startIndex), ticks,
+                                request.mediaSourceId);
     } else if (request.command == QLatin1String("PlayNext")
                || request.command == QLatin1String("PlayLast")) {
         Q_EMIT queueRequested(request.itemIds, request.command == QLatin1String("PlayNext"));

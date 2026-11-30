@@ -52,6 +52,23 @@ QString cleanText(const QString &text, int max)
     return cleaned.simplified().left(max);
 }
 
+// The media source a download describes: `mediaSourceId` when given (-1 when not listed), else the one whose id is the item's (the server reorders the sources per user), else the first
+int mediaSourceIndex(const QStringList &sourceIds, const QString &itemId,
+                     const QString &mediaSourceId)
+{
+    const auto indexOf = [&sourceIds](const QString &id) {
+        for (int i = 0; i < sourceIds.size(); ++i) {
+            if (sourceIds.at(i).compare(id, Qt::CaseInsensitive) == 0)
+                return i;
+        }
+        return -1;
+    };
+    if (!mediaSourceId.isEmpty())
+        return indexOf(mediaSourceId);
+    const int own = indexOf(itemId);
+    return own >= 0 ? own : (sourceIds.isEmpty() ? -1 : 0);
+}
+
 // A poster is a 160 px image: anything larger is not one
 constexpr qint64 kMaxPosterBytes = 2 * 1024 * 1024;
 
@@ -316,7 +333,9 @@ DownloadsController::DownloadsController(JellyfinClient *client, const QString &
         if (record.serverId.compare(m_client->serverId(), Qt::CaseInsensitive) != 0
             || record.userId.compare(m_client->userId(), Qt::CaseInsensitive) != 0)
             return std::optional<DownloadSource>();
-        const QUrl url = m_client->downloadUrl(record.itemId);
+        // An alternate version is an item of its own: /Items/{id}/Download of the item serves the item's own file
+        const QUrl url = m_client->downloadUrl(
+            record.mediaSourceId.isEmpty() ? record.itemId : record.mediaSourceId);
         if (url.isEmpty() || !m_client->canDownload())
             return std::optional<DownloadSource>();
         DownloadSource source;
@@ -395,6 +414,7 @@ DownloadsController::DownloadsController(JellyfinClient *client, const QString &
         m_extrasFetches.clear();
         m_fetches.clear();
         m_fetchRules.clear();
+        m_fetchSources.clear();
         m_fetchRuleDates.clear();
         m_fetching.clear();
         m_outboxFetches.clear();
@@ -524,15 +544,17 @@ void DownloadsController::refreshCanDownload()
         m_manager.wake();
 }
 
-bool DownloadsController::downloadItem(const QString &itemId)
+bool DownloadsController::downloadItem(const QString &itemId, const QString &mediaSourceId)
 {
-    return downloadItemForRule(itemId, {});
+    return downloadItemForRule(itemId, {}, {}, mediaSourceId);
 }
 
 bool DownloadsController::downloadItemForRule(const QString &itemId, const QString &ruleId,
-                                              const QDateTime &created)
+                                              const QDateTime &created,
+                                              const QString &mediaSourceId)
 {
-    if (!canDownload() || !isValidJellyfinId(itemId))
+    if (!canDownload() || !isValidJellyfinId(itemId)
+        || (!mediaSourceId.isEmpty() && !isValidJellyfinId(mediaSourceId)))
         return false;
     if (m_client->userId().isEmpty())
         return false;
@@ -549,6 +571,8 @@ bool DownloadsController::downloadItemForRule(const QString &itemId, const QStri
         return false;
     m_fetches.insert(channel, itemId.toLower());
     m_fetchRules.insert(channel, ruleId);
+    if (!mediaSourceId.isEmpty())
+        m_fetchSources.insert(channel, mediaSourceId);
     if (!ruleId.isEmpty() && created.isValid())
         m_fetchRuleDates.insert(channel, created);
     m_fetching.insert(itemId.toLower());
@@ -902,9 +926,13 @@ void DownloadsController::onExtrasReady(const QJsonArray &items, int channel)
             QJsonObject{{QStringLiteral("Name"), chapter.name},
                         {QStringLiteral("StartPositionTicks"), chapter.startTicks}});
     }
-    // The downloaded file is the first media source
+    // The downloaded file's media source, chosen as recordFor does
     const QJsonArray sources = item.value(QStringLiteral("MediaSources")).toArray();
-    const QJsonObject source = sources.isEmpty() ? QJsonObject() : sources.first().toObject();
+    QStringList sourceIds;
+    for (const QJsonValue &candidate : sources)
+        sourceIds.append(candidate.toObject().value(QStringLiteral("Id")).toString());
+    const int sourceIndex = mediaSourceIndex(sourceIds, record->itemId, record->mediaSourceId);
+    const QJsonObject source = sourceIndex < 0 ? QJsonObject() : sources.at(sourceIndex).toObject();
     const QString sourceId = source.value(QStringLiteral("Id")).toString();
     if (isValidJellyfinId(sourceId)) {
         extras.mediaSourceId = sourceId;
@@ -1512,6 +1540,7 @@ QVariantMap DownloadsController::playableDownload(const QString &serverId, const
             {QStringLiteral("seasonNumber"), record->seasonNumber},
             {QStringLiteral("episodeNumber"), record->episodeNumber},
             {QStringLiteral("positionTicks"), record->positionTicks},
+            {QStringLiteral("mediaSourceId"), record->mediaSourceId},
             {QStringLiteral("chapters"), chapters},
             {QStringLiteral("subtitles"), subtitles}};
 }
@@ -1663,6 +1692,7 @@ void DownloadsController::onItemsReady(const QJsonArray &items, int totalRecordC
     m_fetching.remove(itemId);
     m_client->releaseListingChannel(channel);
     const QString ruleId = m_fetchRules.take(channel);
+    const QString mediaSourceId = m_fetchSources.take(channel);
     const QDateTime created = m_fetchRuleDates.take(channel);
     // A background scan never toasts: only the user's own download reports back
     const auto fail = [this, &itemId, &ruleId, &created](const QString &reason) {
@@ -1684,7 +1714,8 @@ void DownloadsController::onItemsReady(const QJsonArray &items, int totalRecordC
         fail(QStringLiteral("notfound"));
         return;
     }
-    const std::optional<DownloadRecord> record = recordFor(items.first().toObject(), ruleId);
+    const std::optional<DownloadRecord> record =
+        recordFor(items.first().toObject(), ruleId, mediaSourceId);
     if (!record) {
         fail(QStringLiteral("unsupported"));
         return;
@@ -1736,6 +1767,7 @@ void DownloadsController::onListingFailed(const QString &family, int httpStatus,
     m_client->releaseListingChannel(channel);
     // A background scan never toasts
     const QString ruleId = m_fetchRules.take(channel);
+    m_fetchSources.remove(channel);
     const QDateTime created = m_fetchRuleDates.take(channel);
     if (ruleId.isEmpty())
         Q_EMIT downloadFailed(itemId, failureForStatus(httpStatus));
@@ -1744,7 +1776,8 @@ void DownloadsController::onListingFailed(const QString &family, int httpStatus,
 }
 
 std::optional<DownloadRecord> DownloadsController::recordFor(const QJsonObject &item,
-                                                             const QString &ruleId) const
+                                                             const QString &ruleId,
+                                                             const QString &mediaSourceId) const
 {
     const ItemDetails details = parseItemDetails(item);
     if (!details.valid || !details.canDownload || details.name.isEmpty()
@@ -1753,6 +1786,12 @@ std::optional<DownloadRecord> DownloadsController::recordFor(const QJsonObject &
     const QString serverId = m_client->serverId();
     const QString userId = m_client->userId();
     if (serverId.isEmpty() || userId.isEmpty())
+        return std::nullopt;
+    QStringList sourceIds;
+    for (const SourceSummary &source : details.sources)
+        sourceIds.append(source.id);
+    const int sourceIndex = mediaSourceIndex(sourceIds, details.id, mediaSourceId);
+    if (!mediaSourceId.isEmpty() && sourceIndex < 0)
         return std::nullopt;
 
     DownloadRecord record;
@@ -1774,12 +1813,14 @@ std::optional<DownloadRecord> DownloadsController::recordFor(const QJsonObject &
         record.runtimeTicks = std::min(qint64(details.runtimeMinutes) * 60 * 10'000'000,
                                        DownloadRecord::MaxRuntimeTicks);
     }
-    if (!details.sources.isEmpty()) {
-        const SourceSummary &source = details.sources.constFirst();
+    if (sourceIndex >= 0) {
+        const SourceSummary &source = details.sources.at(sourceIndex);
         record.container = source.container;
         record.size = source.size > 0 ? source.size : -1;
         record.etag = cleanText(source.etag, DownloadRecord::MaxEtag);
     }
+    if (mediaSourceId.compare(details.id, Qt::CaseInsensitive) != 0)
+        record.mediaSourceId = mediaSourceId;
     record.primaryTag = cleanText(details.primaryTag, DownloadRecord::MaxTag);
     return record;
 }

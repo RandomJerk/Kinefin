@@ -612,6 +612,56 @@ class TestUiDownloads : public UiTestCase {
         QTRY_VERIFY2(qAbs(row->height() - height) <= 1, qPrintable(QString::number(row->height())));
     }
 
+    // A failed card says why and what to do, in the engine's words (DownloadManager::errorText through the controller, which the desktop notification shares)
+    void aFailedDownloadSaysWhyOnItsCard()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.opensWindowOfWidth(900));
+        QVERIFY(buildState(ui, QStringLiteral("library")));
+        QVERIFY(QMetaObject::invokeMethod(ui.shellAction(QStringLiteral("downloadsTabAction")),
+                                          "trigger"));
+        QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("downloadsPage"));
+        const QString reason = QStringLiteral("Not enough disk space: free some space, then retry");
+        QCOMPARE(ui.controller.downloads()->errorText(QStringLiteral("nospace")), reason);
+        QVERIFY(putDownload(ui, 4096, 1024, QStringLiteral("error"), QStringLiteral("nospace")));
+        QQuickItem *status = nullptr;
+        QTRY_VERIFY((status = ui.item(QStringLiteral("downloadStatus_") + kMovieId)) != nullptr);
+        QTRY_COMPARE(status->property("text").toString(), reason);
+        QVERIFY(ui.showsText(reason));
+    }
+
+    // The end of a download run while the window is in front shows in the window, where Show Downloads opens the tab; with the tab in front nothing shows, since its cards already say it
+    void theEndOfADownloadRunShowsInTheWindow()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.opensWindowOfWidth(900));
+        QVERIFY(buildState(ui, QStringLiteral("library")));
+        const QString title = QStringLiteral("Download finished");
+        const QString text = QStringLiteral("Arcturus (2012)");
+        const QString message = title + QLatin1Char('\n') + text;
+        QVERIFY(QMetaObject::invokeMethod(ui.window, "showDownloadsSummary", Q_ARG(QVariant, title),
+                                          Q_ARG(QVariant, text)));
+        QTRY_VERIFY(ui.showsText(message));
+        QQuickItem *show = nullptr;
+        QTRY_VERIFY([&] {
+            for (QQuickItem *item : ui.itemsWithText(QStringLiteral("Show Downloads"))) {
+                if (item->isVisible())
+                    show = item;
+            }
+            return show != nullptr;
+        }());
+        QVERIFY(QMetaObject::invokeMethod(show, "clicked"));
+        QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("downloadsPage"));
+        QTRY_VERIFY(!ui.showsText(message));
+
+        QVERIFY(QMetaObject::invokeMethod(ui.window, "showDownloadsSummary", Q_ARG(QVariant, title),
+                                          Q_ARG(QVariant, text)));
+        QTest::qWait(300);
+        QVERIFY(!ui.showsText(message));
+    }
+
     // In a window at its least width the parts of the line stay inside it and clear of the buttons: a part is cut only to what the ones before it leave, and the written size is never cut while another part shows
     void theStatusLineOfAFetchingDownloadFitsTheLeastWindow()
     {

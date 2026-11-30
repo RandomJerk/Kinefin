@@ -1,0 +1,40 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Kinefin
+Source: https://github.com/the-beper/Kinefin
+Comment: REUSE.toml in the source names the license of every file, and the package installs the license texts in /usr/share/doc/kinefin/licenses. The binary also contains mpvqt, which CMake builds from the tarball that CMakeLists.txt pins (LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL).
+
+Files: *
+Copyright: 2026 Kinefin contributors
+License: GPL-3.0-or-later
+
+Files: third_party/mpvqt/*
+Copyright: 2023 George Florea Bănuș <georgefb899@gmail.com>
+           2026 Kinefin contributors
+License: LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL
+
+Files: third_party/openscreen/*.der
+Copyright: The Chromium Authors
+License: BSD-3-Clause
+
+Files: third_party/wayland/xx-pip-v1.xml
+Copyright: 2025 Vlad Zahorodnii
+License: MIT
+
+Files: data/io.github.the_beper.Kinefin.metainfo.xml
+Copyright: 2026 Kinefin contributors
+License: CC0-1.0
+
+License: GPL-3.0-or-later
+ The full text is in /usr/share/common-licenses/GPL-3 and in /usr/share/doc/kinefin/licenses/GPL-3.0-or-later.txt.
+
+License: LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL
+ The full texts are in /usr/share/common-licenses/LGPL-2.1, /usr/share/common-licenses/LGPL-3 and in /usr/share/doc/kinefin/licenses.
+
+License: BSD-3-Clause
+ The full text is in /usr/share/doc/kinefin/licenses/BSD-3-Clause.txt.
+
+License: MIT
+ The full text is in /usr/share/doc/kinefin/licenses/MIT.txt.
+
+License: CC0-1.0
+ The full text is in /usr/share/common-licenses/CC0-1.0 and in /usr/share/doc/kinefin/licenses/CC0-1.0.txt.

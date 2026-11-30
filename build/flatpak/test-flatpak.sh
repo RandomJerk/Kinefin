@@ -1,6 +1,6 @@
 #!/bin/sh
 # Smoke test of the Flatpak bundle in a throw-away container (no desktop: offscreen Qt, a private session bus): install with non-default XDG folders, check the version, start the app offscreen, check it owns its D-Bus name and its MPRIS name, check the private remote-control socket and its welcome, check a second launch hands over and exits, check a restart takes back the socket a killed instance left, check that the profile data lands under ~/.var/app, check that the token store's library has the libsecret backend, and check that deleting a profile with a saved session fails fast and names the keyring when there is no Secret portal. Playback, portal dialogs and theming need a real Plasma session and are untested here.
-# Usage: [KINEFIN_EXPECT_VERSION=X.Y.Z] [KINEFIN_FLATPAK_BRANCH=stable|beta] build/flatpak/test-flatpak.sh dist/Kinefin-x86_64.flatpak
+# Usage: [KINEFIN_EXPECT_VERSION=X.Y.Z] [KINEFIN_FLATPAK_BRANCH=stable|beta] build/flatpak/test-flatpak.sh dist/Kinefin-<arch>.flatpak
 # KINEFIN_FLATPAK_BRANCH (optional, stable by default): the branch the bundle was built as, the one build-flatpak.sh read
 # KINEFIN_EXPECT_VERSION (optional): main.cpp uses QCommandLineParser::addVersionOption(); KAboutData provides QCoreApplication::applicationVersion. Upper/lower-case app labels and optional colon are accepted.
 set -eu
@@ -37,9 +37,15 @@ fi
 # container the file is mounted read-only next to /test.sh.
 # shellcheck source=build/flatpak/runtime-pins.conf
 . "$(dirname "$0")/runtime-pins.conf"
+# The OSTree commits differ per arch: the host's are picked, and an arch without pins stops here
+arch=$(flatpak --default-arch)
+case $arch in "" | *[!a-z0-9_]*) echo "unexpected Flatpak arch '$arch'" >&2; exit 1 ;; esac
+sdk_pin=$(eval "printf %s \"\${sdk_commit_$arch-}\"")
+platform_pin=$(eval "printf %s \"\${platform_commit_$arch-}\"")
+[ -n "$sdk_pin" ] && [ -n "$platform_pin" ] || { echo "build/flatpak/runtime-pins.conf has no runtime commits for $arch" >&2; exit 1; }
 assert_pin() { [ "$(flatpak info --system --show-commit "$1")" = "$2" ] || { echo "$1 is not at the pinned commit $2" >&2; exit 1; }; }
-assert_pin "$sdk" "$sdk_commit"
-assert_pin "$platform" "$platform_commit"
+assert_pin "$sdk" "$sdk_pin"
+assert_pin "$platform" "$platform_pin"
 
 id=io.github.the_beper.Kinefin
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -58,13 +64,13 @@ flatpak install --system -y --noninteractive --reinstall --no-deps --bundle "$1"
 # The shared volume keeps the app of earlier runs, and the commands below name no branch: they must reach the bundle, which is of the branch it was built as
 flatpak make-current --system "$id" "$branch" || fail "make-current"
 echo "ok: installed"
-assert_pin "$sdk" "$sdk_commit"
-assert_pin "$platform" "$platform_commit"
+assert_pin "$sdk" "$sdk_pin"
+assert_pin "$platform" "$platform_pin"
 # Check the actual Flatpak metadata from the installed bundle before launching it.
 # The source-only release gate cannot detect extra permissions in a built bundle.
 flatpak info --system --show-metadata "$id" >"$HOME/bundle-metadata" || fail "read bundle metadata"
 python3 -I /verify-permissions.py --manifest /manifest.yml \
-    --metadata "$HOME/bundle-metadata" || fail "installed Flatpak sandbox differs from approved permissions"
+    --metadata "$HOME/bundle-metadata" --arch "$arch" || fail "installed Flatpak sandbox differs from approved permissions"
 echo "ok: installed sandbox permissions match reviewed policy"
 
 # Artwork gate: the installed Flatpak must ship the raster icons AppStream can compose. The scalable source is installed for native packages only and removed by the Flatpak manifest's post-install step
@@ -76,6 +82,11 @@ done
 [ ! -e "$install_root/files/share/icons/hicolor/scalable/apps/$id.svg" ] ||
     fail "the Flatpak must not contain the scalable SVG icon"
 echo "ok: installed raster icon sizes and Flatpak SVG policy"
+
+# Notifications gate: KNotification reads its events from the app's own notifyrc inside the sandbox, and without it the end of a download run is never notified
+[ -s "$install_root/files/share/knotifications6/Kinefin.notifyrc" ] ||
+    fail "the notifyrc is not in the installed Flatpak"
+echo "ok: the notification events are installed"
 
 # Hardware decoding gate: the default copy mode needs a VA-API device that mpv creates itself, and a build without x11 gets one only through the DRM backend
 libmpv=$(find "$install_root/files/lib" -name 'libmpv.so.*' -type f | head -n 1)
@@ -182,6 +193,6 @@ printf '%s\n' "$out" | grep -qi keyring || fail "the deletion failure does not n
 [ ! -e "$gate_data" ] || fail "the profile files of the keyring gate are still there"
 [ ! -e "$HOME/.var/app/$id/data/keyrings" ] || fail "a keyrings folder was created without a Secret portal"
 echo "ok: deleting a profile with a saved session fails within $elapsed s, names the keyring and creates no keyring"
-assert_pin "$sdk" "$sdk_commit"
-assert_pin "$platform" "$platform_commit"
+assert_pin "$sdk" "$sdk_pin"
+assert_pin "$platform" "$platform_pin"
 echo "done"

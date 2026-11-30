@@ -1,0 +1,71 @@
+name: Packages
+
+# The native packages, built as artifacts and not published: rpm on Fedora 45, deb on Ubuntu 26.04 and Arch on the current Arch Linux, each in a container of its distribution and then installed and started in a clean one (build/package/). Not part of ci.yml's `required`, so an Arch update that breaks a build never blocks a merge. Pull requests and pushes to main run it when a packaging input changes; a change of src/ alone (a new QML import, an API newer than a distribution's Qt) waits for the weekly run
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/packages.yml"
+      - "build/package/**"
+      - "build/release/verify_release.py"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "data/**"
+      - "po/**"
+      - "third_party/**"
+      - "tests/shell_smoke.py"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/packages.yml"
+      - "build/package/**"
+      - "build/release/verify_release.py"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "data/**"
+      - "po/**"
+      - "third_party/**"
+      - "tests/shell_smoke.py"
+  schedule:
+    - cron: "37 4 * * 2"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: packages-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - format: rpm
+          - format: deb
+          - format: arch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the package
+        env:
+          FORMAT: ${{ matrix.format }}
+        run: build/package/build-package.sh "$FORMAT"
+
+      - name: Install and start the package in a clean container
+        env:
+          FORMAT: ${{ matrix.format }}
+        run: build/package/test-package.sh dist/packages/"$FORMAT"/*
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kinefin-${{ matrix.format }}
+          path: dist/packages/${{ matrix.format }}/
+          if-no-files-found: error
+          compression-level: 0

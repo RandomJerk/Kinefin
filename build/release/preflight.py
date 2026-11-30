@@ -5,9 +5,8 @@
 
 This is not a substitute for the GitHub CI gate, real-tag release, Flatpak smoke
 or Jellyfin/Plasma host acceptance. It can be run before release credentials
-are available. Optional --tag verifies release metadata and, for a stable tag, a
-clean tagged checkout suitable for a Flathub manifest (a release candidate never
-goes to Flathub). The Flatpak build image digest is the
+are available. Optional --tag verifies the release metadata of the tag. The
+Flatpak build image digest is the
 flatpak_image_sha256 pin of build/flatpak/runtime-pins.conf, which
 verify_runtime_pins.py checks with the other source gates.
 """
@@ -44,9 +43,6 @@ def verify(tag: str | None = None, *, runner=subprocess.run) -> None:
     commands = [[sys.executable, "-I", str(ROOT / "build/release" / script)] for script in COMMANDS]
     if tag:
         commands.append([sys.executable, "-I", str(ROOT / "build/release/verify_release.py"), tag])
-        # Flathub gets stable versions only
-        if not verify_release.parse_tag(tag).is_candidate:
-            commands.append([sys.executable, "-I", str(ROOT / "build/release/prepare_flathub.py"), "--dry-run", tag])
     for command in commands:
         try:
             result = runner(command, cwd=ROOT, check=False, stdout=subprocess.DEVNULL, timeout=120)

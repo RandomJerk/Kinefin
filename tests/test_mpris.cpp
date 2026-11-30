@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Runs under dbus-run-session: the service sits on the session bus, a second connection plays the desktop and calls it over the wire
 #include "FakeJellyfin.h"
+#include "FakeRenderer.h"
 
 #include "imagecache/ImageOrigin.h"
 #include "integration/Mpris.h"
@@ -289,10 +290,14 @@ class TestMpris : public QObject {
         QCOMPARE(quit.size(), 1);
     }
 
-    void theArtworkIsAPrivateLocalCopyOfThePrimaryImage()
+    void theArtworkIsAPrivateLocalCopyOfThePrimaryImageShownWhileCasting()
     {
         Chain chain;
         QVERIFY(chain.ok);
+        FakeRenderer renderer;
+        QVERIFY(renderer.listen());
+        chain.controller.castController()->addRenderer(
+            renderer.rendererInfo(QStringLiteral("Fake Renderer")));
         // A large poster: the desktop gets it scaled down, as a file of its own
         QImage poster(1000, 1500, QImage::Format_RGB32);
         poster.fill(Qt::darkCyan);
@@ -308,17 +313,30 @@ class TestMpris : public QObject {
         origin->set(chain.server.url(QStringLiteral("/jellyfin")));
         QTemporaryDir cache;
         const QString directory = cache.filePath(QStringLiteral("mpris"));
+        const QString copy = directory + QLatin1Char('/')
+                             + Kinefin::mprisTrackId(kMovie).path().section(QLatin1Char('/'), -1)
+                             + QStringLiteral(".png");
         Mpris mpris(chain.controller, QStringLiteral("default"), QDBusConnection::sessionBus());
         QVERIFY(mpris.registerOnBus());
         {
             Kinefin::MprisArtwork artwork(mpris, chain.controller, origin, directory);
+            // Played here, the copy is written but never published: Plasma's task manager shows the live window thumbnail instead
             QVERIFY(chain.controller.playItem(kMovie, 0));
+            QTRY_VERIFY(QFile::exists(copy));
+            QTRY_COMPARE(chain.metadata().value(QStringLiteral("xesam:title")).toString(),
+                         QStringLiteral("Big Movie"));
+            QVERIFY(!chain.metadata().contains(QStringLiteral("mpris:artUrl")));
+            chain.controller.stop();
+            QTRY_VERIFY(chain.controller.itemId().isEmpty());
+            // Cast to a renderer, the window shows no video: the desktop gets the copy
+            QVERIFY(chain.controller.playItemOn(QStringLiteral("uuid:test-renderer"), kMovie, 0));
+            QTRY_VERIFY(chain.controller.casting());
             QString art;
             QTRY_VERIFY(!(art = chain.metadata().value(QStringLiteral("mpris:artUrl")).toString())
                              .isEmpty());
             const QUrl file(art);
             QVERIFY(file.isLocalFile());
-            QVERIFY(file.toLocalFile().startsWith(directory + QLatin1Char('/')));
+            QCOMPARE(file.toLocalFile(), copy);
             const QImage stored(file.toLocalFile());
             QCOMPARE(stored.size(), QSize(341, 512));
             // Only the owner reads it, and nothing in it names the server

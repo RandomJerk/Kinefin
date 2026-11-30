@@ -37,19 +37,14 @@ class PreflightTests(unittest.TestCase):
         preflight.verify(runner=self.runner)
         self.assertEqual([Path(call[2]).name for call in self.calls], list(preflight.COMMANDS))
 
-    def test_tagged_checkout_adds_metadata_and_flathub_dry_run(self):
-        preflight.verify("v1.2.3", runner=self.runner)
-        self.assertEqual(len(self.calls), len(preflight.COMMANDS) + 2)
-        self.assertEqual(self.calls[-2][-1], "v1.2.3")
-        self.assertEqual(self.calls[-1][-2:], ["--dry-run", "v1.2.3"])
-
-    def test_candidate_tag_checks_the_metadata_and_skips_the_flathub_dry_run(self):
-        preflight.verify("v1.2.3-rc.1", runner=self.runner)
-        self.assertEqual(len(self.calls), len(preflight.COMMANDS) + 1)
-        self.assertEqual(Path(self.calls[-1][2]).name, "verify_release.py")
-        self.assertEqual(self.calls[-1][-1], "v1.2.3-rc.1")
-        # Flathub gets stable versions only
-        self.assertNotIn("prepare_flathub.py", [Path(call[2]).name for call in self.calls])
+    def test_a_tag_adds_the_check_of_its_metadata(self):
+        for tag in ("v1.2.3", "v1.2.3-rc.1"):
+            with self.subTest(tag=tag):
+                self.calls.clear()
+                preflight.verify(tag, runner=self.runner)
+                self.assertEqual(len(self.calls), len(preflight.COMMANDS) + 1)
+                self.assertEqual(Path(self.calls[-1][2]).name, "verify_release.py")
+                self.assertEqual(self.calls[-1][-1], tag)
 
     def test_invalid_tags_rejected_before_starting_commands(self):
         for tag in (
@@ -114,18 +109,13 @@ class PreflightTests(unittest.TestCase):
         self.assertIn(command, split_jobs(ci)["changes"])
         self.assertNotIn("build/release/verify_", ci)
 
-    def test_release_validate_checks_only_the_tag_and_the_generated_manifest(self):
+    def test_release_validate_checks_only_the_tag(self):
         release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         validate = split_jobs(release)["validate"].replace("\\\n", " ")
         calls = re.findall(r"build/release/(verify_\w+\.py)([^\n]*)", validate)
         # The version of a manual run, which has no tag, is the one other call of verify_release.py
         self.assertEqual([name for name, arguments in calls if "--current" in arguments], ["verify_release.py"])
-        calls = [(name, arguments) for name, arguments in calls if "--current" not in arguments]
-        self.assertEqual([name for name, _ in calls],
-                         ["verify_release.py", "verify_flatpak_sources.py", "verify_flatpak_permissions.py"])
-        for name, arguments in calls[1:]:
-            with self.subTest(script=name):
-                self.assertIn("--manifest", arguments)
+        self.assertEqual([name for name, arguments in calls if "--current" not in arguments], ["verify_release.py"])
 
     def test_packaged_icon_checks_are_in_flatpak_smoke(self):
         smoke = (ROOT / "build/flatpak/test-flatpak.sh").read_text()

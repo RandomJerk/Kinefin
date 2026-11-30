@@ -14,6 +14,8 @@
 #include <QTimer>
 #include <QUuid>
 
+#include <KLocalizedString>
+
 #include <algorithm>
 #include <cstdio>
 #include <utility>
@@ -327,6 +329,51 @@ void DownloadManager::setRetryDelays(const QList<int> &milliseconds)
 QList<int> DownloadManager::retryDelays() const
 {
     return m_retryDelays;
+}
+
+bool DownloadManager::retryPending(const QString &key) const
+{
+    return m_retryPending.contains(key);
+}
+
+bool DownloadManager::hasPendingWork() const
+{
+    if (!m_online)
+        return false;
+    if (!m_active.isEmpty())
+        return true;
+    const QList<DownloadRecord> records = m_store.records();
+    // A retry still pending for a record that was paused or retried by hand meanwhile is spent when its timer fires, with no signal: only one whose record still failed counts
+    return std::any_of(records.cbegin(), records.cend(), [this](const DownloadRecord &record) {
+        if (!record.wanted)
+            return false;
+        if (record.state == QLatin1String("queued"))
+            return true;
+        return record.state == QLatin1String("error") && m_retryPending.contains(record.key());
+    });
+}
+
+QString DownloadManager::errorText(const QString &token)
+{
+    if (token == QLatin1String("network"))
+        return i18n("No connection to the server: check the network, then retry");
+    if (token == QLatin1String("http"))
+        return i18n(
+            "The server refused the download: check that this account may download, then retry");
+    if (token == QLatin1String("protocol"))
+        return i18n("The server’s answer was not understood: retry later");
+    if (token == QLatin1String("size"))
+        return i18n("The file size did not match what the server announced: retry");
+    if (token == QLatin1String("changed"))
+        return i18n("The file changed on the server: retry to download the new version");
+    if (token == QLatin1String("io"))
+        return i18n(
+            "The file could not be written: check the permissions and the free space, then retry");
+    if (token == QLatin1String("nospace"))
+        return i18n("Not enough disk space: free some space, then retry");
+    if (token == QLatin1String("cancelled"))
+        return i18n("Cancelled");
+    return {};
 }
 
 qint64 DownloadManager::bytesPerSecond(const DownloadRecord &record) const

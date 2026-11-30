@@ -1699,14 +1699,16 @@ class TestUiPlayer : public UiTestCase {
     void playerBarPopupsNeverCoverTheirButton_data()
     {
         QTest::addColumn<int>("height");
-        QTest::newRow("tall") << 800;
-        // 0: the window's least height, where the longer menus fit neither above nor below their button
-        QTest::newRow("least height") << 0;
+        QTest::addColumn<int>("subtitles");
+        QTest::newRow("tall") << 800 << 2;
+        // 0: the window's least height, where thirty subtitle tracks make a menu taller than the window in any font; the More menu fits there neither above nor below its button in Noto Sans, but does above it in the shorter lines of DejaVu Sans
+        QTest::newRow("least height") << 0 << 30;
     }
 
     void playerBarPopupsNeverCoverTheirButton()
     {
         QFETCH(int, height);
+        QFETCH(int, subtitles);
         PlayerStub stub;
         const auto track = [](int id, const QString &name, bool selected) {
             return QVariantMap{{QStringLiteral("id"), id},
@@ -1717,6 +1719,8 @@ class TestUiPlayer : public UiTestCase {
                             track(2, QStringLiteral("Italian"), false)};
         stub.subtitleTracks = {track(3, QStringLiteral("English"), false),
                                track(4, QStringLiteral("Italian"), false)};
+        for (int id = 5; stub.subtitleTracks.size() < subtitles; ++id)
+            stub.subtitleTracks.append(track(id, QStringLiteral("Track %1").arg(id), false));
         Ui ui(m_home->path());
         ui.serveMovie();
         QVERIFY(ui.load());
@@ -1739,18 +1743,16 @@ class TestUiPlayer : public UiTestCase {
             QTRY_VERIFY2(menu->property("opened").toBool(), qPrintable(menuName));
             QTRY_VERIFY2(popupProblem(menu, button, ui.window, true).isEmpty(),
                          qPrintable(menuName + popupProblem(menu, button, ui.window, true)));
-            if (menuName == QLatin1String("playerMoreMenu")) {
-                // The menu that is taller than the room it has scrolls in it
-                const qreal full = menu->property("contentHeight").toReal()
-                                   + menu->property("topPadding").toReal()
-                                   + menu->property("bottomPadding").toReal();
-                const auto *content = menu->property("contentItem").value<QQuickItem *>();
-                QVERIFY(content);
-                if (full > popupRect(menu).height() + 1)
-                    QVERIFY(content->property("interactive").toBool());
-                if (height == 0)
-                    QVERIFY2(full > popupRect(menu).height() + 1, qPrintable(menuName));
-            }
+            // A menu that is taller than the room it has scrolls in it
+            const qreal full = menu->property("contentHeight").toReal()
+                               + menu->property("topPadding").toReal()
+                               + menu->property("bottomPadding").toReal();
+            const auto *content = menu->property("contentItem").value<QQuickItem *>();
+            QVERIFY2(content, qPrintable(menuName));
+            if (full > popupRect(menu).height() + 1)
+                QVERIFY2(content->property("interactive").toBool(), qPrintable(menuName));
+            if (height == 0 && menuName == QLatin1String("playerSubtitlesMenu"))
+                QVERIFY2(full > popupRect(menu).height() + 1, qPrintable(menuName));
             QVERIFY2(Ui::closeMenu(menu), qPrintable(menuName));
         }
 

@@ -63,6 +63,8 @@ class FakeJellyfin {
         listingFixtures.insert(QStringLiteral("Seasons"), QStringLiteral("shows_seasons"));
         listingFixtures.insert(QStringLiteral("Episodes"), QStringLiteral("episodes_page"));
         listingFixtures.insert(QStringLiteral("Similar"), QStringLiteral("items_similar"));
+        listingFixtures.insert(QStringLiteral("SpecialFeatures"),
+                               QStringLiteral("items_special_features"));
         listingFixtures.insert(QStringLiteral("Genres"), QStringLiteral("genres_page"));
         listingFixtures.insert(QStringLiteral("Filters"), QStringLiteral("items_filters2"));
         listingFixtures.insert(QStringLiteral("FiltersLegacy"),
@@ -72,6 +74,7 @@ class FakeJellyfin {
         listingFixtures.insert(QStringLiteral("Suggestions"), QStringLiteral("items_page"));
         listingFixtures.insert(QStringLiteral("Upcoming"), QStringLiteral("shows_next_up"));
         listingFixtures.insert(QStringLiteral("Studios"), QStringLiteral("studios_page"));
+        listingFixtures.insert(QStringLiteral("Persons"), QStringLiteral("persons_search"));
         listingFixtures.insert(QStringLiteral("Sessions"), QStringLiteral("sessions_list"));
         QObject::connect(&m_server, &QTcpServer::newConnection, &m_server, [this] {
             while (QTcpSocket *socket = m_server.nextPendingConnection()) {
@@ -291,6 +294,7 @@ class FakeJellyfin {
     bool remoteSubtitleSaves = true;
     int remoteSubtitleVisibleAfterReads = 0;
     int mediaStreamsReads = 0;
+    QByteArray mediaStreamsRoute; // the request line's target of the last of those reads
     struct HeldDownload {
         QTcpSocket *socket = nullptr;
         int status = 0;
@@ -379,6 +383,10 @@ class FakeJellyfin {
     int remoteCommandStatus = 204;
     bool redirectRemoteCommands = false;
     bool holdRemoteCommands = false;
+    // `POST /Sessions/{id}/Playing?playCommand=...`, an item started on another session: the full route with its query and the Authorization header of each, answered sessionPlayStatus
+    QList<QByteArray> sessionPlayRoutes;
+    QList<QByteArray> sessionPlayAuthorizations;
+    int sessionPlayStatus = 204;
     // SyncPlay: `GET /SyncPlay/List` answers syncPlayListStatus with syncPlayListBody (the syncplay_group_list fixture when empty), `GET /GetUtcTime` utcTimeStatus with utcTimeBody (the get_utc_time fixture when empty); every `POST /SyncPlay/<route>` is recorded and answers syncPlayStatus, New with the syncplay_group fixture when that is 200
     int syncPlayListStatus = 200;
     QByteArray syncPlayListBody;
@@ -433,6 +441,9 @@ class FakeJellyfin {
     int capabilitiesRequests = 0;
     QByteArray lastCapabilitiesBody;
     QByteArray lastCapabilitiesAuth;
+    // POST /Sessions/Logout: the Authorization of every request in arrival order, answered 204 (401 without the token of a session) and never revoking it, since the fake reissues fixed tokens; `holdLogout` leaves them unanswered, as a server that does not answer
+    QList<QByteArray> logoutAuthorizations;
+    bool holdLogout = false;
     // WebSocket upgrade: the attempt is recorded at the header boundary before any accept decision, so tests assert the handshake itself (`Token` only, never `api_key` or a query)
     int upgradeAttempts = 0;
     QString lastSocketRoute;
@@ -509,6 +520,10 @@ class FakeJellyfin {
     QList<QByteArray> imageDeletes;        // every image DELETE route
     QList<QByteArray> subtitleUploads;     // every POST /Videos/{id}/Subtitles body
     QList<QByteArray> subtitleDeletes;     // every DELETE /Videos/{id}/Subtitles/{index} route
+    // The read of an item before a metadata update (`GET /Items/{id}?userId=` without `fields`), by lower-case id without dashes: the JSON object answered for it; every such route is logged, and `editableItemStatus` (non-zero) replaces the answer
+    QHash<QString, QByteArray> editableItems;
+    QList<QByteArray> editableItemReads;
+    int editableItemStatus = 0;
     // Provider images: GET /Items/{id}/RemoteImages/Providers and GET /Items/{id}/RemoteImages answer their status with the remote_image_providers and remote_images fixtures unless a test sets a body, POST .../RemoteImages/Download answers its status; each request is logged with its query, `holdRemoteImages` keeps the two GET answers back until releaseHeld()
     int remoteImageProvidersStatus = 200;
     int remoteImagesStatus = 200;
@@ -708,6 +723,8 @@ class FakeJellyfin {
             return QStringLiteral("Episodes");
         if (route.contains("/Similar?"))
             return QStringLiteral("Similar");
+        if (route.contains("/SpecialFeatures?"))
+            return QStringLiteral("SpecialFeatures");
         if (route.contains("/Genres?"))
             return QStringLiteral("Genres");
         if (route.contains("/Filters2?"))
@@ -722,6 +739,8 @@ class FakeJellyfin {
             return QStringLiteral("Upcoming");
         if (route.contains("/Studios?"))
             return QStringLiteral("Studios");
+        if (route.contains("/Persons?"))
+            return QStringLiteral("Persons");
         if (route.endsWith("/Sessions") || route.contains("/Sessions?"))
             return QStringLiteral("Sessions");
         if (route.contains("/Items?"))
@@ -1053,6 +1072,14 @@ class FakeJellyfin {
         if (deleteItem && deletableMedia.contains(mediaId)) {
             mediaDeletes.append(route);
             respond(socket, 204, {});
+            return true;
+        }
+        if (getItem && editableItems.contains(mediaId) && !route.contains("fields=")) {
+            editableItemReads.append(route);
+            if (editableItemStatus != 0)
+                respond(socket, editableItemStatus, {});
+            else
+                respond(socket, 200, editableItems.value(mediaId));
             return true;
         }
         if (getItem && deletableMedia.contains(mediaId)) {
@@ -1644,6 +1671,42 @@ class FakeJellyfin {
                 respondBytes(socket, 200, "x");
             return;
         }
+        // The client's item reads (`GET /Items/{id}?userId=&fields=`), before GET /Items/{id} of the playlist routes
+        if (method == "GET" && route.contains("/Items/") && route.contains("userId=")
+            && route.contains("fields=MediaStreams")) {
+            if (externalSubtitleStreams < 0) {
+                respond(socket, 404, {});
+                return;
+            }
+            ++mediaStreamsReads;
+            mediaStreamsRoute = route;
+            if (m_subtitleSavePending && m_subtitleReadsUntilVisible-- <= 0) {
+                m_subtitleSavePending = false;
+                ++externalSubtitleStreams;
+            }
+            QJsonArray streams{QJsonObject{{QStringLiteral("Type"), QStringLiteral("Video")},
+                                           {QStringLiteral("Index"), 0}},
+                               QJsonObject{{QStringLiteral("Type"), QStringLiteral("Subtitle")},
+                                           {QStringLiteral("Index"), 1},
+                                           {QStringLiteral("IsExternal"), false}}};
+            for (int index = 0; index < externalSubtitleStreams; ++index)
+                streams.append(QJsonObject{{QStringLiteral("Type"), QStringLiteral("Subtitle")},
+                                           {QStringLiteral("Index"), 2 + index},
+                                           {QStringLiteral("IsExternal"), true}});
+            respondBytes(socket, 200,
+                         QJsonDocument(QJsonObject{{QStringLiteral("MediaStreams"), streams}})
+                             .toJson(QJsonDocument::Compact),
+                         "Content-Type: application/json\r\n");
+            return;
+        }
+        if (method == "GET" && route.contains("/Items/") && route.contains("userId=")
+            && route.contains("fields=Trickplay")) {
+            ++trickplayMetadataRequests;
+            trickplayMetadataRoute = route;
+            respond(socket, trickplayMetadataStatus,
+                    trickplayMetadataStatus == 200 ? trickplayMetadataBody : QByteArray());
+            return;
+        }
         // Before the listing routes: `/Playlists/{id}/Items?` would read as the Items family
         if (handlePlaylistRoute(socket, method, route, body, authorization, contentType))
             return;
@@ -1730,6 +1793,12 @@ class FakeJellyfin {
             lastCapabilitiesBody = body;
             lastCapabilitiesAuth = authorization;
             respond(socket, 204, {});
+            return;
+        }
+        if (method == "POST" && route.endsWith("/Sessions/Logout")) {
+            logoutAuthorizations.append(authorization);
+            if (!holdLogout)
+                respond(socket, hasSessionToken(authorization) ? 204 : 401, {});
             return;
         }
         if (method == "POST" && route.contains("/Items/RemoteSearch/Apply/")) {
@@ -1956,6 +2025,12 @@ class FakeJellyfin {
                 respond(socket, remoteCommandStatus, {});
             return;
         }
+        if (method == "POST" && route.contains("/Sessions/") && route.contains("/Playing?")) {
+            sessionPlayRoutes.append(route);
+            sessionPlayAuthorizations.append(authorization);
+            respond(socket, sessionPlayStatus, {});
+            return;
+        }
         if (method == "GET" && route.endsWith("/SyncPlay/List")) {
             ++syncPlayListRequests;
             respond(socket, syncPlayListStatus,
@@ -2019,36 +2094,6 @@ class FakeJellyfin {
             trickplayTileAuth = authorization;
             respond(socket, trickplayTileStatus,
                     trickplayTileStatus == 200 ? trickplayTileBody : QByteArray());
-            return;
-        }
-        if (method == "GET" && route.contains("/Users/") && route.contains("/Items/")
-            && route.contains("fields=MediaStreams") && externalSubtitleStreams >= 0) {
-            ++mediaStreamsReads;
-            if (m_subtitleSavePending && m_subtitleReadsUntilVisible-- <= 0) {
-                m_subtitleSavePending = false;
-                ++externalSubtitleStreams;
-            }
-            QJsonArray streams{QJsonObject{{QStringLiteral("Type"), QStringLiteral("Video")},
-                                           {QStringLiteral("Index"), 0}},
-                               QJsonObject{{QStringLiteral("Type"), QStringLiteral("Subtitle")},
-                                           {QStringLiteral("Index"), 1},
-                                           {QStringLiteral("IsExternal"), false}}};
-            for (int index = 0; index < externalSubtitleStreams; ++index)
-                streams.append(QJsonObject{{QStringLiteral("Type"), QStringLiteral("Subtitle")},
-                                           {QStringLiteral("Index"), 2 + index},
-                                           {QStringLiteral("IsExternal"), true}});
-            respondBytes(socket, 200,
-                         QJsonDocument(QJsonObject{{QStringLiteral("MediaStreams"), streams}})
-                             .toJson(QJsonDocument::Compact),
-                         "Content-Type: application/json\r\n");
-            return;
-        }
-        if (method == "GET" && route.contains("/Users/") && route.contains("/Items/")
-            && route.contains("fields=Trickplay")) {
-            ++trickplayMetadataRequests;
-            trickplayMetadataRoute = route;
-            respond(socket, trickplayMetadataStatus,
-                    trickplayMetadataStatus == 200 ? trickplayMetadataBody : QByteArray());
             return;
         }
         if (method == "POST" && route.endsWith("/PlaybackInfo")) {
@@ -2147,6 +2192,41 @@ inline bool prepare(Kinefin::JellyfinClient &client, const FakeJellyfin &server)
 }
 
 const QString kPlayItem = QStringLiteral("c7dd3b1ac7dd3b1a9d42f2ab74f8a1b9");
+// The second version of kPlayItem in twoVersionsPlaybackInfo
+const QString kPlayVersion = QStringLiteral("a1b2c3d4e5f60718293a4b5c6d7e8f90");
+
+// A PlaybackInfo reply for kPlayItem with two versions, as Jellyfin 12.4 lists them: its own file (the item id as source id) first, then kPlayVersion; both direct-play, unless `firstTranscodes` (the first one then only transcodes)
+inline QByteArray twoVersionsPlaybackInfo(bool firstTranscodes = false)
+{
+    QJsonObject reply =
+        QJsonDocument::fromJson(fixture(QStringLiteral("playbackinfo_direct"))).object();
+    const QJsonObject direct =
+        reply.value(QStringLiteral("MediaSources")).toArray().at(0).toObject();
+    QJsonObject own = direct;
+    own.insert(QStringLiteral("Id"), kPlayItem);
+    own.insert(QStringLiteral("Name"), QStringLiteral("Director's Cut"));
+    if (firstTranscodes) {
+        const QJsonObject transcode =
+            QJsonDocument::fromJson(fixture(QStringLiteral("playbackinfo_transcode")))
+                .object()
+                .value(QStringLiteral("MediaSources"))
+                .toArray()
+                .at(0)
+                .toObject();
+        own.insert(QStringLiteral("SupportsDirectPlay"), false);
+        own.insert(QStringLiteral("SupportsDirectStream"), false);
+        own.insert(QStringLiteral("TranscodingUrl"),
+                   transcode.value(QStringLiteral("TranscodingUrl"))
+                       .toString()
+                       .replace(QStringLiteral("c1b2a3d4e5f6071829304a5b6c7d8e9f"), kPlayItem));
+    }
+    QJsonObject version = direct;
+    version.insert(QStringLiteral("Id"), kPlayVersion);
+    version.insert(QStringLiteral("Name"), QStringLiteral("Theatrical"));
+    reply.insert(QStringLiteral("MediaSources"), QJsonArray{own, version});
+    return QJsonDocument(reply).toJson(QJsonDocument::Compact);
+}
+
 // The access token of tests/fixtures/authenticate_success.json
 const QByteArray kFixtureToken = "f2f4b7c1ee8a4d0bb2a5f9d1f9e0e2ab";
 const QByteArray kTokenField = QByteArray("Token=\"") + kFixtureToken + QByteArray("\"");

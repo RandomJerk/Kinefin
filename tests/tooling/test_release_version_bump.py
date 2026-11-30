@@ -97,6 +97,29 @@ class VersionBumpTest(unittest.TestCase):
         self.assertEqual(len(self.releases()), 1)
         self.assertNotEqual(old_meta, new_meta)
 
+    def screenshots(self) -> list[str]:
+        return [image.text for image in ET.fromstring(self.meta.read_bytes()).findall("screenshots/screenshot/image")]
+
+    def test_screenshots_move_to_the_tag_of_each_bump(self) -> None:
+        files = [re.sub(r"^.*?/(docs/images/)", r"\1", url) for url in self.screenshots()]
+        self.assertTrue(files)
+        for version in ("0.0.2", "0.1.0-rc.1"):
+            with self.subTest(version=version):
+                result = self.run_bump(version, "--date", "2026-11-11")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.screenshots(), [f"https://raw.githubusercontent.com/the-beper/Kinefin/v{version}/{file}" for file in files])
+
+    def test_a_screenshot_outside_docs_images_refuses_the_bump_without_writing(self) -> None:
+        content = self.meta.read_text(encoding="utf-8")
+        content = re.sub(r"https://raw\.githubusercontent\.com/the-beper/Kinefin/[^/]+/docs/images/library\.png", "https://example.com/library.png", content, count=1)
+        self.assertIn("https://example.com/library.png", content)
+        self.meta.write_text(content, encoding="utf-8")
+        original = self.contents()
+        result = self.run_bump("0.0.2", "--date", "2026-11-11")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("is not a file of docs/images", result.stderr)
+        self.assertEqual(self.contents(), original)
+
     def test_second_bump_preserves_existing_releases_in_newest_first_order(self) -> None:
         self.assertEqual(self.run_bump("0.0.2", "--date", "2026-11-11").returncode, 0)
         first = self.releases()[0]

@@ -15,8 +15,9 @@ The Flatpak runs on `org.kde.Platform` 6.11 from Flathub. These libraries come w
 
 | Component | Used for | License |
 | --- | --- | --- |
-| [Qt 6](https://www.qt.io) (Core, Gui, Widgets, Quick, Qml, Quick Controls 2, D-Bus, Network) | The application framework | LGPL-3.0-only |
-| [KDE Frameworks 6](https://develop.kde.org/products/frameworks/) (Kirigami, KConfig, KColorScheme, KCoreAddons, KI18n, KDBusAddons, KWindowSystem) | The interface, settings, color scheme, translations, single instance, the shadow of the picture-in-picture window | LGPL, per file |
+| [Qt 6](https://www.qt.io) (Core, Gui, Widgets, Quick, Qml, Quick Controls 2, D-Bus, Network, WebSockets) | The application framework, and WebSockets for the server's live events | LGPL-3.0-only |
+| [KDE Frameworks 6](https://develop.kde.org/products/frameworks/) (Kirigami, KConfig, KColorScheme, KCoreAddons, KI18n, KDBusAddons, KWindowSystem, KJobWidgets, KNotifications) | The interface, settings, color scheme, translations, single instance, the shadow of the picture-in-picture window, the download progress and notifications | LGPL, per file |
+| [Kirigami Addons](https://invent.kde.org/libraries/kirigami-addons) | The forms of the Settings page | LGPL, per file |
 | [OpenSSL 3](https://www.openssl.org) | TLS (as Qt Network's backend), and the signature and chain checks of Google Cast device authentication | Apache-2.0 |
 | [SDL 3](https://www.libsdl.org) | Gamepad input | Zlib |
 | [libsecret](https://gitlab.gnome.org/GNOME/libsecret) | The Secret portal client under QtKeychain | LGPL-2.1-or-later |
@@ -31,11 +32,10 @@ The manifest, `build/flatpak/io.github.the_beper.Kinefin.yml`, builds these from
 | --- | --- | --- | --- |
 | [mpv](https://mpv.io) (libmpv) | 0.42.0 | Playback | GPL-2.0-or-later (mpv's default build, with its `gpl` option on) |
 | [libplacebo](https://code.videolan.org/videolan/libplacebo) | 7.387.0 | mpv's video renderer | LGPL-2.1-or-later |
+| [libdisplay-info](https://gitlab.freedesktop.org/emersion/libdisplay-info) | 0.4.0 | EDID parsing in mpv's DRM backend, which hardware decoding needs without X11 | MIT |
 | [libass](https://github.com/libass/libass) | 0.17.5 | Styled subtitles in mpv | ISC |
 | [uchardet](https://www.freedesktop.org/wiki/Software/uchardet/) | 0.0.8 | Character set detection of subtitle files in mpv | MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later |
-| [Qt WebSockets](https://github.com/qt/qtwebsockets) | 6.11.3 | The server's live events (the runtime does not ship it) | LGPL-3.0-only |
-| [Kirigami Addons](https://invent.kde.org/libraries/kirigami-addons) | 1.13.1 | The forms of the Settings page | LGPL, per file |
-| [QtKeychain](https://github.com/frankosterfeld/qtkeychain) | 0.18.0 | The token store, with its libsecret backend (the runtime does not ship it) | BSD-3-Clause |
+| [QtKeychain](https://github.com/frankosterfeld/qtkeychain) | 0.18.0 | The token store (libsecret in the Flatpak, KWallet or the Secret Service in a native build); the runtime does not ship it | BSD-3-Clause |
 | [mpvqt](https://invent.kde.org/libraries/mpvqt) | 1.2.1 | The Qt Quick item that shows mpv's video; compiled into Kinefin, not installed on its own | LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL |
 
 A native build takes the same libraries from the system, except mpvqt, which CMake always fetches at the pinned version.

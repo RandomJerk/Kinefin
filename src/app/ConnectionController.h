@@ -39,6 +39,7 @@
 #include "models/RemoteSessionsModel.h"
 #include "models/ResumeItemsModel.h"
 #include "models/SearchModel.h"
+#include "models/SessionTargetsModel.h"
 #include "models/UserConfigurationModel.h"
 #include "settings/BrowseStateStore.h"
 #include "settings/ServerCredentialSync.h"
@@ -96,6 +97,8 @@ class ConnectionController : public QObject {
     Q_PROPERTY(Kinefin::PersonItemsModel *personItems READ personItems CONSTANT)
     Q_PROPERTY(Kinefin::CollectionsModel *collections READ collections CONSTANT)
     Q_PROPERTY(Kinefin::RemoteSessionsModel *remoteSessions READ remoteSessions CONSTANT)
+    // The user's other Jellyfin apps the Cast dialog lists
+    Q_PROPERTY(Kinefin::SessionTargetsModel *sessionTargets READ sessionTargets CONSTANT)
     Q_PROPERTY(Kinefin::PlayQueue *queue READ queue CONSTANT)
     // The editor of the signed-in user's server-side preferences (the user preferences page); it follows the session and is fed the `libraries` ids and names
     Q_PROPERTY(Kinefin::UserConfigurationModel *userConfiguration READ userConfiguration CONSTANT)
@@ -178,6 +181,7 @@ class ConnectionController : public QObject {
     PersonItemsModel *personItems() { return &m_personItems; }
     CollectionsModel *collections() { return &m_collections; }
     RemoteSessionsModel *remoteSessions() { return &m_remoteSessions; }
+    SessionTargetsModel *sessionTargets() { return &m_sessionTargets; }
     PlayQueue *queue() { return &m_queue; }
     JellyfinClient &playbackClient() { return m_client; }
     UserConfigurationModel *userConfiguration() { return &m_userConfiguration; }
@@ -223,11 +227,11 @@ class ConnectionController : public QObject {
     Q_INVOKABLE void switchUser();
     // Picks a saved user of the active server (from ChoosingUser, the sign-in page or, for another user than the signed-in one, a session, which it leaves as switchUser() does): one that is remembered and does not ask for the password is restored (Connecting), any other goes to the sign-in with its name in `loginUserName`. Ignored for an unknown id, for the signed-in user and in any other state, Connecting and SigningIn included
     Q_INVOKABLE void chooseUser(const QString &userId);
-    // Signs one saved user of the active server out: its token, its saved queue and what the player keeps of it (storedUserForgotten) go, its record (name, avatar, Ask for Password) stays, so the picker keeps it and choosing it asks for the password. Signing the signed-in user out ends its session and lands on the picker (on Idle when no record of the server is left). Ignored for an id that is neither a saved user nor the signed-in one
+    // Signs one saved user of the active server out: its token, its saved queue and what the player keeps of it (storedUserForgotten) go, its record (name, avatar, Ask for Password) stays, so the picker keeps it and choosing it asks for the password. Signing the signed-in user out ends its session, revokes its token on the server (JellyfinClient::logout) and lands on the picker (on Idle when no record of the server is left). Ignored for an id that is neither a saved user nor the signed-in one
     Q_INVOKABLE void signOutUser(const QString &userId);
     // Leaves the session, if any, and goes to the sign-in of the same server for a new user; the saved tokens stay
     Q_INVOKABLE void addUser();
-    // Forgets one saved user of the active server: token, record and saved queue (the browse state stays). Removing the signed-in user ends its session. Lands on the picker when other users remain, else on Idle. Ignored for an id that is neither a saved user nor the signed-in one
+    // Forgets one saved user of the active server: token, record and saved queue (the browse state stays). Removing the signed-in user ends its session and revokes its token on the server (JellyfinClient::logout). Lands on the picker when other users remain, else on Idle. Ignored for an id that is neither a saved user nor the signed-in one
     Q_INVOKABLE void removeUser(const QString &userId);
     // Turns "Ask for Password" of a saved user on or off: on, no token is kept for the user (a live session stays in memory only) and choosing it always asks for the password
     Q_INVOKABLE void setUserAskPassword(const QString &userId, bool ask);
@@ -397,8 +401,8 @@ class ConnectionController : public QObject {
     // The saved user of the newest completed download whose file is there, remembered and not asked for the password
     std::optional<ServerCredential> offlineUser() const;
     void refreshOfflineAvailable();
-    // The session is gone, the server stays probed: no libraries, nothing pending
-    void leaveSession();
+    // The session is gone, the server stays probed: no libraries, nothing pending. `revoke` (signing the user out or removing it) also ends the token on the server; switching or adding a user keeps it, since the saved token restores that user later
+    void leaveSession(bool revoke = false);
     void preparePlaybackDisconnect();
     void onLoginSucceeded();
     void onSessionExpired(const QString &userId);
@@ -470,6 +474,7 @@ class ConnectionController : public QObject {
     PersonItemsModel m_personItems{&m_client};
     CollectionsModel m_collections{&m_client};
     RemoteSessionsModel m_remoteSessions{&m_client};
+    SessionTargetsModel m_sessionTargets{&m_client};
     // The collection type the rails were opened for: re-scoping another type leaves them alone
     QString m_genreRailsType;
     PlayQueue m_queue{&m_client};

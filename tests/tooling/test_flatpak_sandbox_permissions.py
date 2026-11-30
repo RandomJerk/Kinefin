@@ -24,17 +24,17 @@ name=io.github.the_beper.Kinefin
 runtime=org.kde.Platform/x86_64/6.11
 sdk=org.kde.Sdk/x86_64/6.11
 command=kinefin
+required-flatpak=1.16.0
 
 [Context]
 shared=network;
 sockets=pulseaudio;wayland;
-devices=input;dri;
+devices=dri;input;
 filesystems=xdg-config/kdeglobals:ro;
 
 [Session Bus Policy]
 org.mpris.MediaPlayer2.Kinefin.*=own
-org.freedesktop.ScreenSaver=talk
-org.freedesktop.portal.Desktop=talk
+org.kde.JobViewServer=talk
 com.canonical.AppMenu.Registrar=talk
 org.kde.KGlobalSettings=talk
 org.kde.kconfig.notify=talk
@@ -57,10 +57,10 @@ class FlatpakSandboxPermissionsTest(unittest.TestCase):
         self.metadata = self.root / "metadata.ini"
         self.metadata.write_text(INSTALLED, encoding="utf-8")
 
-    def check(self, *, with_metadata: bool = False, manifest: Path | None = None) -> subprocess.CompletedProcess[str]:
+    def check(self, *, with_metadata: bool = False, manifest: Path | None = None, arch: str = "x86_64") -> subprocess.CompletedProcess[str]:
         cmd = [sys.executable, "-I", str(self.root / VERIFIER), "--manifest", str(manifest or self.manifest)]
         if with_metadata:
-            cmd += ["--metadata", str(self.metadata)]
+            cmd += ["--metadata", str(self.metadata), "--arch", arch]
         return subprocess.run(cmd, cwd=self.root.parent, capture_output=True, text=True, timeout=10, check=False)
 
     def reject(self, message: str, *, with_metadata: bool = False) -> None:
@@ -69,7 +69,7 @@ class FlatpakSandboxPermissionsTest(unittest.TestCase):
         with self.assertRaises(SandboxError) as raised:
             check_manifest(self.manifest.read_text(encoding="utf-8"))
             if with_metadata:
-                check_metadata(self.metadata.read_text(encoding="utf-8"))
+                check_metadata(self.metadata.read_text(encoding="utf-8"), "x86_64")
         self.assertIn(message, str(raised.exception))
 
     def replace(self, old: str, new: str, *, metadata: bool = False) -> None:
@@ -92,25 +92,36 @@ class FlatpakSandboxPermissionsTest(unittest.TestCase):
         self.assertIn("installed bundle", result.stdout)
         self.assertEqual(self.metadata.read_bytes(), contents)
 
-    def test_generated_flathub_manifest_preserves_permissions(self) -> None:
-        sys.path.insert(0, str(SOURCE / "build/release"))
-        from prepare_flathub import render
-        output = self.root / "generated.yml"
-        output.write_text(render(self.manifest.read_text(encoding="utf-8"), "v0.0.2", "f" * 40), encoding="utf-8")
-        result = self.check(manifest=output)
-        self.assertEqual(result.returncode, 0, result.stderr)
-
     def test_broad_grants_in_manifest_are_rejected(self) -> None:
         original = self.manifest.read_text(encoding="utf-8")
+        # The portals and the Inhibit portal's screen inhibition need no bus name
         for arg in ("--filesystem=home", "--filesystem=host", "--socket=x11", "--socket=session-bus",
-                    "--socket=system-bus", "--device=all", "--share=ipc", "--talk-name=org.kde.*"):
+                    "--socket=system-bus", "--device=all", "--share=ipc", "--talk-name=org.kde.*",
+                    "--talk-name=org.freedesktop.portal.Desktop", "--talk-name=org.freedesktop.ScreenSaver"):
             with self.subTest(arg=arg):
                 self.manifest.write_text(original.replace("  - --share=network", "  - --share=network\n  - " + arg), encoding="utf-8")
                 self.reject("unapproved finish-args")
+        # A suffix or a condition is not even parsed: no reviewed grant has one
+        for arg in ("--filesystem=home:ro", "--device-if=all:!has-usb-device", "--socket-if=x11:!has-wayland"):
+            with self.subTest(arg=arg):
+                self.manifest.write_text(original.replace("  - --share=network", "  - --share=network\n  - " + arg), encoding="utf-8")
+                self.reject("unsupported finish-args entry")
 
     def test_missing_grant_is_rejected(self) -> None:
         self.replace("  - --socket=wayland\n", "")
         self.reject("unapproved finish-args")
+
+    def test_the_input_device_requires_a_flatpak_that_grants_it_alone(self) -> None:
+        minimum = "  - --require-version=1.16.0\n"
+        original = self.manifest.read_text(encoding="utf-8")
+        self.assertIn("  - --device=input\n" + minimum, original)
+        # A condition would give an older Flatpak every device, and a lower minimum would let one install the app
+        for new, error in (("", "unapproved finish-args"), ("  - --require-version=1.15.0\n", "unapproved finish-args"),
+                           (minimum + "  - --device-if=all:!has-input-device\n", "unsupported finish-args entry"),
+                           ("  - --device=all\n", "unapproved finish-args")):
+            with self.subTest(new=new):
+                self.manifest.write_text(original.replace(minimum, new, 1), encoding="utf-8")
+                self.reject(error)
 
     def test_duplicate_grant_is_rejected(self) -> None:
         self.replace("  - --socket=wayland\n", "  - --socket=wayland\n  - --socket=wayland\n")
@@ -150,7 +161,7 @@ class FlatpakSandboxPermissionsTest(unittest.TestCase):
         self.assertIn("unapproved finish-args", result.stderr)
 
     def test_non_block_yaml_and_references_are_rejected(self) -> None:
-        self.replace("  - name: qtwebsockets", "  - name: qtwebsockets\n    <<: *extra")
+        self.replace("  - name: qtkeychain", "  - name: qtkeychain\n    <<: *extra")
         self.reject("YAML documents, anchors and aliases")
 
     def test_installed_app_identity_must_match(self) -> None:
@@ -160,10 +171,43 @@ class FlatpakSandboxPermissionsTest(unittest.TestCase):
             ("runtime=org.kde.Platform/x86_64/6.11", "runtime=org.kde.Platform/x86_64/6.12"),
             ("sdk=org.kde.Sdk/x86_64/6.11", "sdk=org.gnome.Sdk/x86_64/6.11"),
             ("command=kinefin", "command=sh"),
+            # Without the minimum, an older Flatpak would install the app and not know the input grant
+            ("required-flatpak=1.16.0\n", ""),
+            ("required-flatpak=1.16.0", "required-flatpak=1.15.0"),
         ):
-            with self.subTest(old=old):
+            with self.subTest(old=old, new=new):
                 self.metadata.write_text(original.replace(old, new), encoding="utf-8")
                 self.reject("installed [Application]", with_metadata=True)
+
+    def test_an_aarch64_bundle_passes_with_its_arch(self) -> None:
+        self.metadata.write_text(INSTALLED.replace("/x86_64/", "/aarch64/"), encoding="utf-8")
+        result = self.check(with_metadata=True, arch="aarch64")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("installed bundle", result.stdout)
+
+    def test_a_runtime_or_sdk_of_another_arch_is_refused(self) -> None:
+        for old, new in (
+            ("runtime=org.kde.Platform/x86_64/6.11", "runtime=org.kde.Platform/aarch64/6.11"),
+            ("sdk=org.kde.Sdk/x86_64/6.11", "sdk=org.kde.Sdk/aarch64/6.11"),
+        ):
+            with self.subTest(new=new):
+                self.metadata.write_text(INSTALLED.replace(old, new), encoding="utf-8")
+                self.reject("installed [Application]", with_metadata=True)
+        self.metadata.write_text(INSTALLED, encoding="utf-8")
+        result = self.check(with_metadata=True, arch="aarch64")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("installed [Application] runtime", result.stderr)
+
+    def test_the_arch_is_a_plain_name_and_goes_with_the_metadata(self) -> None:
+        for arch in ("", "x86_64/../aarch64", "X86_64", "x86_64 "):
+            with self.subTest(arch=arch):
+                with self.assertRaises(SandboxError) as raised:
+                    check_metadata(INSTALLED, arch)
+                self.assertIn("invalid Flatpak arch", str(raised.exception))
+        missing = subprocess.run([sys.executable, "-I", str(self.root / VERIFIER), "--manifest", str(self.manifest), "--metadata", str(self.metadata)],
+                                 cwd=self.root.parent, capture_output=True, text=True, timeout=10, check=False)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertIn("--metadata and --arch go together", missing.stderr)
 
     def test_installed_context_grants_must_match_exactly(self) -> None:
         original = self.metadata.read_text(encoding="utf-8")
@@ -172,8 +216,10 @@ class FlatpakSandboxPermissionsTest(unittest.TestCase):
             ("shared=network;", "shared=", "shared"),
             ("sockets=pulseaudio;wayland;", "sockets=pulseaudio;wayland;x11;", "sockets"),
             ("sockets=pulseaudio;wayland;", "sockets=pulseaudio;", "sockets"),
-            ("devices=input;dri;", "devices=all;", "devices"),
-            ("devices=input;dri;", "devices=input;dri;input;", "duplicate entries"),
+            ("devices=dri;input;", "devices=all;", "devices"),
+            ("devices=dri;input;", "devices=all;dri;input;", "devices"),
+            ("devices=dri;input;", "devices=all;if:all:!has-input-device;dri;input;", "devices"),
+            ("devices=dri;input;", "devices=dri;input;input;", "duplicate entries"),
         ):
             with self.subTest(new=new):
                 self.metadata.write_text(original.replace(old, new), encoding="utf-8")
@@ -193,9 +239,11 @@ class FlatpakSandboxPermissionsTest(unittest.TestCase):
     def test_installed_bus_policy_expansion_or_missing_grant_fails(self) -> None:
         original = self.metadata.read_text(encoding="utf-8")
         for old, new, error in (
-            ("org.freedesktop.portal.Desktop=talk", "org.freedesktop.portal.Desktop=own", "[Session Bus Policy]"),
-            ("org.freedesktop.portal.Desktop=talk", "", "[Session Bus Policy]"),
-            ("org.freedesktop.ScreenSaver=talk", "org.freedesktop.ScreenSaver=talk\norg.kde.kwalletd6=talk", "[Session Bus Policy]"),
+            ("org.kde.JobViewServer=talk", "org.kde.JobViewServer=own", "[Session Bus Policy]"),
+            ("org.kde.JobViewServer=talk", "", "[Session Bus Policy]"),
+            ("org.kde.JobViewServer=talk", "org.kde.JobViewServer=talk\norg.kde.kwalletd6=talk", "[Session Bus Policy]"),
+            ("org.kde.JobViewServer=talk", "org.kde.JobViewServer=talk\norg.freedesktop.portal.Desktop=talk", "[Session Bus Policy]"),
+            ("org.kde.JobViewServer=talk", "org.kde.JobViewServer=talk\norg.freedesktop.ScreenSaver=talk", "[Session Bus Policy]"),
             ("[Session Bus Policy]\n", "[System Bus Policy]\norg.freedesktop.NetworkManager=talk\n\n[Session Bus Policy]\n", "[System Bus Policy]"),
             ("[Session Bus Policy]\n", "[System Bus Policy]\norg.freedesktop.*=talk\n\n[Session Bus Policy]\n", "[System Bus Policy]"),
         ):
@@ -207,9 +255,9 @@ class FlatpakSandboxPermissionsTest(unittest.TestCase):
         self.replace("  - --share=network", "  - --share=network\n  - --talk-name=org.kde.kwalletd6")
         self.reject("unapproved finish-args")
         self.assertNotIn("kwalletd6", (SOURCE / MANIFEST).read_text(encoding="utf-8"))
-        self.metadata.write_text(INSTALLED.replace("org.freedesktop.ScreenSaver=talk\n", "org.freedesktop.ScreenSaver=talk\norg.kde.kwalletd6=talk\n"), encoding="utf-8")
+        self.metadata.write_text(INSTALLED.replace("org.kde.JobViewServer=talk\n", "org.kde.JobViewServer=talk\norg.kde.kwalletd6=talk\n"), encoding="utf-8")
         with self.assertRaises(SandboxError) as raised:
-            check_metadata(self.metadata.read_text(encoding="utf-8"))
+            check_metadata(self.metadata.read_text(encoding="utf-8"), "x86_64")
         self.assertIn("[Session Bus Policy]", str(raised.exception))
 
     def test_keychain_backend_pin_is_required_and_exact(self) -> None:
@@ -258,12 +306,11 @@ class FlatpakSandboxPermissionsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("No such file", result.stderr)
 
-    def test_release_checks_the_generated_flathub_manifest_before_build_and_upload(self) -> None:
+    def test_the_release_checks_the_permissions_of_its_bundle_in_the_smoke_test(self) -> None:
         release = (SOURCE / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        command = "python3 -I build/release/verify_flatpak_permissions.py"
-        self.assertEqual(release.count(command), 1)
-        self.assertLess(release.index(command), release.index("  build-flatpak:"))
-        self.assertLess(release.index("Verify generated Flathub permissions"), release.index("          name: flathub-manifest"))
+        # The checked-in manifest is verified by the preflight of the CI run that ci-gate waits for
+        self.assertNotIn("verify_flatpak_permissions.py", release)
+        self.assertLess(release.index("build/flatpak/build-flatpak.sh"), release.index("build/flatpak/test-flatpak.sh"))
 
     def test_smoke_checks_installed_metadata_before_launch_and_mounts_read_only(self) -> None:
         smoke = (SOURCE / "build/flatpak/test-flatpak.sh").read_text(encoding="utf-8")
@@ -274,6 +321,7 @@ class FlatpakSandboxPermissionsTest(unittest.TestCase):
         command = 'flatpak info --system --show-metadata "$id"'
         self.assertIn(command, smoke)
         self.assertIn('python3 -I /verify-permissions.py --manifest /manifest.yml', smoke)
+        self.assertIn('--metadata "$HOME/bundle-metadata" --arch "$arch"', smoke)
         self.assertLess(smoke.index(command), smoke.index("flatpak run --env=QT_QPA_PLATFORM=offscreen"))
         self.assertEqual(smoke.count('HOME=$(mktemp -d)'), 1)
 

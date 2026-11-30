@@ -938,11 +938,15 @@ void ConnectionController::preparePlaybackDisconnect()
         wait.exec(QEventLoop::ExcludeUserInputEvents);
 }
 
-void ConnectionController::leaveSession()
+void ConnectionController::leaveSession(bool revoke)
 {
     preparePlaybackDisconnect();
     clearQuickConnect();
-    m_client.forgetSession();
+    // After the drain above: the playback reports still need the token
+    if (revoke)
+        m_client.logout();
+    else
+        m_client.forgetSession();
     // The draft and the libraries of the preferences belong to the session that ended (the model also clears on credentialsCleared, which a session without a token does not emit)
     m_userConfiguration.clear();
     resetHomeProjection();
@@ -994,7 +998,7 @@ void ConnectionController::removeUser(const QString &userId)
         return;
     }
     if (signedIn)
-        leaveSession();
+        leaveSession(true);
     // Once the session is left: the player keeps its place on leaving, and that has to go too
     Q_EMIT storedUserForgotten(serverId, userId);
     landAfterSessionEnded();
@@ -1015,7 +1019,7 @@ void ConnectionController::signOutUser(const QString &userId)
         Q_EMIT storedUserForgotten(serverId, userId);
         return;
     }
-    leaveSession();
+    leaveSession(true);
     // Once the session is left: the player keeps its place on leaving, and that has to go too
     Q_EMIT storedUserForgotten(serverId, userId);
     landAfterSessionEnded();

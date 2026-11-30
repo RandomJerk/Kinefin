@@ -576,7 +576,13 @@ void JellyfinSocketClient::onTextMessage(quint64 generation, const QString &text
         }
         if (startIndex >= itemIds.size())
             startIndex = -1;
-        Q_EMIT playRequested(RemotePlayRequest{command, itemIds, ticks, int(startIndex)});
+        // An optional hint: a value that is not a valid id leaves the frame running without a version
+        const QJsonValue sourceValue = data.value(QStringLiteral("MediaSourceId"));
+        QString mediaSourceId;
+        if (sourceValue.isString() && isValidJellyfinId(sourceValue.toString()))
+            mediaSourceId = sourceValue.toString();
+        Q_EMIT playRequested(
+            RemotePlayRequest{command, itemIds, ticks, int(startIndex), mediaSourceId});
         return;
     }
     if (type == QLatin1String("Sessions")) {

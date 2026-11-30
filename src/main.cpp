@@ -9,6 +9,7 @@
 #include "app/InputFilter.h"
 #include "app/Logging.h"
 #include "app/ProfileCommands.h"
+#include "integration/DownloadProgress.h"
 #include "integration/GamepadInput.h"
 #include "integration/KRunnerProvider.h"
 #include "integration/LinkRouter.h"
@@ -29,6 +30,8 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -42,6 +45,7 @@
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QSGRendererInterface>
+#include <QStandardPaths>
 #include <QTextStream>
 #include <QTimer>
 #include <QVariant>
@@ -49,6 +53,9 @@
 #include <KDBusService>
 #include <KLocalizedQmlContext>
 #include <KLocalizedString>
+#include <KNotification>
+#include <KSandbox>
+#include <KUiServerV2JobTracker>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -577,8 +584,78 @@ int main(int argc, char *argv[])
     Kinefin::MprisArtwork mprisArtwork(mpris, player, imageOrigin,
                                        Kinefin::profileCacheDirectory(profileId)
                                            + QStringLiteral("/mpris"));
-    Kinefin::ScreenSaverInhibitor screenSaverInhibitor(player, QDBusConnection::sessionBus());
-    Kinefin::SuspendInhibitor suspendInhibitor(player, QDBusConnection::sessionBus());
+    // The Flatpak keeps the screen on through the Inhibit portal, which needs no D-Bus grant; a native build talks to org.freedesktop.ScreenSaver, which also works on a desktop without that portal
+    const bool sandboxed = KSandbox::isFlatpak();
+    std::optional<Kinefin::ScreenSaverInhibitor> screenSaverInhibitor;
+    if (!sandboxed)
+        screenSaverInhibitor.emplace(player, QDBusConnection::sessionBus());
+    Kinefin::SuspendInhibitor suspendInhibitor(player, QDBusConnection::sessionBus(),
+                                               sandboxed
+                                                   ? Kinefin::SuspendInhibitor::Scope::CastAndScreen
+                                                   : Kinefin::SuspendInhibitor::Scope::Cast);
+    // The download queue in Plasma's notifications and on the task manager entry, and a summary when a run ends
+    KUiServerV2JobTracker jobTracker;
+    Kinefin::DownloadProgress downloadProgress(*connection.downloads()->manager(), jobTracker);
+    downloadProgress.setEnabled(
+        settings.value(QStringLiteral("downloads"), QStringLiteral("desktopNotifications"))
+            .toBool());
+    QObject::connect(&settings, &Kinefin::ClientSettings::valueChanged, &downloadProgress,
+                     [&settings, &downloadProgress](const QString &section, const QString &key) {
+                         if (section == QLatin1String("downloads")
+                             && key == QLatin1String("desktopNotifications"))
+                             downloadProgress.setEnabled(settings.value(section, key).toBool());
+                     });
+    // KNotification reads its events from the notifyrc named after the application; a run from the build tree has none, and KNotification would only log that and drop the notification
+    const QString notifyrc =
+        QStringLiteral("knotifications6/%1.notifyrc").arg(QCoreApplication::applicationName());
+    const bool notifyrcInstalled =
+        !QStandardPaths::locate(QStandardPaths::GenericDataLocation, notifyrc).isEmpty();
+    // The HIG wants no desktop notification while the window is in front: the window shows the summary itself then
+    QObject::connect(
+        &downloadProgress, &Kinefin::DownloadProgress::runFinished, &app,
+        [&window, &raiseWindow, &withActivationToken,
+         notifyrcInstalled](int, int failed, const QString &title, const QString &text) {
+            if (!window)
+                return;
+            if (window->isActive() || !notifyrcInstalled) {
+                QMetaObject::invokeMethod(window, "showDownloadsSummary", Q_ARG(QVariant, title),
+                                          Q_ARG(QVariant, text));
+                return;
+            }
+            // A failure stays until it is seen; the window coming to the front closes either one
+            KNotification::NotificationFlags flags = KNotification::CloseWhenWindowActivated;
+            QString event = QStringLiteral("downloadsFinished");
+            if (failed > 0) {
+                flags |= KNotification::Persistent;
+                event = QStringLiteral("downloadsFailed");
+            }
+            auto *notification = new KNotification(event, flags);
+            notification->setTitle(title);
+            notification->setText(text);
+            notification->setUrgency(KNotification::NormalUrgency);
+            notification->setWindow(window);
+            const auto showDownloads = [notification, &window, &raiseWindow, &withActivationToken] {
+                withActivationToken(notification->xdgActivationToken(), [&window, &raiseWindow] {
+                    raiseWindow();
+                    if (window)
+                        QMetaObject::invokeMethod(window, "openDownloads");
+                });
+            };
+            QObject::connect(notification->addDefaultAction(i18n("Show Downloads")),
+                             &KNotificationAction::activated, notification, showDownloads);
+            QObject::connect(notification->addAction(i18n("Show Downloads")),
+                             &KNotificationAction::activated, notification, showDownloads);
+            notification->sendEvent();
+        });
+    // An open job must end while the event loop runs: a view whose owner leaves the bus unfinished becomes Plasma's own persistent failure, "Application closed unexpectedly". The window closing (after the question about unsaved preferences) ends it, and one blocking call on the same connection pushes its asynchronous end out first
+    const auto endDownloadRun = [&downloadProgress] {
+        if (!downloadProgress.endForQuit())
+            return;
+        if (const QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface())
+            static_cast<void>(bus->isServiceRegistered(QStringLiteral("org.kde.JobViewServer")));
+    };
+    QObject::connect(&app, &QGuiApplication::lastWindowClosed, &downloadProgress, endDownloadRun);
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &downloadProgress, endDownloadRun);
     // Navigation keys from a remote reach the window like a keyboard's; no socket is a warning, never a failure
     remoteInput.setWindow(window);
     remoteInput.listen();

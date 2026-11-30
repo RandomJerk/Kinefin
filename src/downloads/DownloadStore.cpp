@@ -83,6 +83,7 @@ void normalise(DownloadRecord *record)
     record->itemId = record->itemId.toLower();
     record->seriesId = record->seriesId.toLower();
     record->seasonId = record->seasonId.toLower();
+    record->mediaSourceId = record->mediaSourceId.toLower();
     record->state = record->state.toLower();
     record->error = record->error.toLower();
 }
@@ -97,6 +98,8 @@ bool validRecord(const DownloadRecord &record)
     if (!record.seasonId.isEmpty() && !isValidJellyfinId(record.seasonId))
         return false;
     if (!record.ruleId.isEmpty() && !isValidJellyfinId(record.ruleId))
+        return false;
+    if (!record.mediaSourceId.isEmpty() && !isValidJellyfinId(record.mediaSourceId))
         return false;
     if (!validText(record.name, DownloadRecord::MaxName)
         || !validText(record.seriesName, DownloadRecord::MaxName, true)
@@ -214,6 +217,11 @@ std::optional<DownloadRecord> readRecord(const QJsonObject &object)
     const QJsonValue primaryTag = object.value(QLatin1String("primaryTag"));
     if (primaryTag.isString())
         record.primaryTag = primaryTag.toString();
+    // An index written before versions could be picked has no key: the item's own file
+    if (object.contains(QLatin1String("mediaSourceId"))
+        && (!readString(object, QLatin1String("mediaSourceId"), &record.mediaSourceId)
+            || !isValidJellyfinId(record.mediaSourceId)))
+        return std::nullopt;
     normalise(&record);
     if (!validRecord(record))
         return std::nullopt;
@@ -222,7 +230,7 @@ std::optional<DownloadRecord> readRecord(const QJsonObject &object)
 
 QJsonObject recordObject(const DownloadRecord &record)
 {
-    return QJsonObject{{QStringLiteral("serverId"), record.serverId},
+    QJsonObject object{{QStringLiteral("serverId"), record.serverId},
                        {QStringLiteral("userId"), record.userId},
                        {QStringLiteral("itemId"), record.itemId},
                        {QStringLiteral("name"), record.name},
@@ -248,6 +256,9 @@ QJsonObject recordObject(const DownloadRecord &record)
                        {QStringLiteral("updatedAt"), record.updatedAt},
                        {QStringLiteral("ruleId"), record.ruleId},
                        {QStringLiteral("wanted"), record.wanted}};
+    if (!record.mediaSourceId.isEmpty())
+        object.insert(QStringLiteral("mediaSourceId"), record.mediaSourceId);
+    return object;
 }
 
 qint64 recordBytes(const DownloadRecord &record)
@@ -311,6 +322,14 @@ QString DownloadStore::rootDirectory() const
 QList<DownloadRecord> DownloadStore::records() const
 {
     return m_records;
+}
+
+QStringList DownloadStore::errorTokens()
+{
+    QStringList tokens;
+    for (const QLatin1String &token : kErrors)
+        tokens.append(QString(token));
+    return tokens;
 }
 
 std::optional<DownloadRecord> DownloadStore::find(const QString &serverId, const QString &userId,

@@ -28,7 +28,6 @@ GH_TOKEN_JOBS = ("ci-gate", "prepare-flatpak", "sign-flatpak", "verify", "publis
 # The jobs that run a release script or the Flatpak build: each takes the Flatpak branch of the run from validate
 BRANCH_JOBS = ("build-flatpak", "prepare-flatpak", "check-flatpak", "sign-flatpak", "finish-flatpak", "check-bundle")
 STABLE = "needs.validate.outputs.branch == 'stable'"
-FLATHUB_CONDITION = "github.event_name == 'push' && steps.check.outputs.branch == 'stable'"
 
 # The jobs and the output each EXPECT_* variable of the scripts comes from: a pin read from the wrong job is a pin that does not pin
 EXPECT_SOURCES = {
@@ -62,7 +61,7 @@ PUBLISH_ENV = {"GH_TOKEN", "RELEASE_TAG", "RELEASE_COMMIT", "RELEASE_IMAGE_DIGES
 
 # What each job uploads and downloads, by artifact name; "id:" is a download by artifact id, whose expression follows
 ARTIFACTS = {
-    "validate": (["flathub-manifest"], []),
+    "validate": ([], []),
     "ci-gate": ([], []),
     "build-flatpak": (["flatpak-commits", "flatpak-refs"], []),
     "prepare-flatpak": (["flatpak-prepared"], ["flatpak-commits"]),
@@ -116,7 +115,6 @@ def matrix_rows(job: str) -> list[dict[str, str]]:
         raise AssertionError("a job without a matrix include list")
     rows = re.split(r"^          - ", block.group(1), flags=re.MULTILINE)[1:]
     return [dict(re.findall(r"^\s*([a-z_-]+): (.*)$", row, flags=re.MULTILINE)) for row in rows]
-
 
 
 def steps_of(job: str) -> list[str]:
@@ -630,16 +628,6 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         for name in BRANCH_JOBS:
             for step in steps_of(self.jobs[name]):
                 self.assertNotIn("KINEFIN_FLATPAK_BRANCH", env_of(step), name)
-
-    def test_the_flathub_steps_run_only_for_a_release(self) -> None:
-        validate = self.jobs["validate"]
-        for name in ("Prepare commit-pinned Flathub manifest", "Verify generated Flathub sources", "Verify generated Flathub permissions"):
-            with self.subTest(step=name):
-                self.assertEqual(condition_of(step_named(validate, name)), FLATHUB_CONDITION)
-        manifest = [step for step in steps_of(validate) if with_of(step).get("name") == "flathub-manifest"]
-        self.assertEqual([condition_of(step) for step in manifest], [FLATHUB_CONDITION])
-        # The tag checks and the version of the sources run for every kind of run
-        self.assertEqual(condition_of(step_named(validate, "Check tag, CMake, AppStream and main ancestry")), "github.event_name == 'push'")
 
     def test_a_candidate_is_built_on_an_empty_folder_and_never_reads_gh_pages(self) -> None:
         fetch = run_of(step_named(self.jobs["build-flatpak"], "Fetch the published repository"))

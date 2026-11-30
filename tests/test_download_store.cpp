@@ -175,6 +175,97 @@ class TestDownloadStore : public QObject {
         QVERIFY(!written.at(0).toObject().contains(QStringLiteral("meteredOverride")));
     }
 
+    // The version picked on the details page is kept in the index, in lower case, and refused when it is not a plain id
+    void keepsThePickedVersion()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("index.json"));
+        DownloadRecord picked = record(1);
+        picked.mediaSourceId = hex(0xabcdef).toUpper();
+        DownloadStore store;
+        store.setStoragePath(path);
+        QVERIFY(store.upsert(picked));
+        DownloadRecord bad = record(2);
+        bad.mediaSourceId = QStringLiteral("a/../b");
+        QVERIFY(!store.upsert(bad));
+        store.flush();
+
+        const QJsonArray written = fileObject(path).value(QStringLiteral("records")).toArray();
+        QCOMPARE(written.size(), 1);
+        QCOMPARE(written.at(0).toObject().value(QStringLiteral("mediaSourceId")).toString(),
+                 hex(0xabcdef));
+
+        DownloadStore reloaded;
+        reloaded.setStoragePath(path);
+        const std::optional<DownloadRecord> found = reloaded.find(kServer, kUser, hex(1));
+        QVERIFY(found);
+        QCOMPARE(found->mediaSourceId, hex(0xabcdef));
+    }
+
+    // A record without a pick writes no key, so an index of records that have none serializes as it did before versions; an index without the key loads with it empty
+    void aRecordWithoutAPickWritesNoKeyAndLoadsEmpty()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("index.json"));
+        DownloadStore store;
+        store.setStoragePath(path);
+        QVERIFY(store.upsert(record(1)));
+        store.flush();
+
+        const QJsonArray written = fileObject(path).value(QStringLiteral("records")).toArray();
+        QCOMPARE(written.size(), 1);
+        QVERIFY(!written.at(0).toObject().contains(QStringLiteral("mediaSourceId")));
+
+        DownloadStore reloaded;
+        reloaded.setStoragePath(path);
+        const std::optional<DownloadRecord> found = reloaded.find(kServer, kUser, hex(1));
+        QVERIFY(found);
+        QVERIFY(found->mediaSourceId.isEmpty());
+        QVERIFY(!QFile::exists(path + QStringLiteral(".broken")));
+    }
+
+    void dropsARecordWithAnInvalidPickedVersion_data()
+    {
+        QTest::addColumn<QJsonValue>("value");
+        QTest::newRow("path") << QJsonValue(QStringLiteral("a/../b"));
+        QTest::newRow("space") << QJsonValue(QStringLiteral("a b"));
+        QTest::newRow("too long") << QJsonValue(QString(65, QLatin1Char('a')));
+        QTest::newRow("empty") << QJsonValue(QString());
+        QTest::newRow("number") << QJsonValue(7);
+        QTest::newRow("null") << QJsonValue(QJsonValue::Null);
+    }
+
+    // A present pick that is not a plain id drops its record alone, like any other invalid field
+    void dropsARecordWithAnInvalidPickedVersion()
+    {
+        QFETCH(QJsonValue, value);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("index.json"));
+        DownloadStore store;
+        store.setStoragePath(path);
+        QVERIFY(store.upsert(record(1)));
+        QVERIFY(store.upsert(record(2)));
+        store.flush();
+
+        QJsonObject root = fileObject(path);
+        QJsonArray records = root.value(QStringLiteral("records")).toArray();
+        QCOMPARE(records.size(), 2);
+        QJsonObject damaged = records.at(0).toObject();
+        damaged.insert(QStringLiteral("mediaSourceId"), value);
+        records.replace(0, damaged);
+        root.insert(QStringLiteral("records"), records);
+        QVERIFY(writeObject(path, root));
+
+        DownloadStore reloaded;
+        reloaded.setStoragePath(path);
+        QCOMPARE(reloaded.records().size(), 1);
+        QCOMPARE(reloaded.records().constFirst().itemId, hex(2));
+        QVERIFY(!QFile::exists(path + QStringLiteral(".broken")));
+    }
+
     void keepsLaterVersionAside()
     {
         QTemporaryDir dir;

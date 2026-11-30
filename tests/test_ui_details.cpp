@@ -3,6 +3,55 @@
 // UI tests of the details pages (item, series, season, episode, collection and person) and of their edit dialogs
 #include "UiHarness.h"
 
+namespace {
+// The second source of the `movie_item_versions` fixture; the first one's id is the item's
+const QString kTheatricalSourceId = QStringLiteral("a1b2c3d4e5f60718293a4b5c6d7e8f90");
+
+// The details page of the fixture movie with two versions (`serve` false leaves the server's item as the test set it), with `player` as the window's player
+QQuickItem *openVersionsPage(Ui &ui, QObject &player, bool serve = true)
+{
+    if (serve)
+        ui.serveMovie(QStringLiteral("movie_item_versions"));
+    if (!ui.load())
+        return nullptr;
+    QObject *root = ui.engine.rootObjects().constFirst();
+    if (!root->setProperty("player", QVariant::fromValue<QObject *>(&player)) || !ui.signIn())
+        return nullptr;
+    return openDetails(ui, kMovieId);
+}
+
+// The user's pick of the version entry `index` (0 is Default)
+bool pickVersion(QQuickItem *page, int index)
+{
+    QQuickItem *box = Ui::itemIn(page, QStringLiteral("versionSelector"));
+    return box && QMetaObject::invokeMethod(box, "activated", Q_ARG(int, index));
+}
+
+// The rows of a ChoiceBox
+QStringList choiceTexts(QQuickItem *box)
+{
+    QStringList texts;
+    for (int i = 0; i < box->property("count").toInt(); ++i) {
+        QString text;
+        QMetaObject::invokeMethod(box, "textAt", Q_RETURN_ARG(QString, text), Q_ARG(int, i));
+        texts << text;
+    }
+    return texts;
+}
+
+// The captions of the badges under the hero's title, in order
+QStringList badgeCaptions(QQuickItem *page)
+{
+    QStringList captions;
+    for (QQuickItem *item : allItems(Ui::itemIn(page, QStringLiteral("detailsBadges")))) {
+        const QVariant caption = item->property("caption");
+        if (caption.metaType().id() == QMetaType::QString)
+            captions << caption.toString();
+    }
+    return captions;
+}
+} // namespace
+
 class TestUiDetails : public UiTestCase {
     Q_OBJECT
 
@@ -1348,6 +1397,9 @@ class TestUiDetails : public UiTestCase {
         QCOMPARE(stub.streamCalls.constLast().id,
                  QStringLiteral("b1b2c3d4e5f64788990a1b2c3d4e5f60"));
         QCOMPARE(stub.streamCalls.constLast().resumeTicks, qint64(0));
+        // The episodes are played alone: no version goes with them
+        QVERIFY(stub.streamCalls.constFirst().sourceId.isEmpty());
+        QVERIFY(stub.streamCalls.constLast().sourceId.isEmpty());
     }
 
     // An episode the server only knows of (missing, or unaired when it premieres later) is a row with its mark that does not open: there is no page of it to play from
@@ -2013,7 +2065,11 @@ class TestUiDetails : public UiTestCase {
         QObject *edit = page->findChild<QObject *>(QStringLiteral("editMetadataAction"));
         QVERIFY(edit);
         QTRY_VERIFY(edit->property("visible").toBool());
-        // The write path itself, before the dialog
+        // The write path itself, before the dialog. The server copies every field of the posted item, so the client reads the item first: here with a field the dialog does not show
+        QJsonObject stored = QJsonDocument::fromJson(ui.server.itemsById.value(kMovieId)).object();
+        stored.insert(QStringLiteral("OriginalTitle"), QStringLiteral("Arktur"));
+        ui.server.editableItems.insert(kMovieId,
+                                       QJsonDocument(stored).toJson(QJsonDocument::Compact));
         QSignalSpy updated(&ui.controller, &ConnectionController::itemUpdated);
         QVERIFY(ui.controller.updateItem(
             kMovieId, QVariantMap{{QStringLiteral("Name"), QStringLiteral("Probe")}}));
@@ -2053,6 +2109,13 @@ class TestUiDetails : public UiTestCase {
         const QByteArray body = ui.server.itemUpdates.constLast();
         QVERIFY(body.contains("\"Name\":\"Arcturus Restored\""));
         QVERIFY(body.contains("\"ProductionYear\":2013"));
+        // The fields left alone go back as the server sent them, and the cast is left out
+        const QJsonObject posted = QJsonDocument::fromJson(body).object();
+        QCOMPARE(posted.value(QStringLiteral("OriginalTitle")).toString(),
+                 QStringLiteral("Arktur"));
+        QCOMPARE(posted.value(QStringLiteral("CriticRating")),
+                 stored.value(QStringLiteral("CriticRating")));
+        QVERIFY(!posted.contains(QStringLiteral("People")));
         // The dialog stays open until the server answers, then closes
         QTRY_VERIFY(!dialog->property("opened").toBool());
         // A refusal keeps it open with the typed text
@@ -2167,6 +2230,59 @@ class TestUiDetails : public UiTestCase {
         QTRY_VERIFY(!warning->isVisible());
         language->setProperty("text", QString());
         QVERIFY(dialog->property("languageValid").toBool());
+    }
+
+    // Upload and delete act on the item's own file, so the dialog lists that version's subtitles even when another version comes first
+    void theEditSubtitlesDialogListsTheItemsOwnVersion()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie(QStringLiteral("movie_item_versions"));
+        QJsonObject movie = QJsonDocument::fromJson(ui.server.itemsById.value(kMovieId)).object();
+        const QJsonArray sources = movie.value(QStringLiteral("MediaSources")).toArray();
+        // The item's own file second, its English subtitle external so it can be deleted
+        QJsonObject own = sources.at(0).toObject();
+        QJsonArray streams = own.value(QStringLiteral("MediaStreams")).toArray();
+        for (qsizetype i = 0; i < streams.size(); ++i) {
+            QJsonObject stream = streams.at(i).toObject();
+            if (stream.value(QStringLiteral("Index")).toInt() != 5)
+                continue;
+            stream.insert(QStringLiteral("IsExternal"), true);
+            streams.replace(i, stream);
+        }
+        own.insert(QStringLiteral("MediaStreams"), streams);
+        movie.insert(QStringLiteral("MediaSources"), QJsonArray{sources.at(1), own});
+        ui.server.itemsById.insert(kMovieId, QJsonDocument(movie).toJson(QJsonDocument::Compact));
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        QObject *edit = page->findChild<QObject *>(QStringLiteral("editSubtitlesAction"));
+        QVERIFY(edit);
+        QTRY_VERIFY(edit->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(edit, "trigger"));
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = ui.item(QStringLiteral("subtitleRow_0"))) != nullptr);
+        QStringList texts;
+        for (QQuickItem *label : allItems(row)) {
+            if (label->inherits("QQuickText"))
+                texts << label->property("text").toString();
+        }
+        QVERIFY2(texts.contains(QStringLiteral("Italian SRT")), qPrintable(texts.join(u'|')));
+        // The delete of the own file's external track names the item and that track
+        QQuickItem *trackDelete = ui.item(QStringLiteral("subtitleDelete_5"));
+        QVERIFY(trackDelete);
+        QTRY_VERIFY(trackDelete->isVisible());
+        QVERIFY(!ui.item(QStringLiteral("subtitleDelete_3")));
+        ui.clickCenter(trackDelete);
+        QObject *deleteDialog = ui.popup(QStringLiteral("deleteSubtitleDialog"));
+        QObject *confirmDelete = ui.popup(QStringLiteral("confirmDeleteSubtitle"));
+        QVERIFY(deleteDialog && confirmDelete);
+        QTRY_VERIFY(deleteDialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(confirmDelete, "trigger"));
+        QTRY_VERIFY(!ui.server.subtitleDeletes.isEmpty());
+        const QByteArray route = ui.server.subtitleDeletes.constLast();
+        QVERIFY2(route.contains(QByteArray(kMovieId.toLatin1() + "/Subtitles/5")),
+                 route.constData());
     }
 
     void theDetailsPageIdentifiesAMovie()
@@ -3165,6 +3281,583 @@ class TestUiDetails : public UiTestCase {
         QVERIFY(checked);
         QVERIFY(popup->property("width").toReal() > audio->width());
         QVERIFY(popup->property("width").toReal() <= page->width());
+    }
+
+    void theVersionSelectorListsDefaultThenEachVersionWithItsFacts()
+    {
+        QuickPlayStub stub;
+        Ui ui(m_home->path());
+        QQuickItem *page = openVersionsPage(ui, stub);
+        QVERIFY(page);
+        QQuickItem *versions = Ui::itemIn(page, QStringLiteral("versionSelector"));
+        QQuickItem *audio = Ui::itemIn(page, QStringLiteral("audioSelector"));
+        QVERIFY(versions && audio);
+        QVERIFY(isChoiceBox(versions));
+        QTRY_VERIFY(versions->isVisible() && audio->isVisible());
+        QVERIFY(page->property("severalVersions").toBool());
+        QCOMPARE(accessibleNameOf(versions), QStringLiteral("Version to play"));
+        QVERIFY(versions->isEnabled());
+        // Default stands for the server's first version, then each version with its name and its resolution, size and container
+        const QString cutSize = QLocale().formattedDataSize(62'500'000'000, 1);
+        const QString theatricalSize = QLocale().formattedDataSize(10'148'168'896, 1);
+        QCOMPARE(
+            choiceTexts(versions),
+            (QStringList{QStringLiteral("Default"),
+                         QStringLiteral("Director's Cut (4K, %1, MKV)").arg(cutSize),
+                         QStringLiteral("Theatrical Cut (1080p, %1, MP4)").arg(theatricalSize)}));
+        QCOMPARE(versions->property("currentIndex").toInt(), 0);
+        // The version comes first: before the audio box on the same line, or on a line above it
+        const QPointF versionAt = versions->mapToScene(QPointF(0, 0));
+        const QPointF audioAt = audio->mapToScene(QPointF(0, 0));
+        QVERIFY(versionAt.y() < audioAt.y() - 1
+                || (qAbs(versionAt.y() - audioAt.y()) <= 1 && versionAt.x() < audioAt.x()));
+        // The popup rows are plain text, named like the entries
+        QObject *popup = versions->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+        QTRY_VERIFY(ui.item(QStringLiteral("versionChoice_2")) != nullptr);
+        QTRY_VERIFY(popup->property("width").toReal() >= versions->width());
+    }
+
+    void aVersionWithoutANameShowsItsFactsOrItsNumber()
+    {
+        QuickPlayStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie(QStringLiteral("movie_item_versions"));
+        QJsonObject movie = QJsonDocument::fromJson(ui.server.itemsById.value(kMovieId)).object();
+        QJsonArray sources = movie.value(QStringLiteral("MediaSources")).toArray();
+        QJsonObject unnamed = sources.at(0).toObject();
+        unnamed.remove(QStringLiteral("Name"));
+        sources.replace(0, unnamed);
+        // A source that tells nothing: no name, size, container or video
+        sources.replace(1, QJsonObject{{QStringLiteral("Id"), kTheatricalSourceId}});
+        movie.insert(QStringLiteral("MediaSources"), sources);
+        ui.server.itemsById.insert(kMovieId, QJsonDocument(movie).toJson(QJsonDocument::Compact));
+        QQuickItem *page = openVersionsPage(ui, stub, false);
+        QVERIFY(page);
+        QQuickItem *versions = Ui::itemIn(page, QStringLiteral("versionSelector"));
+        QVERIFY(versions);
+        QTRY_VERIFY(versions->isVisible());
+        QCOMPARE(
+            choiceTexts(versions),
+            (QStringList{
+                QStringLiteral("Default"),
+                QStringLiteral("4K, %1, MKV").arg(QLocale().formattedDataSize(62'500'000'000, 1)),
+                QStringLiteral("Version 2")}));
+    }
+
+    // One version is the usual item: no selector, and Play sends what it always sent
+    void anItemWithOneVersionHasNoVersionSelector()
+    {
+        QuickPlayStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QObject *root = ui.engine.rootObjects().constFirst();
+        QVERIFY(root->setProperty("player", QVariant::fromValue<QObject *>(&stub)));
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        QQuickItem *audio = Ui::itemIn(page, QStringLiteral("audioSelector"));
+        QVERIFY(audio);
+        QTRY_VERIFY(audio->isVisible());
+        QVERIFY(!page->property("severalVersions").toBool());
+        const QQuickItem *versions = Ui::itemIn(page, QStringLiteral("versionSelector"));
+        QVERIFY(!versions || !versions->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(audio, "activated", Q_ARG(int, 1)));
+        QTRY_COMPARE(page->property("audioStreamIndex").toInt(), 1);
+        QVERIFY(page->property("playSourceId").toString().isEmpty());
+        QObject *play = page->findChild<QObject *>(QStringLiteral("playAction"));
+        QVERIFY(play);
+        QTRY_VERIFY(play->property("enabled").toBool());
+        QCOMPARE(play->property("text").toString(), QStringLiteral("Resume"));
+        QVERIFY(QMetaObject::invokeMethod(play, "trigger"));
+        QTRY_COMPARE(stub.streamCalls.size(), 1);
+        QCOMPARE(stub.streamCalls.constLast().id, kMovieId);
+        QCOMPARE(stub.streamCalls.constLast().resumeTicks, qint64(2'340'000'000));
+        QCOMPARE(stub.streamCalls.constLast().audio, 1);
+        QVERIFY(stub.streamCalls.constLast().sourceId.isEmpty());
+    }
+
+    void pickingAVersionShowsItsTracksAndItsBadges()
+    {
+        QuickPlayStub stub;
+        Ui ui(m_home->path());
+        QQuickItem *page = openVersionsPage(ui, stub);
+        QVERIFY(page);
+        QQuickItem *versions = Ui::itemIn(page, QStringLiteral("versionSelector"));
+        QQuickItem *audio = Ui::itemIn(page, QStringLiteral("audioSelector"));
+        QQuickItem *subtitles = Ui::itemIn(page, QStringLiteral("subtitleSelector"));
+        QVERIFY(versions && audio && subtitles);
+        QTRY_VERIFY(versions->isVisible() && audio->isVisible() && subtitles->isVisible());
+        // Default is the server's first version: its tracks, its badges
+        QCOMPARE(audio->property("count").toInt(), 3);
+        QVERIFY(choiceTexts(audio).join(QLatin1Char('|')).contains(QStringLiteral("Italian AC3")));
+        QCOMPARE(subtitles->property("count").toInt(), 4);
+        QVERIFY(
+            choiceTexts(subtitles).join(QLatin1Char('|')).contains(QStringLiteral("English SRT")));
+        QTRY_COMPARE(
+            badgeCaptions(page),
+            (QStringList{QStringLiteral("4K"), QStringLiteral("HDR10"), QStringLiteral("HEVC"),
+                         QStringLiteral("Dolby Digital Plus 5.1"), QStringLiteral("2 subtitles")}));
+        // The second version has its own tracks and badges, and the box shows the pick
+        QVERIFY(pickVersion(page, 2));
+        QTRY_COMPARE(page->property("selectedSourceId").toString(), kTheatricalSourceId);
+        QTRY_COMPARE(versions->property("currentIndex").toInt(), 2);
+        QTRY_COMPARE(audio->property("count").toInt(), 2);
+        QVERIFY(!choiceTexts(audio).join(QLatin1Char('|')).contains(QStringLiteral("Italian AC3")));
+        QVERIFY(choiceTexts(audio).join(QLatin1Char('|')).contains(QStringLiteral("English AAC")));
+        QTRY_COMPARE(subtitles->property("count").toInt(), 4);
+        QVERIFY(
+            choiceTexts(subtitles).join(QLatin1Char('|')).contains(QStringLiteral("French SRT")));
+        QTRY_COMPARE(badgeCaptions(page),
+                     (QStringList{QStringLiteral("1080p"), QStringLiteral("H.264"),
+                                  QStringLiteral("AAC 2.0"), QStringLiteral("2 subtitles")}));
+        // Default again is the first version again
+        QVERIFY(pickVersion(page, 0));
+        QTRY_VERIFY(page->property("selectedSourceId").toString().isEmpty());
+        QTRY_COMPARE(versions->property("currentIndex").toInt(), 0);
+        QTRY_COMPARE(audio->property("count").toInt(), 3);
+        QTRY_COMPARE(badgeCaptions(page).value(0), QStringLiteral("4K"));
+    }
+
+    void aChosenTrackTheNewVersionDoesNotListGoesBackToTheDefault()
+    {
+        QuickPlayStub stub;
+        Ui ui(m_home->path());
+        QQuickItem *page = openVersionsPage(ui, stub);
+        QVERIFY(page);
+        QQuickItem *audio = Ui::itemIn(page, QStringLiteral("audioSelector"));
+        QQuickItem *subtitles = Ui::itemIn(page, QStringLiteral("subtitleSelector"));
+        QVERIFY(audio && subtitles);
+        QTRY_VERIFY(audio->isVisible() && subtitles->isVisible());
+        // The tracks with the server indexes 1 (audio) and 2 (subtitles) are in both versions: they stay
+        QVERIFY(QMetaObject::invokeMethod(audio, "activated", Q_ARG(int, 1)));
+        QVERIFY(QMetaObject::invokeMethod(subtitles, "activated", Q_ARG(int, 2)));
+        QTRY_COMPARE(page->property("audioStreamIndex").toInt(), 1);
+        QTRY_COMPARE(page->property("subtitleStreamIndex").toInt(), 2);
+        QVERIFY(pickVersion(page, 2));
+        QTRY_COMPARE(page->property("selectedSourceId").toString(), kTheatricalSourceId);
+        QCOMPARE(page->property("audioStreamIndex").toInt(), 1);
+        QCOMPARE(page->property("subtitleStreamIndex").toInt(), 2);
+        // The first version's audio 4 and subtitles 5 are in no other
+        QVERIFY(pickVersion(page, 0));
+        QTRY_VERIFY(page->property("selectedSourceId").toString().isEmpty());
+        QTRY_COMPARE(audio->property("count").toInt(), 3);
+        QVERIFY(QMetaObject::invokeMethod(audio, "activated", Q_ARG(int, 2)));
+        QVERIFY(QMetaObject::invokeMethod(subtitles, "activated", Q_ARG(int, 3)));
+        QTRY_COMPARE(page->property("audioStreamIndex").toInt(), 4);
+        QTRY_COMPARE(page->property("subtitleStreamIndex").toInt(), 5);
+        QVERIFY(pickVersion(page, 2));
+        QTRY_COMPARE(page->property("audioStreamIndex").toInt(), -1);
+        QTRY_COMPARE(page->property("subtitleStreamIndex").toInt(), -2);
+        QTRY_COMPARE(audio->property("currentIndex").toInt(), 0);
+        QTRY_COMPARE(subtitles->property("currentIndex").toInt(), 0);
+    }
+
+    void aReloadThatDropsThePickedVersionGoesBackToDefault()
+    {
+        QuickPlayStub stub;
+        Ui ui(m_home->path());
+        QQuickItem *page = openVersionsPage(ui, stub);
+        QVERIFY(page);
+        QVERIFY(pickVersion(page, 2));
+        QTRY_COMPARE(page->property("selectedSourceId").toString(), kTheatricalSourceId);
+        // The server no longer lists the second version
+        ui.serveMovie();
+        QObject *details = page->property("details").value<QObject *>();
+        QVERIFY(details);
+        QVERIFY(QMetaObject::invokeMethod(details, "reload"));
+        QTRY_VERIFY(page->property("selectedSourceId").toString().isEmpty());
+        QTRY_VERIFY(!page->property("severalVersions").toBool());
+        const QQuickItem *versions = Ui::itemIn(page, QStringLiteral("versionSelector"));
+        QVERIFY(!versions || !versions->isVisible());
+    }
+
+    // Play sends the version it will play: the pick; the first one when a track of its list was chosen; else nothing, for the server's choice. Another version has its own resume point, so it starts over
+    void playSendsTheVersionItPlaysAndAnotherVersionStartsOver()
+    {
+        QuickPlayStub stub;
+        Ui ui(m_home->path());
+        QQuickItem *page = openVersionsPage(ui, stub);
+        QVERIFY(page);
+        QQuickItem *audio = Ui::itemIn(page, QStringLiteral("audioSelector"));
+        QQuickItem *subtitles = Ui::itemIn(page, QStringLiteral("subtitleSelector"));
+        QObject *play = page->findChild<QObject *>(QStringLiteral("playAction"));
+        QObject *restart = page->findChild<QObject *>(QStringLiteral("playFromBeginningAction"));
+        QVERIFY(audio && subtitles && play && restart);
+        QTRY_VERIFY(audio->isVisible() && subtitles->isVisible());
+        QTRY_VERIFY(play->property("enabled").toBool());
+        const auto trigger = [&stub](QObject *action) {
+            const qsizetype before = stub.streamCalls.size();
+            return QMetaObject::invokeMethod(action, "trigger")
+                   && QTest::qWaitFor([&] { return stub.streamCalls.size() == before + 1; });
+        };
+        const qint64 resume = 2'340'000'000;
+
+        // Default with no choice: the server picks the file and its resume point holds
+        QCOMPARE(play->property("text").toString(), QStringLiteral("Resume"));
+        QVERIFY(restart->property("visible").toBool());
+        QVERIFY(trigger(play));
+        QCOMPARE(stub.streamCalls.constLast().id, kMovieId);
+        QCOMPARE(stub.streamCalls.constLast().resumeTicks, resume);
+        QCOMPARE(stub.streamCalls.constLast().audio, -1);
+        QCOMPARE(stub.streamCalls.constLast().subtitle, -2);
+        QVERIFY(stub.streamCalls.constLast().sourceId.isEmpty());
+
+        // Default with a chosen audio track: the tracks are the first version's, so the first version plays
+        QVERIFY(QMetaObject::invokeMethod(audio, "activated", Q_ARG(int, 1)));
+        QTRY_COMPARE(page->property("playSourceId").toString(), kMovieId);
+        QVERIFY(trigger(play));
+        QCOMPARE(stub.streamCalls.constLast().audio, 1);
+        QCOMPARE(stub.streamCalls.constLast().resumeTicks, resume);
+        QCOMPARE(stub.streamCalls.constLast().sourceId, kMovieId);
+        QVERIFY(trigger(restart));
+        QCOMPARE(stub.streamCalls.constLast().resumeTicks, qint64(0));
+        QCOMPARE(stub.streamCalls.constLast().sourceId, kMovieId);
+        // Subtitles Off is a choice as well
+        QVERIFY(QMetaObject::invokeMethod(audio, "activated", Q_ARG(int, 0)));
+        QTRY_VERIFY(page->property("playSourceId").toString().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(subtitles, "activated", Q_ARG(int, 1)));
+        QTRY_COMPARE(page->property("playSourceId").toString(), kMovieId);
+        QVERIFY(trigger(play));
+        QCOMPARE(stub.streamCalls.constLast().subtitle, -1);
+        QCOMPARE(stub.streamCalls.constLast().sourceId, kMovieId);
+        QVERIFY(QMetaObject::invokeMethod(subtitles, "activated", Q_ARG(int, 0)));
+        QTRY_VERIFY(page->property("playSourceId").toString().isEmpty());
+
+        // Another version: Play, from the start, with that version; Play from Beginning would do the same, so it goes
+        QVERIFY(pickVersion(page, 2));
+        QTRY_COMPARE(play->property("text").toString(), QStringLiteral("Play"));
+        QTRY_VERIFY(!restart->property("visible").toBool());
+        QVERIFY(trigger(play));
+        QCOMPARE(stub.streamCalls.constLast().id, kMovieId);
+        QCOMPARE(stub.streamCalls.constLast().resumeTicks, qint64(0));
+        QCOMPARE(stub.streamCalls.constLast().sourceId, kTheatricalSourceId);
+        QTRY_COMPARE(audio->property("count").toInt(), 2);
+        QVERIFY(QMetaObject::invokeMethod(audio, "activated", Q_ARG(int, 1)));
+        QTRY_COMPARE(page->property("audioStreamIndex").toInt(), 1);
+        QVERIFY(trigger(play));
+        QCOMPARE(stub.streamCalls.constLast().audio, 1);
+        QCOMPARE(stub.streamCalls.constLast().sourceId, kTheatricalSourceId);
+        QVERIFY(QMetaObject::invokeMethod(audio, "activated", Q_ARG(int, 0)));
+        QTRY_COMPARE(page->property("audioStreamIndex").toInt(), -1);
+
+        // The first version picked by hand is the usual one, with the explicit id
+        QVERIFY(pickVersion(page, 1));
+        QTRY_COMPARE(play->property("text").toString(), QStringLiteral("Resume"));
+        QTRY_VERIFY(restart->property("visible").toBool());
+        QVERIFY(trigger(play));
+        QCOMPARE(stub.streamCalls.constLast().resumeTicks, resume);
+        QCOMPARE(stub.streamCalls.constLast().sourceId, kMovieId);
+
+        // Back to Default: nothing is sent again
+        QVERIFY(pickVersion(page, 0));
+        QTRY_VERIFY(page->property("playSourceId").toString().isEmpty());
+        QVERIFY(trigger(play));
+        QCOMPARE(stub.streamCalls.constLast().resumeTicks, resume);
+        QVERIFY(stub.streamCalls.constLast().sourceId.isEmpty());
+    }
+
+    void theVersionSelectorIsDisabledWhileFollowingAGroup()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        QQuickItem *page = openVersionsPage(ui, stub);
+        QVERIFY(page);
+        QQuickItem *versions = Ui::itemIn(page, QStringLiteral("versionSelector"));
+        QQuickItem *audio = Ui::itemIn(page, QStringLiteral("audioSelector"));
+        QQuickItem *subtitles = Ui::itemIn(page, QStringLiteral("subtitleSelector"));
+        QVERIFY(versions && audio && subtitles);
+        QTRY_VERIFY(versions->isVisible());
+        QVERIFY(versions->isEnabled() && audio->isEnabled() && subtitles->isEnabled());
+        QVERIFY(syncPlayJoined(ui));
+        QTRY_VERIFY(ui.engine.rootObjects().constFirst()->property("groupRouting").toBool());
+        // The group decides what plays: the version is not the user's to pick, like the tracks
+        QTRY_VERIFY(!versions->isEnabled());
+        QVERIFY(!audio->isEnabled() && !subtitles->isEnabled());
+    }
+
+    void castPassesTheChosenVersionToTheDevice_data()
+    {
+        QTest::addColumn<int>("pick");
+        QTest::addColumn<QString>("call");
+        QTest::newRow("Default") << 0
+                                 << QStringLiteral("playItemOn local %1 2340000000").arg(kMovieId);
+        QTest::newRow("the first version by hand")
+            << 1 << QStringLiteral("playItemOn local %1 2340000000 %1").arg(kMovieId);
+        QTest::newRow("another version, from the start")
+            << 2 << QStringLiteral("playItemOn local %1 0 %2").arg(kMovieId, kTheatricalSourceId);
+    }
+
+    void castPassesTheChosenVersionToTheDevice()
+    {
+        QFETCH(int, pick);
+        QFETCH(QString, call);
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        QQuickItem *page = openVersionsPage(ui, stub);
+        QVERIFY(page);
+        QQuickItem *versions = Ui::itemIn(page, QStringLiteral("versionSelector"));
+        QVERIFY(versions);
+        QTRY_VERIFY(versions->isVisible());
+        if (pick > 0) {
+            QVERIFY(pickVersion(page, pick));
+            QTRY_VERIFY(!page->property("selectedSourceId").toString().isEmpty());
+        }
+        QObject *cast = page->findChild<QObject *>(QStringLiteral("playOnAction"));
+        QVERIFY(cast);
+        QTRY_VERIFY(cast->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(cast, "trigger"));
+        QObject *dialog = ui.popup(QStringLiteral("castDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = ui.item(QStringLiteral("castThisComputer"))) != nullptr
+                    && row->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(row, "clicked"));
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        QVERIFY2(stub.calls.contains(call), qPrintable(stub.calls.join(QLatin1Char('|'))));
+    }
+
+    void castStartsTheItemOnAnotherJellyfinAppWithTheChosenVersionAndTracks()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        QQuickItem *page = openVersionsPage(ui, stub);
+        QVERIFY(page);
+        QQuickItem *audio = Ui::itemIn(page, QStringLiteral("audioSelector"));
+        QVERIFY(audio);
+        QTRY_VERIFY(audio->isVisible());
+        // A track among the first version's: the first version plays, from the resume point
+        QVERIFY(QMetaObject::invokeMethod(audio, "activated", Q_ARG(int, 1)));
+        QTRY_COMPARE(page->property("playSourceId").toString(), kMovieId);
+        QObject *cast = page->findChild<QObject *>(QStringLiteral("playOnAction"));
+        QVERIFY(cast);
+        QTRY_VERIFY(cast->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(cast, "trigger"));
+        QObject *dialog = ui.popup(QStringLiteral("castDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+
+        // The fixture's Kinefin session takes commands and plays video; its browser takes no commands
+        const QString session = QStringLiteral("11111111222233334444555566667777");
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = ui.item(QStringLiteral("castSession_") + session)) != nullptr
+                    && row->isVisible());
+        QVERIFY(!ui.item(QStringLiteral("castSession_88888888999900001111222233334444")));
+        QVERIFY(ui.showsText(QStringLiteral("Jellyfin Apps")));
+        QVERIFY(QMetaObject::invokeMethod(row, "clicked"));
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+
+        // One command with the item, the resume point, the version and the track, the token only in the header
+        QTRY_COMPARE(ui.server.sessionPlayRoutes.size(), 1);
+        const QByteArray route = ui.server.sessionPlayRoutes.constFirst();
+        QVERIFY2(route.contains(QByteArray(QByteArrayLiteral("/Sessions/") + session.toLatin1()
+                                           + QByteArrayLiteral("/Playing?"))),
+                 route.constData());
+        const QUrlQuery wire = FakeJellyfin::capturedListingQuery(route);
+        QCOMPARE(wire.queryItemValue(QStringLiteral("playCommand")), QStringLiteral("PlayNow"));
+        QCOMPARE(wire.queryItemValue(QStringLiteral("itemIds")), kMovieId);
+        QCOMPARE(wire.queryItemValue(QStringLiteral("startPositionTicks")),
+                 QStringLiteral("2340000000"));
+        QCOMPARE(wire.queryItemValue(QStringLiteral("mediaSourceId")), kMovieId);
+        QCOMPARE(wire.queryItemValue(QStringLiteral("audioStreamIndex")), QStringLiteral("1"));
+        QVERIFY(!wire.hasQueryItem(QStringLiteral("subtitleStreamIndex")));
+        QVERIFY(!route.contains(kFixtureToken));
+        QVERIFY(ui.server.sessionPlayAuthorizations.constFirst().contains(kTokenField));
+        // Nothing plays on this computer or on a device
+        for (const QString &call : std::as_const(stub.calls))
+            QVERIFY2(!call.startsWith(QStringLiteral("playItemOn")), qPrintable(call));
+        // The notification offers the Remote Sessions dialog, which controls the app from there
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Playing on Kinefin test")));
+    }
+
+    // Down and Up walk This Computer and the Jellyfin apps, each row brought into view, and Return starts the item on the app the keys are on
+    void theCastDialogWalksTheJellyfinAppsWithTheKeys()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        // More apps than the dialog shows at once
+        constexpr int apps = 12;
+        const auto sessionId = [](int i) {
+            return QStringLiteral("%1").arg(i + 1, 32, 16, QLatin1Char('0'));
+        };
+        QJsonArray sessions;
+        for (int i = 0; i < apps; ++i)
+            sessions.append(QJsonObject{
+                {QStringLiteral("Id"), sessionId(i)},
+                {QStringLiteral("DeviceId"), QStringLiteral("room-%1").arg(i)},
+                {QStringLiteral("DeviceName"), QStringLiteral("Room %1").arg(i)},
+                {QStringLiteral("Client"), QStringLiteral("Kinefin")},
+                {QStringLiteral("SupportsRemoteControl"), true},
+                {QStringLiteral("PlayableMediaTypes"), QJsonArray{QStringLiteral("Video")}}});
+        ui.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                        QJsonDocument(sessions).toJson(QJsonDocument::Compact));
+        QQuickItem *page = openVersionsPage(ui, stub);
+        QVERIFY(page);
+        QObject *cast = page->findChild<QObject *>(QStringLiteral("playOnAction"));
+        QVERIFY(cast);
+        QTRY_VERIFY(cast->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(cast, "trigger"));
+        QObject *dialog = ui.popup(QStringLiteral("castDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTRY_COMPARE(dialog->property("sessionCount").toInt(), apps);
+        QQuickItem *list = ui.item(QStringLiteral("castTargets"));
+        QQuickItem *thisComputer = ui.item(QStringLiteral("castThisComputer"));
+        QVERIFY(list && thisComputer);
+        QTRY_VERIFY(list->hasActiveFocus());
+        QVERIFY(thisComputer->property("highlighted").toBool());
+        // A row is in view when the list shows all of it
+        const auto inView = [list](QQuickItem *row) {
+            const qreal top = row->mapToItem(list, QPointF(0, 0)).y();
+            return top >= 0 && top + row->height() <= list->height() + 0.5;
+        };
+        const auto sessionRow = [&](int i) {
+            return ui.item(QStringLiteral("castSession_") + sessionId(i));
+        };
+        for (int i = 0; i < apps; ++i) {
+            QTest::keyClick(ui.window, Qt::Key_Down);
+            QTRY_COMPARE(dialog->property("headerRow").toInt(), i + 1);
+            QQuickItem *row = sessionRow(i);
+            QVERIFY(row);
+            QVERIFY(row->property("highlighted").toBool());
+            QTRY_VERIFY2(inView(row), qPrintable(QString::number(i)));
+        }
+        QVERIFY(!thisComputer->property("highlighted").toBool());
+        QVERIFY(!inView(thisComputer));
+        // A Jellyfin app is never the current target: its row is not checkable for a screen reader, This Computer's is
+        QVERIFY(!sessionRow(0)->property("markable").toBool());
+        QVERIFY(thisComputer->property("markable").toBool());
+        for (int i = apps - 1; i >= 0; --i) {
+            QTest::keyClick(ui.window, Qt::Key_Up);
+            QTRY_COMPARE(dialog->property("headerRow").toInt(), i);
+        }
+        QVERIFY(thisComputer->property("highlighted").toBool());
+        QTRY_VERIFY(inView(thisComputer));
+        // Return on the second app starts the item there
+        QTest::keyClick(ui.window, Qt::Key_Down);
+        QTest::keyClick(ui.window, Qt::Key_Down);
+        QTRY_COMPARE(dialog->property("headerRow").toInt(), 2);
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        QTRY_COMPARE(ui.server.sessionPlayRoutes.size(), 1);
+        const QByteArray route = ui.server.sessionPlayRoutes.constFirst();
+        QVERIFY2(route.contains(QByteArray(QByteArrayLiteral("/Sessions/") + sessionId(1).toLatin1()
+                                           + QByteArrayLiteral("/Playing?"))),
+                 route.constData());
+        for (const QString &call : std::as_const(stub.calls))
+            QVERIFY2(!call.startsWith(QStringLiteral("playItemOn")), qPrintable(call));
+    }
+
+    // A failed listing of the Jellyfin apps says so instead of hiding their section, and Try Again asks the server again
+    void theCastDialogSaysWhenTheJellyfinAppsCannotBeListed()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.server.listingStatus.insert(QStringLiteral("Sessions"), 500);
+        QQuickItem *page = openVersionsPage(ui, stub);
+        QVERIFY(page);
+        QObject *cast = page->findChild<QObject *>(QStringLiteral("playOnAction"));
+        QVERIFY(cast);
+        QTRY_VERIFY(cast->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(cast, "trigger"));
+        QObject *dialog = ui.popup(QStringLiteral("castDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QQuickItem *box = nullptr;
+        QTRY_VERIFY((box = ui.item(QStringLiteral("castSessionsFailed"))) != nullptr
+                    && box->isVisible());
+        QQuickItem *heading = ui.item(QStringLiteral("castSessionsHeading"));
+        QVERIFY(heading);
+        QVERIFY(!heading->isVisible());
+        QVERIFY(ui.item(QStringLiteral("castThisComputer"))->isVisible());
+        ui.server.listingStatus.remove(QStringLiteral("Sessions"));
+        QObject *retry = box->findChild<QObject *>(QStringLiteral("castSessionsRetry"));
+        QVERIFY(retry);
+        QVERIFY(QMetaObject::invokeMethod(retry, "trigger"));
+        QTRY_VERIFY(!box->isVisible());
+        QTRY_VERIFY(heading->isVisible());
+        QTRY_VERIFY(ui.item(QStringLiteral("castSession_11111111222233334444555566667777")));
+    }
+
+    void aMovieWithExtrasShowsTheirRowAndACardPlaysItsExtra()
+    {
+        QuickPlayStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QObject *root = ui.engine.rootObjects().constFirst();
+        QVERIFY(root->setProperty("player", QVariant::fromValue<QObject *>(&stub)));
+        QVERIFY(ui.signIn());
+        const QString extraId = QStringLiteral("5be0a1b2c3d4e5f60718293a4b5c6d01");
+
+        // The fixture movie counts no extras: no request and no row
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        QTRY_VERIFY(ui.showsText(QStringLiteral("More Like This")));
+        QVERIFY(!ui.showsText(QStringLiteral("Special Features")));
+        QVERIFY(!Ui::itemIn(page, QStringLiteral("mediaCard_") + extraId));
+        QVERIFY(ui.server.listingRoutes.value(QStringLiteral("SpecialFeatures")).isEmpty());
+
+        // Once the server counts some, the row lists them with their kind in words
+        QJsonObject movie = QJsonDocument::fromJson(ui.server.itemsById.value(kMovieId)).object();
+        movie.insert(QStringLiteral("SpecialFeatureCount"), 2);
+        ui.server.itemsById.insert(kMovieId, QJsonDocument(movie).toJson(QJsonDocument::Compact));
+        QVERIFY(QMetaObject::invokeMethod(page, "refreshPage"));
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Special Features")));
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = Ui::itemIn(page, QStringLiteral("mediaCard_") + extraId)) != nullptr
+                    && card->isVisible());
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Building the Ship")));
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Behind the scenes")));
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Deleted scene")));
+        QCOMPARE(ui.server.listingRoutes.value(QStringLiteral("SpecialFeatures")).size(), 1);
+
+        // A card plays its extra in the player, not a details page of its own
+        QVERIFY(QMetaObject::invokeMethod(card, "clicked"));
+        QTRY_COMPARE(stub.calls.size(), 1);
+        QCOMPARE(stub.calls.constFirst().id, extraId);
+        QCOMPARE(stub.calls.constFirst().resumeTicks, qint64(0));
+        QCOMPARE(ui.currentDetails(), page);
+    }
+
+    void downloadPassesOnlyAnExplicitVersion_data()
+    {
+        QTest::addColumn<int>("pick");
+        QTest::addColumn<QString>("recorded");
+        QTest::newRow("Default") << 0 << QString();
+        QTest::newRow("another version") << 2 << kTheatricalSourceId;
+    }
+
+    void downloadPassesOnlyAnExplicitVersion()
+    {
+        QFETCH(int, pick);
+        QFETCH(QString, recorded);
+        QuickPlayStub stub;
+        Ui ui(m_home->path());
+        // The server holds the file back: the download stays in the queue with the version it was asked for
+        ui.server.holdDownload = true;
+        QQuickItem *page = openVersionsPage(ui, stub);
+        QVERIFY(page);
+        QQuickItem *versions = Ui::itemIn(page, QStringLiteral("versionSelector"));
+        QVERIFY(versions);
+        QTRY_VERIFY(versions->isVisible());
+        if (pick > 0) {
+            QVERIFY(pickVersion(page, pick));
+            QTRY_VERIFY(!page->property("selectedSourceId").toString().isEmpty());
+        }
+        QObject *download = page->findChild<QObject *>(QStringLiteral("downloadAction"));
+        QVERIFY(download);
+        QTRY_VERIFY(download->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(download, "trigger"));
+        Kinefin::DownloadsController *downloads = ui.controller.downloads();
+        std::optional<Kinefin::DownloadRecord> record;
+        QTRY_VERIFY((record = downloads->store()->find(downloads->ownerServerId(),
+                                                       downloads->ownerUserId(), kMovieId))
+                        .has_value());
+        QCOMPARE(record->mediaSourceId, recorded);
     }
 
     void theDetailsPageCanMarkAMovieWatchedAndUnwatched()

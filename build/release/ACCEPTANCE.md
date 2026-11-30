@@ -53,6 +53,8 @@ These hold before any tag:
 
 ## Flathub submission (separate manual approval)
 
-- [ ] Retrieve the generated `flathub-manifest` artifact from the validated release run (see [Flathub manifest](README.md#flathub-manifest)); inspect the exact `type: git` tag/commit and upstream source digests against the released source.
+The Flathub manifest is written by hand in the Flathub repository, as [Flathub's requirements](https://docs.flathub.org/docs/for-app-authors/requirements) ask: nothing in this repository generates, checks or submits it, and the release workflow does not publish to Flathub.
+
+- [ ] Write the manifest with Kinefin as a `type: git` source holding the release tag and its full commit, the module pins and the reviewed `finish-args` of the checked-in manifest, and no local-build comments.
 - [ ] Provide real application screenshots, final AppStream content and verified permissions. Do not submit mockups as application screenshots.
-- [ ] Validate, build and install the generated manifest with Flatpak Builder in a clean environment, resolve review findings, and submit it through Flathub's normal review flow. The release workflow does not publish to Flathub.
+- [ ] Lint it with `flatpak-builder-lint manifest`, build, install and run it with Flatpak Builder in a clean environment, never the host installation, resolve review findings, and submit it through Flathub's normal review flow.

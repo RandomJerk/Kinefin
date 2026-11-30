@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ItemDetailsModel.h"
 
+#include "player/TrackLabel.h"
+
 #include <QHash>
 #include <QJsonArray>
 #include <QRegularExpression>
@@ -138,6 +140,9 @@ QVariantMap streamMap(const StreamSummary &stream)
             {QStringLiteral("codec"), stream.codec},
             {QStringLiteral("language"), stream.language},
             {QStringLiteral("title"), stream.title},
+            {QStringLiteral("label"), trackLabel(stream.language, stream.title)},
+            // Without a title the label is the language alone: its name, else its code
+            {QStringLiteral("languageName"), trackLabel(stream.language, {})},
             {QStringLiteral("width"), stream.width},
             {QStringLiteral("height"), stream.height},
             {QStringLiteral("channels"), stream.channels},
@@ -146,17 +151,57 @@ QVariantMap streamMap(const StreamSummary &stream)
             {QStringLiteral("isForced"), stream.isForced},
             {QStringLiteral("isExternal"), stream.isExternal}};
 }
+
+// Entries of one media source: kind (resolution, hdr, video, audio or subtitles), text (a count for subtitles, which the page words), in that order
+QVariantList sourceBadges(const SourceSummary &source)
+{
+    QVariantList result;
+    const StreamSummary *video = nullptr;
+    const StreamSummary *audio = nullptr;
+    int subtitles = 0;
+    for (const StreamSummary &stream : source.streams) {
+        if (stream.type == QLatin1String("Video") && !video)
+            video = &stream;
+        else if (stream.type == QLatin1String("Audio")
+                 && (!audio || (stream.isDefault && !audio->isDefault)))
+            audio = &stream;
+        else if (stream.type == QLatin1String("Subtitle"))
+            ++subtitles;
+    }
+    if (video) {
+        const QString resolution = resolutionName(*video);
+        if (!resolution.isEmpty())
+            result.append(badge(QStringLiteral("resolution"), resolution));
+        const QString hdr = hdrName(video->videoRangeType);
+        if (!hdr.isEmpty())
+            result.append(badge(QStringLiteral("hdr"), hdr));
+        if (!video->codec.isEmpty())
+            result.append(badge(QStringLiteral("video"), videoCodecName(video->codec)));
+    }
+    if (audio && !audio->codec.isEmpty()) {
+        const QString layout = channelLayoutName(*audio);
+        const QString name = audioCodecName(audio->codec);
+        result.append(badge(QStringLiteral("audio"),
+                            layout.isEmpty() ? name : name + QLatin1Char(' ') + layout));
+    }
+    if (subtitles > 0)
+        result.append(badge(QStringLiteral("subtitles"), QString::number(subtitles)));
+    return result;
+}
 } // namespace
 
 ItemDetailsModel::ItemDetailsModel(JellyfinClient *client, const QString &itemId, int channel,
                                    QObject *parent)
     : QObject(parent), m_client(client), m_itemId(itemId), m_channel(channel),
-      m_similar(client, false, this), m_below(client, channel + BelowChannelOffset, this)
+      m_similar(client, false, this), m_below(client, channel + BelowChannelOffset, this),
+      m_specialFeatures(client, true, this)
 {
     if (m_client) {
         connect(m_client, &JellyfinClient::itemsReady, this, &ItemDetailsModel::onItemsReady);
         connect(m_client, &JellyfinClient::similarItemsReady, this,
                 &ItemDetailsModel::onSimilarReady);
+        connect(m_client, &JellyfinClient::specialFeaturesReady, this,
+                &ItemDetailsModel::onSpecialFeaturesReady);
         connect(m_client, &JellyfinClient::listingFailed, this, &ItemDetailsModel::onListingFailed);
         connect(m_client, &JellyfinClient::itemFavoriteUpdated, this,
                 [this](const QString &id, bool favorite) {
@@ -299,12 +344,12 @@ void ItemDetailsModel::reload()
 {
     ItemQuery query;
     query.itemIds = {m_itemId};
-    query.fields = {QStringLiteral("Overview"),      QStringLiteral("Genres"),
-                    QStringLiteral("People"),        QStringLiteral("Chapters"),
-                    QStringLiteral("MediaSources"),  QStringLiteral("Taglines"),
-                    QStringLiteral("OriginalTitle"), QStringLiteral("Studios"),
-                    QStringLiteral("CanDownload"),   QStringLiteral("CanDelete"),
-                    QStringLiteral("RemoteTrailers")};
+    query.fields = {QStringLiteral("Overview"),       QStringLiteral("Genres"),
+                    QStringLiteral("People"),         QStringLiteral("Chapters"),
+                    QStringLiteral("MediaSources"),   QStringLiteral("Taglines"),
+                    QStringLiteral("OriginalTitle"),  QStringLiteral("Studios"),
+                    QStringLiteral("CanDownload"),    QStringLiteral("CanDelete"),
+                    QStringLiteral("RemoteTrailers"), QStringLiteral("SpecialFeatureCount")};
     m_reloadOverlapsFavoriteWrite = m_favoriteBusy;
     m_reloadOverlapsPlayedWrite = m_playedBusy;
     setStatus(Loading);
@@ -366,6 +411,21 @@ void ItemDetailsModel::requestSimilar()
         setSimilarStatus(Failed);
 }
 
+void ItemDetailsModel::requestSpecialFeatures()
+{
+    // The count comes with the item: no request for the many items without extras
+    const bool wanted =
+        (m_details.type == QLatin1String("Movie") || m_details.type == QLatin1String("Series"))
+        && m_details.specialFeatureCount > 0;
+    if (!wanted) {
+        m_specialFeaturesLoading = false;
+        m_specialFeatures.setItems({});
+        return;
+    }
+    // The old extras stay until the answer replaces them
+    m_specialFeaturesLoading = m_client && m_client->fetchSpecialFeatures(m_itemId, m_channel);
+}
+
 void ItemDetailsModel::onItemsReady(const QJsonArray &items, int, int channel)
 {
     if (channel != m_channel || m_status != Loading)
@@ -374,6 +434,8 @@ void ItemDetailsModel::onItemsReady(const QJsonArray &items, int, int channel)
         // The item is gone (or never was visible to this user)
         m_details = {};
         m_similar.setItems({});
+        m_specialFeaturesLoading = false;
+        m_specialFeatures.setItems({});
         m_below.clear();
         Q_EMIT detailsChanged();
         setSimilarStatus(Idle);
@@ -401,6 +463,7 @@ void ItemDetailsModel::onItemsReady(const QJsonArray &items, int, int channel)
     setStatus(Ready);
     m_below.load(m_details);
     requestSimilar();
+    requestSpecialFeatures();
 }
 
 void ItemDetailsModel::onSimilarReady(const QJsonArray &items, int, int channel)
@@ -411,6 +474,14 @@ void ItemDetailsModel::onSimilarReady(const QJsonArray &items, int, int channel)
     setSimilarStatus(Ready);
 }
 
+void ItemDetailsModel::onSpecialFeaturesReady(const QJsonArray &items, int channel)
+{
+    if (channel != m_channel || !m_specialFeaturesLoading)
+        return;
+    m_specialFeaturesLoading = false;
+    m_specialFeatures.setItems(items);
+}
+
 void ItemDetailsModel::onListingFailed(const QString &family, int, const QString &, int channel)
 {
     if (channel != m_channel)
@@ -419,6 +490,8 @@ void ItemDetailsModel::onListingFailed(const QString &family, int, const QString
         setStatus(Failed);
     else if (family == QLatin1String("Similar") && m_similarStatus == Loading)
         setSimilarStatus(Failed);
+    else if (family == QLatin1String("SpecialFeatures"))
+        m_specialFeaturesLoading = false;
 }
 
 void ItemDetailsModel::clear()
@@ -435,6 +508,8 @@ void ItemDetailsModel::clear()
     }
     m_details = {};
     m_similar.setItems({});
+    m_specialFeaturesLoading = false;
+    m_specialFeatures.setItems({});
     m_below.clear();
     Q_EMIT detailsChanged();
     setSimilarStatus(Idle);
@@ -544,44 +619,6 @@ QVariantList ItemDetailsModel::chapters() const
     return result;
 }
 
-QVariantList ItemDetailsModel::mediaBadges() const
-{
-    QVariantList result;
-    if (m_details.sources.isEmpty())
-        return result;
-    const StreamSummary *video = nullptr;
-    const StreamSummary *audio = nullptr;
-    int subtitles = 0;
-    for (const StreamSummary &stream : m_details.sources.constFirst().streams) {
-        if (stream.type == QLatin1String("Video") && !video)
-            video = &stream;
-        else if (stream.type == QLatin1String("Audio")
-                 && (!audio || (stream.isDefault && !audio->isDefault)))
-            audio = &stream;
-        else if (stream.type == QLatin1String("Subtitle"))
-            ++subtitles;
-    }
-    if (video) {
-        const QString resolution = resolutionName(*video);
-        if (!resolution.isEmpty())
-            result.append(badge(QStringLiteral("resolution"), resolution));
-        const QString hdr = hdrName(video->videoRangeType);
-        if (!hdr.isEmpty())
-            result.append(badge(QStringLiteral("hdr"), hdr));
-        if (!video->codec.isEmpty())
-            result.append(badge(QStringLiteral("video"), videoCodecName(video->codec)));
-    }
-    if (audio && !audio->codec.isEmpty()) {
-        const QString layout = channelLayoutName(*audio);
-        const QString name = audioCodecName(audio->codec);
-        result.append(badge(QStringLiteral("audio"),
-                            layout.isEmpty() ? name : name + QLatin1Char(' ') + layout));
-    }
-    if (subtitles > 0)
-        result.append(badge(QStringLiteral("subtitles"), QString::number(subtitles)));
-    return result;
-}
-
 QVariantList ItemDetailsModel::mediaSources() const
 {
     QVariantList result;
@@ -589,19 +626,25 @@ QVariantList ItemDetailsModel::mediaSources() const
         QVariantList video;
         QVariantList audio;
         QVariantList subtitles;
+        QString resolution;
         for (const StreamSummary &stream : source.streams) {
-            if (stream.type == QLatin1String("Video"))
+            if (stream.type == QLatin1String("Video")) {
+                if (video.isEmpty())
+                    resolution = resolutionName(stream);
                 video.append(streamMap(stream));
-            else if (stream.type == QLatin1String("Audio"))
+            } else if (stream.type == QLatin1String("Audio")) {
                 audio.append(streamMap(stream));
-            else if (stream.type == QLatin1String("Subtitle"))
+            } else if (stream.type == QLatin1String("Subtitle")) {
                 subtitles.append(streamMap(stream));
+            }
         }
         result.append(QVariantMap{{QStringLiteral("id"), source.id},
                                   {QStringLiteral("name"), source.name},
                                   {QStringLiteral("container"), source.container},
                                   {QStringLiteral("size"), source.size},
                                   {QStringLiteral("bitrate"), source.bitrate},
+                                  {QStringLiteral("resolution"), resolution},
+                                  {QStringLiteral("badges"), sourceBadges(source)},
                                   {QStringLiteral("video"), video},
                                   {QStringLiteral("audio"), audio},
                                   {QStringLiteral("subtitles"), subtitles}});

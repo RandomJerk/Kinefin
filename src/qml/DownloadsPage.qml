@@ -124,28 +124,6 @@ Kirigami.ScrollablePage {
         return "";
     }
 
-    function errorText(error) {
-        switch (error) {
-        case "network":
-            return i18n("No connection to the server: check the network, then retry");
-        case "http":
-            return i18n("The server refused the download: check that this account may download, then retry");
-        case "protocol":
-            return i18n("The server’s answer was not understood: retry later");
-        case "size":
-            return i18n("The file size did not match what the server announced: retry");
-        case "changed":
-            return i18n("The file changed on the server: retry to download the new version");
-        case "io":
-            return i18n("The file could not be written: check the permissions and the free space, then retry");
-        case "nospace":
-            return i18n("Not enough disk space: free some space, then retry");
-        case "cancelled":
-            return i18n("Cancelled");
-        }
-        return "";
-    }
-
     // The series and the episode, or the year of a movie, then the running time
     function detailText(seriesName, seasonNumber, episodeNumber, year, runtimeTicks) {
         const parts = [];
@@ -246,7 +224,7 @@ Kirigami.ScrollablePage {
             return parts.filter(part => part.length > 0).join(" · ");
         }
         if (state === "error")
-            return page.errorText(error);
+            return page.downloads.errorText(error);
         return page.stateText(state);
     }
 

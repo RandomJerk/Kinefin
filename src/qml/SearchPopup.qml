@@ -5,7 +5,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-// The search of the libraries, in a popup near the top of the window: the field above the results in four groups (movies, series, episodes, collections). The shell opens it (Ctrl+F, the rail's Search entry, the Compact header's button); a result opens its details page above the page in front and closes the popup. While a new term is searched the previous results stay, and a thin progress bar under the field shows only for a slow search
+// The search of the libraries, in a popup near the top of the window: the field above the results in five groups (movies, series, episodes, collections, people). The shell opens it (Ctrl+F, the rail's Search entry, the Compact header's button); a title opens its details page and a person their page, above the page in front, and the popup closes. While a new term is searched the previous results stay, and a thin progress bar under the field shows only for a slow search
 Controls.Popup {
     id: popup
     objectName: "searchPopup"
@@ -14,6 +14,8 @@ Controls.Popup {
 
     // A result was chosen: the shell opens its details page
     signal itemChosen(string itemId)
+    // A person was chosen: the shell opens the person page
+    signal personChosen(string personId, string personName)
     // The control that had the keyboard before the popup opened is gone: the shell gives the keyboard to the page in front
     signal focusLost
 
@@ -66,6 +68,12 @@ Controls.Popup {
         chosen = true;
         close();
         itemChosen(itemId);
+    }
+
+    function choosePerson(personId: string, personName: string): void {
+        chosen = true;
+        close();
+        personChosen(personId, personName);
     }
 
     parent: Controls.Overlay.overlay
@@ -258,7 +266,7 @@ Controls.Popup {
                             case SearchModel.NoResults:
                                 return i18n("Nothing in your libraries matches");
                             default:
-                                return i18n("Type the name of a movie, series, or episode");
+                                return i18n("Type the name of a movie, series, episode, or person");
                             }
                         }
                         icon.name: popup.placeholderState === SearchModel.NoResults ? "edit-none" : "system-search"
@@ -280,9 +288,10 @@ Controls.Popup {
 
                         readonly property bool hasCards: items.count > 0
                         readonly property Item cards: cardRow
-                        // The poster ratios match MediaCard: the height is the poster plus the two text lines
+                        readonly property bool people: kind === SearchModel.People
+                        // The poster ratios match MediaCard: the height is the poster plus the two text lines, or the one line of a person's name
                         readonly property real cardWidth: Kirigami.Units.gridUnit * (landscape ? 14 : 8)
-                        readonly property real cardHeight: Math.round((cardWidth - Kirigami.Units.smallSpacing * 2) * (landscape ? 9 / 16 : 3 / 2)) + Kirigami.Units.gridUnit * 3.5
+                        readonly property real cardHeight: Math.round((cardWidth - Kirigami.Units.smallSpacing * 2) * (landscape ? 9 / 16 : 3 / 2)) + Kirigami.Units.gridUnit * (people ? 2 : 3.5)
                         readonly property string title: {
                             switch (kind) {
                             case SearchModel.Movies:
@@ -291,8 +300,10 @@ Controls.Popup {
                                 return i18n("Series");
                             case SearchModel.Episodes:
                                 return i18n("Episodes");
-                            default:
+                            case SearchModel.Collections:
                                 return i18n("Collections");
+                            default:
+                                return i18n("People");
                             }
                         }
 
@@ -331,8 +342,13 @@ Controls.Popup {
                             cardHeight: row.cardHeight
                             accessibleName: row.title
                             pageFlickable: results
+                            delegate: row.people ? personCard : mediaCard
+                        }
 
-                            delegate: MediaCard {
+                        Component {
+                            id: mediaCard
+
+                            MediaCard {
                                 required property int seasonNumber
                                 required property int episodeNumber
                                 required property string episodeTitle
@@ -358,6 +374,71 @@ Controls.Popup {
                                         return episodeTitle.length > 0 ? i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
                                     }
                                     return year > 0 ? String(year) : "";
+                                }
+                            }
+                        }
+
+                        // A person: the photo and the name, as on the cast cards of a details page; no card menu, since a person has nothing to play or mark
+                        Component {
+                            id: personCard
+
+                            Controls.ItemDelegate {
+                                id: person
+                                objectName: "personCard_" + itemId
+
+                                required property string itemId
+                                required property string name
+                                required property url imageUrl
+
+                                width: row.cardWidth
+                                height: row.cardHeight
+                                // The list is the one tab stop of its row
+                                focusPolicy: Qt.NoFocus
+                                highlighted: ListView.isCurrentItem && ListView.view.activeFocus
+                                padding: Kirigami.Units.smallSpacing
+                                Accessible.name: name
+                                onClicked: popup.choosePerson(itemId, name)
+
+                                contentItem: ColumnLayout {
+                                    spacing: 0
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        Layout.preferredHeight: width * 3 / 2
+                                        Layout.bottomMargin: Kirigami.Units.smallSpacing
+                                        radius: Kirigami.Units.cornerRadius
+                                        color: Kirigami.Theme.alternateBackgroundColor
+
+                                        Kirigami.Icon {
+                                            anchors.centerIn: parent
+                                            width: Kirigami.Units.iconSizes.huge
+                                            height: width
+                                            source: "user-identity"
+                                            visible: photo.status !== Image.Ready
+                                        }
+
+                                        Kirigami.ShadowedImage {
+                                            id: photo
+                                            anchors.fill: parent
+                                            radius: parent.radius
+                                            asynchronous: true
+                                            fillMode: Image.PreserveAspectCrop
+                                            sourceSize.width: width * Screen.devicePixelRatio
+                                            // Only URLs built by JellyfinClient::imageUrl belong here
+                                            source: person.imageUrl
+                                            Accessible.ignored: true
+                                        }
+                                    }
+
+                                    // The name comes from the server: plain text only
+                                    Controls.Label {
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                        textFormat: Text.PlainText
+                                        text: person.name
+                                    }
                                 }
                             }
                         }

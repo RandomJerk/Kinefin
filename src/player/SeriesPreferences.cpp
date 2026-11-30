@@ -4,6 +4,7 @@
 
 #include "api/MediaSourceSelection.h"
 #include "player/PlayerSettings.h"
+#include "player/TrackLabel.h"
 #include "settings/ProfilePaths.h"
 
 #include <QDir>
@@ -107,18 +108,12 @@ void evictOldest(QJsonObject &entries)
     entries.remove(oldest);
 }
 
-QLocale::Language languageOf(const QString &code)
-{
-    const qsizetype dash = code.indexOf(QLatin1Char('-'));
-    return QLocale::codeToLanguage(QStringView(code).left(dash < 0 ? code.size() : dash));
-}
-
 bool sameLanguage(const QString &a, const QString &b)
 {
     if (a.isEmpty() || b.isEmpty())
         return false;
-    const QLocale::Language first = languageOf(a);
-    const QLocale::Language second = languageOf(b);
+    const QLocale::Language first = languageOfCode(a);
+    const QLocale::Language second = languageOfCode(b);
     return first != QLocale::AnyLanguage && second != QLocale::AnyLanguage ? first == second
                                                                            : a == b;
 }

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Contract tests for what the workflows pin (runner, shellcheck), for the job that prunes the caches and for the weekly source check."""
+"""Contract tests for what the workflows pin (runner, shellcheck, the Flathub linter), for the job that prunes the caches and for the weekly source check."""
 
 from __future__ import annotations
 
@@ -8,13 +8,27 @@ from pathlib import Path
 import re
 import unittest
 
-from test_release_flatpak_workflow import permissions_of, run_of, split_jobs, steps_of, with_of
+from test_release_flatpak_workflow import matrix_rows, permissions_of, run_of, split_jobs, steps_of, with_of
 
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github/workflows"
 CI = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
 RUNNER = "ubuntu-24.04"
+ARM_RUNNER = "ubuntu-24.04-arm"
+# The jobs that build per arch, by workflow: the only ones that may run on the arm runner
+ARM_JOBS = {"ci.yml": {"flatpak"}, "images.yml": {"build"}}
+FLATPAK_ARCHES = {"x86_64": RUNNER, "aarch64": ARM_RUNNER}
+
+
+def runners_of(job: str) -> set[str]:
+    """The runners a job runs on: its runs-on, or the runner of each matrix row when runs-on names it"""
+    runs_on = re.findall(r"^    runs-on: (.*)$", job, flags=re.MULTILINE)
+    if len(runs_on) != 1:
+        raise AssertionError(f"{len(runs_on)} runs-on in a job")
+    if runs_on[0] == "${{ matrix.runner }}":
+        return {row["runner"] for row in matrix_rows(job)}
+    return {runs_on[0]}
 
 
 def step_index(steps: list[str], needle: str) -> int:
@@ -26,12 +40,54 @@ def step_index(steps: list[str], needle: str) -> int:
 
 
 class Workflows(unittest.TestCase):
-    def test_every_job_runs_on_the_pinned_runner(self) -> None:
+    def test_every_job_runs_on_a_pinned_runner(self) -> None:
         for path in sorted(WORKFLOWS.glob("*.yml")):
+            text = path.read_text(encoding="utf-8")
             with self.subTest(workflow=path.name):
-                runners = re.findall(r"^\s*runs-on:\s*(\S+)\s*$", path.read_text(encoding="utf-8"), flags=re.MULTILINE)
-                self.assertTrue(runners, "no runs-on found")
-                self.assertEqual(set(runners), {RUNNER})
+                self.assertTrue(re.search(r"^\s*runs-on:", text, flags=re.MULTILINE), "no runs-on found")
+            for name, job in split_jobs(text).items():
+                if "\n    uses: " in job:
+                    continue  # a reusable workflow: its own jobs are checked with its file
+                with self.subTest(workflow=path.name, job=name):
+                    allowed = {RUNNER, ARM_RUNNER} if name in ARM_JOBS.get(path.name, ()) else {RUNNER}
+                    self.assertLessEqual(runners_of(job), allowed)
+
+    def test_the_flatpak_job_builds_each_arch_on_its_native_runner(self) -> None:
+        job = split_jobs(CI)["flatpak"]
+        self.assertEqual({row["arch"]: row["runner"] for row in matrix_rows(job)}, FLATPAK_ARCHES)
+        self.assertEqual(runners_of(job), set(FLATPAK_ARCHES.values()))
+        self.assertRegex(job, r"(?m)^      fail-fast: false$")
+        restore = next(step for step in steps_of(job) if "uses: actions/cache/restore@" in step)
+        save = next(step for step in steps_of(job) if "uses: actions/cache/save@" in step)
+        # One state per arch: the build state of one arch is useless to the other, and a shared prefix would let them evict each other
+        for step in (restore, save):
+            self.assertRegex(step, r"(?m)^          key: flatpak-state-v\d+-\$\{\{ matrix\.arch \}\}-")
+        self.assertRegex(restore, r"(?m)^          restore-keys: flatpak-state-v\d+-\$\{\{ matrix\.arch \}\}-")
+        uploads = [with_of(step)["name"] for step in steps_of(job) if "uses: actions/upload-artifact@" in step]
+        self.assertEqual(uploads, ["Kinefin-${{ matrix.arch }}.flatpak", "flatpak-repo-${{ matrix.arch }}"])
+        smoke = next(step for step in steps_of(job) if "build/flatpak/test-flatpak.sh" in run_of(step))
+        self.assertEqual(run_of(smoke).strip(), 'build/flatpak/test-flatpak.sh "dist/Kinefin-$ARCH.flatpak"')
+
+    def test_the_flatpak_job_lints_its_build_with_the_pinned_linter_before_the_uploads(self) -> None:
+        steps = steps_of(split_jobs(CI)["flatpak"])
+        lint = step_index(steps, "build/flatpak/lint-flatpak.sh")
+        self.assertEqual(run_of(steps[lint]).strip(), "build/flatpak/lint-flatpak.sh")
+        self.assertLess(step_index(steps, "build/flatpak/build-flatpak.sh"), lint)
+        self.assertLess(lint, next(i for i, step in enumerate(steps) if "uses: actions/upload-artifact@" in step))
+        script = (ROOT / "build/flatpak/lint-flatpak.sh").read_text(encoding="utf-8")
+        # One image, by digest: a tag would let the rules change under an unchanged commit
+        images = re.findall(r"ghcr\.io/flathub/flatpak-builder-lint\S*", script)
+        self.assertEqual(len(images), 1)
+        self.assertRegex(images[0], r"^ghcr\.io/flathub/flatpak-builder-lint@sha256:(?!0{64})[0-9a-f]{64}$")
+        # Errors fail the script: no option that turns them into a pass
+        self.assertNotIn("|| true", script)
+        self.assertIn("--user-exceptions", script)
+        self.assertNotIn("--exceptions-repo", script)
+
+    def test_the_repository_update_test_takes_the_x86_64_repository(self) -> None:
+        job = split_jobs(CI)["repo-update"]
+        downloads = [with_of(step)["name"] for step in steps_of(job) if "uses: actions/download-artifact@" in step]
+        self.assertEqual(downloads, ["flatpak-repo-x86_64"])
 
     def test_only_the_prune_job_may_write_actions(self) -> None:
         writers = {name for name, job in split_jobs(CI).items() if re.search(r"^      actions: write$", job, flags=re.MULTILINE)}
@@ -43,7 +99,7 @@ class Workflows(unittest.TestCase):
 
         needs = re.search(r"^    needs: \[(.*)\]$", prune, flags=re.MULTILINE)
         self.assertIsNotNone(needs)
-        self.assertLessEqual({"check", "flatpak"}, {name.strip() for name in needs.group(1).split(",")})
+        self.assertLessEqual({"check", "minimum", "flatpak"}, {name.strip() for name in needs.group(1).split(",")})
 
         condition = re.search(r"^    if: (.*)$", prune, flags=re.MULTILINE)
         self.assertIsNotNone(condition)
@@ -51,16 +107,19 @@ class Workflows(unittest.TestCase):
         self.assertIn("github.event_name == 'push'", condition.group(1))
 
         calls = [step for step in steps_of(prune) if "prune_caches.py" in run_of(step)]
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 2 + len(FLATPAK_ARCHES))
         prefixes = set()
         for step in calls:
             with self.subTest(step=run_of(step).strip()):
                 self.assertRegex(step, r"(?m)^\s*continue-on-error: true$")
                 prefixes.add(re.search(r"prune_caches\.py (\S+) \d+", run_of(step)).group(1))
 
-        saved = [key for name in ("check", "flatpak") for step in steps_of(jobs[name]) if "uses: actions/cache/save@" in step
+        saved = [key for name in ("check", "minimum", "flatpak") for step in steps_of(jobs[name]) if "uses: actions/cache/save@" in step
                  for key in re.findall(r"^          key: (.*)$", step, flags=re.MULTILINE)]
-        self.assertEqual(len(saved), 2)
+        self.assertEqual(len(saved), 3)
+        # The flatpak job saves one key per leg of its matrix
+        saved = [key.replace("${{ matrix.arch }}", arch) for key in saved for arch in (FLATPAK_ARCHES if "${{ matrix.arch }}" in key else [""])]
+        self.assertEqual(len(saved), 2 + len(FLATPAK_ARCHES))
         for prefix in prefixes:
             with self.subTest(prefix=prefix):
                 self.assertTrue(any(key.startswith(prefix) for key in saved), "no cache is saved under this prefix")
@@ -68,7 +127,7 @@ class Workflows(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertTrue(any(key.startswith(prefix) for prefix in prefixes), "a cache saved under no pruned prefix")
 
-        for name in ("check", "flatpak"):
+        for name in ("check", "minimum", "flatpak"):
             with self.subTest(job=name):
                 self.assertFalse(any("prune_caches.py" in run_of(step) for step in steps_of(jobs[name])))
 

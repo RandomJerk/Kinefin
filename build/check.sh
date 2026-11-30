@@ -68,7 +68,8 @@ if [ "$phase" != gates ]; then
         export CCACHE_DIR="${CCACHE_DIR:-/buildtmp/ccache}"
         set -- -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
     fi
-    cmake -S . -B "$bdir" -G Ninja -DBUILD_TESTING=ON "$@"
+    # The build images have QtWaylandClient's private headers: a picture-in-picture surface or HDR output that builds OFF there fails the configuration
+    cmake -S . -B "$bdir" -G Ninja -DBUILD_TESTING=ON -DKINEFIN_REQUIRE_WAYLAND_FEATURES=ON "$@"
     if command -v ccache >/dev/null 2>&1; then ccache -z >/dev/null; fi
     cmake --build "$bdir"
     if command -v ccache >/dev/null 2>&1; then ccache -s; fi

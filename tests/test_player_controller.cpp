@@ -8,8 +8,10 @@
 #include "WavClip.h"
 
 #include "models/PlayQueue.h"
+#include "player/GroupPlayback.h"
 #include "player/PlaybackEngine.h"
 #include "player/PlayerController.h"
+#include "player/TrackLabel.h"
 #include "settings/ClientSettings.h"
 #include "settings/ProfilePaths.h"
 
@@ -216,6 +218,39 @@ struct Chain {
     bool ok = false;
 };
 
+// A group that routes the player's actions and takes every queue it is given, recording them
+struct RoutingGroup final : Kinefin::GroupPlayback {
+    bool routesPlayback() const override { return true; }
+    void requestPause() override {}
+    void requestUnpause() override {}
+    void requestSeek(qint64) override {}
+    bool requestQueue(const QStringList &itemIds, int, qint64) override
+    {
+        queues.append(itemIds);
+        return true;
+    }
+    bool hasNext() const override { return false; }
+    bool hasPrevious() const override { return false; }
+    bool requestNext() override { return false; }
+    bool requestPrevious() override { return false; }
+    bool itemEnded(const QString &) override { return false; }
+    void stopFollowing() override {}
+    bool shuffle() const override { return false; }
+    int repeatMode() const override { return 0; }
+    void requestShuffle(bool) override {}
+    void requestRepeatMode(int) override {}
+    QList<QStringList> queues;
+};
+
+// The version the last PlaybackInfo request asked for, empty for none
+QString askedVersion(const Chain &chain)
+{
+    return QJsonDocument::fromJson(chain.server.lastPlaybackInfoBody)
+        .object()
+        .value(QStringLiteral("MediaSourceId"))
+        .toString();
+}
+
 // The Stopped reports the server received
 int stoppedReports(const Chain &chain)
 {
@@ -398,6 +433,22 @@ class TestPlayerController : public QObject {
         series.subtitle.reset();
         series.subtitleOff = true;
         QVERIFY(rememberedTracks({}, series, audio, subtitles, true, true).subtitleOff);
+    }
+
+    // The item's own track ids apply only on the version's file they were chosen on
+    void rememberedTracksBelongToTheirVersion()
+    {
+        using Kinefin::rememberedOnSource;
+        const QJsonObject own{{QStringLiteral("audio"), 2}, {QStringLiteral("subtitle"), 0}};
+        QJsonObject other = own;
+        other.insert(QStringLiteral("source"), kPlayVersion);
+        // No `source`: the item's own file
+        QCOMPARE(rememberedOnSource(own, kMovie, kMovie.toUpper()), own);
+        QVERIFY(rememberedOnSource(own, kMovie, kPlayVersion).isEmpty());
+        QCOMPARE(rememberedOnSource(other, kMovie, kPlayVersion.toUpper()), other);
+        QVERIFY(rememberedOnSource(other, kMovie, kMovie).isEmpty());
+        // A source not known keeps the entry as it is
+        QCOMPARE(rememberedOnSource(other, kMovie, {}), other);
     }
 
     void seriesSpeedAndAspectComeBackOnTheNextEpisode()
@@ -771,6 +822,57 @@ class TestPlayerController : public QObject {
         QCOMPARE(Kinefin::playbackTimeText(100 * 3600 * second, true), QStringLiteral("100:00:00"));
     }
 
+    // A track label names the language once, in front of the track's own title
+    void trackLabelsNameTheLanguageOnce()
+    {
+        using Kinefin::trackLabel;
+        // Two tracks with one title, told apart by their language
+        QCOMPARE(trackLabel(QStringLiteral("ita"), QStringLiteral("AC3")),
+                 QStringLiteral("Italian · AC3"));
+        QCOMPARE(trackLabel(QStringLiteral("eng"), QStringLiteral("AC3")),
+                 QStringLiteral("English · AC3"));
+        // Two- and three-letter codes, ISO 639-2/B ones too, with a region, in any case
+        QCOMPARE(trackLabel(QStringLiteral("it"), {}), QStringLiteral("Italian"));
+        QCOMPARE(trackLabel(QStringLiteral("en"), {}), QStringLiteral("English"));
+        QCOMPARE(trackLabel(QStringLiteral("ger"), {}), QStringLiteral("German"));
+        QCOMPARE(trackLabel(QStringLiteral("FRA"), {}), QStringLiteral("French"));
+        // Two tracks of one language without a title, told apart by the region of their code
+        QCOMPARE(trackLabel(QStringLiteral("pt-BR"), {}), QStringLiteral("Portuguese (BR)"));
+        QCOMPARE(trackLabel(QStringLiteral("pt-pt"), {}), QStringLiteral("Portuguese (PT)"));
+        QCOMPARE(trackLabel(QStringLiteral("pt-BR"), QStringLiteral("AC3")),
+                 QStringLiteral("Portuguese (BR) · AC3"));
+        QCOMPARE(trackLabel(QStringLiteral("zh-Hans"), {}), QStringLiteral("Chinese"));
+        // A title that names the language, in English or in the language itself, or that is its code, says it alone
+        QCOMPARE(trackLabel(QStringLiteral("eng"), QStringLiteral("English SDH")),
+                 QStringLiteral("English SDH"));
+        QCOMPARE(trackLabel(QStringLiteral("ita"), QStringLiteral("Italian - AC3 - 5.1")),
+                 QStringLiteral("Italian - AC3 - 5.1"));
+        QCOMPARE(trackLabel(QStringLiteral("ger"), QStringLiteral("Deutsch")),
+                 QStringLiteral("Deutsch"));
+        QCOMPARE(trackLabel(QStringLiteral("eng"), QStringLiteral("ENG")),
+                 QStringLiteral("English"));
+        QCOMPARE(trackLabel(QStringLiteral("eng"), QStringLiteral("en")),
+                 QStringLiteral("English"));
+        QCOMPARE(trackLabel(QStringLiteral("eng"), QStringLiteral("en-US")),
+                 QStringLiteral("English"));
+        // A title that starts with the code and goes on with a codec is a title, not the code
+        QCOMPARE(trackLabel(QStringLiteral("eng"), QStringLiteral("ENG-AC3")),
+                 QStringLiteral("English · ENG-AC3"));
+        QCOMPARE(trackLabel(QStringLiteral("ita"), QStringLiteral("ITA-AC3-5.1")),
+                 QStringLiteral("Italian · ITA-AC3-5.1"));
+        // No language: the title, and nothing without one
+        QCOMPARE(trackLabel({}, QStringLiteral("Commentary")), QStringLiteral("Commentary"));
+        QVERIFY(trackLabel({}, {}).isEmpty());
+        QVERIFY(trackLabel({}, QStringLiteral("  ")).isEmpty());
+        // An unknown or undetermined code: the title, else the code
+        QCOMPARE(trackLabel(QStringLiteral("qaa"), QStringLiteral("AC3")), QStringLiteral("AC3"));
+        QCOMPARE(trackLabel(QStringLiteral("qaa"), {}), QStringLiteral("qaa"));
+        QCOMPARE(trackLabel(QStringLiteral("und"), QStringLiteral("AC3")), QStringLiteral("AC3"));
+        QCOMPARE(trackLabel(QStringLiteral("und"), {}), QStringLiteral("und"));
+        // The cap holds with the language in front
+        QCOMPARE(trackLabel(QStringLiteral("eng"), QString(200, QLatin1Char('x'))).size(), 120);
+    }
+
     void chaptersComeSortedFromThePlayedItem()
     {
         Chain chain;
@@ -794,6 +896,9 @@ class TestPlayerController : public QObject {
         QVERIFY(chain.controller.playItem(kMovie, 0));
         QTRY_COMPARE(chain.controller.chapters().size(), 4);
         QVERIFY(chain.server.trickplayMetadataRoute.contains("fields=Trickplay,Chapters"));
+        // The documented item route, the user in the query
+        const QByteArray itemRoute = "/jellyfin/Items/" + kMovie.toUtf8() + "?userId=";
+        QVERIFY(chain.server.trickplayMetadataRoute.startsWith(itemRoute));
         const QStringList names{QStringLiteral("Start"), QStringLiteral("Mid dle"),
                                 QStringLiteral("Chapter 3"), QStringLiteral("Chapter 4")};
         const QStringList times{QStringLiteral("00:00"), QStringLiteral("10:00"),
@@ -2585,6 +2690,173 @@ class TestPlayerController : public QObject {
                      .toLongLong(),
                  90 * kSecond);
         QVERIFY(chain.controller.playQueue(0));
+    }
+
+    // A version named for the queue's start row (another session's Play) goes in its request; none leaves it to the server
+    void playQueueAsksForTheVersionOfItsStartRow()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.server.itemsById.insert(kMovie, movieBody(kMovie, QStringLiteral("Arcturus")));
+        QSignalSpy added(&chain.queue, &Kinefin::PlayQueue::added);
+        QVERIFY(chain.queue.add(kMovie, Kinefin::PlayQueue::Last));
+        QTRY_COMPARE(added.size(), 1);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(!chain.controller.playQueue(0, 0, QStringLiteral("../x")));
+        QCOMPARE(chain.server.playbackInfoRequests, 0);
+        QVERIFY(chain.controller.playQueue(0, 0, kPlayVersion));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QCOMPARE(askedVersion(chain), kPlayVersion);
+        QVERIFY(chain.controller.playQueue(0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QVERIFY(askedVersion(chain).isEmpty());
+    }
+
+    // The version picked on the details page goes in the request; Default (no id) and a plain play send none, and another item drops it
+    void aPickedVersionGoesInTheRequestOfItsItem()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(!chain.controller.playItemWithStreams(kMovie, 0, -1, -2, QStringLiteral("../x")));
+        QVERIFY(chain.controller.playItemWithStreams(kMovie, 0, -1, -2, kPlayVersion));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QCOMPARE(askedVersion(chain), kPlayVersion);
+        // Default on the same item: the server's choice again
+        QVERIFY(chain.controller.playItemWithStreams(kMovie, 0, -1, -2));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QVERIFY(askedVersion(chain).isEmpty());
+        // A track chosen under Default: the page names the first version, whose tracks it lists
+        QVERIFY(chain.controller.playItemWithStreams(kMovie, 0, 1, -2, kPlayItem));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 3);
+        QCOMPARE(askedVersion(chain), kPlayItem);
+        QVERIFY(chain.server.lastPlaybackInfoBody.contains("\"AudioStreamIndex\":1"));
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 4);
+        QVERIFY(askedVersion(chain).isEmpty());
+        QVERIFY(chain.controller.playItemWithStreams(kMovie, 0, -1, -2, kPlayVersion));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 5);
+        chain.serveEpisodeThree();
+        QVERIFY(chain.controller.playItem(episodeId(3), 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 6);
+        QVERIFY(askedVersion(chain).isEmpty());
+    }
+
+    // A group plays each item's default version: a picked one is neither sent to the group nor asked for
+    void aGroupNeverAsksForAVersion()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItemWithStreams(kMovie, 0, -1, -2, kPlayVersion));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        RoutingGroup group;
+        chain.controller.setGroupPlayback(&group);
+        QVERIFY(chain.controller.playItemWithStreams(kMovie, 0, -1, -2, kPlayVersion));
+        QCOMPARE(group.queues, QList<QStringList>{QStringList{kMovie}});
+        QCOMPARE(chain.server.playbackInfoRequests, 1);
+        // The group's own start of the same item drops the version picked before
+        QVERIFY(chain.controller.openGroupItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QVERIFY(askedVersion(chain).isEmpty());
+        chain.controller.setGroupPlayback(nullptr);
+    }
+
+    // A track chosen on another version's file is stored with that version, on the item's own file with none
+    void aTrackChoiceNamesTheVersionItWasMadeOn()
+    {
+        Chain chain({}, QStringLiteral("trackversion"));
+        QVERIFY(chain.ok);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        const QString file =
+            m_data.filePath(QStringLiteral("kinefin/profiles/trackversion/storage.json"));
+        const QString key = chain.client.serverId().toLower() + QLatin1Char('/')
+                            + chain.client.userId().toLower() + QLatin1Char('/') + kMovie;
+        for (const QString &version : {kPlayVersion, kMovie}) {
+            const int requests = chain.server.playbackInfoRequests;
+            QVERIFY(chain.controller.playItem(kMovie, 0));
+            QTRY_COMPARE(chain.server.playbackInfoRequests, requests + 1);
+            Kinefin::PlaybackSource source;
+            source.itemId = kMovie;
+            source.mediaSourceId = version;
+            source.playSessionId = QStringLiteral("s1");
+            source.method = Kinefin::PlaybackSource::Method::Direct;
+            source.url = QUrl(TestWav::writeWavClip(chain.dir, 30));
+            QVERIFY(!source.url.isEmpty());
+            Q_EMIT chain.client.playbackInfoReady(source);
+            QTRY_VERIFY(chain.controller.canSeek());
+            QTRY_VERIFY(!chain.controller.audioTracks().isEmpty());
+            chain.controller.selectAudioTrack(chain.controller.audioTracks()
+                                                  .constFirst()
+                                                  .toMap()
+                                                  .value(QStringLiteral("id"))
+                                                  .toInt());
+            const QJsonObject entry = storedTracks(file).value(key).toObject();
+            QVERIFY(entry.contains(QStringLiteral("audio")));
+            if (version == kMovie)
+                QVERIFY(!entry.contains(QStringLiteral("source")));
+            else
+                QCOMPARE(entry.value(QStringLiteral("source")).toString(), version);
+        }
+    }
+
+    // Handing the playback to a device asks for the version picked, even while the item still loads
+    void aCastWhileLoadingKeepsThePickedVersion()
+    {
+        QVERIFY(castPki().isValid());
+        CastRig rig(castPki());
+        Chain chain;
+        QVERIFY(chain.ok);
+        QVERIFY(rig.add(chain));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItemWithStreams(kMovie, 0, -1, -2, kPlayVersion));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QVERIFY(chain.controller.loading());
+        QVERIFY(chain.controller.castTo(kCastTarget));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QCOMPARE(askedVersion(chain), kPlayVersion);
+        QCOMPARE(QJsonDocument::fromJson(chain.server.lastPlaybackInfoBody)
+                     .object()
+                     .value(QStringLiteral("DeviceProfile"))
+                     .toObject()
+                     .value(QStringLiteral("Name"))
+                     .toString(),
+                 QStringLiteral("Kinefin Google Cast"));
+        chain.controller.stopCasting();
+    }
+
+    // Under Default an item with several versions keeps the one that opened: a cast (and any other reopen) asks for it, so the device plays the same cut
+    void aReopenKeepsTheVersionThatOpened()
+    {
+        QVERIFY(castPki().isValid());
+        CastRig rig(castPki());
+        Chain chain;
+        QVERIFY(chain.ok);
+        QVERIFY(rig.add(chain));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QVERIFY(askedVersion(chain).isEmpty());
+        Kinefin::PlaybackSource source;
+        source.itemId = kMovie;
+        source.mediaSourceId = kPlayVersion;
+        source.playSessionId = QStringLiteral("s1");
+        source.method = Kinefin::PlaybackSource::Method::Direct;
+        source.url = QUrl(TestWav::writeWavClip(chain.dir, 30));
+        source.media.severalVersions = true;
+        QVERIFY(!source.url.isEmpty());
+        Q_EMIT chain.client.playbackInfoReady(source);
+        QTRY_VERIFY(chain.controller.canSeek());
+        QVERIFY(chain.controller.castTo(kCastTarget));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QCOMPARE(askedVersion(chain), kPlayVersion);
+        chain.controller.stopCasting();
     }
 
     void streamIndexesSelectTracksOnlyInADirectPlay()

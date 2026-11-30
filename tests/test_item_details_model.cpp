@@ -726,7 +726,11 @@ class TestItemDetailsModel : public QObject {
         QVERIFY(f.ok);
         const auto badges = [](const ItemDetailsModel &model) {
             QStringList result;
-            for (const QVariant &entry : model.mediaBadges())
+            const QVariantList sources = model.mediaSources();
+            if (sources.isEmpty())
+                return result;
+            for (const QVariant &entry :
+                 sources.constFirst().toMap().value(QStringLiteral("badges")).toList())
                 result << entry.toMap().value(QStringLiteral("kind")).toString() + QLatin1Char('=')
                               + entry.toMap().value(QStringLiteral("text")).toString();
             return result;
@@ -791,7 +795,90 @@ class TestItemDetailsModel : public QObject {
                                              .toJson(QJsonDocument::Compact));
         auto none = f.open(empty, ItemDetailsModel::FirstChannel + 6);
         QTRY_COMPARE(none->status(), ItemDetailsModel::Ready);
-        QVERIFY(none->mediaBadges().isEmpty());
+        QVERIFY(badges(*none).isEmpty());
+    }
+
+    void eachSourceHasItsOwnResolutionAndBadges()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const auto stream = [](const QString &type, const QJsonObject &fields) {
+            QJsonObject object{{QStringLiteral("Type"), type}};
+            for (auto it = fields.begin(); it != fields.end(); ++it)
+                object.insert(it.key(), it.value());
+            return object;
+        };
+        const QJsonObject uhd{
+            {QStringLiteral("Id"), QStringLiteral("a")},
+            {QStringLiteral("MediaStreams"),
+             QJsonArray{stream(QStringLiteral("Video"),
+                               {{QStringLiteral("Codec"), QStringLiteral("hevc")},
+                                {QStringLiteral("Width"), 3840},
+                                {QStringLiteral("Height"), 2160},
+                                {QStringLiteral("VideoRangeType"), QStringLiteral("HDR10")}}),
+                        stream(QStringLiteral("Audio"),
+                               {{QStringLiteral("Codec"), QStringLiteral("truehd")},
+                                {QStringLiteral("ChannelLayout"), QStringLiteral("7.1")}}),
+                        stream(QStringLiteral("Subtitle"), {})}}};
+        const QJsonObject hd{
+            {QStringLiteral("Id"), QStringLiteral("b")},
+            {QStringLiteral("MediaStreams"),
+             QJsonArray{
+                 stream(QStringLiteral("Video"), {{QStringLiteral("Codec"), QStringLiteral("h264")},
+                                                  {QStringLiteral("Width"), 1920},
+                                                  {QStringLiteral("Height"), 1080}}),
+                 stream(QStringLiteral("Audio"), {{QStringLiteral("Codec"), QStringLiteral("aac")},
+                                                  {QStringLiteral("Channels"), 2}})}}};
+        const QJsonObject bare{{QStringLiteral("Id"), QStringLiteral("c")}};
+        const QString item = QStringLiteral("0123456789abcdef0123456789abcdef");
+        f.server.itemsById.insert(
+            item,
+            QJsonDocument(QJsonObject{{QStringLiteral("Id"), item},
+                                      {QStringLiteral("Type"), QStringLiteral("Movie")},
+                                      {QStringLiteral("MediaSources"), QJsonArray{uhd, hd, bare}}})
+                .toJson(QJsonDocument::Compact));
+        auto model = f.open(item);
+        QTRY_COMPARE(model->status(), ItemDetailsModel::Ready);
+        const QVariantList sources = model->mediaSources();
+        QCOMPARE(sources.size(), 3);
+        const auto resolution = [&sources](int index) {
+            return sources.at(index).toMap().value(QStringLiteral("resolution")).toString();
+        };
+        const auto badges = [&sources](int index) {
+            QStringList result;
+            for (const QVariant &entry :
+                 sources.at(index).toMap().value(QStringLiteral("badges")).toList())
+                result << entry.toMap().value(QStringLiteral("kind")).toString() + QLatin1Char('=')
+                              + entry.toMap().value(QStringLiteral("text")).toString();
+            return result;
+        };
+        QCOMPARE(resolution(0), QStringLiteral("4K"));
+        QCOMPARE(badges(0),
+                 (QStringList{QStringLiteral("resolution=4K"), QStringLiteral("hdr=HDR10"),
+                              QStringLiteral("video=HEVC"), QStringLiteral("audio=TrueHD 7.1"),
+                              QStringLiteral("subtitles=1")}));
+        QCOMPARE(resolution(1), QStringLiteral("1080p"));
+        QCOMPARE(badges(1),
+                 (QStringList{QStringLiteral("resolution=1080p"), QStringLiteral("video=H.264"),
+                              QStringLiteral("audio=AAC 2.0")}));
+        // A source without a video stream has neither
+        QVERIFY(resolution(2).isEmpty());
+        QVERIFY(badges(2).isEmpty());
+    }
+
+    // A source name is shown in a selector: one line of plain text, as a trailer name
+    void aSourceNameIsOneLine()
+    {
+        const QJsonObject item{
+            {QStringLiteral("Id"), kMovie},
+            {QStringLiteral("MediaSources"),
+             QJsonArray{QJsonObject{
+                 {QStringLiteral("Id"), kMovie},
+                 {QStringLiteral("Name"), QStringLiteral("Director's\n  Cut\u202e\u2028 4K")}}}}};
+        const Kinefin::ItemDetails parsed = Kinefin::parseItemDetails(item);
+        QVERIFY(parsed.valid);
+        QCOMPARE(parsed.sources.size(), 1);
+        QCOMPARE(parsed.sources.constFirst().name, QStringLiteral("Director's Cut 4K"));
     }
 
     void requestCarriesExactlyIdsFieldsUserIdOnItsChannel()
@@ -810,7 +897,7 @@ class TestItemDetailsModel : public QObject {
               QStringLiteral("Chapters"), QStringLiteral("MediaSources"),
               QStringLiteral("Taglines"), QStringLiteral("OriginalTitle"),
               QStringLiteral("Studios"), QStringLiteral("CanDownload"), QStringLiteral("CanDelete"),
-              QStringLiteral("RemoteTrailers")})
+              QStringLiteral("RemoteTrailers"), QStringLiteral("SpecialFeatureCount")})
             QVERIFY2(fields.contains(field), qPrintable(field));
         QVERIFY(!wire.hasQueryItem(QStringLiteral("parentId")));
         QVERIFY(!wire.hasQueryItem(QStringLiteral("limit")));
@@ -819,6 +906,64 @@ class TestItemDetailsModel : public QObject {
         QTRY_COMPARE(f.server.listingRoutes.value(QStringLiteral("Similar")).size(), 1);
         QTRY_COMPARE(details->similarStatus(), ItemDetailsModel::Ready);
         QVERIFY(details->similar()->count() > 0);
+    }
+
+    void specialFeaturesAreAskedForOnlyWhenTheServerCountsAny()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        // The fixture movie says nothing of extras: no request, an empty row
+        auto plain = f.open(kMovie);
+        QTRY_COMPARE(plain->similarStatus(), ItemDetailsModel::Ready);
+        QTest::qWait(100);
+        QVERIFY(f.server.listingRoutes.value(QStringLiteral("SpecialFeatures")).isEmpty());
+        QCOMPARE(plain->specialFeatures()->count(), 0);
+        plain.reset();
+
+        QJsonObject movie =
+            QJsonDocument::fromJson(fixtureItem(QStringLiteral("movie_item"))).object();
+        movie.insert(QStringLiteral("SpecialFeatureCount"), 2);
+        f.server.itemsById.insert(kMovie, QJsonDocument(movie).toJson(QJsonDocument::Compact));
+        auto details = f.open(kMovie, ItemDetailsModel::FirstChannel + 2);
+        QTRY_COMPARE(details->specialFeatures()->count(), 2);
+        const QList<QByteArray> routes =
+            f.server.listingRoutes.value(QStringLiteral("SpecialFeatures"));
+        QCOMPARE(routes.size(), 1);
+        QVERIFY(
+            routes.constFirst().contains(QByteArray(QByteArrayLiteral("/Items/") + kMovie.toLatin1()
+                                                    + QByteArrayLiteral("/SpecialFeatures?"))));
+        Kinefin::ItemRowModel *extras = details->specialFeatures();
+        QVERIFY(extras->landscape());
+        const QModelIndex first = extras->index(0);
+        QCOMPARE(extras->data(first, Kinefin::ItemRowModel::NameRole).toString(),
+                 QStringLiteral("Building the Ship"));
+        QCOMPARE(extras->data(first, Kinefin::ItemRowModel::ExtraTypeRole).toString(),
+                 QStringLiteral("BehindTheScenes"));
+        QCOMPARE(extras->data(extras->index(1), Kinefin::ItemRowModel::ExtraTypeRole).toString(),
+                 QStringLiteral("DeletedScene"));
+
+        // A failed listing keeps the row; a reload whose item no longer counts any empties it
+        f.server.listingStatus.insert(QStringLiteral("SpecialFeatures"), 500);
+        details->reload();
+        QTRY_COMPARE(f.server.listingRoutes.value(QStringLiteral("SpecialFeatures")).size(), 2);
+        QTest::qWait(100);
+        QCOMPARE(details->specialFeatures()->count(), 2);
+        movie.insert(QStringLiteral("SpecialFeatureCount"), 0);
+        f.server.itemsById.insert(kMovie, QJsonDocument(movie).toJson(QJsonDocument::Compact));
+        details->reload();
+        QTRY_COMPARE(details->specialFeatures()->count(), 0);
+        QCOMPARE(f.server.listingRoutes.value(QStringLiteral("SpecialFeatures")).size(), 2);
+
+        // An episode has no row of its own, whatever the count says
+        QJsonObject episode =
+            QJsonDocument::fromJson(fixtureItem(QStringLiteral("episode_item"))).object();
+        episode.insert(QStringLiteral("SpecialFeatureCount"), 3);
+        f.server.itemsById.insert(kEpisode, QJsonDocument(episode).toJson(QJsonDocument::Compact));
+        auto episodeDetails = f.open(kEpisode, ItemDetailsModel::FirstChannel + 4);
+        QTRY_COMPARE(episodeDetails->status(), ItemDetailsModel::Ready);
+        QTest::qWait(100);
+        QCOMPARE(episodeDetails->specialFeatures()->count(), 0);
+        QCOMPARE(f.server.listingRoutes.value(QStringLiteral("SpecialFeatures")).size(), 2);
     }
 
     void theBackdropPlaceholderComesFromAValidBlurHashOfTheItemsOwnBackdrop()

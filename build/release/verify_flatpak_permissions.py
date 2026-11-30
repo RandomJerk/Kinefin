@@ -6,8 +6,9 @@
 The source parser intentionally understands only the top-level scalars and the
 block-style finish-args list used by this project. A new YAML representation or
 an additional sandbox grant needs a deliberate review, not an implicit allow.
-Use --metadata with the output of ``flatpak info --show-metadata APP_ID`` to
-verify the actual installed bundle in addition to the checked-in manifest.
+Use --metadata with the output of ``flatpak info --show-metadata APP_ID``, and
+--arch with the Flatpak arch it was built for, to verify the actual installed
+bundle in addition to the checked-in manifest.
 """
 
 from __future__ import annotations
@@ -45,13 +46,16 @@ ALLOWED_ARGS = frozenset({
     "--share=network",
     "--device=dri",
     "--device=input",
+    # The oldest Flatpak that grants /dev/input alone (1.15.6 and later), so that no older one installs the app: written to [Application] required-flatpak
+    "--require-version=1.16.0",
     "--own-name=org.mpris.MediaPlayer2.Kinefin.*",
-    "--talk-name=org.freedesktop.ScreenSaver",
-    "--talk-name=org.freedesktop.portal.Desktop",
+    # The download queue's progress in Plasma's notifications (KUiServerV2JobTracker): the one name it calls, for the view requests and the views. plasmashell owns it, so the proxy lets calls reach that whole connection
+    "--talk-name=org.kde.JobViewServer",
     # Pins the token store to libsecret: left to auto-detection, QtKeychain would use KWallet where it answers
     "--env=QTKEYCHAIN_BACKEND=libsecret",
 })
 
+ARCH = re.compile(r"[a-z0-9_]+\Z")
 ROOT_KEY = re.compile(r"([a-z][a-z0-9-]*):(?:\s+(.*))?\Z")
 ARG_LINE = re.compile(r"  - (--[a-z][a-z-]*=[A-Za-z0-9_.*-]+|--env=[A-Z][A-Z0-9_]*=[A-Za-z0-9_.-]+)(?:\s+#.*)?\Z")
 YAML_REFERENCE = re.compile(r"(?:^|\s)(?:<<:|[&*][A-Za-z_][A-Za-z0-9_-]*)")
@@ -128,6 +132,8 @@ def expected_metadata() -> tuple[dict[str, set[str]], dict[str, str], dict[str, 
         key, value = arg.split("=", 1)
         if key in ("--share", "--socket", "--device"):
             contexts[{"--share": "shared", "--socket": "sockets", "--device": "devices"}[key]].add(value)
+        elif key == "--require-version":
+            continue  # [Application] required-flatpak, checked with the identity
         elif key in ("--talk-name", "--own-name"):
             session[value] = "own" if key == "--own-name" else "talk"
         elif key in ("--system-talk-name", "--system-own-name"):
@@ -147,8 +153,10 @@ def permission_list(value: str, label: str) -> set[str]:
     return set(parts)
 
 
-def check_metadata(contents: str) -> None:
-    """Check the installed package, not a system/user override or desired YAML."""
+def check_metadata(contents: str, arch: str) -> None:
+    """Check the installed package of this Flatpak arch, not a system/user override or desired YAML."""
+    if not ARCH.fullmatch(arch):
+        raise SandboxError(f"invalid Flatpak arch {arch!r}")
     parser = ConfigParser(interpolation=None, strict=True)
     parser.optionxform = str  # D-Bus names and key case must not be normalized.
     try:
@@ -160,9 +168,10 @@ def check_metadata(contents: str) -> None:
         raise SandboxError("installed metadata is missing [Application]")
     application = {
         "name": APP_ID,
-        "runtime": f"{IDENTITY['runtime']}/x86_64/{IDENTITY['runtime-version']}",
-        "sdk": f"{IDENTITY['sdk']}/x86_64/{IDENTITY['runtime-version']}",
+        "runtime": f"{IDENTITY['runtime']}/{arch}/{IDENTITY['runtime-version']}",
+        "sdk": f"{IDENTITY['sdk']}/{arch}/{IDENTITY['runtime-version']}",
         "command": IDENTITY["command"],
+        "required-flatpak": next(arg.split("=", 1)[1] for arg in ALLOWED_ARGS if arg.startswith("--require-version=")),
     }
     for key, expected in application.items():
         actual = parser.get("Application", key, fallback=None)
@@ -197,11 +206,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Verify reviewed Flatpak sandbox permissions")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--metadata", type=Path, help="flatpak info --show-metadata output")
+    parser.add_argument("--arch", help="the Flatpak arch of the installed bundle (flatpak --default-arch), required with --metadata")
     args = parser.parse_args()
+    if (args.metadata is None) != (args.arch is None):
+        parser.error("--metadata and --arch go together")
     try:
         check_manifest(args.manifest.read_text(encoding="utf-8"))
         if args.metadata is not None:
-            check_metadata(args.metadata.read_text(encoding="utf-8"))
+            check_metadata(args.metadata.read_text(encoding="utf-8"), args.arch)
     except (SandboxError, OSError, UnicodeError) as error:
         print(f"flatpak-sandbox: {error}", file=sys.stderr)
         return 1

@@ -6,6 +6,7 @@
 #include <QMetaType>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 
 #include <optional>
@@ -35,6 +36,8 @@ struct DownloadRecord {
     QString container;
     // The item's own ETag (MediaSources[].ETag) the download was started with, empty when the server sent none; never an HTTP header value
     QString etag;
+    // The version picked explicitly on the details page (a media source id), empty for the item's own file
+    QString mediaSourceId;
     // The primary image tag the row uses for its poster, empty when the server sent none
     QString primaryTag;
     // queued, fetching, paused, waiting, error, completed or exported
@@ -93,6 +96,8 @@ class DownloadStore final : public QObject {
                 bool writeNow = true);
     // Writes what is pending now
     void flush();
+    // The reason tokens a record's `error` may hold
+    static QStringList errorTokens();
 
   Q_SIGNALS:
     // A write failed (once per streak)

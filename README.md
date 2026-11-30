@@ -31,8 +31,8 @@ Kinefin is written for Plasma instead. The interface is Kirigami and follows the
 ### Browse
 
 - Home with Continue Watching, Next Up, Favorites and Recently Added; Movies and Shows pages with filters, saved filter sets, sort orders and grid or list views.
-- Details pages for movies, series, seasons and episodes, with the audio and subtitle track chosen before you play. Search, Favorites, video playlists and a play queue.
-- Several servers, and several users per server. Sign in with a password or Quick Connect; the access token is kept in the system keyring through the Secret portal, never in plain text.
+- Details pages for movies, series, seasons and episodes, with the audio and subtitle track chosen before you play and the special features of a movie or series. Search, Favorites, video playlists and a play queue.
+- Several servers, and several users per server. Sign in with a password or Quick Connect; the access token is kept in the system keyring (through the Secret portal in the Flatpak), never in plain text.
 
 ### Play
 
@@ -44,7 +44,7 @@ Kinefin is written for Plasma instead. The interface is Kirigami and follows the
 
 ### On other screens and with other people
 
-- Cast to DLNA renderers and Google Cast devices.
+- Cast to DLNA renderers, Google Cast devices and your other Jellyfin apps.
 - SyncPlay groups, control of the server's other sessions, and control of Kinefin from other Jellyfin clients.
 
 ### Offline
@@ -53,7 +53,7 @@ Kinefin is written for Plasma instead. The interface is Kirigami and follows the
 
 ### Plasma integration
 
-- MPRIS (media keys and the Plasma media controls), KRunner search, and the screen kept on while a video plays.
+- MPRIS (media keys and the Plasma media controls), KRunner search, download progress in Plasma's notifications, and the screen kept on while a video plays.
 - Keyboard shortcuts throughout, and an experimental gamepad mode.
 - English and Italian interface.
 
@@ -83,7 +83,7 @@ The screenshots follow your browser's light or dark mode. They show the open fil
 
 ## Install
 
-Kinefin is packaged only as a Flatpak, for Linux on x86-64 with Plasma on Wayland.
+Kinefin is packaged only as a Flatpak (Flatpak 1.16 or later), for Linux on x86-64 with Plasma on Wayland.
 
 ```sh
 flatpak install https://the-beper.github.io/Kinefin/kinefin.flatpakref
@@ -101,14 +101,15 @@ Ctrl+, opens the settings, and Ctrl+Shift+/ lists the keyboard shortcuts.
 
 ## Documentation
 
-| Page                                     | For                                                                                                                                         |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| [User guide](docs/user-guide.md)         | Install and update, signing in, browsing, playback, downloads, casting, KRunner, keyboard and gamepad, troubleshooting, where the files are |
-| [Settings reference](docs/settings.md)   | Every setting with its key, default and values                                                                                              |
-| [Architecture](docs/architecture.md)     | The code map, the invariants and the decisions, for contributors                                                                            |
-| [Contributing](CONTRIBUTING.md)          | Building, checks, the Flatpak, translations, releases                                                                                       |
-| [Security](SECURITY.md)                  | Reporting a vulnerability, the threat model                                                                                                 |
-| [Third-party components](THIRD_PARTY.md) | What Kinefin uses and bundles, with the licenses                                                                                            |
+| Page                                          | For                                                                                                                                         |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| [User guide](docs/user-guide.md)              | Install and update, signing in, browsing, playback, downloads, casting, KRunner, keyboard and gamepad, troubleshooting, where the files are |
+| [Settings reference](docs/settings.md)        | Every setting with its key, default and values                                                                                              |
+| [Architecture](docs/architecture.md)          | The code map, the invariants and the decisions, for contributors                                                                            |
+| [Jellyfin API coverage](docs/jellyfin-api.md) | Which operations of the Jellyfin 12.4 API Kinefin calls                                                                                     |
+| [Contributing](CONTRIBUTING.md)               | Building, checks, the Flatpak, translations, releases                                                                                       |
+| [Security](SECURITY.md)                       | Reporting a vulnerability, the threat model                                                                                                 |
+| [Third-party components](THIRD_PARTY.md)      | What Kinefin uses and bundles, with the licenses                                                                                            |
 
 To report a problem, [open an issue](https://github.com/the-beper/Kinefin/issues/new/choose): the form asks for the version, your system and the log. Security problems go through a private report, as [SECURITY.md](SECURITY.md) describes.
 

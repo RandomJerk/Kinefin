@@ -166,7 +166,7 @@ SourceSummary parseMediaSource(const QJsonObject &source)
 {
     SourceSummary summary;
     summary.id = text(source.value(QStringLiteral("Id")), kMaxToken);
-    summary.name = text(source.value(QStringLiteral("Name")), ItemDetails::MaxShort);
+    summary.name = oneLine(text(source.value(QStringLiteral("Name")), ItemDetails::MaxShort));
     summary.container = token(source.value(QStringLiteral("Container")));
     // MediaSourceInfo spells it ETag; the item itself uses Etag
     summary.etag = text(source.value(QStringLiteral("ETag")), 256);
@@ -245,6 +245,8 @@ ItemDetails parseItemDetails(const QJsonObject &item)
     details.canDownload =
         !details.virtualItem && item.value(QStringLiteral("CanDownload")).toBool(true);
     details.canDelete = item.value(QStringLiteral("CanDelete")).toBool(false);
+    details.specialFeatureCount =
+        boundedInt(item.value(QStringLiteral("SpecialFeatureCount")), 0, 1'000'000, 0);
 
     details.seriesName = text(item.value(QStringLiteral("SeriesName")), ItemDetails::MaxName);
     details.seriesId = validId(item.value(QStringLiteral("SeriesId")));

@@ -1,15 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The clip exporter on a real libmpv, from a generated lavfi source: no media files in the repo,
-// no window and no network. The build image has no libx264, so a video clip is WebM there; on the
-// runtime with codecs-extra it is MP4
+// no window and no network. The Fedora build image has no libx264, so a video clip is WebM there;
+// with Ubuntu's FFmpeg (minimum-versions image) and on the runtime with codecs-extra it is MP4
 #include "MpvProbe.h"
 
 #include "player/ClipExporter.h"
 
+#include <QEventLoop>
 #include <QFileInfo>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QtTest/QtTest>
 
 #include <mpv/client.h>
@@ -101,7 +103,12 @@ class TestClipExporter : public QObject {
         const QString path = clipPath(dir, false);
         QVERIFY(exporter.start(request(source, 1, 3), path));
         QVERIFY(exporter.running());
-        QVERIFY(QTest::qWaitFor([&] { return !finished.isEmpty() || !failed.isEmpty(); }, 60000));
+        // An event loop that handles each mpv wakeup as it comes, like the app's: qWaitFor drains the exporter only between 10 ms sleeps, and libx264 encodes the second half of this clip in less, so no progress past the middle would arrive
+        QEventLoop loop;
+        connect(&exporter, &ClipExporter::finished, &loop, &QEventLoop::quit);
+        connect(&exporter, &ClipExporter::failed, &loop, &QEventLoop::quit);
+        QTimer::singleShot(60000, &loop, &QEventLoop::quit);
+        loop.exec();
         QVERIFY2(finished.size() == 1, qPrintable(failed.isEmpty() ? QStringLiteral("no signal")
                                                                    : QStringLiteral("failed")));
         QVERIFY(QFileInfo::exists(path));

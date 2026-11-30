@@ -962,6 +962,18 @@ QList<SettingDefinition> buildDefinitions()
          false,
          kli18n("Delete Watched Downloads"),
          KLazyLocalizedString()},
+        // A Kinefin addition: the queue in Plasma's notifications and task manager, and a notification when it ends
+        {QStringLiteral("downloads"),
+         QStringLiteral("desktopNotifications"),
+         T::Bool,
+         QVariant(true),
+         {},
+         0,
+         0,
+         false,
+         false,
+         kli18n("Show Downloads in Notifications"),
+         KLazyLocalizedString()},
     };
 }
 

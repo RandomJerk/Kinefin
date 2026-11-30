@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The download queue: parallel starts, persistence, pause and resume, cancel/remove (a removal outranks a gate change and drops the whole item folder), record updates, offline, the speed average, automatic retries, the container fallback and the restart of a record left fetching
+// The download queue: parallel starts, persistence, pause and resume, cancel/remove (a removal outranks a gate change and drops the whole item folder), record updates, offline, the speed average, automatic retries, the container fallback, the restart of a record left fetching, the pending work and the error texts
 #include "FakeJellyfin.h"
 #include "downloads/DownloadManager.h"
 
@@ -605,6 +605,83 @@ class TestDownloadManager : public QObject {
         manager.setStoragePath(dir.filePath(QStringLiteral("index.json")));
         QVERIFY(manager.enqueue(queued(1)));
         QCOMPARE(manager.store()->find(kServer, kUser, hex(1))->state, QStringLiteral("waiting"));
+    }
+
+    // Pending work is what the queue would fetch now: a running transfer or a wanted queued record while online. A waiting record, the queue held offline and paused records are none
+    void reportsThePendingWork()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.holdDownload = true;
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        DownloadManager manager;
+        manager.setStoragePath(dir.filePath(QStringLiteral("index.json")));
+        QVERIFY(!manager.hasPendingWork());
+        QVERIFY(manager.enqueue(queued(1)));
+        QCOMPARE(manager.store()->find(kServer, kUser, hex(1))->state, QStringLiteral("waiting"));
+        QVERIFY(!manager.hasPendingWork());
+
+        manager.setOnline(false);
+        manager.setParallelDownloads(1);
+        manager.setSourceResolver([&server](const DownloadRecord &record) {
+            return std::optional<DownloadSource>(sourceFor(server, record));
+        });
+        QVERIFY(manager.enqueue(queued(2)));
+        QCOMPARE(manager.store()->find(kServer, kUser, hex(2))->state, QStringLiteral("queued"));
+        QVERIFY(!manager.hasPendingWork());
+
+        manager.setOnline(true);
+        QTRY_COMPARE_WITH_TIMEOUT(server.downloadRequests, 1, 5000);
+        QVERIFY(manager.hasPendingWork());
+        QVERIFY(manager.pause(kServer, kUser, hex(1)));
+        // The second one, queued behind the limit, would start once the first stops
+        QCOMPARE(manager.store()->find(kServer, kUser, hex(2))->state, QStringLiteral("queued"));
+        QVERIFY(manager.hasPendingWork());
+        QVERIFY(manager.pause(kServer, kUser, hex(2)));
+        QTRY_VERIFY_WITH_TIMEOUT(!manager.hasPendingWork(), 5000);
+        QCOMPARE(server.downloadRequests, 1);
+    }
+
+    // A failed rule download that waits for its automatic retry is pending work, until the record no longer failed; a manual download never waits for one
+    void reportsAPendingRetry()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.downloadStatus = 503;
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        DownloadManager manager;
+        manager.setStoragePath(dir.filePath(QStringLiteral("index.json")));
+        manager.setRetryDelays({60'000});
+        manager.setSourceResolver([&server](const DownloadRecord &record) {
+            return std::optional<DownloadSource>(sourceFor(server, record));
+        });
+        QVERIFY(manager.enqueue(queued(1, kRule)));
+        QVERIFY(manager.enqueue(queued(2)));
+        const auto failed = [&manager](int index) {
+            return manager.store()->find(kServer, kUser, hex(index))->state
+                   == QLatin1String("error");
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(failed(1) && failed(2), 5000);
+        QVERIFY(manager.retryPending(queued(1, kRule).key()));
+        QVERIFY(!manager.retryPending(queued(2).key()));
+        QVERIFY(manager.hasPendingWork());
+
+        // Paused, it waits for nothing any more, though the timer of its retry still runs
+        QVERIFY(manager.pause(kServer, kUser, hex(1)));
+        QVERIFY(!manager.hasPendingWork());
+    }
+
+    // Every reason a record can be stored with has a text for the user (the Downloads cards and the desktop notification read it); an unknown token has none
+    void everyErrorTokenHasAText()
+    {
+        const QStringList tokens = DownloadStore::errorTokens();
+        QVERIFY(tokens.contains(QStringLiteral("nospace")));
+        for (const QString &token : tokens)
+            QVERIFY2(!DownloadManager::errorText(token).isEmpty(), qPrintable(token));
+        QVERIFY(DownloadManager::errorText(QStringLiteral("unknown")).isEmpty());
+        QVERIFY(DownloadManager::errorText(QString()).isEmpty());
     }
 };
 

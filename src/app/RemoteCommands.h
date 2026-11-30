@@ -39,8 +39,9 @@ class RemoteCommands : public QObject {
     // 0 off, 1 all, 2 the current item
     void repeatModeRequested(int mode);
     void shuffleRequested(bool shuffled);
-    // PlayNow: the items become the queue and play from `startIndex` (an index into `itemIds`, 0 when the command named none) at `startTicks`
-    void playNowRequested(const QStringList &itemIds, int startIndex, qint64 startTicks);
+    // PlayNow: the items become the queue and play from `startIndex` (an index into `itemIds`, 0 when the command named none) at `startTicks`, the start item as the version `mediaSourceId` (empty when none was named)
+    void playNowRequested(const QStringList &itemIds, int startIndex, qint64 startTicks,
+                          const QString &mediaSourceId);
     // PlayNext and PlayLast: the items join the queue after the current one or at its end
     void queueRequested(const QStringList &itemIds, bool next);
 };

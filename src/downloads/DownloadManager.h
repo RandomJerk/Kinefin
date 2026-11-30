@@ -85,6 +85,13 @@ class DownloadManager final : public QObject {
     // Bounded automatic retries for rule records: delays in milliseconds, one attempt per entry (empty disables them)
     void setRetryDelays(const QList<int> &milliseconds);
     QList<int> retryDelays() const;
+    // Whether a failed record waits for its automatic retry; `key` is DownloadRecord::key()
+    bool retryPending(const QString &key) const;
+    // Whether the queue still has something to fetch now: online, with a transfer running, a wanted queued record or a failed one waiting for its automatic retry. Paused and waiting records are not
+    bool hasPendingWork() const;
+
+    // What a reason token of DownloadRecord::error tells the user, with what to do; empty for an unknown token
+    static QString errorText(const QString &token);
 
   Q_SIGNALS:
     // Any change, including progress

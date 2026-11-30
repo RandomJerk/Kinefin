@@ -694,8 +694,8 @@ class TestUiSignIn : public UiTestCase {
         QTest::keyClick(ui.window, Qt::Key_1, Qt::ControlModifier);
         Q_EMIT remote.actionRequested(QStringLiteral("home"));
         Q_EMIT remote.actionRequested(QStringLiteral("nexttab"));
-        commands->handlePlay({QStringLiteral("PlayNow"), {kMovieId}, 300, -1});
-        commands->handlePlay({QStringLiteral("PlayLast"), {kMovieId}, -1, -1});
+        commands->handlePlay({QStringLiteral("PlayNow"), {kMovieId}, 300, -1, {}});
+        commands->handlePlay({QStringLiteral("PlayLast"), {kMovieId}, -1, -1, {}});
         QCOMPARE(pending(), 0);
         QTest::qWait(300);
         QVERIFY(!ui.searchPopupOpen());
@@ -713,7 +713,7 @@ class TestUiSignIn : public UiTestCase {
         QTRY_VERIFY(!ui.tabSwitching());
         QVERIFY(ui.openSearchPopup() != nullptr);
         QVERIFY(ui.closeSearchPopup());
-        commands->handlePlay({QStringLiteral("PlayNow"), {kMovieId}, 300, -1});
+        commands->handlePlay({QStringLiteral("PlayNow"), {kMovieId}, 300, -1, {}});
         QTRY_VERIFY(stub.calls.contains(QStringLiteral("playItem ") + kMovieId));
     }
 

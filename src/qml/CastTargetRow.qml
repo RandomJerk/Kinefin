@@ -11,11 +11,13 @@ Controls.ItemDelegate {
     property string iconName
     property string subtitle
     property bool current: false
+    // This Computer and the devices can carry the check mark; a Jellyfin app is never the current target, so its row is not checkable for a screen reader
+    property bool markable: false
     // The list is the one tab stop, the arrow keys move inside it
     focusPolicy: Qt.NoFocus
     Accessible.name: text
     Accessible.description: subtitle
-    Accessible.checkable: true
+    Accessible.checkable: markable
     Accessible.checked: current
     // The rows take no focus of their own: the list's current one is the focused one for a screen reader
     Accessible.focused: highlighted

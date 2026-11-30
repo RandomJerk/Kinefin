@@ -13,6 +13,8 @@ struct ItemSummary {
     QString id;
     QString name;
     QString type;
+    // The kind of an extra (`ExtraType`: BehindTheScenes, DeletedScene, Featurette...), empty for anything else
+    QString extraType;
     QString primaryTag;
     QString thumbTag;
     QString backdropTag;

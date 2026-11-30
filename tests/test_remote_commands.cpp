@@ -164,24 +164,33 @@ class TestRemoteCommands : public QObject {
         QSignalSpy now(&remote, &RemoteCommands::playNowRequested);
         QSignalSpy queued(&remote, &RemoteCommands::queueRequested);
         const QStringList ids{item(1), item(2), item(3)};
-        remote.handlePlay({QStringLiteral("PlayNow"), ids, 900, 2});
+        remote.handlePlay({QStringLiteral("PlayNow"), ids, 900, 2, {}});
         QCOMPARE(now.size(), 1);
         QCOMPARE(now.constFirst().at(0).toStringList(), ids);
         QCOMPARE(now.constFirst().at(1).toInt(), 2);
         QCOMPARE(now.constFirst().at(2).toLongLong(), 900);
-        // No start named: the first item, from its beginning
-        remote.handlePlay({QStringLiteral("PlayNow"), ids, -1, -1});
+        QCOMPARE(now.constFirst().at(3).toString(), QString());
+        // A version named goes along with the start item
+        const QString version = QStringLiteral("0a1b2c3d4e5f60718293a4b5c6d7e8f9");
+        remote.handlePlay({QStringLiteral("PlayNow"), ids, 0, 1, version});
         QCOMPARE(now.size(), 2);
-        QCOMPARE(now.at(1).at(1).toInt(), 0);
-        QCOMPARE(now.at(1).at(2).toLongLong(), 0);
-        remote.handlePlay({QStringLiteral("PlayNext"), ids, -1, -1});
-        remote.handlePlay({QStringLiteral("PlayLast"), ids, -1, -1});
+        QCOMPARE(now.at(1).at(1).toInt(), 1);
+        QCOMPARE(now.at(1).at(3).toString(), version);
+        now.clear();
+        // No start named: the first item, from its beginning
+        remote.handlePlay({QStringLiteral("PlayNow"), ids, -1, -1, {}});
+        QCOMPARE(now.size(), 1);
+        QCOMPARE(now.at(0).at(1).toInt(), 0);
+        QCOMPARE(now.at(0).at(2).toLongLong(), 0);
+        QCOMPARE(now.at(0).at(3).toString(), QString());
+        remote.handlePlay({QStringLiteral("PlayNext"), ids, -1, -1, {}});
+        remote.handlePlay({QStringLiteral("PlayLast"), ids, -1, -1, {}});
         QCOMPARE(queued.size(), 2);
         QCOMPARE(queued.at(0).at(1).toBool(), true);
         QCOMPARE(queued.at(1).at(1).toBool(), false);
-        remote.handlePlay({QStringLiteral("PlayInstantMix"), ids, -1, -1});
-        remote.handlePlay({QStringLiteral("PlayNow"), {}, -1, -1});
-        QCOMPARE(now.size(), 2);
+        remote.handlePlay({QStringLiteral("PlayInstantMix"), ids, -1, -1, {}});
+        remote.handlePlay({QStringLiteral("PlayNow"), {}, -1, -1, {}});
+        QCOMPARE(now.size(), 1);
         QCOMPARE(queued.size(), 2);
     }
 };

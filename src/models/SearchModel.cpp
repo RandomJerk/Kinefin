@@ -19,6 +19,9 @@ QString includeTypesFor(SearchModel::Kind kind)
         return QStringLiteral("Episode");
     case SearchModel::Collections:
         return QStringLiteral("BoxSet");
+    case SearchModel::People:
+        // Asked on /Persons, not /Items
+        break;
     }
     return {};
 }
@@ -30,13 +33,14 @@ SearchModel::SearchModel(JellyfinClient *client, QObject *parent)
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(DebounceMs);
     connect(&m_debounce, &QTimer::timeout, this, [this] { runSearch(); });
-    // Four fixed groups: the rows never come and go, only their state does
+    // Five fixed groups: the rows never come and go, only their state does
     for (int i = 0; i < GroupCount; ++i) {
         const Kind kind = Kind(i);
         m_groups.push_back({kind, Idle, new ItemRowModel(client, kind == Episodes, this)});
     }
     if (m_client) {
         connect(m_client, &JellyfinClient::itemsReady, this, &SearchModel::onItemsReady);
+        connect(m_client, &JellyfinClient::personsReady, this, &SearchModel::onPersonsReady);
         connect(m_client, &JellyfinClient::listingFailed, this, &SearchModel::onListingFailed);
         // A 401, a disconnect, a server switch and a sign-out all end with this signal
         connect(m_client, &JellyfinClient::credentialsCleared, this, [this] { clear(); });
@@ -122,15 +126,21 @@ void SearchModel::runSearch()
 
 void SearchModel::request(int group)
 {
-    ItemQuery query;
-    query.searchTerm = m_activeTerm;
-    query.includeItemTypes = includeTypesFor(m_groups[size_t(group)].kind);
-    query.recursive = true;
-    query.limit = ItemsPerGroup;
-    query.fields = {QStringLiteral("PrimaryImageAspectRatio")};
-    query.cardImages = true;
     setGroupStatus(group, Loading);
-    if (!m_client || !m_client->fetchItems(query, FirstChannel + group)) {
+    bool sent = false;
+    if (m_client && m_groups[size_t(group)].kind == People) {
+        sent = m_client->fetchPersons(m_activeTerm, ItemsPerGroup, channelFor(group));
+    } else if (m_client) {
+        ItemQuery query;
+        query.searchTerm = m_activeTerm;
+        query.includeItemTypes = includeTypesFor(m_groups[size_t(group)].kind);
+        query.recursive = true;
+        query.limit = ItemsPerGroup;
+        query.fields = {QStringLiteral("PrimaryImageAspectRatio")};
+        query.cardImages = true;
+        sent = m_client->fetchItems(query, channelFor(group));
+    }
+    if (!sent) {
         m_groups[size_t(group)].items->setItems({});
         setGroupStatus(group, Failed);
     }
@@ -162,8 +172,8 @@ void SearchModel::abortRequests()
 {
     if (!m_client)
         return;
-    for (int i = 0; i < GroupCount; ++i)
-        m_client->releaseListingChannel(FirstChannel + i);
+    for (int group = 0; group < GroupCount; ++group)
+        m_client->releaseListingChannel(channelFor(group));
 }
 
 void SearchModel::resetGroups()
@@ -176,14 +186,33 @@ void SearchModel::resetGroups()
 
 int SearchModel::groupFor(int channel)
 {
+    if (channel == PeopleChannel)
+        return People;
     const int group = channel - FirstChannel;
-    return group >= 0 && group < GroupCount ? group : -1;
+    return group >= 0 && group < People ? group : -1;
+}
+
+int SearchModel::channelFor(int group)
+{
+    return group == People ? PeopleChannel : FirstChannel + group;
 }
 
 void SearchModel::onItemsReady(const QJsonArray &items, int, int channel)
 {
     const int group = groupFor(channel);
-    if (group < 0 || m_groups[size_t(group)].status != Loading)
+    if (group >= 0 && group != People)
+        setGroupItems(group, items);
+}
+
+void SearchModel::onPersonsReady(const QJsonArray &items, int, int channel)
+{
+    if (groupFor(channel) == People)
+        setGroupItems(People, items);
+}
+
+void SearchModel::setGroupItems(int group, const QJsonArray &items)
+{
+    if (m_groups[size_t(group)].status != Loading)
         return;
     m_groups[size_t(group)].items->setItems(items);
     setGroupStatus(group, Ready);
@@ -193,7 +222,8 @@ void SearchModel::onItemsReady(const QJsonArray &items, int, int channel)
 void SearchModel::onListingFailed(const QString &family, int, const QString &, int channel)
 {
     const int group = groupFor(channel);
-    if (family != QLatin1String("Items") || group < 0 || m_groups[size_t(group)].status != Loading)
+    const QLatin1String expected(group == People ? "Persons" : "Items");
+    if (group < 0 || family != expected || m_groups[size_t(group)].status != Loading)
         return;
     // The cards of an older term must not stay under the error of the new one
     m_groups[size_t(group)].items->setItems({});

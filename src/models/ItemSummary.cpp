@@ -147,6 +147,7 @@ ItemSummary parseItemSummary(const QJsonObject &item)
     summary.id = id;
     summary.name = cappedString(item.value(QStringLiteral("Name")), kMaxNameLength);
     summary.type = cappedString(item.value(QStringLiteral("Type")), kMaxTokenLength);
+    summary.extraType = cappedString(item.value(QStringLiteral("ExtraType")), kMaxTokenLength);
     summary.year = boundedInt(item.value(QStringLiteral("ProductionYear")), 1, 9999, 0);
     summary.seriesName = cappedString(item.value(QStringLiteral("SeriesName")), kMaxNameLength);
     const QString seriesId = cappedString(item.value(QStringLiteral("SeriesId")), kMaxTokenLength);

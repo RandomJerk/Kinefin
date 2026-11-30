@@ -18,7 +18,7 @@ The commits are signed with an ed25519 key without expiry, user id "Kinefin Flat
 
 | Job | Does | Permissions |
 | --- | --- | --- |
-| `validate` | tag, CMake, AppStream, main ancestry, newest tag; outputs the version and the Flatpak branch (`stable` or `beta`); the Flathub manifest steps run for a release only | contents: read |
+| `validate` | tag, CMake, AppStream, main ancestry, newest tag; outputs the version and the Flatpak branch (`stable` or `beta`) | contents: read |
 | `ci-gate` | checks the protection of `release-signing` (`check_signing_env.py`), then waits for the green CI run of the commit on main | contents, actions: read |
 | `build-flatpak` | pinned image (by digest), builds on an anonymous clone of gh-pages (a candidate: on an empty folder), smoke test, exports the unsigned commits | contents, packages: read |
 | `prepare-flatpak` | unsigned repository on top of gh-pages (a candidate: a new one, without appstream), summary, appstream for a release, list of refs to sign; no secret | contents: read |
@@ -62,9 +62,10 @@ The version must have no tag yet. Only local tags are read, so run `git fetch --
 - a Git failure or a folder outside a checkout;
 - a missing, unreadable or empty notes file, and malformed input;
 - a candidate of a version that is already released or below CMake, a candidate that does not follow the ones on top, candidate entries of another version in the history, or CMake below the version of the history's candidates;
+- a screenshot link that is not a file of `docs/images` in this repository;
 - a result that fails `verify_release.py` for the new tag.
 
-Review and commit `CMakeLists.txt` and `data/io.github.the_beper.Kinefin.metainfo.xml` together. The script does not handle the image digest, the runtime pins, the artwork or the manual checks.
+The bump also moves every screenshot link of the metainfo to the new tag (`https://raw.githubusercontent.com/the-beper/Kinefin/vX.Y.Z/docs/images/...`), because Flathub wants screenshots linked at a tag or a commit, never at a branch; the links resolve once the tag is pushed. Review and commit `CMakeLists.txt` and `data/io.github.the_beper.Kinefin.metainfo.xml` together. The script does not handle the image digest, the runtime pins, the artwork or the manual checks.
 
 ## Release metadata
 
@@ -101,12 +102,12 @@ The gates read the repository and change nothing. Only `verify_attestation.py` a
 
 | Gate | Checks | Command | Runs in | Changes when |
 | --- | --- | --- | --- | --- |
-| `preflight.py` | The five source gates below, in this order: action pins, runtime pins, Flatpak sources, Flatpak permissions, branding. With `--tag`, also `verify_release.py` for the tag and, for a release only, a dry run of `prepare_flathub.py`, which needs a clean checkout at the tag. It verifies no build, live server or desktop session | `python3 -I build/release/preflight.py [--tag vX.Y.Z]` | CI `changes` job; by hand before the tag | a verifier without arguments is added or removed |
+| `preflight.py` | The five source gates below, in this order: action pins, runtime pins, Flatpak sources, Flatpak permissions, branding. With `--tag`, also `verify_release.py` for the tag. It verifies no build, live server or desktop session | `python3 -I build/release/preflight.py [--tag vX.Y.Z]` | CI `changes` job; by hand before the tag | a verifier without arguments is added or removed |
 | `verify_action_pins.py` | Every `uses:` of the workflows and of `.github/actions/` is a full, nonzero, lowercase 40-character commit, a `docker://` image with a nonzero SHA-256 digest, or a local action or reusable workflow that resolves to a file inside `.github/`. Mutable tags, branches, short SHAs, expressions, YAML aliases and merges and ambiguous `uses:` syntax are rejected. A narrow line-based check, not a YAML parser and not a signature or provenance check; actionlint validates the syntax | `python3 -I build/release/verify_action_pins.py` | `preflight.py` | an action is updated: review the upstream release and resolve its tag to a commit before changing the SHA |
-| `verify_runtime_pins.py` | `build/flatpak/runtime-pins.conf` has exactly the keys `sdk`, `platform`, `sdk_commit`, `platform_commit` and `flatpak_image_sha256`, each once; the SDK and platform match `sdk`, `runtime` and `runtime-version` of the manifest; the commits and the image digest are nonzero lowercase SHA-256 values; `build-flatpak.sh` and `test-flatpak.sh` source the file once and hard-code no copy, and the smoke test mounts it read-only. It does not check that the commits or the image still exist: the build does | `python3 -I build/release/verify_runtime_pins.py` | `preflight.py` | the KDE runtime or the build image changes, see [Image and runtime pins](#image-and-runtime-pins) |
-| `verify_flatpak_sources.py` | Every downloadable source of the manifest: a git source has a full commit id, an archive or file a nonzero SHA-256, every URL is HTTPS. Mutable branches, missing hashes, extra local directories and YAML layouts it does not know are rejected; the one `type: dir` source of Kinefin's checkout is allowed only in the checked-in manifest. With `--flathub-tag` and `--flathub-commit` the Kinefin source must be the git source of that tag and commit. Offline: the builder still downloads and verifies the sources | `python3 -I build/release/verify_flatpak_sources.py`<br>`python3 -I build/release/verify_flatpak_sources.py --manifest dist/flathub/vX.Y.Z/io.github.the_beper.Kinefin.yml --flathub-tag vX.Y.Z --flathub-commit "$(git rev-parse HEAD)"` | `preflight.py` (checked-in manifest); release `validate` (generated Flathub manifest, release only) | a module or source is added or updated; a new source format has to be supported by the script explicitly |
-| `verify_flatpak_permissions.py` | App id, KDE runtime and SDK, launch command and every `finish-args` entry against the allowlist in the script. Duplicate and unreviewed grants (new filesystem, broad D-Bus, X11 or host-device access) are rejected. With `--metadata` (the output of `flatpak info --show-metadata`) it audits an installed bundle | `python3 -I build/release/verify_flatpak_permissions.py [--manifest FILE] [--metadata FILE]` | `preflight.py`; release `validate` (generated Flathub manifest); `test-flatpak.sh` on the installed bundle, before it starts the app | a permission changes on purpose: it needs a security review and an update of the allowlist in the same change, the gate does not replace the review |
-| `verify_release_branding.py` | The SVG source, both PNG pixel streams (128 and 256 px), their dimensions and alpha margins, the desktop entry and the AppStream identity. The smoke test also requires both rasters in the installed Flatpak and no scalable SVG (the manifest removes it for AppStream composition). Not a substitute for looking at the artwork on Plasma | `python3 -I build/release/verify_release_branding.py` | `preflight.py` | the icon is edited, see [Icon rasters](#icon-rasters) |
+| `verify_runtime_pins.py` | `build/flatpak/runtime-pins.conf` has exactly the keys `sdk`, `platform`, `flatpak_image_sha256` and, for each arch the Flatpak is built for (x86_64 and aarch64), `sdk_commit_<arch>` and `platform_commit_<arch>`, each once; the SDK and platform match `sdk`, `runtime` and `runtime-version` of the manifest; the commits and the image digest are nonzero lowercase SHA-256 values; `build-flatpak.sh` and `test-flatpak.sh` source the file once and hard-code no copy (no assignment of a key, nor of the single-arch names `sdk_commit` and `platform_commit`), and the smoke test mounts it read-only. It does not check that the commits or the image still exist: the build does | `python3 -I build/release/verify_runtime_pins.py` | `preflight.py` | the KDE runtime or the build image changes, see [Image and runtime pins](#image-and-runtime-pins) |
+| `verify_flatpak_sources.py` | Every downloadable source of the manifest: a git source has a full commit id, an archive or file a nonzero SHA-256, every URL is HTTPS. Mutable branches, missing hashes, extra local directories and YAML layouts it does not know are rejected; Kinefin's module has exactly one `type: dir` source, the checkout, and no git source. Offline: the builder still downloads and verifies the sources | `python3 -I build/release/verify_flatpak_sources.py [--manifest FILE]` | `preflight.py` | a module or source is added or updated; a new source format has to be supported by the script explicitly |
+| `verify_flatpak_permissions.py` | App id, KDE runtime and SDK, launch command and every `finish-args` entry against the allowlist in the script. Duplicate and unreviewed grants (new filesystem, broad D-Bus, X11 or host-device access) are rejected. With `--metadata` (the output of `flatpak info --show-metadata`) and `--arch` (the arch of the bundle) it audits an installed bundle | `python3 -I build/release/verify_flatpak_permissions.py [--manifest FILE] [--metadata FILE --arch ARCH]` | `preflight.py`; `test-flatpak.sh` on the installed bundle, before it starts the app | a permission changes on purpose: it needs a security review and an update of the allowlist in the same change, the gate does not replace the review |
+| `verify_release_branding.py` | The SVG source, both PNG pixel streams (128 and 256 px), their dimensions and alpha margins, the desktop entry, the AppStream identity and the screenshot links, each a file of `docs/images` at the tag of the newest AppStream release. The smoke test also requires both rasters in the installed Flatpak and no scalable SVG (the manifest removes it for AppStream composition). Not a substitute for looking at the artwork on Plasma | `python3 -I build/release/verify_release_branding.py` | `preflight.py` | the icon is edited, see [Icon rasters](#icon-rasters) |
 | `verify_release.py` | The tag, the CMake version and the AppStream history agree, in the grammar and order of [Release metadata](#release-metadata). It changes no file and needs no GitHub access | `python3 -I build/release/verify_release.py vX.Y.Z[-rc.N] [--require-newest] [--outputs]`<br>`python3 -I build/release/verify_release.py --current [--outputs]` | release `validate`; `preflight.py --tag` (without `--require-newest`) | the version rules change |
 | `verify_release_assets.py` | The three files of a release (`Kinefin-x86_64.flatpak`, `SHA256SUMS`, `PROVENANCE.json`) against a trusted tag, repository and commit: missing, symlinked, changed or inconsistent assets, malformed JSON, wrong checksums and a mismatched tag, repository or commit are rejected. It reads files only | `python3 -I build/release/verify_release_assets.py vX.Y.Z DIRECTORY --commit SHA [--expected-sha256 SHA256] [--repository OWNER/NAME] [--run-id ID] [--image-digest sha256:DIGEST]` | `verify` job, before the upload; by hand on downloaded assets | the assets or the provenance format change |
 | `verify_attestation.py` | GitHub's Sigstore SLSA attestation of the bundle, through `gh`: the signature, the bundle digest, the repository identity, `.github/workflows/release.yml` as the only signer, the full source commit and the exact `refs/tags/vX.Y.Z` ref. It fails when `gh` is missing, GitHub is unreachable or the attestation is missing or inconsistent | `python3 -I build/release/verify_attestation.py BUNDLE --commit SHA --tag vX.Y.Z [--repository OWNER/NAME]` | `verify` and `publish` jobs (again on every retry); by hand | the signing workflow or its path changes |
@@ -130,17 +131,7 @@ for size in 128 256; do
 done
 ```
 
-## Flathub manifest
-
-The manifest in `build/flatpak/` keeps a local `type: dir` source, so CI and local builds compile exactly the checked-out tree: do not change it to a remote git reference. For a stable tag, checked out on a clean tree, the Flathub variant is generated instead:
-
-```sh
-python3 -I build/release/prepare_flathub.py [--dry-run] vX.Y.Z
-```
-
-It requires CMake and AppStream to match the tag, replaces the application's `type: dir` source with the public `type: git` source holding both `tag: vX.Y.Z` and the full commit id, and keeps every other source and hash. The result is `dist/flathub/vX.Y.Z/io.github.the_beper.Kinefin.yml` (`--dry-run` prints it instead). It refuses a release candidate, because Flathub gets stable versions only, and refuses to overwrite a generated file whose contents differ. It needs Git and Python 3 only, and submits nothing.
-
-For a stable tag the `validate` job runs it, checks the result with the sources and permissions verifiers and uploads it as the `flathub-manifest` Actions artifact for review. That is neither a submission nor a substitute for Flathub's build and review; the steps to submit are in [ACCEPTANCE.md](ACCEPTANCE.md#flathub-submission-separate-manual-approval).
+The `<branding>` colours of the metainfo, the light and dark `primary` colours that software centres such as Flathub put behind the icon, come from the purple play button so that they contrast with the teal tile: check them again after a change of the icon's colours.
 
 ## Image and runtime pins
 
@@ -149,14 +140,27 @@ One file, `build/flatpak/runtime-pins.conf`, pins the Flatpak build image and th
 | Key | Pins |
 | --- | --- |
 | `sdk`, `platform` | the KDE SDK and Platform refs, which match `runtime`, `sdk` and `runtime-version` of the manifest |
-| `sdk_commit`, `platform_commit` | their immutable OSTree commits |
-| `flatpak_image_sha256` | the digest of `ghcr.io/the-beper/kinefin-flatpak`, as 64 lowercase hex digits without `sha256:` |
+| `sdk_commit_<arch>`, `platform_commit_<arch>` | their immutable OSTree commits for each arch, `x86_64` and `aarch64`: the build and the smoke test take those of `flatpak --default-arch` and stop on an arch without them |
+| `flatpak_image_sha256` | the digest of the `ghcr.io/the-beper/kinefin-flatpak` index, which holds one image per arch, as 64 lowercase hex digits without `sha256:` |
 
-Update the runtime pins only after checking the matching refs and commits on Flathub, and run a real Flatpak build with them: `verify_runtime_pins.py` checks consistency, not that the commits can still be downloaded. The build installs and verifies each pinned commit before bundling, and the smoke test checks the same commits before and after it runs the app.
+To bump the runtime pins:
 
-To change the image, open the successful Images workflow run on `main`, review that build, and put the digits after `sha256:` in the Digest line of the `kinefin-flatpak` image (`ghcr.io/the-beper/kinefin-flatpak:fedora45@sha256:<64 hex digits>`) in `flatpak_image_sha256`, in a reviewed commit. The digest cannot be inferred from this repository, because the GHCR image is private.
+1. List the commits of both refs on both arches, in the Flatpak image:
 
-`release.yml` and the `flatpak` job of `ci.yml` run `build/release/pull-pinned-image.sh`. It reads the pin from the commit it runs on, pulls `ghcr.io/the-beper/kinefin-flatpak@sha256:<digest>`, gives the verified image the local name `build-flatpak.sh` expects and writes the digest it pulled to the step output `digest` and to the job summary. A missing or malformed value, or missing credentials, stops the build before any network or Podman operation, and neither a release nor CI's Flatpak build pulls `:fedora45`. Because the digest is part of the tagged commit, a retry rebuilds in the image of that tag, CI tested that image on the same commit, and a new image reaches a release only after its digest was reviewed and committed. The smoke test runs Python 3 in this image, so it fails on an image built without it. The `kinefin-build` image of CI's `check` and `gates` jobs is pinned in `ci.yml`, see [Building](../../CONTRIBUTING.md#building).
+   ```sh
+   podman run --rm localhost/kinefin-flatpak:fedora45 sh -c '
+     flatpak remote-add flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+     for arch in x86_64 aarch64; do for ref in Sdk Platform; do
+       flatpak remote-info --log --arch=$arch flathub runtime/org.kde.$ref/$arch/6.11
+     done; done'
+   ```
+
+   The OSTree commits differ per arch and their subject (`Export org.kde.Sdk`) names no build, so pair the four commits by their export date, the same day for both arches. A bump waits until Flathub has published both arches.
+2. Put the commits in `sdk_commit_<arch>` and `platform_commit_<arch>`, in a reviewed commit, and run a real Flatpak build: `verify_runtime_pins.py` checks consistency, not that the commits can still be downloaded. The build installs and verifies the pinned commits of its arch before bundling, and the smoke test checks the same commits before and after it runs the app.
+
+To change the image, open the successful Images workflow run on `main`, review the builds of both arches (`:fedora45-amd64` and `:fedora45-arm64`), and put the digits after `sha256:` in the line of the index that the `flatpak-index` job writes (`ghcr.io/the-beper/kinefin-flatpak:fedora45@sha256:<64 hex digits>`) in `flatpak_image_sha256`, in a reviewed commit. The digest cannot be inferred from this repository, because the GHCR image is private.
+
+`release.yml` and the `flatpak` job of `ci.yml` run `build/release/pull-pinned-image.sh`. It reads the pin from the commit it runs on, pulls `ghcr.io/the-beper/kinefin-flatpak@sha256:<digest>` (podman takes the image of the host's arch from the index), refuses the image unless its architecture is the host's, gives the verified image the local name `build-flatpak.sh` expects and writes the digest it pulled to the step output `digest` and to the job summary. A missing or malformed value, a host arch with no image, or missing credentials, stops the build before any network or Podman operation, and neither a release nor CI's Flatpak build pulls `:fedora45`. Because the digest is part of the tagged commit, a retry rebuilds in the image of that tag, CI tested that image on the same commit, and a new image reaches a release only after its digest was reviewed and committed. The smoke test runs Python 3 in this image, so it fails on an image built without it. The `kinefin-build` image of CI's `check` and `gates` jobs is pinned in `ci.yml`, see [Building](../../CONTRIBUTING.md#building).
 
 ## One-time setup
 
@@ -208,7 +212,6 @@ A tag `vX.Y.Z-rc.N` (N from 1) goes through the same jobs as a release, with the
 | `gh-pages` | the site is pushed | never read or written |
 | GitHub release | a pre-release below 1.0.0, otherwise the latest | a pre-release, never the latest, titled `Kinefin X.Y.Z-rc.N` |
 | Assets | bundle, `PROVENANCE.json`, `SHA256SUMS` | the same three |
-| Flathub manifest | generated and checked | not generated |
 
 The branch is `beta` and not `stable` because installing a bundle of the same ref replaces the user's stable install and detaches it from the `kinefin` remote *(inferred, not tested)*, while `//beta` installs beside it. The name is the one of Flathub's beta channel *(inferred, not checked against Flathub's documentation)*. A user who installs the candidate bundle gets `io.github.the_beper.Kinefin//beta` next to the stable app and goes back with `flatpak make-current io.github.the_beper.Kinefin stable` (see the [user guide](../../docs/user-guide.md#install-from-a-bundle)).
 
@@ -218,7 +221,7 @@ A candidate is made and promoted with the bump table under [Prepare a version](#
 
 Actions, Release, Run workflow, on a branch, with no input. The run builds, prepares and checks on the runners like a tag run, and cannot sign or publish:
 
-- `validate` skips the tag checks and the Flathub steps, and reads the version and the Flatpak branch of the sources with `verify_release.py --current --outputs`. A commit whose newest AppStream entry is a candidate builds the branch `beta`.
+- `validate` skips the tag checks and reads the version and the Flatpak branch of the sources with `verify_release.py --current --outputs`. A commit whose newest AppStream entry is a candidate builds the branch `beta`.
 - `ci-gate` still checks the protection of `release-signing`, which also tries the token's read access before a tag, and skips the CI wait.
 - `sign-flatpak` runs on a tag push only and every later job needs it, so nothing is signed, attested or published.
 - The run has its own concurrency group, because GitHub keeps one pending run per group and a pending manual run would cancel a pending tag run; for the same reason a release (`release`), a candidate (`release-candidate`) and a manual run (`release-build-only`) each have their own.

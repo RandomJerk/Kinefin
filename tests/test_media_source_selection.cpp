@@ -206,6 +206,103 @@ class TestMediaSourceSelection : public QObject {
         QVERIFY(selection.source);
         QCOMPARE(selection.source->method, PlaybackSource::Method::Direct);
         QCOMPARE(selection.source->mediaSourceId, QStringLiteral("bbbb"));
+        QVERIFY(selection.source->media.severalVersions);
+    }
+
+    void oneSourceIsNotSeveralVersions()
+    {
+        const SourceSelection selection = select(response({source(kSourceId, true, true)}));
+        QVERIFY(selection.source);
+        QVERIFY(!selection.source->media.severalVersions);
+    }
+
+    // A version asked for by id wins over an earlier source that direct-plays
+    void aWantedVersionWinsOverAnEarlierDirectPlay()
+    {
+        const SourceSelection selection =
+            selectPlaybackSource(response({source(QStringLiteral("aaaa"), true, true),
+                                           source(QStringLiteral("bbbb"), true, true)}),
+                                 kItem, kBase, kToken, QStringLiteral("BBBB"));
+        QVERIFY(selection.source);
+        QCOMPARE(selection.source->method, PlaybackSource::Method::Direct);
+        QCOMPARE(selection.source->mediaSourceId, QStringLiteral("bbbb"));
+        QCOMPARE(QUrlQuery(selection.source->url).queryItemValue(QStringLiteral("mediaSourceId")),
+                 QStringLiteral("bbbb"));
+    }
+
+    // A wanted version that cannot direct-play is transcoded, even when another one could direct-play
+    void aWantedVersionIsTranscodedRatherThanReplaced()
+    {
+        const QString transcodeUrl = QStringLiteral("/videos/x/master.m3u8?VideoBitrate=1");
+        const QJsonObject reply =
+            response({source(QStringLiteral("aaaa"), true, true),
+                      source(QStringLiteral("bbbb"), false, true, transcodeUrl)});
+        const SourceSelection selection =
+            selectPlaybackSource(reply, kItem, kBase, kToken, QStringLiteral("bbbb"));
+        QVERIFY(selection.source);
+        QCOMPARE(selection.source->method, PlaybackSource::Method::Transcode);
+        QCOMPARE(selection.source->mediaSourceId, QStringLiteral("bbbb"));
+    }
+
+    void aWantedVersionThatCannotPlayIsNotReplaced()
+    {
+        const SourceSelection selection =
+            selectPlaybackSource(response({source(QStringLiteral("aaaa"), true, true),
+                                           source(QStringLiteral("bbbb"), false, false)}),
+                                 kItem, kBase, kToken, QStringLiteral("bbbb"));
+        QVERIFY(!selection.source);
+        QCOMPARE(selection.failure, QStringLiteral("No playable media source"));
+    }
+
+    // The reply of Jellyfin 12.4 for a MediaSourceId the item does not list: HTTP 200, no source, no PlaySessionId, ErrorCode NoCompatibleStream
+    void aWantedVersionTheServerDoesNotListIsNotAvailable()
+    {
+        const QJsonObject reply{
+            {QStringLiteral("MediaSources"), QJsonArray()},
+            {QStringLiteral("ErrorCode"), QStringLiteral("NoCompatibleStream")}};
+        const SourceSelection wanted =
+            selectPlaybackSource(reply, kItem, kBase, kToken, QStringLiteral("dddd"));
+        QVERIFY(!wanted.source);
+        QCOMPARE(wanted.failure, QStringLiteral("Version not available"));
+        // Without a version asked for, the same reply keeps its own reason
+        QCOMPARE(select(reply).failure, QStringLiteral("No compatible stream"));
+        // A reply that lists other sources only: the wanted one is missing all the same
+        const SourceSelection missing =
+            selectPlaybackSource(response({source(QStringLiteral("aaaa"), true, true)}), kItem,
+                                 kBase, kToken, QStringLiteral("dddd"));
+        QVERIFY(!missing.source);
+        QCOMPARE(missing.failure, QStringLiteral("Version not available"));
+        QVERIFY(!missing.failure.contains(QStringLiteral("dddd")));
+    }
+
+    void anInvalidWantedVersionIsRefused()
+    {
+        const SourceSelection selection =
+            selectPlaybackSource(response({source(QStringLiteral("aaaa"), true, true)}), kItem,
+                                 kBase, kToken, QStringLiteral("../aaaa"));
+        QVERIFY(!selection.source);
+        QCOMPARE(selection.failure, QStringLiteral("Invalid media source id"));
+    }
+
+    // A resume plays the version the server lists first (the one in progress) by either method before another cut direct-plays
+    void aResumePlaysTheFirstVersion()
+    {
+        const QString transcodeUrl = QStringLiteral("/videos/x/master.m3u8?VideoBitrate=1");
+        const QJsonObject reply =
+            response({source(QStringLiteral("aaaa"), false, true, transcodeUrl),
+                      source(QStringLiteral("bbbb"), true, true)});
+        const SourceSelection resumed = selectPlaybackSource(reply, kItem, kBase, kToken, {}, true);
+        QVERIFY(resumed.source);
+        QCOMPARE(resumed.source->method, PlaybackSource::Method::Transcode);
+        QCOMPARE(resumed.source->mediaSourceId, QStringLiteral("aaaa"));
+        QVERIFY(resumed.source->media.severalVersions);
+        // A first version that cannot play at all leaves the others to the usual order
+        const SourceSelection fallback =
+            selectPlaybackSource(response({source(QStringLiteral("aaaa"), false, false),
+                                           source(QStringLiteral("bbbb"), true, true)}),
+                                 kItem, kBase, kToken, {}, true);
+        QVERIFY(fallback.source);
+        QCOMPARE(fallback.source->mediaSourceId, QStringLiteral("bbbb"));
     }
 
     void directStreamAloneIsNotPlayable()

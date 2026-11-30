@@ -82,13 +82,14 @@ Kirigami.ApplicationWindow {
     property int playlistQueueBefore: 0
     // Numbers the waits, so the end of one never ends the next
     property int playlistRequest: 0
-    // Another session's PlayNow on its way into the queue: the item it starts at, where, and the queue's size before (an Undo is offered when it held something)
+    // Another session's PlayNow on its way into the queue: the item it starts at, where, the version (media source id, empty for none) of that item, and the queue's size before (an Undo is offered when it held something)
     property bool remotePlayWaiting: false
     property string remoteStartAt: ""
     property real remoteStartTicks: 0
+    property string remoteSourceId: ""
     property int remoteQueueBefore: 0
     property int remotePlayRequest: 0
-    // Another session's Play commands not yet run, oldest first (the queue takes one operation at a time): {now, itemIds, next, startIndex, startTicks}
+    // Another session's Play commands not yet run, oldest first (the queue takes one operation at a time): {now, itemIds, next, startIndex, startTicks, mediaSourceId}
     property var remotePending: []
 
     property bool fullscreenSetting: settings.value("main", "fullscreen")
@@ -741,7 +742,13 @@ Kirigami.ApplicationWindow {
             return 1;
         if (playbackPageShowing)
             return 1 - page.opacity;
-        return leftPlayerPage ? page.opacity : 1;
+        if (!leftPlayerPage)
+            return 1;
+        // A player page left by Back stays on the right of the row until the slide ends, and Kirigami 6.24 fades only the page on the right (6.32 fades the page in front with it, as its mirror): the header follows the player page while the row moves
+        const left = playerPage;
+        if (left && left.Kirigami.ColumnView.index > pageStack.currentIndex)
+            return pageStack.columnView.moving ? 1 - left.opacity : 1;
+        return page.opacity;
     }
 
     // How the playback shows: "none" while nothing plays, "full" while the player page is in front, "mini" while it goes on under another page, "pip" while it shows in its own window. The C++ side knows nothing of it
@@ -1147,10 +1154,10 @@ Kirigami.ApplicationWindow {
         return true;
     }
 
-    // A details page's Play with its before-playback track choices
-    function playItemWithStreams(itemId, resumeTicks, audioStreamIndex, subtitleStreamIndex) {
+    // A details page's Play with its before-playback track choices and, for an item with several versions, the version (empty for the server's choice)
+    function playItemWithStreams(itemId, resumeTicks, audioStreamIndex, subtitleStreamIndex, sourceId) {
         if (!window.signedIn || !window.player
-                || !window.player.playItemWithStreams(itemId, resumeTicks || 0, audioStreamIndex, subtitleStreamIndex))
+                || !window.player.playItemWithStreams(itemId, resumeTicks || 0, audioStreamIndex, subtitleStreamIndex, sourceId || ""))
             return false;
         if (groupRouting)
             return true;
@@ -1166,8 +1173,8 @@ Kirigami.ApplicationWindow {
         openRequestedItem(pageStack.get(0));
     }
 
-    function playQueue(index, startTicks) {
-        if (!window.signedIn || !window.player || !window.player.playQueue(index, startTicks || 0))
+    function playQueue(index, startTicks, sourceId) {
+        if (!window.signedIn || !window.player || !window.player.playQueue(index, startTicks || 0, sourceId || ""))
             return false;
         if (groupRouting)
             return true;
@@ -1325,6 +1332,11 @@ Kirigami.ApplicationWindow {
         connection: window.connection
         onItemChosen: itemId => {
             window.openItem(itemId);
+            Qt.callLater(window.focusCurrentPage);
+        }
+        // The page in front stays below the person page, as for a title
+        onPersonChosen: (personId, personName) => {
+            window.openPerson(personId, personName, window.pageStack.currentItem);
             Qt.callLater(window.focusCurrentPage);
         }
         onFocusLost: Qt.callLater(window.focusCurrentPage)
@@ -1759,6 +1771,17 @@ Kirigami.ApplicationWindow {
         openTab("downloads");
     }
 
+    // The end of a run of the download queue while the window is in front, where the HIG wants no desktop notification (main.cpp sends one otherwise): the texts come from DownloadProgress with server names neutralized. The Downloads tab in front already shows it
+    function showDownloadsSummary(title, text) {
+        if (pageStack.currentItem?.objectName === "downloadsPage")
+            return;
+        const message = text.length > 0 ? title + "\n" + text : title;
+        if (signedIn || offline)
+            window.showPassiveNotification(message, "long", i18n("Show Downloads"), () => window.openDownloads());
+        else
+            window.showPassiveNotification(message, "long");
+    }
+
     // The "Download queued" notice offers this tab, so it goes as the tab opens, whatever opened it (its button, the rail, a shortcut). The oldest notice hides first and at most four stack, so the loop leaves none
     function hideDownloadsNotices() {
         for (let i = 0; i < 4; ++i)
@@ -1840,16 +1863,24 @@ Kirigami.ApplicationWindow {
         shell: window
     }
 
-    // Cast… of a video: with an item (the card menu, the details page) every choice plays that item there, This Computer included; without one (the OSD) the playing video moves to the choice
+    // Cast… of a video: with an item (the card menu, the details page) every choice plays that item there, This Computer and the user's other Jellyfin apps included; without one (the OSD) the playing video moves to the choice, and only devices are listed
     CastDialog {
         id: castDialog
         player: window.player
+        sessions: castDialog.itemId.length > 0 ? window.connection.sessionTargets : null
+        // The app plays the item itself and reports to the server: the Remote Sessions dialog controls it from there
+        onSessionChosen: (sessionId, name) => {
+            if (window.groupRouting)
+                return;
+            if (!window.connection.sessionTargets.play(sessionId, castDialog.itemId, castDialog.startTicks, castDialog.sourceId, castDialog.audioStreamIndex, castDialog.subtitleStreamIndex))
+                window.showPassiveNotification(i18nc("@info %1 is a device name", "Could not start playback on %1: check that the app is still open, then try again", window.plainNotificationText(window.deviceLabel(name))));
+        }
         onTargetChosen: (udn, name) => {
             if (!window.player)
                 return;
             let started = false;
             if (castDialog.itemId.length > 0) {
-                started = window.player.playItemOn(udn, castDialog.itemId, castDialog.startTicks);
+                started = window.player.playItemOn(udn, castDialog.itemId, castDialog.startTicks, castDialog.sourceId);
                 if (started && !groupRouting && !showPlayerPage()) {
                     window.player.stop();
                     started = false;
@@ -1867,11 +1898,30 @@ Kirigami.ApplicationWindow {
         return text.replace(/</g, "\u2039").replace(/&(?=lt;)/gi, "&\u200b");
     }
 
-    function playOn(itemId, ticks) {
+    // A session's device name for a message, a placeholder when it sent none
+    function deviceLabel(name) {
+        return name.length > 0 ? name : i18n("Unknown device");
+    }
+
+    Connections {
+        target: window.connection.sessionTargets
+        function onPlaySucceeded(sessionId, deviceName) {
+            window.showPassiveNotification(i18nc("@info %1 is a device name", "Playing on %1", window.plainNotificationText(window.deviceLabel(deviceName))), "long", i18nc("@action:button", "Show Remote Sessions"), () => shellHeader.openRemoteSessions());
+        }
+        function onPlayFailed(sessionId, deviceName) {
+            window.showPassiveNotification(i18nc("@info %1 is a device name", "Could not start playback on %1: check that the app is still open, then try again", window.plainNotificationText(window.deviceLabel(deviceName))));
+        }
+    }
+
+    // `audioStreamIndex` and `subtitleStreamIndex` are the tracks chosen on a details page (-1 and -2 for none), which only a Jellyfin app takes
+    function playOn(itemId, ticks, sourceId, audioStreamIndex, subtitleStreamIndex) {
         if (!signedIn || !window.player || groupRouting)
             return;
         castDialog.itemId = itemId;
         castDialog.startTicks = ticks || 0;
+        castDialog.sourceId = sourceId || "";
+        castDialog.audioStreamIndex = audioStreamIndex ?? -1;
+        castDialog.subtitleStreamIndex = subtitleStreamIndex ?? -2;
         castDialog.open();
     }
 
@@ -1881,6 +1931,9 @@ Kirigami.ApplicationWindow {
             return;
         castDialog.itemId = "";
         castDialog.startTicks = 0;
+        castDialog.sourceId = "";
+        castDialog.audioStreamIndex = -1;
+        castDialog.subtitleStreamIndex = -2;
         castDialog.open();
     }
 
@@ -2011,8 +2064,8 @@ Kirigami.ApplicationWindow {
         function onShuffleRequested(shuffled) {
             window.player?.setShuffle(shuffled);
         }
-        function onPlayNowRequested(itemIds, startIndex, startTicks) {
-            window.requestRemotePlay({ now: true, itemIds: itemIds, next: false, startIndex: startIndex, startTicks: startTicks });
+        function onPlayNowRequested(itemIds, startIndex, startTicks, mediaSourceId) {
+            window.requestRemotePlay({ now: true, itemIds: itemIds, next: false, startIndex: startIndex, startTicks: startTicks, mediaSourceId: mediaSourceId });
         }
         function onQueueRequested(itemIds, next) {
             window.requestRemotePlay({ now: false, itemIds: itemIds, next: next, startIndex: 0, startTicks: 0 });
@@ -2035,7 +2088,7 @@ Kirigami.ApplicationWindow {
             return;
         const command = remotePending[0];
         remotePending = remotePending.slice(1);
-        const started = command.now ? playRemote(command.itemIds, command.startIndex, command.startTicks)
+        const started = command.now ? playRemote(command.itemIds, command.startIndex, command.startTicks, command.mediaSourceId)
                                     : connection.queue.addFromRemote(command.itemIds, command.next ? PlayQueue.Next : PlayQueue.Last);
         // A queue that refuses (it could not be read back) refuses the rest too: its own message says so once
         if (!started)
@@ -2051,13 +2104,14 @@ Kirigami.ApplicationWindow {
     }
 
     // Another session's PlayNow: the items become the queue (one step its Undo takes back) and play from the one it named; a single video plays on its own, as from its details page
-    function playRemote(itemIds, startIndex, startTicks) {
+    function playRemote(itemIds, startIndex, startTicks, mediaSourceId) {
         if (!signedIn || !window.player || playlistWaiting || remotePlayWaiting)
             return false;
         remotePlayWaiting = true;
         remotePlayRequest++;
         remoteStartAt = itemIds[Math.min(startIndex, itemIds.length - 1)];
         remoteStartTicks = startTicks;
+        remoteSourceId = mediaSourceId || "";
         remoteQueueBefore = connection.queue.count;
         if (!connection.queue.replaceWith(itemIds)) {
             remotePlayWaiting = false;
@@ -2071,15 +2125,19 @@ Kirigami.ApplicationWindow {
         enabled: window.remotePlayWaiting
         function onReplaced(count, truncated) {
             window.remotePlayWaiting = false;
-            // The item named may have been left out (not a video, past the cap): the queue then starts at its top
+            // The item named may have been left out (not a video, past the cap): the queue then starts at its top, from its beginning and in no named version
             const index = window.connection.queue.indexOf(window.remoteStartAt);
-            window.playQueue(Math.max(0, index), index >= 0 ? window.remoteStartTicks : 0);
+            window.playQueue(Math.max(0, index), index >= 0 ? window.remoteStartTicks : 0, index >= 0 ? window.remoteSourceId : "");
             if (window.remoteQueueBefore > 0)
                 window.showPassiveNotification(i18n("Another device replaced the queue"), "long", i18nc("@action:button takes the queue back", "Undo"), () => window.connection.queue.undo());
         }
         function onVideoAlone(itemId) {
             window.remotePlayWaiting = false;
-            window.playItem(itemId, window.remoteStartTicks);
+            // -1 and -2 leave the audio and subtitle tracks to the player
+            if (window.remoteSourceId !== "")
+                window.playItemWithStreams(itemId, window.remoteStartTicks, -1, -2, window.remoteSourceId);
+            else
+                window.playItem(itemId, window.remoteStartTicks);
         }
         // A failure or nothing to play ends the wait with the queue's own message
         function onBusyChanged() {

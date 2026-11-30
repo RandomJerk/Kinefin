@@ -11,16 +11,16 @@ finish-args:
   - --socket=pulseaudio
   - --share=network
   - --device=dri
+  # Gamepads (SDL3) read /dev/input, which Flatpak grants alone since 1.15.6: the minimum version keeps an older Flatpak, which would not know the grant, from installing the app (finish-args-no-required-flatpak), instead of a condition that would give an older Flatpak every device
   - --device=input
+  - --require-version=1.16.0
   # Single instance (KDBusService) owns io.github.the_beper.Kinefin: Flatpak lets an app own its id and the names below it without a grant, and Flathub's linter refuses one (finish-args-unnecessary-appid-own-name).
   # MPRIS; the player suffixes the per-profile variant (parity: upstream appends .profile_<id>).
   - --own-name=org.mpris.MediaPlayer2.Kinefin.*
-  # Inhibit the screensaver while playing, and release it otherwise (org.freedesktop.ScreenSaver).
-  - --talk-name=org.freedesktop.ScreenSaver
+  # The download queue's progress in Plasma's notifications and task manager (KUiServerV2JobTracker); plasmashell owns the name, so the proxy lets calls reach its whole connection, accepted for the job progress
+  - --talk-name=org.kde.JobViewServer
   # The access tokens live in libsecret's encrypted keyring inside the sandbox (KeychainTokenStore through QtKeychain); pinned so that no auto-detection can ever pick another backend, KWallet included, and there is no plaintext fallback
   - --env=QTKEYCHAIN_BACKEND=libsecret
-  # Portals: the browser links (server web UI, externallinks), the folder picker of the download export (a per-folder Document-portal grant, never a --filesystem=home) and the Secret portal that hands libsecret the key of that keyring
-  - --talk-name=org.freedesktop.portal.Desktop
   # Cast out finds DLNA renderers with SSDP and Google Cast devices with mDNS: both are multicast UDP on --share=network, so there is no Avahi bus name here
 # xdg-download is not needed: downloads live inside the sandbox and reach a host folder only through a portal grant
 
@@ -44,7 +44,7 @@ modules:
       - -Dlua=disabled
       - -Dwayland=enabled
       - -Dx11=disabled
-      # Hardware decoding in copy mode (the default) needs a VA-API device that mpv creates on its own, and without x11 only the DRM backend can do it; `enabled` fails the build instead of dropping the feature (libdrm comes from the runtime, libdisplay-info and hwdata from the modules below)
+      # Hardware decoding in copy mode (the default) needs a VA-API device that mpv creates on its own, and without x11 only the DRM backend can do it; `enabled` fails the build instead of dropping the feature (libdrm comes from the runtime, libdisplay-info from the module below)
       - -Ddrm=enabled
       - -Dvaapi-drm=enabled
       - -Dmanpage-build=disabled
@@ -67,29 +67,22 @@ modules:
           stable-only: true
           url-template: https://github.com/mpv-player/mpv/archive/refs/tags/v$version.tar.gz
     modules:
-      # libdisplay-info reads the vendor names of the PNP id table at build time, which hwdata ships; mpv's drm feature needs the library
-      - name: hwdata
-        buildsystem: simple
-        build-commands:
-          - ./configure --prefix=/app --datadir=/app/share
-          - make install
-        cleanup:
-          - /share/hwdata
-          - /share/pkgconfig
-        sources:
-          - type: archive
-            url: https://github.com/vcrhonek/hwdata/archive/refs/tags/v0.413.tar.gz
-            sha256: 5a71ab7a48c668ef912fcfdbec046949087019f8dd7fb967445d36fbeb778350
-
+      # mpv's drm feature needs the library; at build time it compiles in the vendor names of the PNP id table of the SDK's hwdata, found through pkg-config
       - name: libdisplay-info
         buildsystem: meson
         cleanup:
           - /include
           - /lib/pkgconfig
         sources:
+          # The release permalink, which redirects to the upload: the upload URL holds a hash that no url-template can build
           - type: archive
-            url: https://gitlab.freedesktop.org/-/project/14497/uploads/289d58230e2981b51f23d31faf25bef9/libdisplay-info-0.4.0.tar.xz
+            url: https://gitlab.freedesktop.org/emersion/libdisplay-info/-/releases/0.4.0/downloads/libdisplay-info-0.4.0.tar.xz
             sha256: 43b180baa143e2035654759d84e2b2f5ee77d5fe817c423838c7fe59c0d68459
+            x-checker-data:
+              type: anitya
+              project-id: 326668
+              stable-only: true
+              url-template: https://gitlab.freedesktop.org/emersion/libdisplay-info/-/releases/$version/downloads/libdisplay-info-$version.tar.xz
 
       - name: libplacebo
         buildsystem: meson
@@ -116,6 +109,11 @@ modules:
           - type: archive
             url: https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.gz
             sha256: caab4b993dd7be6187c55623b789ed75dddefea6e65938af134637c732fe094a
+            x-checker-data:
+              type: anitya
+              project-id: 1560
+              stable-only: true
+              url-template: https://github.com/libass/libass/releases/download/$version/libass-$version.tar.gz
 
       - name: uchardet
         buildsystem: cmake-ninja
@@ -143,35 +141,7 @@ modules:
   # pointless anyway: the manifest's global cleanup removes /include and /lib/cmake, so an
   # app-side find_package(MpvQt) could never see it.
 
-  # Qt6::WebSockets is not in org.kde.Platform 6.11 (verified live: no libQt6WebSockets on
-  # 2026-11-08) nor in org.kde.Sdk, so the build must produce it for the app's own /app prefix.
-  # The module's own find_package refuses another patch release of Qt than the SDK's (observed
-  # in the first Flatpak round), so the tag is the SDK's exact Qt version: 6.11.3 at the
-  # runtime commits of build/flatpak/runtime-pins.conf, and it moves with them.
-  - name: qtwebsockets
-    buildsystem: cmake-ninja
-    config-opts:
-      - -DCMAKE_BUILD_TYPE=Release
-      - -DQT_BUILD_EXAMPLES=OFF
-      - -DQT_DISABLE_INTERNAL_DOCGEN=ON
-    cleanup:
-      - /share
-    sources:
-      - type: git
-        url: https://github.com/qt/qtwebsockets.git
-        tag: v6.11.3
-        commit: e78335eae2209180832d4c63f750bfd2c835e0c3
-
-  # The Settings page uses FormCard; org.kde.Platform does not ship kirigami-addons. The version matches the one in the build image (build/Containerfile), where qmllint and the smoke test run.
-  - name: kirigami-addons
-    buildsystem: cmake-ninja
-    config-opts:
-      - -DCMAKE_BUILD_TYPE=Release
-      - -DBUILD_TESTING=OFF
-    sources:
-      - type: archive
-        url: https://download.kde.org/stable/kirigami-addons/kirigami-addons-1.13.1.tar.xz
-        sha256: 76026f0abe8c948208ce75a02a9ecac60c618ac5288ca546e09da64bc4af7050
+  # Qt WebSockets and kirigami-addons (FormCard) have no module: org.kde.Platform 6.11 ships both, and a copy in /app would shadow the runtime's and tie it to one Qt patch release
 
   # The token store's library: org.kde.Platform does not ship QtKeychain. Qt 6 is the default of 0.18 (BUILD_WITH_QT5 is off), and the libsecret backend comes from the runtime's libsecret
   - name: qtkeychain
@@ -195,22 +165,17 @@ modules:
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
       - -DBUILD_TESTING=OFF
-      # Vendored mpvqt (the file source below): subproject pinned by both the
-      # flatpak-builder source hash and CMake's URL_HASH. FetchContent adds it with
-      # install rules suppressed, so nothing from mpvqt lands in /app at all.
+      # Vendored mpvqt (the file source below), pinned by both the flatpak-builder source hash and CMake's URL_HASH: the root CMakeLists.txt adds it EXCLUDE_FROM_ALL, so its install rules never run and nothing from mpvqt lands in /app
       - -DKINEFIN_MPVQT_URL=file:///run/build/kinefin/mpvqt-1.2.1.tar.xz
     # The translations are compiled by the CMake install (ECM PO), no extra step needed here.
     # The scalable SVG stays for native installs, but appstreamcli compose (glycin) fails on SVG icons, so the Flatpak icon bundle must be pure raster: the SVG is removed from the /app icon tree only in this context.
     post-install:
       - rm -f /app/share/icons/hicolor/scalable/apps/io.github.the_beper.Kinefin.svg
     sources:
-      # CI and local builds build this checkout (dev scaffold; switched to type: git once tagged).
+      # Local, CI and release builds compile the checked-out tree
       - type: dir
         path: ../..
         skip: [.git, dist]
-        # For Flathub submissions the source switches to the release tag:
-        # - type: git url: https://github.com/the-beper/Kinefin.git tag: vX.Y.Z x-checker-data:
-        # type: git tag-pattern: ^v([\d.]+)$
       # The exact mpvqt the engine vendors: copied into /run/build/kinefin, and only
       # read there (the configure-time FetchContent never needs the network from the
       # sandbox).

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,17 @@ FILES = (
     "build/release/verify_runtime_pins.py",
 )
 PIN_FILE, BUILD, SMOKE, MANIFEST, VERIFIER = FILES
+ARCHES = ("x86_64", "aarch64")
+COMMIT_KEYS = tuple(f"{name}_{arch}" for arch in ARCHES for name in ("sdk_commit", "platform_commit"))
+# The lines of build-flatpak.sh and test-flatpak.sh that pick the commits of the host's arch, from the first to the last
+SELECTION = re.compile(r"^arch=\$\(flatpak --default-arch\)\n.*?has no runtime commits for \$arch.*?\n", re.MULTILINE | re.DOTALL)
+
+
+def selection_of(script: str) -> str:
+    found = SELECTION.findall(script)
+    if len(found) != 1:
+        raise AssertionError(f"{len(found)} pin selections in the script")
+    return found[0]
 
 
 class RuntimePinsTest(unittest.TestCase):
@@ -57,7 +69,7 @@ class RuntimePinsTest(unittest.TestCase):
         self.assertIn("org.kde.Platform//6.11", result.stdout)
 
     def test_shell_loads_the_shared_immutable_pins(self) -> None:
-        script = '. "$1"; printf "%s\\n" "$sdk" "$platform" "$sdk_commit" "$platform_commit" "$flatpak_image_sha256"'
+        script = '. "$1"; printf "%s\\n" "$sdk" "$platform"' + "".join(f' "${key}"' for key in COMMIT_KEYS) + ' "$flatpak_image_sha256"'
         result = subprocess.run(
             ["sh", "-eu", "-c", script, "sh", str(self.root / PIN_FILE)],
             capture_output=True, text=True, timeout=10, check=False,
@@ -65,14 +77,32 @@ class RuntimePinsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         refs = result.stdout.splitlines()
         self.assertEqual(refs[:2], ["org.kde.Sdk//6.11", "org.kde.Platform//6.11"])
+        self.assertEqual(len(refs), 2 + len(COMMIT_KEYS) + 1)
         for commit in refs[2:]:
             self.assertEqual(len(commit), 64)
             self.assertEqual(commit, commit.lower())
+        # OSTree commits are per arch: a pin copied to the other arch is a mistake
+        self.assertEqual(len(set(refs[2:])), len(refs) - 2)
+
+    def test_every_arch_has_its_two_runtime_commits(self) -> None:
+        original = (self.root / PIN_FILE).read_text(encoding="utf-8")
+        for key in COMMIT_KEYS:
+            with self.subTest(key=key):
+                line = next(line for line in original.splitlines(keepends=True) if line.startswith(f"{key}="))
+                (self.root / PIN_FILE).write_text(original.replace(line, ""), encoding="utf-8")
+                self.assert_fails(f"missing keys: {key}")
+
+    def test_the_single_arch_keys_and_unknown_arches_are_rejected(self) -> None:
+        original = (self.root / PIN_FILE).read_text(encoding="utf-8")
+        for key in ("sdk_commit", "platform_commit", "sdk_commit_riscv64", "platform_commit_i386", "flatpak_image_sha256_aarch64"):
+            with self.subTest(key=key):
+                (self.root / PIN_FILE).write_text(original + f"{key}=" + "c" * 64 + "\n", encoding="utf-8")
+                self.assert_fails(f"unknown runtime-pins.conf key: {key}")
 
     def test_invalid_sha256s_fail_closed(self) -> None:
         original = (self.root / PIN_FILE).read_text(encoding="utf-8")
-        for key in ("sdk_commit", "platform_commit", "flatpak_image_sha256"):
-            old = f"{key}=" + original.split(f"{key}=", 1)[1].splitlines()[0]
+        for key in (*COMMIT_KEYS, "flatpak_image_sha256"):
+            old = next(line for line in original.splitlines() if line.startswith(f"{key}="))
             for bad in ("fedora45", "a" * 63, "a" * 65, "A" * 64, "0" * 64, "z" * 64):
                 with self.subTest(key=key, bad=bad):
                     (self.root / PIN_FILE).write_text(original.replace(old, f"{key}=" + bad), encoding="utf-8")
@@ -110,9 +140,9 @@ class RuntimePinsTest(unittest.TestCase):
 
     def test_missing_pin_fails_closed(self) -> None:
         original = (self.root / PIN_FILE).read_text(encoding="utf-8")
-        removed = next(line for line in original.splitlines(keepends=True) if line.startswith("platform_commit="))
+        removed = next(line for line in original.splitlines(keepends=True) if line.startswith("platform_commit_aarch64="))
         (self.root / PIN_FILE).write_text(original.replace(removed, ""), encoding="utf-8")
-        self.assert_fails("missing keys: platform_commit")
+        self.assert_fails("missing keys: platform_commit_aarch64")
 
     def test_sdk_and_platform_refs_must_match_manifest(self) -> None:
         for key in ("sdk", "platform"):
@@ -156,12 +186,14 @@ class RuntimePinsTest(unittest.TestCase):
         self.assert_fails("read-only")
 
     def test_no_script_may_shadow_the_shared_pins(self) -> None:
-        for key in ("sdk_commit", "flatpak_image_sha256"):
-            with self.subTest(key=key):
-                original = (self.root / BUILD).read_text(encoding="utf-8")
-                self.change(BUILD, "pin() {", f"{key}=" + "1" * 64 + "\npin() {")
-                self.assert_fails("duplicate hard-coded")
-                (self.root / BUILD).write_text(original, encoding="utf-8")
+        for file, anchor in ((BUILD, "pin() {"), (SMOKE, "assert_pin() {")):
+            for key in ("sdk_commit", "sdk_commit_x86_64", "platform_commit_aarch64", "flatpak_image_sha256"):
+                for prefix in ("", "    ", "export "):
+                    with self.subTest(file=file, key=key, prefix=prefix):
+                        original = (self.root / file).read_text(encoding="utf-8")
+                        self.change(file, anchor, f"{prefix}{key}=" + "1" * 64 + "\n" + anchor)
+                        self.assert_fails("duplicate hard-coded")
+                        (self.root / file).write_text(original, encoding="utf-8")
 
     def test_all_shell_files_are_valid_posix_syntax(self) -> None:
         result = subprocess.run(
@@ -171,10 +203,52 @@ class RuntimePinsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_build_and_smoke_source_the_shared_pins(self) -> None:
-        self.assertIn('pinned "$sdk" "$sdk_commit"', (SOURCE / BUILD).read_text(encoding="utf-8"))
-        self.assertIn('pinned "$platform" "$platform_commit"', (SOURCE / BUILD).read_text(encoding="utf-8"))
-        self.assertIn('assert_pin "$sdk" "$sdk_commit"', (SOURCE / SMOKE).read_text(encoding="utf-8"))
-        self.assertIn('assert_pin "$platform" "$platform_commit"', (SOURCE / SMOKE).read_text(encoding="utf-8"))
+        self.assertIn('pinned "$sdk" "$sdk_pin"', (SOURCE / BUILD).read_text(encoding="utf-8"))
+        self.assertIn('pinned "$platform" "$platform_pin"', (SOURCE / BUILD).read_text(encoding="utf-8"))
+        self.assertIn('assert_pin "$sdk" "$sdk_pin"', (SOURCE / SMOKE).read_text(encoding="utf-8"))
+        self.assertIn('assert_pin "$platform" "$platform_pin"', (SOURCE / SMOKE).read_text(encoding="utf-8"))
+
+    def test_build_and_smoke_select_the_pins_alike_after_sourcing_them(self) -> None:
+        build, smoke = ((SOURCE / file).read_text(encoding="utf-8") for file in (BUILD, SMOKE))
+        self.assertEqual(selection_of(build), selection_of(smoke))
+        source = '. "$(dirname "$0")/runtime-pins.conf"'
+        for script in (build, smoke):
+            self.assertLess(script.index(source), script.index(selection_of(script)))
+        self.assertIn('flatpak build-bundle --arch="$arch" "$repo" "dist/Kinefin-$arch.flatpak"', build)
+        self.assertIn('--arch "$arch"', smoke)
+
+    def select(self, arch: str) -> subprocess.CompletedProcess[str]:
+        """Runs the selection of build-flatpak.sh after the pin file under a flatpak that reports this arch; the container branch of the script plays no part"""
+        bin_dir = self.root.parent / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        fake = bin_dir / "flatpak"
+        fake.write_text('#!/bin/sh\n[ "$1" = --default-arch ] || exit 64\nprintf "%s\\n" "$FLATPAK_TEST_ARCH"\n', encoding="ascii")
+        fake.chmod(0o755)
+        script = '. "$1"\n' + selection_of((SOURCE / BUILD).read_text(encoding="utf-8")) + 'printf "%s %s\\n" "$sdk_pin" "$platform_pin"\n'
+        return subprocess.run(
+            ["sh", "-eu", "-c", script, "sh", str(self.root / PIN_FILE)],
+            env={"PATH": f"{bin_dir}:/usr/bin:/bin", "FLATPAK_TEST_ARCH": arch},
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+
+    def test_the_pins_of_the_detected_arch_are_selected(self) -> None:
+        pins = (self.root / PIN_FILE).read_text(encoding="utf-8")
+        for arch in ARCHES:
+            with self.subTest(arch=arch):
+                result = self.select(arch)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                wanted = [re.search(rf"^{name}_{arch}=(\S+)$", pins, re.MULTILINE).group(1) for name in ("sdk_commit", "platform_commit")]
+                self.assertEqual(result.stdout.split(), wanted)
+
+    def test_an_arch_without_pins_or_an_odd_name_stops_the_script(self) -> None:
+        for arch, message in (("riscv64", "has no runtime commits for riscv64"), ("", "unexpected Flatpak arch"),
+                              ("x86_64; touch pwned", "unexpected Flatpak arch"), ("X86_64", "unexpected Flatpak arch"),
+                              ("x86_64}", "unexpected Flatpak arch")):
+            with self.subTest(arch=arch):
+                result = self.select(arch)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(result.stdout, "")
 
 
 if __name__ == "__main__":

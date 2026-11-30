@@ -36,7 +36,7 @@
 #include <QWebSocketProtocol>
 #include <QtTest>
 
-// Opt-in live checks against a real Jellyfin server: the websocket live steps and the reporting live checks. Every slot SKIPs unless the environment provides the server, so `ctest` under check.sh runs this file as a plain skip everywhere else. Bring: KINEFIN_LIVE_BASE_URL (e.g. http://192.168.1.10:8096), KINEFIN_LIVE_USER, KINEFIN_LIVE_PASSWORD. The sessionsRoleVisibility slot additionally takes, when an admin account may be used for the comparison: KINEFIN_LIVE_ADMIN_USER/PASSWORD. The access token never leaves the process: prints carry names, ids, routes, statuses and raw frames only, and every login uses its own throw-away device id
+// Opt-in live checks against a real Jellyfin server: the websocket live steps and the reporting live checks. Every slot SKIPs unless the environment provides the server, so `ctest` under check.sh runs this file as a plain skip everywhere else. Bring: KINEFIN_LIVE_BASE_URL (e.g. http://192.168.1.10:8096), KINEFIN_LIVE_USER, KINEFIN_LIVE_PASSWORD. The sessionsRoleVisibility slot additionally takes, when an admin account may be used for the comparison: KINEFIN_LIVE_ADMIN_USER/PASSWORD. The movieVersionsLive slot additionally takes KINEFIN_LIVE_VERSIONS_ITEM: the id of a movie with at least two versions, visible to the live user. The access token never leaves the process: prints carry names, ids, routes, statuses and raw frames only, and every login uses its own throw-away device id
 class TestJellyfinLive : public QObject {
     Q_OBJECT
 
@@ -147,6 +147,9 @@ class TestJellyfinLive : public QObject {
     // The SyncPlay group queue (~40 s): two sessions, a queue of three movies, NextItem with an entry after it (twice), PreviousItem, SetPlaylistItem, Queue and QueueNext, MovePlaylistItem, RemoveFromPlaylist (an entry, the playing one, then all), SetRepeatMode and SetShuffleMode, NextItem at the end under RepeatAll; every frame and status printed (ids next to the user's name: keep the output out of shared logs). Both sessions leave even when a check fails
     void syncPlayQueueProtocol();
 
+    // The versions of a movie (~10 s, needs KINEFIN_LIVE_VERSIONS_ITEM and a server with version-aware progress, 12.4): the item reply lists its versions with its own file among them, PlaybackInfo with a MediaSourceId returns exactly that version and NoCompatibleStream for an unknown one, a position reported for another version is that version's resume point and moves it first in the primary's sources, and /Download answers each source's size. The reports move the version's position and LastPlayedDate; the position is restored at the end, the LastPlayedDate stays at the time of the check
+    void movieVersionsLive();
+
   private:
     int deviceSequence = 0;
     static constexpr auto LIVE_FACT = "live-fact:";
@@ -167,6 +170,8 @@ class TestJellyfinLive : public QObject {
     // Raw GET of any content type with the client's identity (or without it, for the token-free routes and the negative credential probes): the status and the body out, and the Content-Type when asked for
     int probeRaw(Kinefin::JellyfinClient &client, const QString &path, QByteArray *body,
                  bool withAuth, QString *contentType = nullptr);
+    // GET with `Range: bytes=0-0`, dropped as soon as the headers arrive so the file never travels: the status out, and the total size from Content-Range (else Content-Length; -1 when neither is there)
+    int probeDownloadSize(Kinefin::JellyfinClient &client, const QString &path, qint64 *totalSize);
     QString firstItemId(Kinefin::JellyfinClient &client);
     QString ownSessionId(Kinefin::JellyfinClient &client, const QString &ownDeviceId);
     QJsonObject fetchMe(Kinefin::JellyfinClient &client);
@@ -468,6 +473,42 @@ int TestJellyfinLive::probeRaw(Kinefin::JellyfinClient &client, const QString &p
     return status;
 }
 
+int TestJellyfinLive::probeDownloadSize(Kinefin::JellyfinClient &client, const QString &path,
+                                        qint64 *totalSize)
+{
+    QNetworkAccessManager network;
+    QUrl url = client.serverUrl();
+    url.setPath(url.path() + path);
+    QNetworkRequest request(url);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::ManualRedirectPolicy);
+    request.setRawHeader(QByteArrayLiteral("Range"), QByteArrayLiteral("bytes=0-0"));
+    const QByteArray token = client.streamAuthorization();
+    if (!token.isEmpty())
+        request.setRawHeader(QByteArrayLiteral("Authorization"), token);
+    QNetworkReply *reply = network.get(request);
+    QSignalSpy headers(reply, &QNetworkReply::metaDataChanged);
+    QSignalSpy done(reply, &QNetworkReply::finished);
+    QElapsedTimer timer;
+    timer.start();
+    while (headers.isEmpty() && done.isEmpty() && timer.elapsed() < 15000)
+        QTest::qWait(10);
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const QByteArray contentRange = reply->rawHeader(QByteArrayLiteral("Content-Range"));
+    const QVariant contentLength = reply->header(QNetworkRequest::ContentLengthHeader);
+    reply->abort();
+    reply->deleteLater();
+    *totalSize = -1;
+    const qsizetype slash = contentRange.lastIndexOf('/');
+    bool numeric = false;
+    const qint64 fromRange = slash < 0 ? -1 : contentRange.mid(slash + 1).toLongLong(&numeric);
+    if (numeric)
+        *totalSize = fromRange;
+    else if (contentLength.isValid())
+        *totalSize = contentLength.toLongLong();
+    return status;
+}
+
 // Aux REST: a POST with the client's identity header; the answer status, and the body when asked for
 int TestJellyfinLive::postJson(Kinefin::JellyfinClient &client, const QString &path,
                                const QJsonObject &body, QByteArray *answer)
@@ -664,12 +705,12 @@ void TestJellyfinLive::fill(Kinefin::PlaybackReport &report, const QString &item
     report.method = Kinefin::PlaybackSource::Method::Direct;
 }
 
-// The user-data record of one item through the 12.4 route (`/Users/{id}/Items/{id}/UserData`)
+// The user-data record of one item through the 12.4 route (`/UserItems/{id}/UserData?userId=`)
 QJsonObject TestJellyfinLive::itemUserData(Kinefin::JellyfinClient &client, const QString &userId,
                                            const QString &itemId)
 {
-    return getJson(client, QStringLiteral("/Users/") + userId + QStringLiteral("/Items/") + itemId
-                               + QStringLiteral("/UserData"));
+    return getJson(client, QStringLiteral("/UserItems/") + itemId
+                               + QStringLiteral("/UserData?userId=") + userId);
 }
 
 // The /Sessions record of `deviceId` as 12.4 presents it (the view has no PlaySessionId key at all — the live fact; the play session is only reported, never read back)
@@ -3128,6 +3169,170 @@ void TestJellyfinLive::syncPlayQueueProtocol()
     post(b, QStringLiteral("Leave"), {});
     post(a, QStringLiteral("Leave"), {});
     settle("left");
+}
+
+// The id as the server writes it: lowercase, no dashes
+static QString plainId(QString id)
+{
+    return id.remove(QLatin1Char('-')).toLower();
+}
+
+void TestJellyfinLive::movieVersionsLive()
+{
+    if (!m_live)
+        QSKIP("no KINEFIN_LIVE_* environment, skipping the live checks");
+    const QString itemId = qEnvironmentVariable("KINEFIN_LIVE_VERSIONS_ITEM");
+    if (itemId.isEmpty())
+        QSKIP("no KINEFIN_LIVE_VERSIONS_ITEM, skipping the versions check");
+    QVERIFY2(Kinefin::isValidJellyfinId(itemId), "KINEFIN_LIVE_VERSIONS_ITEM is not an item id");
+    Kinefin::JellyfinClient client;
+    QVERIFY(authenticate(client));
+    const QString userId = client.userId();
+    const auto itemRoute = [&userId](const QString &id) {
+        return QStringLiteral("/Items/") + id + QStringLiteral("?userId=") + userId;
+    };
+    const QString primaryRoute = itemRoute(itemId) + QStringLiteral("&fields=MediaSources");
+    const auto positionOf = [](const QJsonObject &item) {
+        const QJsonObject data = item.value(QStringLiteral("UserData")).toObject();
+        return data.value(QStringLiteral("PlaybackPositionTicks")).toInteger(-1);
+    };
+    const auto firstId = [](const QJsonArray &list) {
+        if (list.isEmpty())
+            return QString();
+        return list.first().toObject().value(QStringLiteral("Id")).toString();
+    };
+
+    // The user-scoped item lists its versions, its own file among them
+    const QJsonObject primary = getJson(client, primaryRoute);
+    QVERIFY2(!primary.isEmpty(), "the item is not readable by the live user");
+    const QJsonArray sources = primary.value(QStringLiteral("MediaSources")).toArray();
+    qInfo() << LIVE_FACT << "the item lists" << sources.size() << "sources";
+    QVERIFY2(sources.size() >= 2, "the item lists fewer than two MediaSources");
+    qint64 ownSize = -1;
+    qint64 versionSize = -1;
+    QString versionId;
+    bool listsOwnFile = false;
+    for (const QJsonValue &value : sources) {
+        const QJsonObject source = value.toObject();
+        const QString id = source.value(QStringLiteral("Id")).toString();
+        const qint64 size = source.value(QStringLiteral("Size")).toInteger(-1);
+        const bool own = plainId(id) == plainId(itemId);
+        qInfo() << LIVE_FACT << "source" << id << "size" << size << "own file" << own;
+        if (own) {
+            listsOwnFile = true;
+            ownSize = size;
+        } else if (versionId.isEmpty()) {
+            versionId = id;
+            versionSize = size;
+        }
+    }
+    QVERIFY2(listsOwnFile, "no MediaSources entry has the item's own id");
+    QVERIFY2(Kinefin::isValidJellyfinId(versionId), "no other version with a usable id");
+
+    // PlaybackInfo with a MediaSourceId: that version alone, or no compatible stream for an unknown one
+    const QString infoRoute = QStringLiteral("/Items/") + itemId + QStringLiteral("/PlaybackInfo");
+    const qint64 ceiling = Kinefin::JellyfinClient::DefaultMaxStreamingBitrate;
+    const QJsonObject profile = Kinefin::buildDeviceProfile({});
+    const auto playbackInfo = [&](const QString &sourceId, QJsonObject *answer) {
+        QJsonObject body;
+        body.insert(QStringLiteral("UserId"), userId);
+        body.insert(QStringLiteral("StartTimeTicks"), 0);
+        body.insert(QStringLiteral("MaxStreamingBitrate"), ceiling);
+        body.insert(QStringLiteral("DeviceProfile"), profile);
+        body.insert(QStringLiteral("MediaSourceId"), sourceId);
+        QByteArray bytes;
+        const int status = postJson(client, infoRoute, body, &bytes);
+        *answer = QJsonDocument::fromJson(bytes).object();
+        return status;
+    };
+    QJsonObject versionInfo;
+    const int versionStatus = playbackInfo(versionId, &versionInfo);
+    const QJsonArray picked = versionInfo.value(QStringLiteral("MediaSources")).toArray();
+    qInfo() << LIVE_FACT << "PlaybackInfo for the version:" << versionStatus << picked.size();
+    QVERIFY2(versionStatus == 200, "PlaybackInfo with a version's MediaSourceId was refused");
+    QVERIFY2(picked.size() == 1, "PlaybackInfo with a MediaSourceId does not return one source");
+    QVERIFY2(plainId(firstId(picked)) == plainId(versionId),
+             "PlaybackInfo with a MediaSourceId returned another source");
+    const QString unknownId = QUuid::createUuid().toString(QUuid::Id128);
+    QJsonObject unknownInfo;
+    const int unknownStatus = playbackInfo(unknownId, &unknownInfo);
+    const QString errorCode = unknownInfo.value(QStringLiteral("ErrorCode")).toString();
+    const QJsonArray unknownSources = unknownInfo.value(QStringLiteral("MediaSources")).toArray();
+    qInfo() << LIVE_FACT << "unknown id: status" << unknownStatus << "ErrorCode" << errorCode;
+    qInfo() << LIVE_FACT << "unknown id: sources" << unknownSources.size();
+    QVERIFY2(errorCode == QLatin1String("NoCompatibleStream"),
+             "PlaybackInfo with an unknown MediaSourceId does not answer NoCompatibleStream");
+    QVERIFY2(unknownSources.isEmpty(), "PlaybackInfo with an unknown MediaSourceId lists sources");
+    const QByteArray token = client.accessToken().toUtf8();
+    const Kinefin::SourceSelection selection =
+        Kinefin::selectPlaybackSource(unknownInfo, itemId, client.serverUrl(), token);
+    qInfo() << LIVE_FACT << "the selection on an unknown version failed with" << selection.failure;
+    QVERIFY2(!selection.source, "the selection on an unknown version found a source");
+    QVERIFY2(selection.failure == QLatin1String("No compatible stream"),
+             "the selection on an unknown version failed for another reason");
+    // Asked for that version, the selection tells it is not there
+    const Kinefin::SourceSelection wanted =
+        Kinefin::selectPlaybackSource(unknownInfo, itemId, client.serverUrl(), token, unknownId);
+    QVERIFY2(wanted.failure == QLatin1String("Version not available"),
+             "the selection on an unknown wanted version failed for another reason");
+
+    // A position reported for a version is that version's resume point, and the primary shows it
+    const QJsonObject versionBefore = getJson(client, itemRoute(versionId));
+    QVERIFY2(!versionBefore.isEmpty(), "the version is not readable as an item");
+    const qint64 originalTicks = qMax(positionOf(versionBefore), qint64(0));
+    const qint64 runtimeTicks = versionBefore.value(QStringLiteral("RunTimeTicks")).toInteger(0);
+    QVERIFY2(runtimeTicks > 0, "the version has no RunTimeTicks");
+    const qint64 position = runtimeTicks / 10;
+    qInfo() << LIVE_FACT << "version position before" << originalTicks << "reported" << position;
+    using Kind = Kinefin::PlaybackReport::Kind;
+    const auto send = [&](Kind kind, qint64 ticks, const QString &psid) {
+        Kinefin::PlaybackReport report;
+        report.kind = kind;
+        fill(report, itemId, psid, ticks);
+        report.mediaSourceId = versionId;
+        return postReport(client, report);
+    };
+    const QString restoreSession = QStringLiteral("kinefin-live-fiddle-psid-version-restore");
+    auto restore = qScopeGuard([&] { send(Kind::Stopped, originalTicks, restoreSession); });
+    const QString session = QStringLiteral("kinefin-live-fiddle-psid-version");
+    const int started = send(Kind::Start, position, session);
+    const int progressed = send(Kind::Progress, position, session);
+    const int stopped = send(Kind::Stopped, position, session);
+    qInfo() << LIVE_FACT << "Start, Progress, Stopped answered" << started << progressed << stopped;
+    QVERIFY2(started == 204 && progressed == 204 && stopped == 204,
+             "a report that names the item and a version was not answered 204");
+    const QJsonObject primaryAfter = getJson(client, primaryRoute);
+    const QJsonArray sourcesAfter = primaryAfter.value(QStringLiteral("MediaSources")).toArray();
+    const QString firstAfter = firstId(sourcesAfter);
+    const qint64 surfaced = positionOf(primaryAfter);
+    const qint64 versionOwn = positionOf(getJson(client, itemRoute(versionId)));
+    qInfo() << LIVE_FACT << "first source after" << firstAfter << "primary position" << surfaced;
+    qInfo() << LIVE_FACT << "version's own position" << versionOwn;
+    QVERIFY2(plainId(firstAfter) == plainId(versionId),
+             "the version in progress is not first in the primary's MediaSources");
+    QVERIFY2(surfaced == position, "the primary's resume point is not the version's position");
+    QVERIFY2(versionOwn == position, "the version's own resume point did not move");
+    restore.dismiss();
+    const int restoreStatus = send(Kind::Stopped, originalTicks, restoreSession);
+    const qint64 restored = positionOf(getJson(client, itemRoute(versionId)));
+    qInfo() << LIVE_FACT << "restore answered" << restoreStatus << "position" << restored;
+    if (restoreStatus != 204 || restored != qMax(originalTicks, qint64(0)))
+        qWarning() << "the version's position was not restored to" << originalTicks;
+
+    // The download route answers each source's own size
+    const QStringList downloadIds{itemId, versionId};
+    const QList<qint64> downloadSizes{ownSize, versionSize};
+    for (qsizetype i = 0; i < downloadIds.size(); ++i) {
+        const QString &id = downloadIds.at(i);
+        const qint64 size = downloadSizes.at(i);
+        const QString route = QStringLiteral("/Items/") + id + QStringLiteral("/Download");
+        qint64 total = -1;
+        const int status = probeDownloadSize(client, route, &total);
+        qInfo() << LIVE_FACT << "Download of" << id << "answered" << status << "total" << total;
+        QVERIFY2(status == 200 || status == 206, "a Download request was not answered 200 or 206");
+        QVERIFY2(total == size, "a Download total size differs from the source's Size");
+    }
+    client.disconnectFromServer();
 }
 
 QTEST_MAIN(TestJellyfinLive)

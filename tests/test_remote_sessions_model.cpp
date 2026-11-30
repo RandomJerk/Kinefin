@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The Remote Sessions dialog's bound, read-only session snapshot and authenticated command path
+// The Remote Sessions dialog's bound, read-only session snapshot and authenticated command path, and the Jellyfin apps the Cast dialog starts an item on
 #include "FakeJellyfin.h"
 
 #include "models/RemoteSessionsModel.h"
+#include "models/SessionTargetsModel.h"
 
 #include <QAbstractItemModelTester>
 #include <QJsonArray>
@@ -12,21 +13,44 @@
 #include <QtTest/QtTest>
 
 using Kinefin::RemoteSessionsModel;
+using Kinefin::SessionTargetsModel;
 
 namespace {
 const QString kSessionId = QStringLiteral("11111111222233334444555566667777");
 const QString kIdleSessionId = QStringLiteral("88888888999900001111222233334444");
+const QString kMovieId = QStringLiteral("f0e1d2c3b4a5968778695a4b3c2d1e0f");
 
 struct Fixture {
     Fixture() { ok = server.listen() && login(client, server); }
 
     QVariant row(int index, int role) const { return model.data(model.index(index, 0), role); }
+    QVariant target(int index, int role) const
+    {
+        return targets.data(targets.index(index, 0), role);
+    }
 
     FakeJellyfin server;
     Kinefin::JellyfinClient client;
     RemoteSessionsModel model{&client};
+    SessionTargetsModel targets{&client};
     bool ok = false;
 };
+
+// A session of the /Sessions answer that may be told to play a video unless the test says otherwise
+QJsonObject sessionEntry(const QString &id, const QString &deviceId, const QString &userId,
+                         bool remoteControl = true,
+                         const QJsonArray &media = QJsonArray{QStringLiteral("Video")})
+{
+    return QJsonObject{
+        {QStringLiteral("Id"), id},
+        {QStringLiteral("DeviceId"), deviceId},
+        {QStringLiteral("DeviceName"), QString(QStringLiteral("Device ") + deviceId)},
+        {QStringLiteral("Client"), QStringLiteral("Jellyfin Android TV")},
+        {QStringLiteral("UserId"), userId},
+        {QStringLiteral("UserName"), QString(QStringLiteral("user ") + deviceId)},
+        {QStringLiteral("SupportsRemoteControl"), remoteControl},
+        {QStringLiteral("PlayableMediaTypes"), media}};
+}
 } // namespace
 
 class TestRemoteSessionsModel : public QObject {
@@ -319,6 +343,127 @@ class TestRemoteSessionsModel : public QObject {
         QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Idle);
         QCOMPARE(f.model.count(), 0);
         QVERIFY(!f.model.commandPending());
+    }
+
+    void theCastTargetsAreTheOtherSessionsThatTakeAVideo()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        QAbstractItemModelTester tester(&f.targets,
+                                        QAbstractItemModelTester::FailureReportingMode::QtTest);
+        const QString me = f.client.userId();
+        const QString someoneElse = QStringLiteral("0123456789abcdef0123456789abcdef");
+        const QString tv = QStringLiteral("b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2");
+        const QString den = QStringLiteral("e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5");
+        QJsonArray sessions;
+        // This very client, in another spelling of its device id
+        sessions.append(sessionEntry(QStringLiteral("a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"),
+                                     f.client.deviceId().toUpper(), me));
+        sessions.append(sessionEntry(tv, QStringLiteral("tv"), me));
+        // No remote control, audio only, a bad id: none of them can start a movie
+        sessions.append(sessionEntry(QStringLiteral("c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"),
+                                     QStringLiteral("web"), me, false));
+        sessions.append(sessionEntry(QStringLiteral("d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"),
+                                     QStringLiteral("speaker"), me, true,
+                                     QJsonArray{QStringLiteral("Audio")}));
+        sessions.append(sessionEntry(QStringLiteral("bad/id"), QStringLiteral("odd"), me));
+        sessions.append(sessionEntry(den, QStringLiteral("den"), someoneElse));
+        f.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                       QJsonDocument(sessions).toJson(QJsonDocument::Compact));
+        f.targets.reload();
+        QCOMPARE(f.targets.status(), SessionTargetsModel::Loading);
+        QTRY_COMPARE(f.targets.status(), SessionTargetsModel::Ready);
+        QCOMPARE(f.targets.count(), 2);
+        QCOMPARE(f.target(0, SessionTargetsModel::SessionIdRole).toString(), tv);
+        QCOMPARE(f.target(0, SessionTargetsModel::DeviceNameRole).toString(),
+                 QStringLiteral("Device tv"));
+        QCOMPARE(f.target(0, SessionTargetsModel::ClientNameRole).toString(),
+                 QStringLiteral("Jellyfin Android TV"));
+        QCOMPARE(f.target(0, SessionTargetsModel::DeviceKindRole).toString(), QStringLiteral("tv"));
+        QVERIFY(!f.target(0, SessionTargetsModel::OtherUserRole).toBool());
+        // A user the server lets control other users' sessions sees their apps too, and the row says whose it is
+        QCOMPARE(f.target(1, SessionTargetsModel::SessionIdRole).toString(), den);
+        QVERIFY(f.target(1, SessionTargetsModel::OtherUserRole).toBool());
+        QCOMPARE(f.target(1, SessionTargetsModel::UserNameRole).toString(),
+                 QStringLiteral("user den"));
+        QVERIFY(f.server.lastListingRoute.value(QStringLiteral("Sessions"))
+                    .contains("controllableByUserId="));
+        // The Remote Sessions model, closed, took nothing of this answer
+        QCOMPARE(f.model.count(), 0);
+        QCOMPARE(f.model.status(), RemoteSessionsModel::Idle);
+    }
+
+    void aCastTargetGetsTheItemWithItsVersionAndTracks()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        QSignalSpy succeeded(&f.targets, &SessionTargetsModel::playSucceeded);
+        QSignalSpy failed(&f.targets, &SessionTargetsModel::playFailed);
+        // Before an answer no session is a target
+        QVERIFY(!f.targets.play(kSessionId, kMovieId, 0, {}, -1, -2));
+        f.targets.reload();
+        QTRY_COMPARE(f.targets.status(), SessionTargetsModel::Ready);
+        // The fixture's first session takes commands and plays video; the browser takes no commands
+        QCOMPARE(f.targets.count(), 1);
+        QVERIFY(!f.targets.play(kIdleSessionId, kMovieId, 0, {}, -1, -2));
+        QVERIFY(!f.targets.play(kSessionId, QStringLiteral("bad id"), 0, {}, -1, -2));
+        QCOMPARE(f.server.sessionPlayRoutes.size(), 0);
+
+        const QString source = QStringLiteral("a1b2c3d4e5f60718293a4b5c6d7e8f90");
+        QVERIFY(f.targets.play(kSessionId, kMovieId, 2'340'000'000, source, 2, 3));
+        QTRY_COMPARE(succeeded.size(), 1);
+        QCOMPARE(succeeded.constFirst().at(0).toString(), kSessionId);
+        QCOMPARE(succeeded.constFirst().at(1).toString(), QStringLiteral("Kinefin test"));
+        QCOMPARE(f.server.sessionPlayRoutes.size(), 1);
+        const QUrlQuery wire =
+            FakeJellyfin::capturedListingQuery(f.server.sessionPlayRoutes.constFirst());
+        QCOMPARE(wire.queryItemValue(QStringLiteral("itemIds")), kMovieId);
+        QCOMPARE(wire.queryItemValue(QStringLiteral("startPositionTicks")),
+                 QStringLiteral("2340000000"));
+        QCOMPARE(wire.queryItemValue(QStringLiteral("mediaSourceId")), source);
+        QCOMPARE(wire.queryItemValue(QStringLiteral("audioStreamIndex")), QStringLiteral("2"));
+        QCOMPARE(wire.queryItemValue(QStringLiteral("subtitleStreamIndex")), QStringLiteral("3"));
+
+        // The row may be gone when the server refuses: the name still comes back with the failure
+        f.server.sessionPlayStatus = 400;
+        QVERIFY(f.targets.play(kSessionId, kMovieId, 0, {}, -1, -2));
+        f.targets.clear();
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().at(1).toString(), QStringLiteral("Kinefin test"));
+        QCOMPARE(succeeded.size(), 1);
+    }
+
+    void aClosedCastDialogIgnoresTheLateAnswerAndALostSessionEmptiesIt()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        f.server.holdListings = true;
+        f.targets.reload();
+        QTRY_COMPARE(f.server.listingRoutes.value(QStringLiteral("Sessions")).size(), 1);
+        f.targets.clear();
+        f.server.holdListings = false;
+        f.server.releaseHeld();
+        QTest::qWait(80);
+        QCOMPARE(f.targets.status(), SessionTargetsModel::Idle);
+        QCOMPARE(f.targets.count(), 0);
+
+        f.targets.reload();
+        QTRY_COMPARE(f.targets.status(), SessionTargetsModel::Ready);
+        QCOMPARE(f.targets.count(), 1);
+        // A listing that fails leaves no stale target
+        f.server.listingRawBody.insert(QStringLiteral("Sessions"), QByteArrayLiteral("{}"));
+        f.targets.reload();
+        QTRY_COMPARE(f.targets.status(), SessionTargetsModel::Failed);
+        QCOMPARE(f.targets.count(), 0);
+        QVERIFY(!f.targets.play(kSessionId, kMovieId, 0, {}, -1, -2));
+        // A 401 ends the session: the list empties and stays idle
+        f.server.listingRawBody.remove(QStringLiteral("Sessions"));
+        f.targets.reload();
+        QTRY_COMPARE(f.targets.count(), 1);
+        f.server.denyListings = true;
+        f.targets.reload();
+        QTRY_COMPARE(f.targets.status(), SessionTargetsModel::Idle);
+        QCOMPARE(f.targets.count(), 0);
     }
 };
 

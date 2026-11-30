@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds an OSTree repository (dist/flatpak-repo, or $KINEFIN_FLATPAK_REPO) and dist/Kinefin-x86_64.flatpak inside a throw-away rootless podman container. The runtimes live in the podman volume "kinefin-flatpak" and the flatpak-builder state (module cache, sources, ccache) in the volume "kinefin-flatpak-state", or in the host directory $KINEFIN_FLATPAK_STATE_DIR that CI caches between runs; nothing lands on the host otherwise.
+# Builds an OSTree repository (dist/flatpak-repo, or $KINEFIN_FLATPAK_REPO) and dist/Kinefin-<arch>.flatpak, for the host's arch (x86_64 or aarch64), inside a throw-away rootless podman container. The runtimes live in the podman volume "kinefin-flatpak" and the flatpak-builder state (module cache, sources, ccache) in the volume "kinefin-flatpak-state", or in the host directory $KINEFIN_FLATPAK_STATE_DIR that CI caches between runs; nothing lands on the host otherwise.
 # Usage: [KINEFIN_FLATPAK_BRANCH=stable|beta] build/flatpak/build-flatpak.sh [flatpak-builder options...]
 # KINEFIN_FLATPAK_BRANCH is the branch the app is built and bundled as: stable (the default, and what every local and CI build uses) or beta, which the release workflow sets for a release candidate
 set -eu
@@ -54,14 +54,20 @@ flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.f
 # checks them against the manifest before the Flatpak build starts.
 # shellcheck source=build/flatpak/runtime-pins.conf
 . "$(dirname "$0")/runtime-pins.conf"
+# The OSTree commits differ per arch: the host's are picked, and an arch without pins stops here
+arch=$(flatpak --default-arch)
+case $arch in "" | *[!a-z0-9_]*) echo "unexpected Flatpak arch '$arch'" >&2; exit 1 ;; esac
+sdk_pin=$(eval "printf %s \"\${sdk_commit_$arch-}\"")
+platform_pin=$(eval "printf %s \"\${platform_commit_$arch-}\"")
+[ -n "$sdk_pin" ] && [ -n "$platform_pin" ] || { echo "build/flatpak/runtime-pins.conf has no runtime commits for $arch" >&2; exit 1; }
 pin() { # pin REF COMMIT: installs nothing, moves the installed ref to the commit and checks it
     flatpak update -y --noninteractive --commit="$2" "$1"
     pinned "$1" "$2"
 }
 pinned() { [ "$(flatpak info --show-commit "$1")" = "$2" ] || { echo "$1 is not at the pinned commit $2" >&2; exit 1; }; }
 flatpak install -y --noninteractive flathub "$sdk" "$platform"
-pin "$sdk" "$sdk_commit"
-pin "$platform" "$platform_commit"
+pin "$sdk" "$sdk_pin"
+pin "$platform" "$platform_pin"
 mkdir -p dist/tmp
 
 cd build/flatpak
@@ -75,7 +81,7 @@ flatpak-builder --force-clean --disable-rofiles-fuse --ccache --default-branch="
     "$builder/build" "$id.yml"
 cd "$root"
 # No --install-deps-from: flatpak-builder would update every installed dependency to the Flathub head.
-pinned "$sdk" "$sdk_commit"
-pinned "$platform" "$platform_commit"
-flatpak build-bundle "$repo" dist/Kinefin-x86_64.flatpak "$id" "$branch"
-echo "Built dist/Kinefin-x86_64.flatpak"
+pinned "$sdk" "$sdk_pin"
+pinned "$platform" "$platform_pin"
+flatpak build-bundle --arch="$arch" "$repo" "dist/Kinefin-$arch.flatpak" "$id" "$branch"
+echo "Built dist/Kinefin-$arch.flatpak"

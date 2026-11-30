@@ -231,6 +231,31 @@ QJsonObject withExtras(QJsonObject item, const QJsonArray &streams, const QJsonA
     return item;
 }
 
+// The id of a second version of the fixture movie, an item of its own
+const QString kVersion = QStringLiteral("0a1b2c3d4e5f60718293a4b5c6d7e8f9");
+
+QJsonObject mediaSource(const QString &id, const QString &container, qint64 size,
+                        const QString &etag, const QJsonArray &streams = {})
+{
+    return {{QStringLiteral("Id"), id},
+            {QStringLiteral("Container"), container},
+            {QStringLiteral("Size"), size},
+            {QStringLiteral("ETag"), etag},
+            {QStringLiteral("MediaStreams"), streams}};
+}
+
+// `item` with its media sources replaced, in the order given
+QJsonObject withSources(QJsonObject item, const QJsonArray &sources)
+{
+    item.insert(QStringLiteral("MediaSources"), sources);
+    return item;
+}
+
+QByteArray downloadRouteOf(const QString &id)
+{
+    return QByteArrayLiteral("/Items/") + id.toUtf8() + QByteArrayLiteral("/Download");
+}
+
 QJsonObject infoOf(const QString &folder)
 {
     return QJsonDocument::fromJson(contents(folder + QStringLiteral("/info.json"))).object();
@@ -1319,6 +1344,249 @@ class TestDownloadsController : public QObject {
         play = rig.downloads->playableDownload(rig.serverId(), rig.userId(), kMovie);
         QVERIFY(!play.value(QStringLiteral("path")).toString().isEmpty());
         QVERIFY(play.value(QStringLiteral("subtitles")).toList().isEmpty());
+    }
+
+    // A version picked on the details page is the one described and fetched: its container, size and ETag go in the record, the route is the version's own item, and the record keeps the id
+    void anExplicitVersionIsRecordedAndFetchedFromItsOwnRoute()
+    {
+        Rig rig;
+        QVERIFY(rig.signIn());
+        rig.serve(withSources(
+            downloadable(QStringLiteral("movie_item"), kMovie, QStringLiteral("Arcturus")),
+            QJsonArray{
+                mediaSource(kVersion, QStringLiteral("mp4"), 64 * 1024, QStringLiteral("etag-1")),
+                mediaSource(kMovie, QStringLiteral("mkv"), 1234, QStringLiteral("etag-own"))}));
+        rig.open();
+        rig.server.holdDownload = true;
+        QVERIFY(rig.downloads->downloadItem(kMovie, kVersion));
+        QTRY_COMPARE_WITH_TIMEOUT(rig.server.downloadRequests, 1, 10000);
+        // The held transfer has not touched the record yet: it still has what the item's fields gave
+        const std::optional<DownloadRecord> record =
+            rig.downloads->store()->find(rig.serverId(), rig.userId(), kMovie);
+        QVERIFY(record);
+        QCOMPARE(record->mediaSourceId, kVersion);
+        QCOMPARE(record->container, QStringLiteral("mp4"));
+        QCOMPARE(record->size, qint64(64 * 1024));
+        QCOMPARE(record->etag, QStringLiteral("etag-1"));
+        QVERIFY(rig.server.lastDownloadRoute.endsWith(downloadRouteOf(kVersion)));
+
+        rig.server.holdDownload = false;
+        rig.server.releaseDownloads();
+        QTRY_COMPARE_WITH_TIMEOUT(rig.downloads->downloadState(kMovie), QStringLiteral("completed"),
+                                  10000);
+        const std::optional<DownloadRecord> done =
+            rig.downloads->store()->find(rig.serverId(), rig.userId(), kMovie);
+        QVERIFY(done);
+        QCOMPARE(done->mediaSourceId, kVersion);
+        QCOMPARE(done->container, QStringLiteral("mp4"));
+    }
+
+    // Without a pick the record describes the source whose id is the item's, even listed second and in another letter case (the server puts the version in progress first), and the item's own route serves it
+    void withoutAPickTheItemsOwnSourceIsDescribedWhateverItsPlace()
+    {
+        Rig rig;
+        QVERIFY(rig.signIn());
+        rig.serve(withSources(
+            downloadable(QStringLiteral("movie_item"), kMovie, QStringLiteral("Arcturus")),
+            QJsonArray{
+                mediaSource(kVersion, QStringLiteral("mp4"), 1234, QStringLiteral("etag-version")),
+                mediaSource(kMovie.toUpper(), QStringLiteral("mkv"), 64 * 1024,
+                            QStringLiteral("etag-1"))}));
+        rig.open();
+        rig.server.holdDownload = true;
+        QVERIFY(rig.downloads->downloadItem(kMovie));
+        QTRY_COMPARE_WITH_TIMEOUT(rig.server.downloadRequests, 1, 10000);
+        const std::optional<DownloadRecord> record =
+            rig.downloads->store()->find(rig.serverId(), rig.userId(), kMovie);
+        QVERIFY(record);
+        QVERIFY(record->mediaSourceId.isEmpty());
+        QCOMPARE(record->container, QStringLiteral("mkv"));
+        QCOMPARE(record->size, qint64(64 * 1024));
+        QCOMPARE(record->etag, QStringLiteral("etag-1"));
+        QVERIFY(rig.server.lastDownloadRoute.endsWith(downloadRouteOf(kMovie)));
+
+        rig.server.holdDownload = false;
+        rig.server.releaseDownloads();
+        QTRY_COMPARE_WITH_TIMEOUT(rig.downloads->downloadState(kMovie), QStringLiteral("completed"),
+                                  10000);
+    }
+
+    // Picking the item's own source is the same download as picking none: no id is kept and the item's own route is used
+    void pickingTheItemsOwnSourceKeepsNoMediaSourceId()
+    {
+        Rig rig;
+        QVERIFY(rig.signIn());
+        rig.serve(withSources(
+            downloadable(QStringLiteral("movie_item"), kMovie, QStringLiteral("Arcturus")),
+            QJsonArray{
+                mediaSource(kVersion, QStringLiteral("mp4"), 1234, QStringLiteral("etag-version")),
+                mediaSource(kMovie, QStringLiteral("mkv"), 64 * 1024, QStringLiteral("etag-1"))}));
+        rig.open();
+        rig.server.holdDownload = true;
+        QVERIFY(rig.downloads->downloadItem(kMovie, kMovie.toUpper()));
+        QTRY_COMPARE_WITH_TIMEOUT(rig.server.downloadRequests, 1, 10000);
+        const std::optional<DownloadRecord> record =
+            rig.downloads->store()->find(rig.serverId(), rig.userId(), kMovie);
+        QVERIFY(record);
+        QVERIFY(record->mediaSourceId.isEmpty());
+        QCOMPARE(record->container, QStringLiteral("mkv"));
+        QVERIFY(rig.server.lastDownloadRoute.endsWith(downloadRouteOf(kMovie)));
+
+        rig.server.holdDownload = false;
+        rig.server.releaseDownloads();
+        QTRY_COMPARE_WITH_TIMEOUT(rig.downloads->downloadState(kMovie), QStringLiteral("completed"),
+                                  10000);
+    }
+
+    // No source has the item's id (the sources of an older server): the first one is described, as before versions existed
+    void withoutAMatchingSourceTheFirstOneIsDescribed()
+    {
+        Rig rig;
+        QVERIFY(rig.signIn());
+        rig.serve(withSources(
+            downloadable(QStringLiteral("movie_item"), kMovie, QStringLiteral("Arcturus")),
+            QJsonArray{mediaSource(QStringLiteral("ms-first"), QStringLiteral("mp4"), 64 * 1024,
+                                   QStringLiteral("etag-1")),
+                       mediaSource(QStringLiteral("ms-second"), QStringLiteral("mkv"), 1234,
+                                   QStringLiteral("etag-second"))}));
+        rig.open();
+        rig.server.holdDownload = true;
+        QVERIFY(rig.downloads->downloadItem(kMovie));
+        QTRY_COMPARE_WITH_TIMEOUT(rig.server.downloadRequests, 1, 10000);
+        const std::optional<DownloadRecord> record =
+            rig.downloads->store()->find(rig.serverId(), rig.userId(), kMovie);
+        QVERIFY(record);
+        QVERIFY(record->mediaSourceId.isEmpty());
+        QCOMPARE(record->container, QStringLiteral("mp4"));
+        QCOMPARE(record->size, qint64(64 * 1024));
+        QCOMPARE(record->etag, QStringLiteral("etag-1"));
+        QVERIFY(rig.server.lastDownloadRoute.endsWith(downloadRouteOf(kMovie)));
+
+        rig.server.holdDownload = false;
+        rig.server.releaseDownloads();
+        QTRY_COMPARE_WITH_TIMEOUT(rig.downloads->downloadState(kMovie), QStringLiteral("completed"),
+                                  10000);
+    }
+
+    // A version the item does not list is refused like other unsupported input: it is the manual download's own failure, with no record and no transfer
+    void anExplicitVersionTheItemDoesNotListIsRefused()
+    {
+        Rig rig;
+        QVERIFY(rig.signIn());
+        rig.serve(withSources(
+            downloadable(QStringLiteral("movie_item"), kMovie, QStringLiteral("Arcturus")),
+            QJsonArray{
+                mediaSource(kVersion, QStringLiteral("mp4"), 64 * 1024, QStringLiteral("etag-1")),
+                mediaSource(kMovie, QStringLiteral("mkv"), 64 * 1024, QStringLiteral("etag-1"))}));
+        rig.open();
+        QSignalSpy enqueued(rig.downloads.get(), &DownloadsController::downloadEnqueued);
+        QSignalSpy failed(rig.downloads.get(), &DownloadsController::downloadFailed);
+        QVERIFY(rig.downloads->downloadItem(kMovie, hexId('b', 7)));
+        QTRY_COMPARE(failed.count(), 1);
+        QCOMPARE(failed.first().at(0).toString(), kMovie);
+        QCOMPARE(failed.first().at(1).toString(), QStringLiteral("unsupported"));
+        QCOMPARE(enqueued.count(), 0);
+        QVERIFY(rig.downloads->downloadState(kMovie).isEmpty());
+        QCOMPARE(rig.server.downloadRequests, 0);
+    }
+
+    // The media source id is a path segment of the download route: one that is not a plain id is refused before any request, and the item can still be downloaded afterwards
+    void anInvalidMediaSourceIdIsRefusedBeforeAnyRequest()
+    {
+        Rig rig;
+        QVERIFY(rig.signIn());
+        rig.serve(downloadable(QStringLiteral("movie_item"), kMovie, QStringLiteral("Arcturus")));
+        rig.open();
+        QSignalSpy failed(rig.downloads.get(), &DownloadsController::downloadFailed);
+        const QStringList invalid{QStringLiteral("a/../b"), QStringLiteral("a b"),
+                                  QStringLiteral("a?b=c"), QStringLiteral("a%2fb"),
+                                  QString(65, QLatin1Char('a'))};
+        for (const QString &id : invalid)
+            QVERIFY2(!rig.downloads->downloadItem(kMovie, id), qPrintable(id));
+        QCOMPARE(rig.server.itemsRoutes.size(), 0);
+        QCOMPARE(failed.count(), 0);
+        QVERIFY(rig.downloads->downloadState(kMovie).isEmpty());
+        QVERIFY(rig.downloads->downloadItem(kMovie));
+        QTRY_COMPARE_WITH_TIMEOUT(rig.downloads->downloadState(kMovie), QStringLiteral("completed"),
+                                  10000);
+    }
+
+    // A rule never picks a version: it describes the item's own source and fetches the item's own route
+    void aRuleDownloadTakesTheItemsOwnSource()
+    {
+        Rig rig;
+        QVERIFY(rig.signIn());
+        const QString episode = hexId('e', 3);
+        QVERIFY(seedRule(rig.rule(QStringLiteral("nextN"))));
+        rig.serve(withSources(episodeItem(episode, QStringLiteral("Accepted")),
+                              QJsonArray{mediaSource(kVersion, QStringLiteral("avi"), 1234,
+                                                     QStringLiteral("etag-version")),
+                                         mediaSource(episode, QStringLiteral("webm"), 64 * 1024,
+                                                     QStringLiteral("etag-1"))}));
+        rig.server.listingRawBody.insert(QStringLiteral("Episodes"),
+                                         envelope(QJsonArray{listed(episode, 1)}));
+        rig.open();
+
+        rig.downloads->scanRules();
+        QTRY_COMPARE_WITH_TIMEOUT(rig.downloads->downloadState(episode),
+                                  QStringLiteral("completed"), 10000);
+        const std::optional<DownloadRecord> record =
+            rig.downloads->store()->find(rig.serverId(), rig.userId(), episode);
+        QVERIFY(record);
+        QCOMPARE(record->ruleId, kSeries);
+        QVERIFY(record->mediaSourceId.isEmpty());
+        QCOMPARE(record->container, QStringLiteral("webm"));
+        QVERIFY(rig.server.lastDownloadRoute.endsWith(downloadRouteOf(episode)));
+    }
+
+    void theExtrasAndThePlayerMapFollowTheRecordsSource_data()
+    {
+        QTest::addColumn<QString>("pick");
+        QTest::addColumn<QString>("sourceId");
+        QTest::addColumn<int>("index");
+        QTest::newRow("explicit version") << kVersion << kVersion << 3;
+        QTest::newRow("the item's own file") << QString() << kMovie << 7;
+    }
+
+    // The external subtitles come from the source the record describes, not the first one, and the player's map says which version the local file is (empty for the item's own file)
+    void theExtrasAndThePlayerMapFollowTheRecordsSource()
+    {
+        QFETCH(QString, pick);
+        QFETCH(QString, sourceId);
+        QFETCH(int, index);
+        Rig rig;
+        QVERIFY(rig.signIn());
+        rig.serve(withSources(
+            downloadable(QStringLiteral("movie_item"), kMovie, QStringLiteral("Arcturus")),
+            QJsonArray{
+                mediaSource(
+                    kVersion, QStringLiteral("mp4"), 64 * 1024, QStringLiteral("etag-1"),
+                    QJsonArray{subtitleStream(3, QStringLiteral("subrip"), QStringLiteral("eng"),
+                                              QStringLiteral("Version"))}),
+                mediaSource(
+                    kMovie, QStringLiteral("mkv"), 64 * 1024, QStringLiteral("etag-1"),
+                    QJsonArray{subtitleStream(7, QStringLiteral("subrip"), QStringLiteral("ita"),
+                                              QStringLiteral("Own"))})}));
+        rig.open();
+        QVERIFY(rig.downloads->downloadItem(kMovie, pick));
+        QTRY_COMPARE_WITH_TIMEOUT(rig.downloads->downloadState(kMovie), QStringLiteral("completed"),
+                                  10000);
+        const QString folder = itemFolder(rig, kMovie);
+        QVERIFY(!folder.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(infoHas(folder, QStringLiteral("subtitles")), 10000);
+
+        QCOMPARE(rig.server.subtitleDownloadRoutes.size(), 1);
+        const QByteArray expected = QByteArrayLiteral("/Videos/") + kMovie.toUtf8() + '/'
+                                    + sourceId.toUtf8() + QByteArrayLiteral("/Subtitles/")
+                                    + QByteArray::number(index)
+                                    + QByteArrayLiteral("/0/Stream.srt");
+        QVERIFY(rig.server.subtitleDownloadRoutes.first().endsWith(expected));
+        QVERIFY(QFileInfo::exists(folder + QStringLiteral("/subs/%1.srt").arg(index)));
+
+        const QVariantMap play =
+            rig.downloads->playableDownload(rig.serverId(), rig.userId(), kMovie);
+        QVERIFY(play.contains(QStringLiteral("mediaSourceId")));
+        QCOMPARE(play.value(QStringLiteral("mediaSourceId")).toString(), pick);
     }
 
   private:

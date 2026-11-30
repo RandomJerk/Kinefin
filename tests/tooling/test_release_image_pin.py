@@ -279,9 +279,26 @@ class WorkflowImagePinTest(unittest.TestCase):
                 self.assertIn("password: ${{ github.token }}", jobs[name])
         self.assertEqual(images["check"], images["gates"])
 
+    def test_the_minimum_job_builds_in_its_own_image_by_digest(self) -> None:
+        jobs = split_jobs(CI)
+        job = jobs["minimum"]
+        found = re.findall(r"^      image: (.*)$", job, flags=re.MULTILINE)
+        self.assertEqual(len(found), 1)
+        match = BUILD_IMAGE.fullmatch(found[0])
+        self.assertIsNotNone(match, f"{found[0]} is not the kinefin-build image by digest")
+        self.assertNotEqual(match.group(1), "0" * 64)
+        # The Ubuntu 26.04 image, not the Fedora one of check
+        self.assertNotIn(match.group(1), jobs["check"])
+        self.assertEqual(permissions_of(job), {"contents": "read", "packages": "read"})
+        self.assertIn("password: ${{ github.token }}", job)
+        self.assertIn("if: needs.changes.outputs.code == 'true'", job)
+        self.assertTrue(any(run_of(step).strip() == "build/check.sh build" for step in steps_of(job)))
+        self.assertIn("minimum", needs_of(jobs["required"]))
+        self.assertIn('"minimum": "code",', CI)
+
     def test_no_job_waits_for_the_images_job(self) -> None:
         jobs = split_jobs(CI)
-        for name in ("check", "gates", "flatpak"):
+        for name in ("check", "gates", "minimum", "flatpak"):
             with self.subTest(job=name):
                 self.assertEqual(needs_of(jobs[name]), ["changes"])
                 self.assertNotIn("needs.images", jobs[name])
@@ -348,7 +365,7 @@ class WorkflowImagePinTest(unittest.TestCase):
         script = textwrap.dedent(run_of(steps_of(split_jobs(CI)["required"])[0]))
         body = re.search(r"<<'PY'\n(.*?)\nPY\n", script, flags=re.DOTALL).group(1)
         needs = {"changes": {"result": "success", "outputs": {"code": "false", "packaging": "false", "images": flag, "release": "false"}}}
-        needs.update({name: {"result": "skipped"} for name in ("gates", "check", "flatpak", "repo-update")})
+        needs.update({name: {"result": "skipped"} for name in ("gates", "check", "minimum", "flatpak", "repo-update")})
         needs["images"] = {"result": result}
         done = subprocess.run([sys.executable, "-I", "-c", body], env={"NEEDS": json.dumps(needs)}, capture_output=True, text=True, check=False)
         return done.returncode

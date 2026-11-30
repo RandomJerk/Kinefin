@@ -94,6 +94,8 @@ class DownloadsController final : public QObject {
     QAbstractItemModel *completedModel() { return &m_completedModel; }
     DownloadStore *store() { return m_manager.store(); }
     const DownloadStore *store() const { return m_manager.store(); }
+    // The engine itself, for what follows the queue outside the window (Plasma's notifications)
+    DownloadManager *manager() { return &m_manager; }
     bool canDownload() const;
     bool online() const { return m_online; }
     qint64 bytesPerSecond() const { return m_speed; }
@@ -120,8 +122,8 @@ class DownloadsController final : public QObject {
     // Whether a completed record still has its media file
     bool hasLocalFile(const DownloadRecord &record) const;
 
-    // Fetches the item's fields and enqueues the original file; false when the policy denies it, the id is invalid or a fetch is already in flight. A later failure arrives as downloadFailed
-    Q_INVOKABLE bool downloadItem(const QString &itemId);
+    // Fetches the item's fields and enqueues the item's own file, or the version `mediaSourceId` when given (an item's media source); false when the policy denies it, an id is invalid or a fetch is already in flight. A later failure arrives as downloadFailed, "unsupported" for a version the item does not list
+    Q_INVOKABLE bool downloadItem(const QString &itemId, const QString &mediaSourceId = {});
     // The record's state for the current owner, empty when there is none
     Q_INVOKABLE QString downloadState(const QString &itemId) const;
     Q_INVOKABLE bool pauseDownload(const QString &serverId, const QString &userId,
@@ -131,6 +133,11 @@ class DownloadsController final : public QObject {
     Q_INVOKABLE bool removeDownload(const QString &serverId, const QString &userId,
                                     const QString &itemId);
     Q_INVOKABLE bool removeCurrentDownload(const QString &itemId);
+    // What a record's error token tells the user, as DownloadManager::errorText
+    Q_INVOKABLE QString errorText(const QString &token) const
+    {
+        return DownloadManager::errorText(token);
+    }
     // A byte count in the user's locale and units ("1.5 GB"); empty for an unknown size
     Q_INVOKABLE QString formattedSize(qint64 bytes) const;
     // The free space of the disk that holds the downloads, -1 when it cannot be read
@@ -206,7 +213,7 @@ class DownloadsController final : public QObject {
     void onOutboxItemsReady(const QJsonArray &items, int channel);
     void onEpisodesReady(const QJsonArray &items, int totalRecordCount, int channel);
     bool downloadItemForRule(const QString &itemId, const QString &ruleId,
-                             const QDateTime &created = {});
+                             const QDateTime &created = {}, const QString &mediaSourceId = {});
     // A rule download that failed after the scan moved the cursor past it: the cursor goes back before the episode, so the next scan offers it again
     void rewindRuleCursor(const QString &seriesId, const QDateTime &created);
     void reconcileNext();
@@ -225,7 +232,9 @@ class DownloadsController final : public QObject {
     // Forgets the queued extras and aborts the request in flight
     void dropExtras();
     void onListingFailed(const QString &family, int httpStatus, const QString &reason, int channel);
-    std::optional<DownloadRecord> recordFor(const QJsonObject &item, const QString &ruleId) const;
+    // The record of an item: the media source it describes is `mediaSourceId` when given (nothing when the item does not list it), else the item's own, else the first
+    std::optional<DownloadRecord> recordFor(const QJsonObject &item, const QString &ruleId,
+                                            const QString &mediaSourceId = {}) const;
     // The record a Download All makes of a row it read, or nothing for a row that is not an episode with a file this user may download
     std::optional<DownloadRecord> recordForPlanned(const QJsonObject &item) const;
     void requestDownloadAllPage();
@@ -256,6 +265,8 @@ class DownloadsController final : public QObject {
     // The item each pending one-shot item fetch was asked for
     QHash<int, QString> m_fetches;
     QHash<int, QString> m_fetchRules;
+    // The version each manual download fetch was asked for, absent for the item's own file
+    QHash<int, QString> m_fetchSources;
     // The creation date of the episode each rule fetch is for
     QHash<int, QDateTime> m_fetchRuleDates;
     // Outbox reconciliation: the channel of the item read, by event key, and the item whose played write is in flight

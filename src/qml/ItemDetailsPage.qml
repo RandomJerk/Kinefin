@@ -83,6 +83,35 @@ Kirigami.ScrollablePage {
     readonly property real personCardHeight: Math.round((personCardWidth - Kirigami.Units.smallSpacing * 2) * 3 / 2) + Kirigami.Units.gridUnit * 3.5
     readonly property real similarCardWidth: Kirigami.Units.gridUnit * (details.similar.landscape ? 14 : 8)
     readonly property real similarCardHeight: Math.round((similarCardWidth - Kirigami.Units.smallSpacing * 2) * (details.similar.landscape ? 9 / 16 : 3 / 2)) + Kirigami.Units.gridUnit * 3.5
+    // The extras are clips: wide cards
+    readonly property real extraCardWidth: Kirigami.Units.gridUnit * 14
+    readonly property real extraCardHeight: Math.round((extraCardWidth - Kirigami.Units.smallSpacing * 2) * 9 / 16) + Kirigami.Units.gridUnit * 3.5
+
+    // The kind of an extra in words, empty for a kind the server adds later
+    function extraTypeText(extraType) {
+        switch (extraType) {
+        case "BehindTheScenes":
+            return i18nc("kind of special feature", "Behind the scenes");
+        case "DeletedScene":
+            return i18nc("kind of special feature", "Deleted scene");
+        case "Featurette":
+            return i18nc("kind of special feature", "Featurette");
+        case "Interview":
+            return i18nc("kind of special feature", "Interview");
+        case "Scene":
+            return i18nc("kind of special feature", "Scene");
+        case "Short":
+            return i18nc("kind of special feature", "Short");
+        case "Clip":
+            return i18nc("kind of special feature", "Clip");
+        case "Sample":
+            return i18nc("kind of special feature", "Sample");
+        case "Trailer":
+            return i18nc("kind of special feature", "Trailer");
+        default:
+            return "";
+        }
+    }
 
     readonly property bool isSeries: details.type === "Series"
     readonly property bool isSeason: details.type === "Season"
@@ -144,7 +173,7 @@ Kirigami.ScrollablePage {
     // Play is the hero's button, the others are page actions
     readonly property Kirigami.Action playAction: Kirigami.Action {
         objectName: "playAction"
-        text: page.continueOffered ? ((page.nextUp.positionTicks ?? 0) > 0 ? i18n("Resume") : i18nc("@action:button", "Continue")) : (page.details.canResume ? i18n("Resume") : i18n("Play"))
+        text: page.continueOffered ? ((page.nextUp.positionTicks ?? 0) > 0 ? i18n("Resume") : i18nc("@action:button", "Continue")) : (page.resumesHere ? i18n("Resume") : i18n("Play"))
         icon.name: "media-playback-start"
         visible: page.details.playable || (page.playsEpisodes && !!page.startEpisode.itemId)
         enabled: page.details.status === ItemDetailsModel.Ready && !!page.Window.window?.player
@@ -153,7 +182,7 @@ Kirigami.ScrollablePage {
                 const episode = page.continueOffered ? page.nextUp : page.startEpisode;
                 page.Window.window.playItemWithStreams(episode.itemId, page.continueOffered ? (episode.positionTicks ?? 0) : 0, page.audioStreamIndex, page.subtitleStreamIndex);
             } else {
-                page.Window.window.playItemWithStreams(page.details.itemId, page.details.canResume ? page.details.resumePositionTicks : 0, page.audioStreamIndex, page.subtitleStreamIndex);
+                page.Window.window.playItemWithStreams(page.details.itemId, page.resumeTicks, page.audioStreamIndex, page.subtitleStreamIndex, page.playSourceId);
             }
         }
     }
@@ -165,16 +194,16 @@ Kirigami.ScrollablePage {
         visible: page.details.status === ItemDetailsModel.Ready && page.details.playable
         enabled: !!page.Window.window?.player && !page.Window.window?.groupRouting
         tooltip: page.Window.window?.groupRouting ? i18nc("@info:tooltip", "Not available while following a SyncPlay group") : ""
-        onTriggered: page.Window.window.playOn(page.details.itemId, page.details.canResume ? page.details.resumePositionTicks : 0)
+        onTriggered: page.Window.window.playOn(page.details.itemId, page.resumeTicks, page.playSourceId, page.audioStreamIndex, page.subtitleStreamIndex)
     }
     // Restart: a movie or an episode in progress starts over from the first second, a series or a season that was watched from its first episode
     readonly property Kirigami.Action playFromBeginningAction: Kirigami.Action {
         objectName: "playFromBeginningAction"
         text: i18n("Play from Beginning")
         icon.name: "media-skip-backward"
-        visible: page.details.status === ItemDetailsModel.Ready && ((page.details.playable && page.details.canResume) || page.continueOffered)
+        visible: page.details.status === ItemDetailsModel.Ready && ((page.details.playable && page.resumesHere) || page.continueOffered)
         enabled: page.playAction.enabled
-        onTriggered: page.Window.window.playItemWithStreams(page.playsEpisodes ? page.startEpisode.itemId : page.details.itemId, 0, page.audioStreamIndex, page.subtitleStreamIndex)
+        onTriggered: page.Window.window.playItemWithStreams(page.playsEpisodes ? page.startEpisode.itemId : page.details.itemId, 0, page.audioStreamIndex, page.subtitleStreamIndex, page.playsEpisodes ? "" : page.playSourceId)
     }
     // The first remote trailer the server offers, in the browser: only https URLs are kept by the parser
     readonly property Kirigami.Action trailerAction: Kirigami.Action {
@@ -190,7 +219,7 @@ Kirigami.ScrollablePage {
                 page.Window.window.showPassiveNotification(i18n("Could not open the trailer in the browser"));
         }
     }
-    // The token-free static stream URL of the first source, for an external player; the Authorization header carries the token
+    // The token-free static stream URL of the selected version, for an external player; the Authorization header carries the token
     readonly property Kirigami.Action copyStreamUrlAction: Kirigami.Action {
         objectName: "copyStreamUrlAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
@@ -198,7 +227,7 @@ Kirigami.ScrollablePage {
         icon.name: "edit-copy"
         visible: page.details.status === ItemDetailsModel.Ready && page.details.mediaSources.length > 0
         onTriggered: {
-            const source = page.details.mediaSources.length > 0 ? page.details.mediaSources[0] : null;
+            const source = page.mediaSource;
             const url = source ? page.connection.streamUrl(page.details.itemId, source.id) : "";
             if (url.toString().length === 0)
                 return;
@@ -325,7 +354,7 @@ Kirigami.ScrollablePage {
             else if (page.downloadCancellable)
                 page.connection.downloads.removeCurrentDownload(page.details.itemId);
             else
-                page.connection.downloads.downloadItem(page.details.itemId);
+                page.connection.downloads.downloadItem(page.details.itemId, page.selectedSourceId);
         }
     }
     // Automatic downloads of a series or a season; the rule store has one rule per series
@@ -483,32 +512,77 @@ Kirigami.ScrollablePage {
         return minutes >= 60 ? i18n("%1 h %2 min", Math.floor(minutes / 60), minutes % 60) : i18n("%1 min", minutes);
     }
 
-    // The tracks of the item's first media source, picked before playback; the indexes are the server's
-    readonly property var mediaSource: page.details.mediaSources.length > 0 ? page.details.mediaSources[0] : null
+    // The versions of the item are its media sources, the server lists the one in progress first; "" is Default, the server's first, and a pick lasts while the page shows this item
+    property string selectedSourceId: ""
+    readonly property bool severalVersions: page.details.mediaSources.length > 1
+    // Another version than the server's first: the item's resume point belongs to the first one, so this one starts over
+    readonly property bool otherVersion: page.selectedSourceId.length > 0 && page.details.mediaSources.length > 0 && page.selectedSourceId !== page.details.mediaSources[0].id
+    readonly property bool resumesHere: page.details.canResume && !page.otherVersion
+    readonly property real resumeTicks: page.resumesHere ? page.details.resumePositionTicks : 0
+    // The version to play: the pick; else the first one when a track was chosen among the first version's, so the choice cannot land on another file; else the server's choice
+    readonly property string playSourceId: {
+        if (page.selectedSourceId.length > 0)
+            return page.selectedSourceId;
+        if (page.severalVersions && (page.audioStreamIndex >= 0 || page.subtitleStreamIndex >= -1))
+            return page.details.mediaSources[0].id;
+        return "";
+    }
+    onItemIdChanged: page.selectedSourceId = ""
+
+    // The tracks of the selected version (the first one by default), picked before playback; the indexes are the server's
+    readonly property var mediaSource: {
+        const sources = page.details.mediaSources;
+        const picked = page.selectedSourceId.length > 0 ? sources.find(source => source.id === page.selectedSourceId) : undefined;
+        return picked ?? (sources.length > 0 ? sources[0] : null);
+    }
+    readonly property var mediaBadges: page.mediaSource ? page.mediaSource.badges : []
     readonly property var audioTracks: page.mediaSource ? page.mediaSource.audio : []
     readonly property var subtitleTracks: page.mediaSource ? page.mediaSource.subtitles : []
     property int audioStreamIndex: -1
     // -2 leaves the choice to mpv or the server, -1 turns subtitles off
     property int subtitleStreamIndex: -2
+    // A chosen index the shown version does not list goes back to the default
+    function revalidateTracks() {
+        if (!page.audioChoices.some(choice => choice.index === page.audioStreamIndex))
+            page.audioStreamIndex = -1;
+        if (!page.subtitleChoices.some(choice => choice.index === page.subtitleStreamIndex))
+            page.subtitleStreamIndex = -2;
+    }
     Connections {
         target: page.details
-        // A reload can replace the streams: a chosen index no longer listed goes back to the default
+        // A reload can replace the versions and their streams: a pick no longer listed goes back to Default, a chosen index no longer listed to the default
         function onDetailsChanged() {
-            if (!page.audioChoices.some(choice => choice.index === page.audioStreamIndex))
-                page.audioStreamIndex = -1;
-            if (!page.subtitleChoices.some(choice => choice.index === page.subtitleStreamIndex))
-                page.subtitleStreamIndex = -2;
+            if (page.selectedSourceId.length > 0 && !page.details.mediaSources.some(source => source.id === page.selectedSourceId))
+                page.selectedSourceId = "";
+            page.revalidateTracks();
         }
     }
 
+    // A version as the selector shows it: its name, then its resolution, size and container; the facts alone when it has no name
+    function versionLabel(source, position) {
+        const facts = [];
+        if (source.resolution.length > 0)
+            facts.push(source.resolution);
+        if (source.size > 0)
+            facts.push(Qt.locale().formattedDataSize(source.size, 1));
+        if (source.container.length > 0)
+            facts.push(source.container.toUpperCase());
+        const summary = facts.join(", ");
+        if (source.name.length > 0)
+            return summary.length > 0 ? i18nc("@item:inlistbox a version: its name, then its resolution, size and container", "%1 (%2)", source.name, summary) : source.name;
+        return summary.length > 0 ? summary : i18nc("@item:inlistbox a version the server gives no name, numbered from 1", "Version %1", position + 1);
+    }
+    readonly property var versionChoices: {
+        const choices = [{ id: "", label: i18nc("@item:inlistbox the version the server lists first", "Default") }];
+        page.details.mediaSources.forEach((source, position) => choices.push({ id: source.id, label: page.versionLabel(source, position) }));
+        return choices;
+    }
+
     function trackLabel(track) {
-        const title = track.title.length > 0 ? track.title
-                    : track.language.length > 0 ? track.language
+        const title = track.label.length > 0 ? track.label
                     : track.codec.length > 0 ? track.codec
                     : i18n("Track %1", track.index);
         const extra = [];
-        if (track.title.length > 0 && track.language.length > 0)
-            extra.push(track.language);
         if (track.isForced)
             extra.push(i18n("Forced"));
         if (track.isExternal)
@@ -553,7 +627,7 @@ Kirigami.ScrollablePage {
     function endsAtText(now) {
         if (!showsEndsAt)
             return "";
-        const resumed = details.canResume ? details.resumePositionTicks / 600000000 : 0;
+        const resumed = resumesHere ? details.resumePositionTicks / 600000000 : 0;
         const remaining = details.runtimeMinutes - resumed;
         if (remaining <= 0)
             return "";
@@ -1558,15 +1632,64 @@ Kirigami.ScrollablePage {
                         }
                     }
 
-                    // The tracks picked before playback: the server's indexes go in the PlaybackInfo request and select the track once the file loads
+                    // The version and the tracks picked before playback: the version's id and the server's track indexes go in the PlaybackInfo request and select the track once the file loads
                     Flow {
                         id: streamSelectors
                         Layout.fillWidth: true
-                        visible: page.audioChoices.length > 1 || page.subtitleChoices.length > 2
-                        // The two selectors stand apart, each with its label right before its box
+                        visible: page.severalVersions || page.audioChoices.length > 1 || page.subtitleChoices.length > 2
+                        // The selectors stand apart, each with its label right before its box
                         spacing: Kirigami.Units.gridUnit
-                        // The two boxes share one capped width so they line up; the full track names live in the wider popup
+                        // The boxes share one capped width so they line up; the full names live in the wider popup
                         readonly property real boxWidth: Math.min(Kirigami.Units.gridUnit * 13, Math.max(Kirigami.Units.gridUnit * 6, width - Kirigami.Units.gridUnit * 6))
+
+                        // The version comes first: the tracks after it are its own
+                        RowLayout {
+                            spacing: Kirigami.Units.largeSpacing
+                            visible: page.severalVersions
+
+                            RowLayout {
+                                spacing: Kirigami.Units.smallSpacing
+
+                                Kirigami.Icon {
+                                    source: "video-symbolic"
+                                    implicitWidth: Kirigami.Units.iconSizes.small
+                                    implicitHeight: Kirigami.Units.iconSizes.small
+                                    Accessible.ignored: true
+                                }
+                                Controls.Label {
+                                    text: i18nc("@label:listbox the file of a movie or an episode to play, when the server has several", "Version")
+                                }
+                            }
+                            TextMetrics {
+                                id: versionNameMetrics
+                                font: versionSelector.font
+                                text: page.longestLabel(page.versionChoices)
+                            }
+                            ChoiceBox {
+                                id: versionSelector
+                                objectName: "versionSelector"
+                                choicePrefix: "versionChoice_"
+                                enabled: !(page.Window.window?.groupRouting ?? false)
+                                Layout.preferredWidth: streamSelectors.boxWidth
+                                Layout.maximumWidth: streamSelectors.boxWidth
+                                // The list may go wider than the box, so long names stay readable, and never wider than the page
+                                popup.width: Math.min(Math.max(versionSelector.width, versionNameMetrics.advanceWidth + Kirigami.Units.gridUnit * 3), page.width - Kirigami.Units.gridUnit * 2)
+                                model: page.versionChoices
+                                textRole: "label"
+                                Accessible.name: i18nc("@label:listbox accessible name", "Version to play")
+                                onActivated: index => {
+                                    page.selectedSourceId = page.versionChoices[index].id;
+                                    page.revalidateTracks();
+                                }
+                                // Written by the Binding so a reload that drops the pick can move it back
+                                Binding {
+                                    target: versionSelector
+                                    property: "currentIndex"
+                                    value: Math.max(0, page.versionChoices.findIndex(choice => choice.id === page.selectedSourceId))
+                                    restoreMode: Binding.RestoreNone
+                                }
+                            }
+                        }
 
                         RowLayout {
                             spacing: Kirigami.Units.largeSpacing
@@ -1668,10 +1791,10 @@ Kirigami.ScrollablePage {
 
                         Layout.fillWidth: true
                         spacing: Kirigami.Units.smallSpacing
-                        visible: page.details.mediaBadges.length > 0
+                        visible: page.mediaBadges.length > 0
 
                         Repeater {
-                            model: page.details.mediaBadges
+                            model: page.mediaBadges
                             delegate: Badge {
                                 id: mediaBadge
 
@@ -2009,6 +2132,36 @@ Kirigami.ScrollablePage {
                     CastCrewSection {
                         Layout.fillWidth: true
                         people: page.childModel.kind === ItemChildrenModel.Season ? [] : page.details.people
+                    }
+
+                    // The extras of a movie or a series: only when the server lists any, each one plays in the player
+                    Kirigami.Heading {
+                        Layout.fillWidth: true
+                        visible: page.details.specialFeatures.count > 0
+                        level: 2
+                        text: i18n("Special Features")
+                    }
+
+                    CardRow {
+                        visible: page.details.specialFeatures.count > 0
+                        model: page.details.specialFeatures
+                        listObjectName: "specialFeaturesRow"
+                        cardHeight: page.extraCardHeight
+                        accessibleName: i18n("Special Features")
+                        pageFlickable: page.flickable
+
+                        delegate: MediaCard {
+                            required property string extraType
+                            width: page.extraCardWidth
+                            height: page.extraCardHeight
+                            // The list is the one tab stop of its row
+                            focusPolicy: Qt.NoFocus
+                            landscape: true
+                            loaded: true
+                            subtitle: page.extraTypeText(extraType)
+                            highlighted: ListView.isCurrentItem && ListView.view.activeFocus
+                            onClicked: page.Window.window.playItem(itemId, resumeTicks)
+                        }
                     }
 
                     Kirigami.Heading {

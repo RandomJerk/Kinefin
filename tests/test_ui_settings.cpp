@@ -244,6 +244,38 @@ class TestUiSettings : public UiTestCase {
         QCOMPARE(delegate->property("description").toString(), hdr->unavailableReason());
     }
 
+    // The speed spin box counts hundredths and writes from valueChanged: a stored value it rounds stays as it is until the user steps it
+    void theSpeedSpinBoxWritesOnlyAStepOfTheUser()
+    {
+        const QString section = QStringLiteral("video");
+        const QString key = QStringLiteral("default_playback_speed");
+        Ui ui(m_home->path());
+        QVERIFY(ui.settings.setValue(section, key, 1.003));
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("settings")));
+        QQuickItem *page = ui.item(QStringLiteral("settingsPage"));
+        QVERIFY(page);
+        QVERIFY(QMetaObject::invokeMethod(page, "selectSection", Q_ARG(QVariant, section)));
+        const auto findRow = [&] {
+            for (QQuickItem *candidate : allItems(page)) {
+                if (candidate->inherits("QQuickLoader")
+                    && candidate->property("key").toString() == key)
+                    return candidate;
+            }
+            return static_cast<QQuickItem *>(nullptr);
+        };
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = findRow()) != nullptr);
+        QQuickItem *spinBox = nullptr;
+        QTRY_VERIFY((spinBox = row->property("item").value<QQuickItem *>()) != nullptr);
+        QTRY_COMPARE(spinBox->property("value").toInt(), 100);
+        QCOMPARE(ui.settings.value(section, key), QVariant(1.003));
+
+        QVERIFY(QMetaObject::invokeMethod(spinBox, "increase"));
+        QTRY_COMPARE(spinBox->property("value").toInt(), 105);
+        QCOMPARE(ui.settings.value(section, key), QVariant(1.05));
+    }
+
     void aClickedSettingsEntryTakesTheFocusFrameAlong()
     {
         Ui ui(m_home->path());

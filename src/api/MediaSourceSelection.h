@@ -43,6 +43,8 @@ struct PlaybackMediaInfo {
     QStringList transcodeReasons;
     // The bit rate a transcode is made at, in bit/s: the TranscodingUrl's VideoBitrate plus AudioBitrate, each 1 kbit/s to 1 Gbit/s; 0 for a direct play or when unknown
     qint64 targetBitrate = 0;
+    // The reply offered more than one version (media source) of the item to choose from
+    bool severalVersions = false;
 };
 
 struct PlaybackSource {
@@ -73,10 +75,12 @@ struct SourceSelection {
 // Whether the URL holds the access token anywhere, encoded or decoded
 [[nodiscard]] bool carriesToken(const QUrl &url, QByteArrayView accessToken);
 
-// Picks the source of a `PlaybackInfoResponse`: the first source that direct-plays, else the first one with a safe `TranscodingUrl`. `serverBase` is the authenticated server URL (its path is kept, a server may live under a prefix); `accessToken` is only used to refuse any URL that would still carry it
+// Picks the source of a `PlaybackInfoResponse`: the first source that direct-plays, else the first one with a safe `TranscodingUrl`. `serverBase` is the authenticated server URL (its path is kept, a server may live under a prefix); `accessToken` is only used to refuse any URL that would still carry it. A `wantedSourceId` (the version asked for in the request) is the only source that may play, "Version not available" otherwise; `preferFirst` (a resume) plays the first listed source by either method before trying the others
 [[nodiscard]] SourceSelection selectPlaybackSource(const QJsonObject &response,
                                                    const QString &itemId, const QUrl &serverBase,
-                                                   QByteArrayView accessToken);
+                                                   QByteArrayView accessToken,
+                                                   const QString &wantedSourceId = {},
+                                                   bool preferFirst = false);
 
 // Whether a subtitle codec is one the server converts to WebVTT (SubRip, SRT, ASS, SSA, WebVTT, MOV text); everything else is an image or an unknown format and is burnt in
 [[nodiscard]] bool isTextSubtitleCodec(QStringView codec);

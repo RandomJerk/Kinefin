@@ -31,7 +31,9 @@ class ItemRowModel final : public QAbstractListModel {
         PlayedRole,
         UnplayedCountRole,
         PlayedPercentageRole,
-        FavoriteRole
+        FavoriteRole,
+        // The ExtraType of an extra as the server names it, empty for anything else
+        ExtraTypeRole
     };
 
     static constexpr int MaxItems = 100;
