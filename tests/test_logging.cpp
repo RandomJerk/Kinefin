@@ -117,10 +117,111 @@ class TestLogging : public QObject {
         QCOMPARE(redacted(QStringLiteral("TOKEN=\"abc\"")), QStringLiteral("TOKEN=\"***\""));
     }
 
+    void redactsTheKeyOfTheAuthKeysPath()
+    {
+        QCOMPARE(Kinefin::redactSecrets(QStringLiteral("DELETE /Auth/Keys/0123abcd status=204")),
+                 QStringLiteral("DELETE /Auth/Keys/*** status=204"));
+        QCOMPARE(Kinefin::redactSecrets(QStringLiteral("http://h/auth/keys/0123abcd?x=1")),
+                 QStringLiteral("http://h/auth/keys/***?x=1"));
+    }
+
+    void redactsThePwParameter()
+    {
+        // The ListingProviders password travels in the query; a comma in it must not end the mask
+        QCOMPARE(
+            Kinefin::redactSecrets(QStringLiteral("POST /LiveTv/ListingProviders?pw=a,b;c&x=1")),
+            QStringLiteral("POST /LiveTv/ListingProviders?pw=***&x=1"));
+        QCOMPARE(Kinefin::redactSecrets(QStringLiteral("Pw=\"a b\" NewPw='c d'")),
+                 QStringLiteral("Pw=\"***\" NewPw='***'"));
+        QCOMPARE(Kinefin::redactSecrets(QStringLiteral("api_key=\"abc\"")),
+                 QStringLiteral("api_key=\"***\""));
+    }
+
+    void redactsThePasswordJsonField()
+    {
+        // moc reads a `\"` inside a raw string as an escape and loses the macro's closing parenthesis, so a text with one is an ordinary literal
+        QCOMPARE(Kinefin::redactSecrets(
+                     QStringLiteral("{\"Name\":\"bob\",\"Password\":\"a\\\"b\",\"x\":1}")),
+                 QStringLiteral(R"({"Name":"bob","Password":"***","x":1})"));
+        QCOMPARE(Kinefin::redactSecrets(QStringLiteral(R"({"Username":"bob","Pw":"secret"})")),
+                 QStringLiteral(R"({"Username":"bob","Pw":"***"})"));
+    }
+
+    void redactsTheCertificatePasswordJsonField()
+    {
+        QCOMPARE(Kinefin::redactSecrets(QStringLiteral(
+                     R"({"CertificatePath":"/c.pfx", "CertificatePassword" : "s"})")),
+                 QStringLiteral(R"({"CertificatePath":"/c.pfx", "CertificatePassword" : "***"})"));
+    }
+
+    void redactsTheNewPwJsonField()
+    {
+        QCOMPARE(Kinefin::redactSecrets(QStringLiteral(R"({"CurrentPw":"old","NewPw":"new"})")),
+                 QStringLiteral(R"({"CurrentPw":"***","NewPw":"***"})"));
+    }
+
+    void redactsAJsonBodyQuotedByQDebug()
+    {
+        // QDebug quotes a string and escapes its quotes, so the mask runs to the end of that string
+        const QString redacted = Kinefin::redactSecrets(
+            QStringLiteral("body \"{\\\"NewPw\\\":\\\"new\\\",\\\"x\\\":1}\" done"));
+        QCOMPARE(redacted, QStringLiteral("body \"{\\\"NewPw\\\":\\\"***\" done"));
+    }
+
+    void redactsTheCookieHeader()
+    {
+        QCOMPARE(Kinefin::redactSecrets(QStringLiteral("Cookie: session=abc; theme=dark")),
+                 QStringLiteral("Cookie: ***"));
+    }
+
+    void redactsTheSetCookieHeader()
+    {
+        QCOMPARE(Kinefin::redactSecrets(
+                     QStringLiteral("set-cookie: session=abc; Path=/; HttpOnly\nnext line")),
+                 QStringLiteral("set-cookie: ***\nnext line"));
+    }
+
+    void redactsTheQuickConnectSecret()
+    {
+        QCOMPARE(Kinefin::redactSecrets(QStringLiteral("GET /QuickConnect/Connect?secret=abc&x=1")),
+                 QStringLiteral("GET /QuickConnect/Connect?secret=***&x=1"));
+        QCOMPARE(Kinefin::redactSecrets(QStringLiteral(R"({"Code":"123456","Secret":"abc"})")),
+                 QStringLiteral(R"({"Code":"123456","Secret":"***"})"));
+    }
+
+    void aLongWordStillLetsThePasswordBeMasked()
+    {
+        // A pattern tried again from every character of a long word does quadratic work, and at PCRE2's match limit the match fails and the password stays
+        const QString word(50000, QLatin1Char('7'));
+        const QString redacted = Kinefin::redactSecrets(word + QStringLiteral(" pw=a"));
+        QCOMPARE(redacted, QString(word + QStringLiteral(" pw=***")));
+    }
+
+    void redactsTheXApiKeyHeader()
+    {
+        QCOMPARE(Kinefin::redactSecrets(QStringLiteral("X-Api-Key: abc123")),
+                 QStringLiteral("X-Api-Key: ***"));
+    }
+
+    void redactsTheUserInfoOfAnAddress()
+    {
+        QCOMPARE(
+            Kinefin::redactSecrets(QStringLiteral("tuner http://admin:s3cret@192.0.2.10:5004/a")),
+            QStringLiteral("tuner http://***@192.0.2.10:5004/a"));
+        // An `@` the password did not encode still belongs to the user info, up to the last one
+        QCOMPARE(Kinefin::redactSecrets(QStringLiteral("rtsp://user:p@ss@cam/live")),
+                 QStringLiteral("rtsp://***@cam/live"));
+    }
+
     void leavesALineWithoutSecretsAlone()
     {
         const QString line = QStringLiteral("GET /Items?limit=10 status=200 \"quoted\"");
         QCOMPARE(Kinefin::redactSecrets(line), line);
+        // Look-alikes: an `@` in a path or a query, the key creation route, a password flag that is no string
+        for (const QString &alike : {QStringLiteral("http://host/a@b?mail=me@x.org"),
+                                     QStringLiteral("POST /Auth/Keys?app=x"),
+                                     QStringLiteral(R"({"ResetPassword":true,"Name":"pw"})")})
+            QCOMPARE(Kinefin::redactSecrets(alike), alike);
     }
 
     void rotationKeepsTenFiles()

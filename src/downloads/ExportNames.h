@@ -7,7 +7,7 @@
 #include <QString>
 
 namespace Kinefin {
-// The host-side name of one download: server text is sanitised (separators, control characters, leading and trailing dots/spaces, byte length), and the layout mirrors the library: Movies/<Title> (<Year>).<ext>, Series/Season XX/<Series> - SxxEyy - <Episode>.<ext>
+// The host-side name of one download: server text is sanitised (separators, control and format characters, leading and trailing dots/spaces, byte length), `ext` is `DownloadRecord::fileExtension`, and the layout mirrors the library: Movies/<Title> (<Year>).<ext>, Series/Season XX/<Series> - SxxEyy - <Episode>.<ext>
 struct ExportNames {
     static constexpr int MaxComponentBytes = 120;
     // The whole file name, extension included; file systems stop at 255 bytes and `availablePath` may still add ` (999)`

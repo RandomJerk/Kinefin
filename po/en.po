@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: kinefin 0\n"
 "Report-Msgid-Bugs-To: https://github.com/the-beper/Kinefin/issues\n"
-"POT-Creation-Date: 2026-11-29 22:26+0000\n"
+"POT-Creation-Date: 2026-11-30 14:07+0000\n"
 "PO-Revision-Date: 2026-11-07 00:00+0000\n"
 "Last-Translator: the-beper\n"
 "Language-Team: English\n"
@@ -216,11 +216,11 @@ msgctxt "@item the Google Cast protocol"
 msgid "Google Cast"
 msgstr "Google Cast"
 
-#: src/downloads/DownloadManager.cpp:359
+#: src/downloads/DownloadManager.cpp:360
 msgid "No connection to the server: check the network, then retry"
 msgstr "No connection to the server: check the network, then retry"
 
-#: src/downloads/DownloadManager.cpp:362
+#: src/downloads/DownloadManager.cpp:363
 msgid ""
 "The server refused the download: check that this account may download, then "
 "retry"
@@ -228,19 +228,19 @@ msgstr ""
 "The server refused the download: check that this account may download, then "
 "retry"
 
-#: src/downloads/DownloadManager.cpp:364
+#: src/downloads/DownloadManager.cpp:365
 msgid "The server’s answer was not understood: retry later"
 msgstr "The server’s answer was not understood: retry later"
 
-#: src/downloads/DownloadManager.cpp:366
+#: src/downloads/DownloadManager.cpp:367
 msgid "The file size did not match what the server announced: retry"
 msgstr "The file size did not match what the server announced: retry"
 
-#: src/downloads/DownloadManager.cpp:368
+#: src/downloads/DownloadManager.cpp:369
 msgid "The file changed on the server: retry to download the new version"
 msgstr "The file changed on the server: retry to download the new version"
 
-#: src/downloads/DownloadManager.cpp:371
+#: src/downloads/DownloadManager.cpp:372
 msgid ""
 "The file could not be written: check the permissions and the free space, "
 "then retry"
@@ -248,11 +248,11 @@ msgstr ""
 "The file could not be written: check the permissions and the free space, "
 "then retry"
 
-#: src/downloads/DownloadManager.cpp:373
+#: src/downloads/DownloadManager.cpp:374
 msgid "Not enough disk space: free some space, then retry"
 msgstr "Not enough disk space: free some space, then retry"
 
-#: src/downloads/DownloadManager.cpp:375
+#: src/downloads/DownloadManager.cpp:376
 msgid "Cancelled"
 msgstr "Cancelled"
 
@@ -261,7 +261,7 @@ msgstr "Cancelled"
 #: src/qml/ResumeItemsPage.qml:150 src/qml/ResumeItemsPage.qml:157
 #: src/qml/SearchPopup.qml:367 src/qml/SearchPopup.qml:374
 #: src/qml/GenreRailsView.qml:226 src/qml/GenreRailsView.qml:233
-#: src/qml/ItemRowGrid.qml:78 src/qml/ItemRowGrid.qml:85 src/qml/Main.qml:1126
+#: src/qml/ItemRowGrid.qml:78 src/qml/ItemRowGrid.qml:85 src/qml/Main.qml:1132
 #: src/qml/MediaListRow.qml:31 src/qml/FavoriteCard.qml:17
 #: src/qml/FavoriteCard.qml:26
 msgctxt "episode label and episode title"
@@ -650,7 +650,7 @@ msgid "The Kinefin interface could not be loaded"
 msgstr "The Kinefin interface could not be loaded"
 
 #: src/main.cpp:644 src/main.cpp:646 src/qml/ItemDetailsPage.qml:396
-#: src/qml/ItemDetailsPage.qml:398 src/qml/Main.qml:1424 src/qml/Main.qml:1774
+#: src/qml/ItemDetailsPage.qml:398 src/qml/Main.qml:1430 src/qml/Main.qml:1780
 msgid "Show Downloads"
 msgstr "Show Downloads"
 
@@ -1774,7 +1774,7 @@ msgstr ""
 "Could not update Favorites and watched status. Check the connection and try "
 "again"
 
-#: src/qml/ItemDetailsPage.qml:1044 src/qml/Main.qml:2256
+#: src/qml/ItemDetailsPage.qml:1044 src/qml/Main.qml:2262
 msgid "Could not update Favorites. Check the connection and try again"
 msgstr "Could not update Favorites. Check the connection and try again"
 
@@ -1966,22 +1966,22 @@ msgctxt "@title:window"
 msgid "Cast"
 msgstr "Cast"
 
-#: src/qml/CastDialog.qml:49
+#: src/qml/CastDialog.qml:51
 msgctxt "@action:button"
 msgid "Search Again"
 msgstr "Search Again"
 
-#: src/qml/CastDialog.qml:72 src/qml/CastDialog.qml:324
+#: src/qml/CastDialog.qml:74 src/qml/CastDialog.qml:326
 msgctxt "@info:status"
 msgid "Searching for devices…"
 msgstr "Searching for devices…"
 
-#: src/qml/CastDialog.qml:220
+#: src/qml/CastDialog.qml:222
 msgctxt "@item:inlistbox the local player"
 msgid "This Computer"
 msgstr "This Computer"
 
-#: src/qml/CastDialog.qml:234
+#: src/qml/CastDialog.qml:236
 msgid ""
 "Your other Jellyfin apps could not be listed: check the connection to the "
 "server"
@@ -1989,37 +1989,37 @@ msgstr ""
 "Your other Jellyfin apps could not be listed: check the connection to the "
 "server"
 
-#: src/qml/CastDialog.qml:238 src/qml/PlayerPage.qml:677
+#: src/qml/CastDialog.qml:240 src/qml/PlayerPage.qml:677
 msgctxt "@action:button"
 msgid "Try Again"
 msgstr "Try Again"
 
-#: src/qml/CastDialog.qml:251
+#: src/qml/CastDialog.qml:253
 msgctxt "@title:group apps of Jellyfin signed in elsewhere"
 msgid "Jellyfin Apps"
 msgstr "Jellyfin Apps"
 
-#: src/qml/CastDialog.qml:266 src/qml/RemoteSessionsDialog.qml:194
-#: src/qml/Main.qml:1897
+#: src/qml/CastDialog.qml:268 src/qml/RemoteSessionsDialog.qml:194
+#: src/qml/Main.qml:1903
 msgid "Unknown device"
 msgstr "Unknown device"
 
-#: src/qml/CastDialog.qml:267
+#: src/qml/CastDialog.qml:269
 msgctxt "@info a Jellyfin app and the user signed in to it"
 msgid "%1 · %2"
 msgstr "%1 · %2"
 
-#: src/qml/CastDialog.qml:277
+#: src/qml/CastDialog.qml:279
 msgctxt "@title:group DLNA and Google Cast devices"
 msgid "Devices"
 msgstr "Devices"
 
-#: src/qml/CastDialog.qml:336
+#: src/qml/CastDialog.qml:338
 msgctxt "@info:placeholder"
 msgid "No devices found"
 msgstr "No devices found"
 
-#: src/qml/CastDialog.qml:337
+#: src/qml/CastDialog.qml:339
 msgctxt "@info:placeholder"
 msgid ""
 "TVs and players that accept video over DLNA or Google Cast appear here when "
@@ -3498,7 +3498,7 @@ msgid "added %1"
 msgstr "added %1"
 
 #: src/qml/DownloadsPage.qml:266 src/qml/DownloadsPage.qml:271
-#: src/qml/Main.qml:2366 src/qml/Main.qml:2372
+#: src/qml/Main.qml:2372 src/qml/Main.qml:2378
 msgid "Delete Download"
 msgstr "Delete Download"
 
@@ -3506,7 +3506,7 @@ msgstr "Delete Download"
 msgid "Delete %1? The file stays on the server"
 msgstr "Delete %1? The file stays on the server"
 
-#: src/qml/DownloadsPage.qml:286 src/qml/Main.qml:2385
+#: src/qml/DownloadsPage.qml:286 src/qml/Main.qml:2391
 msgid "Delete this download? The file stays on the server"
 msgstr "Delete this download? The file stays on the server"
 
@@ -3821,7 +3821,7 @@ msgstr ""
 "No online subtitle provider is installed on the server. Ask the server "
 "administrator to install one"
 
-#: src/qml/SubtitleSearchDialog.qml:60 src/qml/Main.qml:1382
+#: src/qml/SubtitleSearchDialog.qml:60 src/qml/Main.qml:1388
 msgid "Could not reach the server. Check the connection and try again"
 msgstr "Could not reach the server. Check the connection and try again"
 
@@ -4181,7 +4181,7 @@ msgstr "Delete %1"
 msgid "Saved filters deleted"
 msgstr "Saved filters deleted"
 
-#: src/qml/SavedFiltersDialog.qml:257 src/qml/Main.qml:2268
+#: src/qml/SavedFiltersDialog.qml:257 src/qml/Main.qml:2274
 msgctxt "@action:button"
 msgid "Undo"
 msgstr "Undo"
@@ -4532,32 +4532,32 @@ msgstr ""
 "The settings could not be saved: check the free space and the permissions of "
 "the profile folder. Changes last until Kinefin closes"
 
-#: src/qml/Main.qml:791
+#: src/qml/Main.qml:797
 msgid "The video could not be shown in its own window"
 msgstr "The video could not be shown in its own window"
 
-#: src/qml/Main.qml:1073
+#: src/qml/Main.qml:1079
 msgctxt "@info %1 is a bit rate in Mbit/s"
 msgid "Slow connection: playing at a lower quality (%1 Mbps)"
 msgstr "Slow connection: playing at a lower quality (%1 Mbps)"
 
-#: src/qml/Main.qml:1076
+#: src/qml/Main.qml:1082
 msgid "No lower quality available. Playback continues at the current quality"
 msgstr "No lower quality available. Playback continues at the current quality"
 
-#: src/qml/Main.qml:1079
+#: src/qml/Main.qml:1085
 msgid "This quality is not available: playback goes on at the current one"
 msgstr "This quality is not available: playback goes on at the current one"
 
-#: src/qml/Main.qml:1083
+#: src/qml/Main.qml:1089
 msgid "GIF saved: %1"
 msgstr "GIF saved: %1"
 
-#: src/qml/Main.qml:1083
+#: src/qml/Main.qml:1089
 msgid "Clip saved: %1"
 msgstr "Clip saved: %1"
 
-#: src/qml/Main.qml:1086
+#: src/qml/Main.qml:1092
 msgid ""
 "Another subtitle is still downloading: choose this one again once it has "
 "loaded"
@@ -4565,7 +4565,7 @@ msgstr ""
 "Another subtitle is still downloading: choose this one again once it has "
 "loaded"
 
-#: src/qml/Main.qml:1089
+#: src/qml/Main.qml:1095
 msgid ""
 "The server is extracting these subtitles from the video: the first time it "
 "can take a few minutes"
@@ -4573,16 +4573,16 @@ msgstr ""
 "The server is extracting these subtitles from the video: the first time it "
 "can take a few minutes"
 
-#: src/qml/Main.qml:1099 src/qml/Main.qml:1101
+#: src/qml/Main.qml:1105 src/qml/Main.qml:1107
 msgid "Subtitle added"
 msgstr "Subtitle added"
 
-#: src/qml/Main.qml:1099
+#: src/qml/Main.qml:1105
 msgctxt "@action:button"
 msgid "Upload to Server…"
 msgstr "Upload to Server…"
 
-#: src/qml/Main.qml:1107
+#: src/qml/Main.qml:1113
 msgid ""
 "The clip could not be saved: not enough free disk space. Free some space and "
 "try again"
@@ -4590,15 +4590,15 @@ msgstr ""
 "The clip could not be saved: not enough free disk space. Free some space and "
 "try again"
 
-#: src/qml/Main.qml:1107
+#: src/qml/Main.qml:1113
 msgid "The clip could not be saved. Try again"
 msgstr "The clip could not be saved. Try again"
 
-#: src/qml/Main.qml:1120
+#: src/qml/Main.qml:1126
 msgid "The downloaded file is not available: download the item again"
 msgstr "The downloaded file is not available: download the item again"
 
-#: src/qml/Main.qml:1129
+#: src/qml/Main.qml:1135
 msgid ""
 "The downloaded file could not be played: try again, or download the item "
 "again"
@@ -4606,15 +4606,15 @@ msgstr ""
 "The downloaded file could not be played: try again, or download the item "
 "again"
 
-#: src/qml/Main.qml:1205
+#: src/qml/Main.qml:1211
 msgid "Added to play next in the SyncPlay group"
 msgstr "Added to play next in the SyncPlay group"
 
-#: src/qml/Main.qml:1205
+#: src/qml/Main.qml:1211
 msgid "Added to the SyncPlay group’s queue"
 msgstr "Added to the SyncPlay group’s queue"
 
-#: src/qml/Main.qml:1207
+#: src/qml/Main.qml:1213
 msgid ""
 "Could not add this to the SyncPlay group’s queue. Check the connection and "
 "try again"
@@ -4622,7 +4622,7 @@ msgstr ""
 "Could not add this to the SyncPlay group’s queue. Check the connection and "
 "try again"
 
-#: src/qml/Main.qml:1376
+#: src/qml/Main.qml:1382
 msgid ""
 "The server does not allow downloads for this user: check the permissions of "
 "the account on the server or sign in again"
@@ -4630,44 +4630,44 @@ msgstr ""
 "The server does not allow downloads for this user: check the permissions of "
 "the account on the server or sign in again"
 
-#: src/qml/Main.qml:1378
+#: src/qml/Main.qml:1384
 msgid "The item is no longer on the server: refresh the page to update it"
 msgstr "The item is no longer on the server: refresh the page to update it"
 
-#: src/qml/Main.qml:1380
+#: src/qml/Main.qml:1386
 msgid "This item cannot be downloaded"
 msgstr "This item cannot be downloaded"
 
-#: src/qml/Main.qml:1384
+#: src/qml/Main.qml:1390
 msgid "The download could not be queued: try again"
 msgstr "The download could not be queued: try again"
 
-#: src/qml/Main.qml:1386
+#: src/qml/Main.qml:1392
 msgid "The download could not be started: try again"
 msgstr "The download could not be started: try again"
 
-#: src/qml/Main.qml:1414
+#: src/qml/Main.qml:1420
 msgctxt "@info %1 is a device name"
 msgid "Playback was stopped on %1"
 msgstr "Playback was stopped on %1"
 
-#: src/qml/Main.qml:1424
+#: src/qml/Main.qml:1430
 msgid "Download queued"
 msgstr "Download queued"
 
-#: src/qml/Main.qml:1427
+#: src/qml/Main.qml:1433
 msgid "Another export is still running. Try again when it ends"
 msgstr "Another export is still running. Try again when it ends"
 
-#: src/qml/Main.qml:1430
+#: src/qml/Main.qml:1436
 msgid "Exported to the chosen folder"
 msgstr "Exported to the chosen folder"
 
-#: src/qml/Main.qml:1430
+#: src/qml/Main.qml:1436
 msgid "Could not export the download. Choose another folder and try again"
 msgstr "Could not export the download. Choose another folder and try again"
 
-#: src/qml/Main.qml:1870 src/qml/Main.qml:1906
+#: src/qml/Main.qml:1876 src/qml/Main.qml:1912
 msgctxt "@info %1 is a device name"
 msgid ""
 "Could not start playback on %1: check that the app is still open, then try "
@@ -4676,26 +4676,26 @@ msgstr ""
 "Could not start playback on %1: check that the app is still open, then try "
 "again"
 
-#: src/qml/Main.qml:1886
+#: src/qml/Main.qml:1892
 msgid "Could not start playback: try again"
 msgstr "Could not start playback: try again"
 
-#: src/qml/Main.qml:1886
+#: src/qml/Main.qml:1892
 msgctxt "@info %1 is a device name"
 msgid "Could not start playback on %1: open Cast again to search for it"
 msgstr "Could not start playback on %1: open Cast again to search for it"
 
-#: src/qml/Main.qml:1903
+#: src/qml/Main.qml:1909
 msgctxt "@info %1 is a device name"
 msgid "Playing on %1"
 msgstr "Playing on %1"
 
-#: src/qml/Main.qml:1903
+#: src/qml/Main.qml:1909
 msgctxt "@action:button"
 msgid "Show Remote Sessions"
 msgstr "Show Remote Sessions"
 
-#: src/qml/Main.qml:2006
+#: src/qml/Main.qml:2012
 msgid ""
 "The queue holds the first %1 item of the playlist: this entry is not among "
 "them"
@@ -4709,34 +4709,34 @@ msgstr[1] ""
 "The queue holds the first %1 items of the playlist: this entry is not among "
 "them"
 
-#: src/qml/Main.qml:2010
+#: src/qml/Main.qml:2016
 msgid "Only the first %1 item went into the queue"
 msgid_plural "Only the first %1 items went into the queue"
 msgstr[0] "Only the first %1 item went into the queue"
 msgstr[1] "Only the first %1 items went into the queue"
 
-#: src/qml/Main.qml:2010
+#: src/qml/Main.qml:2016
 msgid "The queue now holds the playlist"
 msgstr "The queue now holds the playlist"
 
-#: src/qml/Main.qml:2012 src/qml/Main.qml:2126
+#: src/qml/Main.qml:2018 src/qml/Main.qml:2132
 msgctxt "@action:button takes the queue back"
 msgid "Undo"
 msgstr "Undo"
 
-#: src/qml/Main.qml:2126
+#: src/qml/Main.qml:2132
 msgid "Another device replaced the queue"
 msgstr "Another device replaced the queue"
 
-#: src/qml/Main.qml:2260 src/qml/Main.qml:2273
+#: src/qml/Main.qml:2266 src/qml/Main.qml:2279
 msgid "Could not change the watched state. Check the connection and try again"
 msgstr "Could not change the watched state. Check the connection and try again"
 
-#: src/qml/Main.qml:2268
+#: src/qml/Main.qml:2274
 msgid "Marked as watched"
 msgstr "Marked as watched"
 
-#: src/qml/Main.qml:2286
+#: src/qml/Main.qml:2292
 msgid ""
 "Could not change the watched state: another change to this item is still "
 "being saved. Try again in a moment"
@@ -4744,21 +4744,21 @@ msgstr ""
 "Could not change the watched state: another change to this item is still "
 "being saved. Try again in a moment"
 
-#: src/qml/Main.qml:2301
+#: src/qml/Main.qml:2307
 msgid "The queue is full: some items were left out, remove some to add more"
 msgstr "The queue is full: some items were left out, remove some to add more"
 
-#: src/qml/Main.qml:2301
+#: src/qml/Main.qml:2307
 msgid "%1 item added to the queue"
 msgid_plural "%1 items added to the queue"
 msgstr[0] "%1 item added to the queue"
 msgstr[1] "%1 items added to the queue"
 
-#: src/qml/Main.qml:2304
+#: src/qml/Main.qml:2310
 msgid "There is nothing to play in this item"
 msgstr "There is nothing to play in this item"
 
-#: src/qml/Main.qml:2307
+#: src/qml/Main.qml:2313
 msgid ""
 "The queue could not be saved: check the free space and the permissions of "
 "the profile folder. It lasts until Kinefin closes"
@@ -4766,7 +4766,7 @@ msgstr ""
 "The queue could not be saved: check the free space and the permissions of "
 "the profile folder. It lasts until Kinefin closes"
 
-#: src/qml/Main.qml:2310
+#: src/qml/Main.qml:2316
 msgid ""
 "Could not add this to the queue: check the connection to the server and try "
 "again"

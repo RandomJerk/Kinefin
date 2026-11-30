@@ -37,16 +37,20 @@ QString ExportNames::component(const QString &text, const QString &fallback)
 {
     QString clean;
     clean.reserve(text.size());
-    for (const QChar character : text) {
-        const char16_t value = character.unicode();
-        const bool separator = value == u'/' || value == u'\\' || value == u':' || value == u'*'
-                               || value == u'?' || value == u'"' || value == u'<' || value == u'>'
-                               || value == u'|';
-        if (separator || value < 0x20 || (value >= 0x7f && value <= 0x9f) || value == 0x2028
-            || value == 0x2029)
+    // By code point: the tag characters are format characters outside the first plane
+    for (const char32_t value : text.toUcs4()) {
+        const QChar::Category category = QChar::category(value);
+        // Bidirectional controls, isolates, zero-width and tag characters are invisible: dropped, not spaced
+        if (category == QChar::Other_Format)
+            continue;
+        const bool separator = value == U'/' || value == U'\\' || value == U':' || value == U'*'
+                               || value == U'?' || value == U'"' || value == U'<' || value == U'>'
+                               || value == U'|';
+        if (separator || category == QChar::Other_Control || category == QChar::Separator_Line
+            || category == QChar::Separator_Paragraph)
             clean.append(QLatin1Char(' '));
         else
-            clean.append(character);
+            clean.append(QString::fromUcs4(&value, 1));
     }
     clean = clean.simplified();
     while (clean.endsWith(QLatin1Char('.')) || clean.endsWith(QLatin1Char(' ')))
@@ -59,10 +63,8 @@ QString ExportNames::component(const QString &text, const QString &fallback)
 
 QString ExportNames::relativePath(const DownloadRecord &record)
 {
-    QString container = component(record.container, QStringLiteral("bin"));
-    if (utf8Size(container) > 16)
-        container = QStringLiteral("bin");
-    const QString suffix = QLatin1Char('.') + container;
+    const QString suffix =
+        QLatin1Char('.') + DownloadRecord::fileExtension(record.type, record.container);
     const QString fallback = record.itemId;
     if (record.type == QLatin1String("Episode")) {
         QString series = component(record.seriesName, QStringLiteral("Series"));

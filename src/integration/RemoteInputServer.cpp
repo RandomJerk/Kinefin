@@ -291,7 +291,7 @@ bool RemoteInputServer::listen()
         return false;
     m_server.setSocketOptions(QLocalServer::UserAccessOption);
     if (!m_server.listen(m_path)) {
-        qWarning("Remote control is off: %s", qUtf8Printable(m_server.errorString()));
+        qWarning("Remote control is off: socket error %d", int(m_server.serverError()));
         return false;
     }
     m_ownsPath = true;

@@ -14,7 +14,7 @@ enum class LogLevel { Debug, Info, Warn, Error, Fatal, Disable };
 // Exactly "debug", "info", "warn", "error", "fatal" or "disable" (lowercase); anything else gives nullopt
 std::optional<LogLevel> parseLogLevel(QStringView name);
 
-// Masks the value of `Token="..."`, `api_key=` and `ApiKey=` (key names case-insensitive) with `***`
+// Masks with `***` (key names case-insensitive) the token, API key, Quick Connect secret and password values of a header, a query, a form or a JSON field, cookies, the key of an `/Auth/Keys/{key}` path and the user info of an address
 QString redactSecrets(const QString &line);
 
 // Rotates `kinefin.log` (ten files kept) in `directory` and mirrors the Qt log lines at or above `fileLevel` into a fresh one; every message is still forwarded unfiltered to the previous handler. On failure returns false with the reason in `error`, and nothing is installed

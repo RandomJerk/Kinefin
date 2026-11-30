@@ -161,6 +161,8 @@ bool ClipExporter::start(const ClipRequest &request, const QString &stagingPath)
     setOption(handle, "config", "no");
     setOption(handle, "load-scripts", "no");
     setOption(handle, "ytdl", "no");
+    // The source is one file (a download, a cache dump or the direct stream, which may carry the header): a playlist in it is never followed
+    setOption(handle, "access-references", "no");
     setOption(handle, "hwdec", "no");
     setOption(handle, "terminal", "no");
     setOption(handle, "msg-level", "all=no");

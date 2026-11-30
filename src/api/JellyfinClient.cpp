@@ -621,6 +621,25 @@ QString imageMimeType(const QByteArray &data)
     return {};
 }
 
+// The body of an image POST: a local JPEG, PNG or WebP of at most MaxImageBytes, read once and told apart by its signature, then base64, because 12.4 reads the body of SetItemImage and PostUserImage through GetFromBase64Stream
+bool readImageUpload(const QUrl &fileUrl, QByteArray *base64Body, QString *mime)
+{
+    if (!fileUrl.isLocalFile())
+        return false;
+    QFile file(fileUrl.toLocalFile());
+    if (!file.open(QIODevice::ReadOnly) || file.size() <= 0 || file.size() > MaxImageBytes)
+        return false;
+    const QByteArray data = file.read(MaxImageBytes + 1);
+    if (data.size() > MaxImageBytes)
+        return false;
+    const QString type = imageMimeType(data);
+    if (type.isEmpty())
+        return false;
+    *base64Body = data.toBase64();
+    *mime = type;
+    return true;
+}
+
 // A create has no playlist yet: it takes one slot of its own, which no id can collide with
 QString playlistWriteKey(bool isCreate, const QString &playlistId)
 {
@@ -3425,8 +3444,7 @@ bool JellyfinClient::remoteSearch(const QString &itemId, const QString &type, co
         if (status != 200 || finished->error() != QNetworkReply::NoError
             || bytes.size() > MaxResponseBytes || error.error != QJsonParseError::NoError
             || !document.isArray()) {
-            qCWarning(apiLog) << "remote search failed with status" << status
-                              << finished->errorString();
+            qCWarning(apiLog) << "remote search failed with status" << status << finished->error();
             Q_EMIT remoteSearchFailed(itemId, status);
             return;
         }
@@ -3501,7 +3519,7 @@ bool JellyfinClient::applyRemoteSearch(const QString &itemId, const QVariantMap 
             Q_EMIT remoteSearchApplied(itemId);
         else {
             qCWarning(apiLog) << "remote search apply failed with status" << status
-                              << finished->errorString();
+                              << finished->error();
             Q_EMIT remoteSearchApplyFailed(itemId, status);
         }
     });
@@ -3512,21 +3530,16 @@ bool JellyfinClient::uploadImage(const QString &itemId, const QString &imageType
                                  const QUrl &fileUrl)
 {
     if (!isAuthenticated() || !isAdministrator() || !isValidJellyfinId(itemId)
-        || !validImageTarget(imageType, index, true) || !fileUrl.isLocalFile())
+        || !validImageTarget(imageType, index, true))
         return false;
     const QString key = QString(itemId).remove(QLatin1Char('-')).toLower() + QLatin1Char('|')
                         + imageType + QLatin1Char('|') + QString::number(index);
     if (m_imagePending.contains(key)
         || imageWriteInFlight(m_imagePending, normalizedItemId(itemId), imageType))
         return false;
-    QFile file(fileUrl.toLocalFile());
-    if (!file.open(QIODevice::ReadOnly) || file.size() <= 0 || file.size() > MaxImageBytes)
-        return false;
-    const QByteArray data = file.read(MaxImageBytes + 1);
-    if (data.size() > MaxImageBytes)
-        return false;
-    const QString mime = imageMimeType(data);
-    if (mime.isEmpty())
+    QByteArray data;
+    QString mime;
+    if (!readImageUpload(fileUrl, &data, &mime))
         return false;
     QUrl url =
         endpoint(QStringLiteral("/Items/") + itemId + QStringLiteral("/Images/") + imageType);

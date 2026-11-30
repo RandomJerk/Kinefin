@@ -445,7 +445,7 @@ bool MdnsSearch::start()
         m_fallback = bound;
     }
     if (!bound) {
-        qCWarning(mdnsLog) << "cannot bind the search socket:" << m_socket.errorString();
+        qCWarning(mdnsLog) << "cannot bind the search socket:" << m_socket.error();
         return false;
     }
     if (m_options.target.isMulticast()) {
@@ -453,7 +453,7 @@ bool MdnsSearch::start()
         for (const CastInterface &entry : castInterfaces()) {
             if (!m_socket.joinMulticastGroup(m_options.target, entry.interface))
                 qCDebug(mdnsLog) << "cannot join" << m_options.target.toString() << "on"
-                                 << entry.interface.name() << m_socket.errorString();
+                                 << entry.interface.name() << m_socket.error();
         }
     }
     m_running = true;

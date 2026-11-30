@@ -126,20 +126,38 @@ std::optional<LogLevel> parseLogLevel(QStringView name)
 QString redactSecrets(const QString &line)
 {
     constexpr auto flags = QRegularExpression::CaseInsensitiveOption;
-    // `Token="…"` of the MediaBrowser header (also with escaped quotes, unterminated, single-quoted or bare), the Emby token headers, a JSON token field and the api_key query parameter
-    static const QRegularExpression doubleQuoted(QStringLiteral(R"re((Token=\\?")[^"\\]*)re"),
-                                                 flags);
-    static const QRegularExpression singleQuoted(QStringLiteral(R"re((Token=')[^']*)re"), flags);
+    // The user info of an address (`rtsp://user:password@tuner`), up to its last `@` before the host
+    static const QRegularExpression userInfo(
+        QStringLiteral(R"re(([a-z][a-z0-9+.-]*://)[^/?#\s"'<>]+@)re"), flags);
+    // `Token="…"` of the MediaBrowser header (also with escaped quotes, unterminated, single-quoted or bare), and the quoted forms of an API key, the Quick Connect secret or a password (`pw`, `NewPw`, `Password`, `CertificatePassword`); `\b` makes a long word one try, not one per character
+    static const QRegularExpression doubleQuoted(
+        QStringLiteral(R"re(((?:Token|api_?key|secret|\b\w*(?:pw|password))=\\?")[^"\\]*)re"),
+        flags);
+    static const QRegularExpression singleQuoted(
+        QStringLiteral(R"re(((?:Token|api_?key|secret|\b\w*(?:pw|password))=')[^']*)re"), flags);
     static const QRegularExpression bare(QStringLiteral(R"re((Token=)(?!["'\\*])[^\s,;&"']+)re"),
                                          flags);
+    // A query or form parameter, masked up to the next `&` so that a comma in a password goes too
+    static const QRegularExpression parameter(
+        QStringLiteral(R"re(((?:api_?key|secret|\b\w*(?:pw|password))=)(?!["'\\])[^&\s"']*)re"),
+        flags);
+    // Headers whose whole value is a secret: the Emby token headers, an API key header and cookies
     static const QRegularExpression header(
-        QStringLiteral(R"re((X-(?:Emby|MediaBrowser)-Token\s*[:=]\s*)[^\r\n]+)re"), flags);
-    static const QRegularExpression json(QStringLiteral(R"re(("(?:Access)?Token"\s*:\s*")[^"]*)re"),
-                                         flags);
-    static const QRegularExpression apiKey(QStringLiteral(R"re((api_?key=)[^&\s"']*)re"), flags);
+        QStringLiteral(
+            R"re(((?:X-(?:Emby|MediaBrowser)-Token|X-Api-Key|(?:Set-)?Cookie)\s*[:=]\s*)[^\r\n]+)re"),
+        flags);
+    // A JSON token, Quick Connect secret or password field (`Pw`, `NewPw`, `CurrentPw`, `Password`, `CertificatePassword`), up to its closing quote past escaped ones: a QDebug-quoted JSON is masked to the end of its string
+    static const QRegularExpression json(
+        QStringLiteral(
+            R"re((\\?"(?:(?:Access)?Token|Secret|\w*Password|\w*Pw)\\?"\s*:\s*\\?")(?:[^"\\]|\\.)*)re"),
+        flags);
+    // The key in the path of `DELETE /Auth/Keys/{key}`
+    static const QRegularExpression keyPath(QStringLiteral(R"re((/Auth/Keys/)[^/?#&\s"']+)re"),
+                                            flags);
     QString redacted = line;
+    redacted.replace(userInfo, QStringLiteral(R"(\1***@)"));
     for (const QRegularExpression *pattern :
-         {&doubleQuoted, &singleQuoted, &bare, &header, &json, &apiKey})
+         {&doubleQuoted, &singleQuoted, &bare, &parameter, &header, &json, &keyPath})
         redacted.replace(*pattern, QStringLiteral(R"(\1***)"));
     return redacted;
 }

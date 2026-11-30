@@ -437,7 +437,7 @@ An episode played on its own is not added to the queue. The player still lets yo
 
 ## Play
 
-To play, press **Play** or **Resume** on a card or details page, or press Return on a focused card. Kinefin direct-plays the file when the server allows it and the file passes the device rules. Otherwise the server transcodes. **Media Info** and the player's **Playback Info** panel show which one is happening.
+To play, press **Play** or **Resume** on a card or details page, or press Return on a focused card. Kinefin direct-plays the file when the server allows it and the file passes the device rules. Otherwise the server transcodes. **Media Info** and the player's **Playback Info** panel show which one is happening. A file that is a playlist, such as an `.m3u` or `.pls` file in a library, does not play: Kinefin plays only the stream the server sends and never opens the addresses listed in it.
 
 The video fills the window. The controls float over it: a line at the top and a rounded panel at the bottom, with the picture visible around them. They appear when you move the pointer, tap the video or press one of the player's keys other than Space, and hide 3 seconds later, together with the pointer. They stay while the video opens or plays on another device, while playback is paused, while the pointer rests on them and while a menu is open. Once a pause ends they go after a second, unless you moved the pointer, clicked or pressed another key in the last 3 seconds. Playback, volume and full screen commands from other Jellyfin clients, media keys and gamepad buttons do not bring them up; arrows and other navigation input from a gamepad or another client do, as keys do. A pause from any of them keeps the controls up while it lasts.
 
@@ -661,7 +661,7 @@ To copy a download out of Kinefin's own storage:
 1. Choose **Export…** on a completed download.
 2. Pick a folder in the dialog. Under Flatpak it is the desktop's portal dialog.
 
-Files are named like the library: `Movies/Title (Year).ext`, and `Series/Season XX/Series - SxxEyy - Episode.ext`. You can add Kodi sidecar files (`.nfo` and `poster.jpg`) in the Downloads settings. Subtitle files are not exported. The copy inside Kinefin is kept. Exporting automatically when a download completes is shown disabled, because it needs a permanent folder permission that is not available.
+Files are named like the library: `Movies/Title (Year).ext`, and `Series/Season XX/Series - SxxEyy - Episode.ext`. `ext` is the container the server reports for the file when it is one of `3g2`, `3gp`, `asf`, `avi`, `flv`, `m2ts`, `m4v`, `mkv`, `mov`, `mp4`, `mpeg`, `mpg`, `mts`, `mxf`, `ogg`, `ogv`, `rm`, `rmvb`, `ts`, `vob`, `webm`, `wmv` or `wtv`, and `bin` for any other. You can add Kodi sidecar files (`.nfo` and `poster.jpg`) in the Downloads settings. Subtitle files are not exported. The copy inside Kinefin is kept. Exporting automatically when a download completes is shown disabled, because it needs a permanent folder permission that is not available.
 
 ### Work offline
 
@@ -879,7 +879,7 @@ These are the paths of a native build. In the Flatpak they are under `~/.var/app
 
 The data folder also holds the settings (`kinefin.conf`), the server records (`servers.json`, without tokens), the queue and browse state, and the remembered track choices. Access tokens are in the keyring: in the Flatpak that is `~/.var/app/io.github.the_beper.Kinefin/data/keyrings/default.keyring`, one file for every profile, which deleting a profile's folder does not remove. A native build keeps them in KWallet on Plasma, in the wallet folder `io.github.the_beper.Kinefin`, and in the Secret Service keyring on other desktops.
 
-The log holds the newest 10 sessions: `kinefin.log` and `kinefin.log.1` to `.9`. Access tokens are never written to it. `--log-level` on the command line raises or lowers its detail for one run.
+The log holds the newest 10 sessions: `kinefin.log` and `kinefin.log.1` to `.9`. It holds no request addresses and no server replies, and access tokens, API keys, passwords and cookies are masked in it. `--log-level` on the command line raises or lowers its detail for one run.
 
 The `--profile`, `--create-profile`, `--list-profiles`, `--set-default-profile` and `--delete-profile` options manage profiles; `--help` describes them. A profile id is 1 to 64 characters from `A-Z`, `a-z`, `0-9` and `_`. The commands exit with:
 

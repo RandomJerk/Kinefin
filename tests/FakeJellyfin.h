@@ -273,8 +273,9 @@ class FakeJellyfin {
     QByteArray downloadLastModified;
     // Answers 206 even without a Range header (from byte 0)
     bool downloadForce206 = false;
-    // GET /Videos/{id}/stream...: a renderer's range probe answers 206 with one byte, or `streamStatus` when set; the requests and their Authorization headers are logged
+    // GET /Videos/{id}/stream...: a renderer's range probe answers 206 with one byte, or `streamStatus` when set, any other request `streamBody` (one byte when empty); the requests and their Authorization headers are logged
     int streamStatus = 0;
+    QByteArray streamBody;
     QList<QByteArray> streamRoutes;
     QList<QByteArray> streamAuthorizations;
     // Shifts the start of every 206 by this many bytes and says so in Content-Range
@@ -520,6 +521,8 @@ class FakeJellyfin {
     QList<QByteArray> imageDeletes;        // every image DELETE route
     QList<QByteArray> subtitleUploads;     // every POST /Videos/{id}/Subtitles body
     QList<QByteArray> subtitleDeletes;     // every DELETE /Videos/{id}/Subtitles/{index} route
+    // The decoded body of every image POST the fake accepts: like 12.4 it reads the body as base64, and answers 400 to one that does not decode strictly, decodes to nothing or is not of an image/* type
+    QList<QByteArray> imageUploadBodies;
     // The read of an item before a metadata update (`GET /Items/{id}?userId=` without `fields`), by lower-case id without dashes: the JSON object answered for it; every such route is logged, and `editableItemStatus` (non-zero) replaces the answer
     QHash<QString, QByteArray> editableItems;
     QList<QByteArray> editableItemReads;
@@ -1668,7 +1671,7 @@ class FakeJellyfin {
             else if (range.startsWith("bytes=0-0"))
                 respondBytes(socket, 206, "x", "Content-Range: bytes 0-0/1000\r\n");
             else
-                respondBytes(socket, 200, "x");
+                respondBytes(socket, 200, streamBody.isEmpty() ? QByteArray("x") : streamBody);
             return;
         }
         // The client's item reads (`GET /Items/{id}?userId=&fields=`), before GET /Items/{id} of the playlist routes
@@ -1816,11 +1819,19 @@ class FakeJellyfin {
                 respond(socket, 401, {});
                 return;
             }
-            if (method == "POST")
+            if (method == "POST") {
                 imageUploads.append(route + '|' + contentType + '|'
                                     + QByteArray::number(body.size()));
-            else
+                const QByteArray::FromBase64Result decoded =
+                    QByteArray::fromBase64Encoding(body, QByteArray::AbortOnBase64DecodingErrors);
+                if (!decoded || decoded.decoded.isEmpty() || !contentType.startsWith("image/")) {
+                    respond(socket, 400, {});
+                    return;
+                }
+                imageUploadBodies.append(decoded.decoded);
+            } else {
                 imageDeletes.append(route);
+            }
             respond(socket, imageWriteStatus, {});
             return;
         }

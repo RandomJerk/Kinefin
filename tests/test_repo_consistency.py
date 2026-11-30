@@ -9,6 +9,7 @@ import urllib.parse
 from pathlib import Path
 import re
 import stat
+import textwrap
 import tomllib
 import unittest
 
@@ -57,6 +58,67 @@ def own_properties(text: str, start: int) -> str:
             kept.append(char)
         i += 1
     return "".join(kept)
+
+
+LOG_CALL = re.compile(r"\bq(?:C)?(?:Debug|Info|Warning|Critical|Fatal)\b")
+RAW_STRING = re.compile(r'(?<!\w)(?:u8|u|U|L)?R"([^(\s"]*)\(')
+HOST_ONLY = re.compile(r"\s*(?:\(\s*\))?\s*\.\s*host\s*\(\s*\)")
+BRACKETS = {"(": 1, "[": 1, "{": 1, ")": -1, "]": -1, "}": -1}
+
+
+def follows_number(text: str, i: int) -> bool:
+    """Whether the word that ends at `i` is a number, so that a quote there is a digit separator (`10'000`) and not a character literal (`u'x'`)."""
+    start = i
+    while start and (text[start - 1].isalnum() or text[start - 1] == "_"):
+        start -= 1
+    return start < i and text[start].isdigit()
+
+
+def code_only(text: str) -> str:
+    """The C++ text with its comments and the contents of its string and character literals blanked, every offset and line kept."""
+    blanked = list(text)
+    i = 0
+    while i < len(text):
+        if text.startswith("//", i):
+            start, end = i, text.find("\n", i)
+            end = resume = len(text) if end < 0 else end
+        elif text.startswith("/*", i):
+            start, end = i, text.index("*/", i) + 2
+            resume = end
+        elif raw := RAW_STRING.match(text, i):
+            start, end = raw.end(), text.index(f"){raw[1]}\"", raw.end())
+            resume = end + len(raw[1]) + 2
+        elif text[i] == '"' or (text[i] == "'" and not follows_number(text, i)):
+            start = end = i + 1
+            while text[end] != text[i]:
+                end += 2 if text[end] == "\\" else 1
+            resume = end + 1
+        else:
+            i += 1
+            continue
+        for k in range(start, end):
+            if blanked[k] != "\n":
+                blanked[k] = " "
+        i = resume
+    return "".join(blanked)
+
+
+def log_statements(code: str) -> list[tuple[int, str]]:
+    """Each logging call of blanked C++ code with its arguments, up to the end of its statement, and the line it starts on."""
+    statements = []
+    for call in LOG_CALL.finditer(code):
+        depth, end = 0, call.end()
+        while end < len(code) and depth >= 0 and not (depth == 0 and code[end] == ";"):
+            depth += BRACKETS.get(code[end], 0)
+            end += 1
+        statements.append((code.count("\n", 0, call.start()) + 1, code[call.start():end]))
+    return statements
+
+
+def logged_urls_and_bodies(statement: str) -> list[str]:
+    """The words of a logging statement that name a URL, unless only its host is taken, read a body with readAll, or take an errorString, which for a network reply quotes the whole URL."""
+    return [word[0] for word in re.finditer(r"\w+", statement)
+            if word[0] in ("readAll", "errorString") or ("url" in word[0].lower() and not HOST_ONLY.match(statement, word.end()))]
 
 
 class RepoConsistency(unittest.TestCase):
@@ -235,6 +297,30 @@ class RepoConsistency(unittest.TestCase):
         unregistered = [path.name for path in sorted((ROOT / "tests").glob("test_*.cpp"))
                         if f"kinefin_add_test({path.stem.removeprefix('test_')} " not in cmake and f"add_executable({path.stem} " not in cmake]
         self.assertEqual(unregistered, [])
+
+    def test_no_log_line_carries_a_url_or_a_body(self) -> None:
+        """No logging call of src/ passes a URL (its host alone is fine) or a body read with readAll: redactSecrets masks only the secrets it knows, so it is not the first defence."""
+        statements = []
+        for path in sorted((ROOT / "src").rglob("*")):
+            if path.suffix in (".cpp", ".h"):
+                relative = path.relative_to(ROOT).as_posix()
+                statements += [(f"{relative}:{line}", statement) for line, statement in log_statements(code_only(content(relative)))]
+        self.assertGreater(len(statements), 100, "the scan no longer finds the logging calls")
+        flagged = [f"{where}: {words}" for where, statement in statements if (words := logged_urls_and_bodies(statement))]
+        self.assertEqual(flagged, [])
+
+    def test_the_log_line_rule_can_fail(self) -> None:
+        code = code_only(textwrap.dedent('''
+            qCWarning(apiLog) << "failed;" << reply->url()
+                              << reply->error();
+            qDebug("%s", reply->readAll().constData());
+            qCInfo(imageLog) << "refused" << request.url().host();
+            qCDebug(apiLog) << "url() readAll" << R"x(url";)x" << u'u' << 1'000; // reply->url()
+            qWarning() << m_baseUrl; /* qWarning() << url; */
+            qCWarning(apiLog) << "failed" << finished->errorString();
+        '''))
+        flagged = [(line, words) for line, statement in log_statements(code) if (words := logged_urls_and_bodies(statement))]
+        self.assertEqual(flagged, [(2, ["url"]), (4, ["readAll"]), (7, ["m_baseUrl"]), (8, ["errorString"])])
 
 
 if __name__ == "__main__":

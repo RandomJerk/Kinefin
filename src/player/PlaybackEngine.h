@@ -5,11 +5,14 @@
 #include <QList>
 #include <QLoggingCategory>
 #include <QObject>
+#include <QPointer>
 #include <QStringList>
 #include <QTimer>
+#include <QUrl>
 #include <QVariant>
 #include <QVariantMap>
 
+#include <cstdint>
 #include <optional>
 
 #include "api/MediaSourceSelection.h"
@@ -28,6 +31,9 @@ class JellyfinClient;
 std::optional<qint64> videoTrackToRestore(const QVariantList &trackList,
                                           std::optional<qint64> previous);
 
+// Whether mpv's on_load hook lets it open `target` (its `stream-open-filename`): only the URL `issued` by the open() in progress (a file URL also as the local path mpv reports for it), and a network one only on the scheme, host and port of `serverBase`
+bool mpvMayOpen(const QString &target, const QUrl &issued, const QUrl &serverBase);
+
 // The mpv side of the one PlaybackSession: it opens a negotiated `PlaybackSource` through MpvQt's `MpvController` and turns mpv lifecycle events into calls of the session's state machine. It owns no state logic: `PlaybackSession` stays the only place transitions are decided, and reporting keeps its own cadence (`PlaybackReporter` observes the session; this class only feeds the probe through its accessors). The server URL never carries the access token: every open places the full `Authorization: MediaBrowser Token="…"` value as one mpv http-header-fields entry (the header mpv's ffmpeg path applies to every request of the stream, HLS segments included; verified against 12.4.0). The property must be set through an mpv node array of one entry: libmpv 0.41 would slice the API string form on every comma of the header (verified offline)
 //
 // The event mapping (`--vo=null`/`--ao=null` in the test container works the same as the windowed route):
@@ -36,6 +42,7 @@ std::optional<qint64> videoTrackToRestore(const QVariantList &trackList,
 //   `endFile("stop")`   → session.stopped() when a stop() drive is outstanding, else session.stop() then stopped()
 //   `endFile("eof")`    → session.stop() then stopped(): a Stopped report that marks the item's end at the duration
 //   `endFile("error")`  → session.failed(), then the ordinary teardown: a failed open never reports a server session; a failed stream still gets its single best-effort Stopped report
+//   `on_load` hook      → a file `mpvMayOpen` refuses (the entries of a stream that turned out to be a playlist, which mpv opens with the same header) gets an empty header list and mpv's stop before it opens, and its end-file counts as "error"
 //   `paused-for-cache`  → session.buffering()/bufferRecovered() from mpv's cache stalls
 // Position, duration and playback rate are exposed both as accessors (the probe) and as QML-facing signals for the player window; rate ticks come straight from mpv's speed
 class PlaybackEngine final : public QObject {
@@ -102,7 +109,7 @@ class PlaybackEngine final : public QObject {
     void durationChanged(qint64 ticks);
     void canSeekChanged(bool seekable);
     void rateChanged(qreal rate);
-    // mpv's end-file reason unchanged ("eof", "stop", "error"): a literal of mpv's own vocabulary, never a server-built string, so nothing secret can ride along
+    // mpv's end-file reason ("eof", "stop", "error"), unchanged except "error" for a file the on_load hook refused: a literal of mpv's own vocabulary, never a server-built string, so nothing secret can ride along
     void streamEnded(const QString &reason);
     void fileLoaded();
     // The decoder's picture parameters (video-dec-params) changed or appeared
@@ -116,14 +123,16 @@ class PlaybackEngine final : public QObject {
   private:
     void applyStreamAuthorization();
     void wireController();
+    void applyInitialOptions();
     QVariant command(const QStringList &arguments);
     void setProperty(const QString &name, const QVariant &value);
     // The terminal wrap-up mpv's own teardown cannot finish: a Failed session goes through the ordinary Stopping → Idle so the reporter sends its one best-effort Stopped report (or nothing, for an opening failure)
     void settleFailure();
     void sendStop();
     void onFileStarted();
+    void onHook(const QString &name, uint64_t hookId);
     void onPropertyChanged(const QString &property, const QVariant &value);
-    void onEndFile(const QString &reason);
+    void onEndFile(const QString &mpvReason);
     void clearVideoFacts();
     void setHdrVideoFacts(const HdrVideoFacts &facts);
     void readVideoSize();
@@ -134,6 +143,12 @@ class PlaybackEngine final : public QObject {
     PlaybackSession &m_session;
     MpvController *m_controller = nullptr;
     MpvAbstractItem *m_renderer = nullptr;
+    // mpv keeps a hook until its handle goes: a controller attached again already has it
+    QPointer<MpvController> m_hookedController;
+    // What the open() in progress gave mpv, and the server it was issued for: the on_load hook lets nothing else open
+    QUrl m_issuedUrl;
+    QUrl m_issuedServer;
+    bool m_loadRefused = false;
     bool m_standalone = false;
     qint64 m_positionTicks = 0;
     bool m_positionKnown = false;

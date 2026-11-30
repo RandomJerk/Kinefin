@@ -280,7 +280,7 @@ bool SsdpSearch::start()
     m_datagrams = 0;
     m_limitLogged = false;
     if (!m_socket.bind(QHostAddress::AnyIPv4, 0)) {
-        qCWarning(ssdpLog) << "cannot bind the search socket:" << m_socket.errorString();
+        qCWarning(ssdpLog) << "cannot bind the search socket:" << m_socket.error();
         return false;
     }
     m_socket.setSocketOption(QAbstractSocket::MulticastTtlOption, kSsdpMulticastTtl);

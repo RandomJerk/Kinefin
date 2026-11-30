@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The download queue: parallel starts, persistence, pause and resume, cancel/remove (a removal outranks a gate change and drops the whole item folder), record updates, offline, the speed average, automatic retries, the container fallback, the restart of a record left fetching, the pending work and the error texts
+// The download queue: parallel starts, persistence, pause and resume, cancel/remove (a removal outranks a gate change and drops the whole item folder), record updates, offline, the speed average, automatic retries, the container allowlist and its fallback, the restart of a record left fetching, the pending work and the error texts
 #include "FakeJellyfin.h"
 #include "downloads/DownloadManager.h"
 
@@ -595,6 +595,74 @@ class TestDownloadManager : public QObject {
         const QString relative = kServer + QLatin1Char('/') + kUser + QLatin1Char('/');
         QVERIFY(QFile::exists(dir.filePath(relative + hex(1) + QStringLiteral("/media.mkv"))));
         QVERIFY(QFile::exists(dir.filePath(relative + hex(2) + QStringLiteral("/media.bin"))));
+    }
+
+    void storesOnlyAllowedContainers()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        DownloadManager manager;
+        manager.setStoragePath(dir.filePath(QStringLiteral("index.json")));
+        manager.setSourceResolver([&server](const DownloadRecord &record) {
+            return std::optional<DownloadSource>(sourceFor(server, record));
+        });
+        QSignalSpy completed(&manager, &DownloadManager::downloadCompleted);
+        // ffprobe's format family of an MP4 file: the first entry is the extension
+        DownloadRecord mp4 = queued(1);
+        mp4.container = QStringLiteral("mov,mp4,m4a,3gp,3g2,mj2");
+        QVERIFY(manager.enqueue(mp4));
+        QCOMPARE(manager.store()->find(kServer, kUser, hex(1))->container, QStringLiteral("mov"));
+
+        // A listed entry after a refused first one does not count
+        DownloadRecord desktop = queued(2);
+        desktop.container = QStringLiteral("Desktop,mkv");
+        QVERIFY(manager.enqueue(desktop));
+        QCOMPARE(manager.store()->find(kServer, kUser, hex(2))->container, QStringLiteral("bin"));
+
+        DownloadRecord script = queued(3);
+        script.type = QStringLiteral("Episode");
+        script.container = QStringLiteral("sh");
+        QVERIFY(manager.enqueue(script));
+        QCOMPARE(manager.store()->find(kServer, kUser, hex(3))->container, QStringLiteral("bin"));
+
+        QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 3, 10000);
+        const QString relative = kServer + QLatin1Char('/') + kUser + QLatin1Char('/');
+        QVERIFY(QFile::exists(dir.filePath(relative + hex(1) + QStringLiteral("/media.mov"))));
+        QVERIFY(QFile::exists(dir.filePath(relative + hex(2) + QStringLiteral("/media.bin"))));
+        QVERIFY(QFile::exists(dir.filePath(relative + hex(3) + QStringLiteral("/media.bin"))));
+        QVERIFY(!QFile::exists(dir.filePath(relative + hex(2) + QStringLiteral("/media.desktop"))));
+        QCOMPARE(manager.localPath(kServer, kUser, hex(3)),
+                 dir.filePath(relative + hex(3) + QStringLiteral("/media.bin")));
+    }
+
+    void keepsTheFileOfAnEarlierUnlistedContainer()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString index = dir.filePath(QStringLiteral("index.json"));
+        // A record an earlier version stored with any letters and digits the server sent
+        DownloadRecord earlier = queued(1);
+        earlier.container = QStringLiteral("desktop");
+        earlier.state = QStringLiteral("completed");
+        earlier.size = 3;
+        earlier.bytesWritten = 3;
+        {
+            DownloadStore store;
+            store.setStoragePath(index);
+            QVERIFY(store.upsert(earlier, true));
+        }
+        const QString item = itemDirectory(dir, 1);
+        QVERIFY(QDir().mkpath(item));
+        QVERIFY(writeFile(item + QStringLiteral("/media.desktop"), "old"));
+
+        DownloadManager manager;
+        manager.setStoragePath(index);
+        const std::optional<DownloadRecord> found = manager.store()->find(kServer, kUser, hex(1));
+        QVERIFY(found);
+        QCOMPARE(found->container, QStringLiteral("desktop"));
+        QCOMPARE(manager.localPath(*found), item + QStringLiteral("/media.desktop"));
     }
 
     void holdsWithoutAResolver()

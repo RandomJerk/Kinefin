@@ -32,7 +32,7 @@ struct DownloadRecord {
     QString seasonId;
     // Movie, Episode or Video
     QString type;
-    // The server's container, letters and digits only; `bin` when it sent none
+    // The file extension: `fileExtension` of the server's first container; a record stored by an earlier version may hold any letters and digits, which only an export maps to `bin`
     QString container;
     // The item's own ETag (MediaSources[].ETag) the download was started with, empty when the server sent none; never an HTTP header value
     QString etag;
@@ -65,6 +65,8 @@ struct DownloadRecord {
     bool operator==(const DownloadRecord &) const = default;
     // serverId/userId/itemId, lower case
     QString key() const;
+    // `container` in lower case when the allowlist of the record type `type` has it, else `bin`: the server never picks an extension a file manager would run (`desktop`, `sh`)
+    static QString fileExtension(const QString &type, const QString &container);
 };
 
 // The queue of one profile: `<data>/downloads/index.json`, a versioned, atomic 0600 file of at most `MaxFileBytes` and `MaxRecords` records. A file of a later version, an oversized one or one that is not JSON is kept aside as `.broken`; a record that fails validation is dropped alone, so a damaged entry never hides the others. Ids only in keys and paths; server text stays capped. Writes are debounced unless the caller asks for one now

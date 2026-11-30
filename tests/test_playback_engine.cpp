@@ -18,8 +18,11 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHostAddress>
 #include <QScreen>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QWindow>
 #include <QtTest/QtTest>
@@ -130,6 +133,33 @@ bool videoOff(const QVariant &vid)
     return (vid.typeId() == QMetaType::Bool && !vid.toBool())
            || vid.toString() == QLatin1String("no");
 }
+
+// A host on the loopback network that is not the server's: what reaches it is kept, and nothing should
+struct ForeignHost {
+    ForeignHost()
+    {
+        QObject::connect(&server, &QTcpServer::newConnection, &server, [this] {
+            while (QTcpSocket *socket = server.nextPendingConnection()) {
+                ++connections;
+                QObject::connect(socket, &QTcpSocket::readyRead, socket,
+                                 [this, socket] { received += socket->readAll(); });
+                QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            }
+        });
+    }
+    ForeignHost(const ForeignHost &) = delete;
+    ForeignHost &operator=(const ForeignHost &) = delete;
+
+    bool listen() { return server.listen(QHostAddress(QStringLiteral("127.0.0.2"))); }
+    QByteArray url() const
+    {
+        return "http://127.0.0.2:" + QByteArray::number(server.serverPort()) + "/x";
+    }
+
+    QTcpServer server;
+    int connections = 0;
+    QByteArray received;
+};
 } // namespace
 
 class TestPlaybackEngine : public QObject {
@@ -143,6 +173,20 @@ class TestPlaybackEngine : public QObject {
         PlaybackEngine engine(client, session);
         QVERIFY(engine.init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
         QVERIFY(!engine.init({}));
+    }
+
+    void theHandleRunsNoYoutubeDlHookAndLoadsNoScripts()
+    {
+        // libmpv 0.41 starts with both on and its ytdl_hook script loaded
+        JellyfinClient client;
+        PlaybackSession session;
+        PlaybackEngine engine(client, session);
+        QVERIFY(engine.init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        QCOMPARE(engine.mpvProperty(QStringLiteral("ytdl")), QVariant(false));
+        QCOMPARE(engine.mpvProperty(QStringLiteral("load-scripts")), QVariant(false));
+        // mpv refuses a message to a client it no longer has: the hook is gone, not only switched off
+        QTRY_VERIFY(!engine.mpvCommand({QStringLiteral("script-message-to"),
+                                        QStringLiteral("ytdl_hook"), QStringLiteral("probe")}));
     }
 
     void uninitialisedOrBusyRefusals()
@@ -332,6 +376,110 @@ class TestPlaybackEngine : public QObject {
         QCOMPARE(headerEntries(chain.engine).size(), 0);
         // The header assertion above is the point; the reload may already have reached Playing by now, so anything but a reset session is fine
         QVERIFY(chain.session.state() != PlaybackSession::State::Idle);
+    }
+
+    void aStreamThatIsAPlaylistNeverTakesTheHeaderElsewhere_data()
+    {
+        QTest::addColumn<int>("method");
+        // A direct stream and a download open with access-references=no, so mpv reads no entry; a transcode keeps references for its HLS segments, and the on_load hook refuses the entry
+        QTest::newRow("direct") << int(PlaybackSource::Method::Direct);
+        QTest::newRow("download") << int(PlaybackSource::Method::Local);
+        QTest::newRow("transcode") << int(PlaybackSource::Method::Transcode);
+    }
+
+    void aStreamThatIsAPlaylistNeverTakesTheHeaderElsewhere()
+    {
+        QFETCH(int, method);
+        const auto how = PlaybackSource::Method(method);
+        ForeignHost foreign;
+        FakeJellyfin server;
+        JellyfinClient client;
+        PlaybackSession session;
+        PlaybackEngine engine(client, session);
+        QVERIFY(foreign.listen());
+        QVERIFY(server.listen() && login(client, server));
+        QVERIFY(engine.init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        // What mpv reads as a playlist whose one entry is on another host
+        const QByteArray playlist = "#EXTM3U\n" + foreign.url() + "\n";
+        PlaybackSource source = directSource(
+            server
+                .url(QStringLiteral("/Videos/c7dd3b1ac7dd3b1a9d42f2ab74f8a1b9/stream?static=true"))
+                .toString());
+        source.method = how;
+        if (how == PlaybackSource::Method::Local) {
+            QFile file(dir.filePath(QStringLiteral("media.bin")));
+            QVERIFY(file.open(QIODevice::WriteOnly) && file.write(playlist) == playlist.size());
+            file.close();
+            source.url = QUrl::fromLocalFile(file.fileName());
+        } else {
+            server.streamBody = playlist;
+        }
+        bool failed = false;
+        session.addObserver([&failed](PlaybackSession::State, PlaybackSession::State to) {
+            failed = failed || to == PlaybackSession::State::Failed;
+        });
+        QSignalSpy ended(&engine, &PlaybackEngine::streamEnded);
+        QVERIFY(engine.open(source));
+        // An open that never produced a stream: back to Idle through Failed, so no server session is reported
+        QTRY_COMPARE(ended.size(), 1);
+        QCOMPARE(ended.at(0).at(0).toString(), QStringLiteral("error"));
+        QCOMPARE(session.state(), PlaybackSession::State::Idle);
+        QVERIFY(failed);
+        if (how != PlaybackSource::Method::Local) {
+            // The server's own stream carried the token
+            QVERIFY(!server.streamAuthorizations.isEmpty());
+            QVERIFY(server.streamAuthorizations.constFirst().contains(kTokenField));
+        }
+        // Nothing reached the other host, the header least of all
+        QCOMPARE(foreign.connections, 0);
+        QVERIFY(!foreign.received.contains("Authorization"));
+        // The hook's stop empties mpv's playlist and the header goes with it; a file never read as a playlist leaves both as they were
+        const bool refusedByHook = how == PlaybackSource::Method::Transcode;
+        QCOMPARE(engine.mpvProperty(QStringLiteral("playlist-count")).toLongLong(),
+                 qint64(refusedByHook ? 0 : 1));
+        if (how != PlaybackSource::Method::Local)
+            QCOMPARE(headerEntries(engine).size(), qsizetype(refusedByHook ? 0 : 1));
+    }
+
+    void onlyTheIssuedStreamOnTheServerMayOpen()
+    {
+        using Kinefin::mpvMayOpen;
+        const QUrl base(QStringLiteral("https://media.example:8920/jellyfin"));
+        const QUrl stream(QStringLiteral(
+            "https://media.example:8920/jellyfin/Videos/c7dd3b1ac7dd3b1a9d42f2ab74f8a1b9/stream"));
+        const QString issued = stream.toString(QUrl::FullyEncoded);
+        QVERIFY(mpvMayOpen(issued, stream, base));
+        // Anything else, on the server or not: what a playlist in the stream would list
+        QVERIFY(!mpvMayOpen(QStringLiteral("https://media.example:8920/jellyfin/Videos/x/stream"),
+                            stream, base));
+        QVERIFY(!mpvMayOpen(QStringLiteral("http://127.0.0.2/x"), stream, base));
+        QVERIFY(!mpvMayOpen(QStringLiteral("/etc/hostname"), stream, base));
+        QVERIFY(!mpvMayOpen(QString(), stream, base));
+        // Nothing issued, or no server: nothing opens
+        QVERIFY(!mpvMayOpen(issued, QUrl(), base));
+        QVERIFY(!mpvMayOpen(issued, stream, QUrl()));
+        // The issued URL itself, off the server's host, port or scheme
+        for (const char *other : {"https://other.example:8920/jellyfin/Videos/x/stream",
+                                  "https://media.example:8921/jellyfin/Videos/x/stream",
+                                  "http://media.example:8920/jellyfin/Videos/x/stream",
+                                  "rtsp://media.example:8920/jellyfin/Videos/x/stream"}) {
+            const QUrl url(QString::fromLatin1(other));
+            QVERIFY2(!mpvMayOpen(url.toString(QUrl::FullyEncoded), url, base), other);
+        }
+        // A default port written out is the same port
+        const QUrl spelledOut(QStringLiteral("https://media.example:443/Videos/x/stream"));
+        QVERIFY(mpvMayOpen(spelledOut.toString(QUrl::FullyEncoded), spelledOut,
+                           QUrl(QStringLiteral("https://media.example"))));
+        // A download: mpv reports the file URL it was given as the local path
+        const QUrl download = QUrl::fromLocalFile(QStringLiteral("/data/downloads/a b/media.mkv"));
+        QVERIFY(mpvMayOpen(QStringLiteral("/data/downloads/a b/media.mkv"), download, base));
+        QVERIFY(mpvMayOpen(download.toString(QUrl::FullyEncoded), download, base));
+        QVERIFY(!mpvMayOpen(QStringLiteral("/data/downloads/a b/other.mkv"), download, base));
+        QVERIFY(!mpvMayOpen(QStringLiteral("http://127.0.0.2/x"), download, base));
+        // A bare path is a local file to mpv as well
+        const QUrl path(QStringLiteral("/data/clip.wav"));
+        QVERIFY(mpvMayOpen(QStringLiteral("/data/clip.wav"), path, base));
+        QVERIFY(!mpvMayOpen(QStringLiteral("http://127.0.0.2/x"), path, base));
     }
 
     void rateAndSeekOnAClip()

@@ -61,7 +61,7 @@ bool PlaybackEngine::init(const QStringList &options)
     m_controller->init();
     wireController();
     // Standalone playback is used by the headless engine integration tests.
-    setProperty(QStringLiteral("network-timeout"), 15);
+    applyInitialOptions();
     for (const QString &option : options) {
         const qsizetype equals = option.indexOf(QLatin1Char('='));
         if (equals <= 0) {
@@ -84,8 +84,17 @@ bool PlaybackEngine::attach(MpvAbstractItem *item, MpvController *controller)
     m_renderer = item;
     m_controller = controller;
     wireController();
-    setProperty(QStringLiteral("network-timeout"), 15);
+    applyInitialOptions();
     return true;
+}
+
+void PlaybackEngine::applyInitialOptions()
+{
+    setProperty(QStringLiteral("network-timeout"), 15);
+    // mpvqt creates and initializes the handle in one call, so this is the first point options can be set: a libmpv with Lua (Fedora's 0.41) loads its ytdl_hook by default, which would hand a failed http load to yt-dlp, and ytdl=no unloads it here (verified offline); a libmpv without Lua, like the Flatpak's, has neither the option nor the hook, and the set fails harmlessly
+    setProperty(QStringLiteral("ytdl"), false);
+    // mpv reads it only in mpv_initialize, where libmpv's config=no left no script folder to load from (verified offline): set too, so the handle reports it off
+    setProperty(QStringLiteral("load-scripts"), false);
 }
 
 void PlaybackEngine::detach(const MpvAbstractItem *item, bool stopSession)
@@ -161,6 +170,14 @@ void PlaybackEngine::wireController()
     connect(m_controller, &MpvController::playbackRestart, this,
             &PlaybackEngine::onPlaybackRestart);
     connect(m_controller, &MpvController::endFile, this, &PlaybackEngine::onEndFile);
+    connect(m_controller, &MpvController::hook, this, &PlaybackEngine::onHook);
+    // The client API is thread-safe, so the renderer's handle takes the hook from this thread too; it is in place before the first loadfile
+    if (m_hookedController != m_controller) {
+        if (mpv_hook_add(m_controller->mpv(), 0, "on_load", 0) < 0)
+            qCWarning(playerLog) << "mpv refused the on_load hook";
+        else
+            m_hookedController = m_controller;
+    }
     connect(m_controller, &MpvController::propertyChanged, this,
             &PlaybackEngine::onPropertyChanged);
     struct Observed {
@@ -214,6 +231,9 @@ bool PlaybackEngine::open(const PlaybackSource &source, bool startPaused)
     if (m_controller == nullptr || m_session.state() != PlaybackSession::State::Idle) {
         return false;
     }
+    // Without the on_load hook nothing judges what mpv opens: no playback rather than an unguarded one
+    if (m_hookedController != m_controller)
+        return false;
     if (source.itemId.isEmpty() || source.playSessionId.isEmpty() || source.url.isEmpty()) {
         return false;
     }
@@ -247,6 +267,9 @@ bool PlaybackEngine::open(const PlaybackSource &source, bool startPaused)
         m_canSeek = false;
         Q_EMIT canSeekChanged(m_canSeek);
     }
+    m_issuedUrl = source.url;
+    m_issuedServer = m_client.serverUrl();
+    m_loadRefused = false;
     if (route == PlaybackSession::Route::Offline)
         setProperty(QStringLiteral("http-header-fields"), QVariantList{});
     else
@@ -257,8 +280,12 @@ bool PlaybackEngine::open(const PlaybackSource &source, bool startPaused)
                        << (route == PlaybackSession::Route::Transcoded ? "a transcoded stream"
                            : route == PlaybackSession::Route::Offline  ? "a local file"
                                                                        : "a direct stream");
-    const QVariant load =
-        command({QStringLiteral("loadfile"), source.url.toString(QUrl::FullyEncoded)});
+    QStringList loadfile{QStringLiteral("loadfile"), source.url.toString(QUrl::FullyEncoded)};
+    // A direct stream or a download is one file, so mpv follows no playlist, ordered chapters or other reference in it (a per-file option). A transcode needs them: FFmpeg's HLS demuxer opens its playlists and segments as references
+    if (route != PlaybackSession::Route::Transcoded)
+        loadfile << QStringLiteral("replace") << QStringLiteral("-1")
+                 << QStringLiteral("access-references=no");
+    const QVariant load = command(loadfile);
     if (load.canConvert<ErrorReturn>()) {
         // mpv refused the command outright: no stream ever started, so the session drops the phantom server session without a report
         m_session.failed();
@@ -422,6 +449,45 @@ void PlaybackEngine::onFileStarted()
         m_stopPending = false;
         sendStop();
     }
+}
+
+bool mpvMayOpen(const QString &target, const QUrl &issued, const QUrl &serverBase)
+{
+    if (target.isEmpty() || !issued.isValid())
+        return false;
+    const QString sent = issued.toString(QUrl::FullyEncoded);
+    // A path is a local file to mpv, and mpv queues a file URL as its local path
+    if (issued.scheme().isEmpty())
+        return target == sent;
+    if (issued.isLocalFile())
+        return target == issued.toLocalFile() || target == sent;
+    const auto port = [](const QUrl &url) {
+        return url.port(url.scheme() == QLatin1String("https") ? 443 : 80);
+    };
+    return target == sent
+           && (issued.scheme() == QLatin1String("http")
+               || issued.scheme() == QLatin1String("https"))
+           && issued.scheme() == serverBase.scheme() && !issued.host().isEmpty()
+           && issued.host() == serverBase.host() && port(issued) == port(serverBase);
+}
+
+void PlaybackEngine::onHook(const QString &name, uint64_t hookId)
+{
+    // Detached: nothing can judge the file, and mpv continues the hook once the handle is destroyed
+    if (m_controller == nullptr)
+        return;
+    if (name == QLatin1String("on_load")
+        && !mpvMayOpen(mpvProperty(QStringLiteral("stream-open-filename")).toString(), m_issuedUrl,
+                       m_issuedServer)) {
+        qCWarning(playerLog)
+            << "refused a file mpv was about to open: not the stream Kinefin issued";
+        // A late hook of a load that the user's stop already ends is no failure of the stream
+        m_loadRefused = m_session.state() == PlaybackSession::State::Opening;
+        setProperty(QStringLiteral("http-header-fields"), QVariantList{});
+        // Before the hook goes on: the file ends unopened, and the stop empties mpv's playlist, so no further entry is tried. On the renderer the blocking stop runs after the queued header change
+        sendStop();
+    }
+    mpv_hook_continue(m_controller->mpv(), hookId);
 }
 
 void PlaybackEngine::onPropertyChanged(const QString &property, const QVariant &value)
@@ -588,8 +654,11 @@ void PlaybackEngine::readVideoSize()
     Q_EMIT videoSizeChanged();
 }
 
-void PlaybackEngine::onEndFile(const QString &reason)
+void PlaybackEngine::onEndFile(const QString &mpvReason)
 {
+    // The file the on_load hook refused ends with mpv's stop: for the session it is the stream failing
+    const QString reason =
+        std::exchange(m_loadRefused, false) ? QStringLiteral("error") : mpvReason;
     qCDebug(playerLog) << "end file:" << reason;
     clearVideoFacts();
     settleSeek();

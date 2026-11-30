@@ -31,6 +31,7 @@ qint64 now()
     return std::min(QDateTime::currentMSecsSinceEpoch(), MaxTimestamp);
 }
 
+// Letters and digits, not the allowlist: a record stored by an earlier version still finds its file
 bool validContainer(const QString &container)
 {
     if (container.size() < 1 || container.size() > DownloadRecord::MaxContainer)
@@ -41,12 +42,12 @@ bool validContainer(const QString &container)
     });
 }
 
-// The server sends a comma-separated list of containers; the first one is the file extension, anything unusable falls back to bin
-QString downloadContainer(const QString &container)
+// The server sends a comma-separated list of containers; the first one is the file extension when the allowlist of the record's type has it, else bin
+QString downloadContainer(const DownloadRecord &record)
 {
     const QString first =
-        container.split(QLatin1Char(','), Qt::SkipEmptyParts).value(0).trimmed().toLower();
-    return validContainer(first) ? first : QStringLiteral("bin");
+        record.container.split(QLatin1Char(','), Qt::SkipEmptyParts).value(0).trimmed();
+    return DownloadRecord::fileExtension(record.type, first);
 }
 
 // The order a queue starts in: the oldest request first
@@ -165,7 +166,7 @@ void DownloadManager::setSourceResolver(SourceResolver resolver)
 bool DownloadManager::enqueue(const DownloadRecord &record, bool batch)
 {
     DownloadRecord stored = record;
-    stored.container = downloadContainer(record.container);
+    stored.container = downloadContainer(record);
     stored.state = QStringLiteral("queued");
     stored.error.clear();
     stored.httpStatus = 0;

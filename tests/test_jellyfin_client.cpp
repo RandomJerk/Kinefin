@@ -1365,6 +1365,57 @@ class TestJellyfinClient : public QObject {
         QVERIFY(server.imageDeletes.constLast().endsWith("/Images/Box"));
     }
 
+    // 12.4 reads the body of an image POST as base64 (GetFromBase64Stream): the fake decodes it strictly and answers 400 to raw bytes
+    void imageUploadsSendTheFileAsBase64()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QTemporaryDir dir;
+        const auto fileWith = [&](const QString &name, const QByteArray &bytes) {
+            const QString path = dir.filePath(name);
+            QFile file(path);
+            if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size())
+                return QUrl();
+            return QUrl::fromLocalFile(path);
+        };
+        QSignalSpy updated(&client, &Kinefin::JellyfinClient::itemImageUpdated);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::itemImageUpdateFailed);
+        const QString primary = QStringLiteral("Primary");
+        const QByteArray jpeg = QByteArray::fromHex("ffd8ffe000104a46494600010100");
+        const QByteArray webp = QByteArray("RIFF\x10\x00\x00\x00WEBPVP8 ", 16);
+        const QList<std::pair<QByteArray, QByteArray>> files{
+            {kTinyPng, "image/png"}, {jpeg, "image/jpeg"}, {webp, "image/webp"}};
+        for (const auto &[bytes, type] : files) {
+            const qsizetype sent = server.imageUploadBodies.size();
+            const QUrl file = fileWith(QString::fromLatin1(type).section(u'/', 1), bytes);
+            QVERIFY(client.uploadImage(kPlayItem, primary, -1, file));
+            QTRY_COMPARE(updated.size(), sent + 1);
+            QCOMPARE(server.imageUploadBodies.size(), sent + 1);
+            QCOMPARE(server.imageUploadBodies.constLast(), bytes);
+            // The type stays the image's own, and the body on the wire is its base64 text
+            QVERIFY(server.imageUploads.constLast().endsWith(
+                QByteArray('|' + type + '|' + QByteArray::number(bytes.toBase64().size()))));
+        }
+        QCOMPARE(failed.size(), 0);
+
+        // Refused with no request: no image signature, an empty file, one byte over 20 MiB, a missing file, a remote URL
+        const qsizetype requests = server.imageUploads.size();
+        const QUrl notAnImage = fileWith(QStringLiteral("notes.png"), "not an image");
+        const QUrl empty = fileWith(QStringLiteral("empty.png"), {});
+        const QUrl oversized = fileWith(QStringLiteral("huge.png"), kTinyPng);
+        QVERIFY(!notAnImage.isEmpty() && !empty.isEmpty() && !oversized.isEmpty());
+        QVERIFY(QFile::resize(oversized.toLocalFile(), 20LL * 1024 * 1024 + 1));
+        const QUrl missing = QUrl::fromLocalFile(dir.filePath(QStringLiteral("gone.png")));
+        const QUrl remote(QStringLiteral("https://example.invalid/poster.png"));
+        for (const QUrl &refused : {notAnImage, empty, oversized, missing, remote})
+            QVERIFY(!client.uploadImage(kPlayItem, primary, -1, refused));
+        QTest::qWait(100);
+        QCOMPARE(server.imageUploads.size(), requests);
+        QCOMPARE(failed.size(), 0);
+    }
+
     void imageUrlsPickOneImageOfATypeByQuery()
     {
         FakeJellyfin server;

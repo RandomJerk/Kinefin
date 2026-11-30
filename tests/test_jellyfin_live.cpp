@@ -16,6 +16,7 @@
 
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -36,7 +37,7 @@
 #include <QWebSocketProtocol>
 #include <QtTest>
 
-// Opt-in live checks against a real Jellyfin server: the websocket live steps and the reporting live checks. Every slot SKIPs unless the environment provides the server, so `ctest` under check.sh runs this file as a plain skip everywhere else. Bring: KINEFIN_LIVE_BASE_URL (e.g. http://192.168.1.10:8096), KINEFIN_LIVE_USER, KINEFIN_LIVE_PASSWORD. The sessionsRoleVisibility slot additionally takes, when an admin account may be used for the comparison: KINEFIN_LIVE_ADMIN_USER/PASSWORD. The movieVersionsLive slot additionally takes KINEFIN_LIVE_VERSIONS_ITEM: the id of a movie with at least two versions, visible to the live user. The access token never leaves the process: prints carry names, ids, routes, statuses and raw frames only, and every login uses its own throw-away device id
+// Opt-in live checks against a real Jellyfin server: the websocket live steps and the reporting live checks. Every slot SKIPs unless the environment provides the server, so `ctest` under check.sh runs this file as a plain skip everywhere else. Bring: KINEFIN_LIVE_BASE_URL (e.g. http://192.168.1.10:8096), KINEFIN_LIVE_USER, KINEFIN_LIVE_PASSWORD. The sessionsRoleVisibility slot additionally takes, when an admin account may be used for the comparison: KINEFIN_LIVE_ADMIN_USER/PASSWORD. The movieVersionsLive slot additionally takes KINEFIN_LIVE_VERSIONS_ITEM: the id of a movie with at least two versions, visible to the live user. The adminImageUploadAndDelete slot, which writes as an administrator, runs only with KINEFIN_LIVE_ACCOUNT_WRITES=1. The access token never leaves the process: prints carry names, ids, routes, statuses and raw frames only, and every login uses its own throw-away device id
 class TestJellyfinLive : public QObject {
     Q_OBJECT
 
@@ -140,6 +141,9 @@ class TestJellyfinLive : public QObject {
 
     // Playlist editing (~10 s): a private playlist of three movies, the first entry moved to newIndex 2 and the order read back (what newIndex means), the owner's CanDelete on GET /Items/{id}, then the delete through the client. The playlist is removed even when a check fails
     void playlistEdits();
+
+    // Image upload (~10 s, needs KINEFIN_LIVE_ACCOUNT_WRITES=1 and an administrator: KINEFIN_LIVE_ADMIN_USER/PASSWORD when set, else the live user): an empty private playlist gets a 1x1 PNG as its Primary image through the client's base64 upload, the image list shows it with the server's size for it, the delete takes it away again, and the playlist is removed even when a check fails
+    void adminImageUploadAndDelete();
 
     // The SyncPlay protocol (~90 s): two sessions of the user, each with its own socket, through New, List, Join (without a socket, then with one but no media control), SetNewQueue, Ping, Ready, Pause, Seek, a Ready off position, Unpause, Buffering, IgnoreWait, NextItem twice, a socket drop and reopen, the error updates and an item the user cannot see; every frame and status printed (the output pairs group ids with the user's name: keep it out of shared logs). Both sessions leave even when a check fails
     void syncPlayProtocol();
@@ -2741,6 +2745,92 @@ void TestJellyfinLive::playlistEdits()
     deleted = status != 200;
     qInfo() << LIVE_FACT << "GET /Items/{playlist} after the delete answers" << status;
     QVERIFY2(deleted, "the playlist is still there after the delete");
+    client.disconnectFromServer();
+}
+
+void TestJellyfinLive::adminImageUploadAndDelete()
+{
+    if (!m_live)
+        QSKIP("no KINEFIN_LIVE_* environment, skipping the live checks");
+    if (qEnvironmentVariable("KINEFIN_LIVE_ACCOUNT_WRITES") != QLatin1String("1"))
+        QSKIP("the image upload writes to the server: it runs with KINEFIN_LIVE_ACCOUNT_WRITES=1");
+    Kinefin::JellyfinClient client;
+    QVERIFY(m_adminLive ? authenticateAs(client, m_adminUser, m_adminPassword)
+                        : authenticate(client));
+    if (!client.isAdministrator())
+        QSKIP("the image upload needs an administrator: set KINEFIN_LIVE_ADMIN_USER/PASSWORD");
+
+    QSignalSpy written(&client, &Kinefin::JellyfinClient::playlistWriteSucceeded);
+    QVERIFY(client.createPlaylist(QStringLiteral("Kinefin live image check"), {}));
+    QVERIFY2(written.wait(15000), "the playlist was not created");
+    const QString playlist = written.constLast().at(2).toString();
+    QVERIFY(Kinefin::isValidJellyfinId(playlist));
+    bool deleted = false;
+    const auto cleanup = qScopeGuard([&] {
+        if (!deleted)
+            qInfo() << LIVE_FACT << "cleanup DELETE of the live check playlist answered"
+                    << deleteRequest(client, QStringLiteral("/Items/") + playlist);
+    });
+
+    const QByteArray png = QByteArray::fromBase64(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwG"
+        "A60e6kgAAAABJRU5ErkJggg==");
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("primary.png"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly) && file.write(png) == png.size());
+    file.close();
+
+    QSignalSpy updated(&client, &Kinefin::JellyfinClient::itemImageUpdated);
+    QSignalSpy updateFailed(&client, &Kinefin::JellyfinClient::itemImageUpdateFailed);
+    QSignalSpy images(&client, &Kinefin::JellyfinClient::itemImagesReady);
+    QSignalSpy listingFailed(&client, &Kinefin::JellyfinClient::listingFailed);
+    // The first outcome of a call, success or failure: true on success
+    const auto settle = [](QSignalSpy &done, QSignalSpy &failed) {
+        QElapsedTimer timer;
+        timer.start();
+        while (done.isEmpty() && failed.isEmpty() && timer.elapsed() < 20000)
+            QTest::qWait(50);
+        return !done.isEmpty();
+    };
+    // The number of Primary images the server lists for the playlist (-1 when the list fails), each one printed with its size
+    const auto primaryCount = [&](const char *when) {
+        images.clear();
+        listingFailed.clear();
+        if (!client.fetchItemImages(playlist) || !settle(images, listingFailed))
+            return -1;
+        int count = 0;
+        for (const QVariant &entry : images.constFirst().at(1).toList()) {
+            const QVariantMap image = entry.toMap();
+            if (image.value(QStringLiteral("imageType")).toString() != QLatin1String("Primary"))
+                continue;
+            ++count;
+            qInfo() << LIVE_FACT << when << "a Primary image of"
+                    << image.value(QStringLiteral("width")).toInt() << "x"
+                    << image.value(QStringLiteral("height")).toInt() << "and"
+                    << image.value(QStringLiteral("size")).toLongLong()
+                    << "bytes on the server, from a file of" << png.size() << "bytes";
+        }
+        return count;
+    };
+
+    QCOMPARE(primaryCount("before the upload:"), 0);
+    QVERIFY(client.uploadImage(playlist, QStringLiteral("Primary"), -1, QUrl::fromLocalFile(path)));
+    const bool uploaded = settle(updated, updateFailed);
+    if (!uploaded)
+        qInfo() << LIVE_FACT << "the base64 upload failed with status"
+                << (updateFailed.isEmpty() ? 0 : updateFailed.constFirst().at(3).toInt());
+    QVERIFY2(uploaded, "the server did not take the base64 upload");
+    QCOMPARE(primaryCount("after the upload:"), 1);
+
+    updated.clear();
+    QVERIFY(client.deleteImage(playlist, QStringLiteral("Primary"), -1));
+    QVERIFY2(settle(updated, updateFailed), "the image delete failed");
+    QCOMPARE(primaryCount("after the delete:"), 0);
+
+    QCOMPARE(deleteRequest(client, QStringLiteral("/Items/") + playlist), 204);
+    deleted = true;
     client.disconnectFromServer();
 }
 

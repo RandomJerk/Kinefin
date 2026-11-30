@@ -32,6 +32,14 @@ const std::array kErrors{QLatin1String("network"),  QLatin1String("http"),
                          QLatin1String("changed"),  QLatin1String("io"),
                          QLatin1String("nospace"),  QLatin1String("cancelled")};
 const std::array kTypes{QLatin1String("Movie"), QLatin1String("Episode"), QLatin1String("Video")};
+// Every type of kTypes is a video, so they share one list
+const std::array kVideoContainers{
+    QLatin1String("3g2"),  QLatin1String("3gp"),  QLatin1String("asf"),  QLatin1String("avi"),
+    QLatin1String("flv"),  QLatin1String("m2ts"), QLatin1String("m4v"),  QLatin1String("mkv"),
+    QLatin1String("mov"),  QLatin1String("mp4"),  QLatin1String("mpeg"), QLatin1String("mpg"),
+    QLatin1String("mts"),  QLatin1String("mxf"),  QLatin1String("ogg"),  QLatin1String("ogv"),
+    QLatin1String("rm"),   QLatin1String("rmvb"), QLatin1String("ts"),   QLatin1String("vob"),
+    QLatin1String("webm"), QLatin1String("wmv"),  QLatin1String("wtv")};
 
 template <typename Tokens> bool oneOf(const Tokens &allowed, const QString &token)
 {
@@ -56,6 +64,7 @@ bool validText(const QString &text, int max, bool allowEmpty = false)
     return true;
 }
 
+// Letters and digits, not the allowlist: a record stored by an earlier version stays in the index
 bool validContainer(const QString &container)
 {
     if (container.size() < 1 || container.size() > DownloadRecord::MaxContainer)
@@ -281,6 +290,18 @@ QString DownloadRecord::key() const
 {
     return serverId.toLower() + QLatin1Char('/') + userId.toLower() + QLatin1Char('/')
            + itemId.toLower();
+}
+
+QString DownloadRecord::fileExtension(const QString &type, const QString &container)
+{
+    if (oneOf(kTypes, type)) {
+        const QString wanted = container.toLower();
+        for (const QLatin1String &entry : kVideoContainers) {
+            if (wanted == entry)
+                return entry;
+        }
+    }
+    return QStringLiteral("bin");
 }
 
 DownloadStore::DownloadStore(QObject *parent) : QObject(parent)
