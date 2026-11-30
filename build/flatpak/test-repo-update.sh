@@ -57,7 +57,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 mkdir -p "$HOME"
 
-# the saved log of a refused command must carry the signature error, as ostree 2024.5 and 2026.4 and flatpak 1.14.6 and 1.18.4 word it
+# the saved log of a refused command must carry the signature error, as ostree 2024.5, 2025.7 and 2026.4 and flatpak 1.14.6, 1.16.6 and 1.18.4 word it
 refused_on_signature() { # refused_on_signature LOG WHAT WORDING
     grep -qF "$3" "$1" || { cat "$1" >&2; fail "$2 was refused, but not with \"$3\""; }
 }

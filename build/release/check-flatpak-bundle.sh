@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Installs the signed bundle as a user would and checks what it installed: pass or fail, nothing is written for another job. It runs in a job of its own because flatpak deploys a bundle even with --no-deploy (flatpak 1.14.6 and 1.18.4, tried), so that job holds no write, signing or attestation permission, no token and no secret, and hands nothing on: whatever the bundle does when it is deployed cannot choose what a later job trusts
+# Installs the signed bundle as a user would and checks what it installed: pass or fail, nothing is written for another job. It runs in a job of its own because flatpak deploys a bundle even with --no-deploy (flatpak 1.14.6, 1.16.6 and 1.18.4, tried), so that job holds no write, signing or attestation permission, no token and no secret, and hands nothing on: whatever the bundle does when it is deployed cannot choose what a later job trusts
 # shellcheck disable=SC2154 # $app_ref comes from flatpak-lib.sh
 set -eu
 tools=$(cd "$(dirname "$0")/../.." && pwd)

@@ -102,7 +102,7 @@ read_signlist() {
     fi
 }
 
-# check_binding REPO REF COMMIT: the commit says it belongs to REF (ostree.ref-binding, which flatpak build-export and build-update-repo set on app, runtime and appstream commits alike: tried with flatpak 1.14.6), so a signed commit cannot be served under another ref
+# check_binding REPO REF COMMIT: the commit says it belongs to REF (ostree.ref-binding, which flatpak build-export and build-update-repo set on app, runtime and appstream commits alike: tried with flatpak 1.14.6 and 1.16.6), so a signed commit cannot be served under another ref
 check_binding() {
     [ "$(ostree --repo="$1" show --print-metadata-key=ostree.ref-binding "$3" 2> /dev/null)" = "['$2']" ] \
         || fail "$2 $3 is not bound to its own ref (ostree.ref-binding)"
@@ -191,7 +191,7 @@ check_pages_base() {
     done < "$tmp/refs.checked"
 }
 
-# check_appstream_commit REPO REF COMMIT: the appstream commits (flatpak build-update-repo makes them in prepare, so they are not pinned by id like the build's) have the metadata keys, subject and empty body of an honest run (flatpak 1.14.6, tried): the two bindings (sorted, a duplicate counts) and an empty collection binding (''), "Update", no body. Their ref-binding is checked by check_binding. Other refs pass
+# check_appstream_commit REPO REF COMMIT: the appstream commits (flatpak build-update-repo makes them in prepare, so they are not pinned by id like the build's) have the metadata keys, subject and empty body of an honest run (flatpak 1.14.6 and 1.16.6, tried): the two bindings (sorted, a duplicate counts) and an empty collection binding (''), "Update", no body. Their ref-binding is checked by check_binding. Other refs pass
 check_appstream_commit() {
     case $2 in appstream/* | appstream2/*) ;; *) return 0 ;; esac
     ostree --repo="$1" show --list-metadata-keys "$3" > "$tmp/as.keys" 2> /dev/null || fail "cannot read the metadata keys of $2 $3"
@@ -203,7 +203,7 @@ check_appstream_commit() {
     printf '    Update\n\n' | cmp -s - "$tmp/as.msg" || fail "$2 $3 has another subject or a body than 'Update' with none"
 }
 
-# check_repo_entries REPO: the top of an ostree repository holds only what ostree and flatpak write (tried: flatpak 1.14.6). ostree ignores any other file and the site would publish it as it is; deltas are refused by no_deltas
+# check_repo_entries REPO: the top of an ostree repository holds only what ostree and flatpak write (tried: flatpak 1.14.6 and 1.16.6). ostree ignores any other file and the site would publish it as it is; deltas are refused by no_deltas
 check_repo_entries() {
     find "$1" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort > "$tmp/repo.entries"
     if bad=$(grep -Evx '\.lock|config|extensions|objects|refs|state|summaries|summary|summary\.idx|summary\.idx\.sig|summary\.sig|tmp' "$tmp/repo.entries"); then
