@@ -24,31 +24,31 @@
   <screenshots>
     <screenshot type="default">
       <caption>A movie library with filters and sorting</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/library.png</image>
     </screenshot>
     <screenshot>
       <caption>The details page of a movie</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/details.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/details.png</image>
     </screenshot>
     <screenshot>
       <caption>The player with its controls</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/player.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/player.png</image>
     </screenshot>
     <screenshot>
       <caption>A series with its next episode</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/series.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/series.png</image>
     </screenshot>
     <screenshot>
       <caption>Home with libraries, Continue Watching, and Next Up</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/home.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/home.png</image>
     </screenshot>
     <screenshot>
       <caption>The subtitle menu in the player</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/player-subtitles.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/player-subtitles.png</image>
     </screenshot>
     <screenshot environment="plasma:dark">
       <caption>A movie library in the dark color scheme</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.9.6/docs/images/dark/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/dark/library.png</image>
     </screenshot>
   </screenshots>
   <url type="homepage">https://github.com/the-beper/Kinefin</url>
@@ -60,6 +60,38 @@
     <color type="primary" scheme_preference="dark">#3a2463</color>
   </branding>
   <releases>
+    <release version="0.10.0-rc.1" date="2026-11-30" type="development">
+      <description>
+        <p>Kinefin now needs Flatpak 1.16 or later.</p>
+        <ul>
+          <li>Movies and episodes with several versions (for example 4K and 1080p) get a Version selector on their details page</li>
+          <li>Resume opens the version you were watching, and downloads and casts use the version you pick</li>
+          <li>Your audio and subtitle choices are remembered per version</li>
+          <li>Audio and subtitle tracks show their language next to their title</li>
+          <li>Details pages show a Special Features row with the extras of a movie or show</li>
+          <li>Search also finds people: cast and crew</li>
+          <li>The Cast dialog can start playback on your other Jellyfin apps, for example on your TV or phone</li>
+          <li>Downloads show their progress in Plasma's notifications and on Kinefin's task manager entry, and a notification tells you when the queue is done</li>
+          <li>Show Downloads in Notifications turns the progress and that notification off</li>
+          <li>The new Delete Watched Downloads setting, off by default, deletes a download when you close it in the player at 90 percent or later</li>
+          <li>A Download Settings button at the end of the Downloads toolbar opens the Downloads section of Settings</li>
+          <li>Playback Info works for downloaded files</li>
+          <li>The new Click Video to Play/Pause setting, on by default, lets a click on the video of the full player only show the controls when you turn it off</li>
+          <li>A click on the video of the picture-in-picture window no longer pauses it; a double click still returns to the full player</li>
+          <li>Leaving full screen or picture-in-picture restores the window as it was, so a maximized window stays maximized</li>
+          <li>The player timeline shows a faint handle under the pointer that marks where a click would seek</li>
+          <li>The volume popup opens beside the speaker button instead of over the elapsed time</li>
+          <li>Plasma's task manager preview shows the playing video instead of the poster</li>
+          <li>Sign Out and Remove User now also end the signed-in user's session on the server</li>
+          <li>Edit Metadata no longer clears the fields it does not show</li>
+          <li>The current entry of the rail is readable in light themes</li>
+          <li>The rail shows a tooltip only where its label does not say everything, such as a label that is cut off</li>
+          <li>On the Servers page, Connect is disabled when the test finds no server, and the card says why</li>
+          <li>The Flatpak no longer asks for the screen saver and desktop portal permissions</li>
+          <li>The Flatpak asks for access to Plasma's job viewer, used for the download progress</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.6" date="2026-11-28">
       <description>
         <ul>
