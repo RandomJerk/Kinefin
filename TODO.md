@@ -10,7 +10,6 @@
 
 ## Ideas, not planned
 
-- Seerr support
 - Music, with lyrics
 - Audiobooks
 - Live TV
