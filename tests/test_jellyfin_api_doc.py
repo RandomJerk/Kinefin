@@ -14,8 +14,8 @@ DOC = ROOT / "docs" / "jellyfin-api.md"
 STATUSES = ("Used", "Possible addition", "Not needed", "Same as a used route", "Out of scope")
 
 
-# The areas whose rows are all out of scope, by kind; every other area holds the rows of its OpenAPI tags that Kinefin covers or could cover
-OUT_OF_SCOPE_AREAS = ("Server administration", "Live TV", "Music and books")
+# The area whose rows are all out of scope; every other area holds the rows of its OpenAPI tags that Kinefin covers or could cover
+OUT_OF_SCOPE_AREAS = ("Server administration",)
 
 
 def area_rows() -> list[tuple[str, str, str, str, str]]:

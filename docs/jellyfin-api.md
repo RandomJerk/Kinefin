@@ -10,11 +10,11 @@
 - [Images](#images)
 - [Sessions and SyncPlay](#sessions-and-syncplay)
 - [Metadata editing](#metadata-editing)
-- [Server administration](#server-administration)
 - [Live TV](#live-tv)
-- [Music and books](#music-and-books)
+- [Music and audiobooks](#music-and-audiobooks)
+- [Server administration](#server-administration)
 
-Kinefin talks to Jellyfin 12.4 or later through the server's standard API ([architecture: server compatibility](architecture.md#server-compatibility)). This page lists every operation of the [Jellyfin 12.4 OpenAPI specification](https://api.jellyfin.org/openapi/stable/jellyfin-openapi-12.4.json) that is not deprecated, and whether Kinefin calls it. Kinefin calls none of the deprecated ones. The operations are grouped by area: each operation Kinefin covers or could cover sits in the area of its OpenAPI tag, and every out-of-scope one in its kind (server administration, Live TV, music and books). The HLS transcoding routes are not part of the specification: Kinefin plays the transcoding URL the server returns and never builds one.
+Kinefin talks to Jellyfin 12.4 or later through the server's standard API ([architecture: server compatibility](architecture.md#server-compatibility)). This page lists every operation of the [Jellyfin 12.4 OpenAPI specification](https://api.jellyfin.org/openapi/stable/jellyfin-openapi-12.4.json) that is not deprecated, and whether Kinefin calls it. Kinefin calls none of the deprecated ones. The operations are grouped by area: each operation Kinefin covers or could cover sits in the area of its OpenAPI tag, and every out-of-scope one under Server administration. The HLS transcoding routes are not part of the specification: Kinefin plays the transcoding URL the server returns and never builds one.
 
 A change that starts or stops calling an operation updates its row in the same change.
 
@@ -24,17 +24,17 @@ A change that starts or stops calling an operation updates its row in the same c
 | Possible addition | A client feature Kinefin does not have yet; not a commitment, the plans are in [TODO.md](../TODO.md) |
 | Not needed | Kinefin covers the need another way, or the operation brings nothing to a movies and series client |
 | Same as a used route | Another form of an operation Kinefin calls (a HEAD request, a path variant, the GET form of a POST) |
-| Out of scope | Server administration, Live TV, music and books, which Kinefin leaves to the server's web interface or does not cover |
+| Out of scope | Server administration, which Kinefin leaves to the server's web interface |
 
 ## Summary
 
 | Status | Operations |
 | --- | --- |
 | Used | 98 |
-| Possible addition | 33 |
-| Not needed | 36 |
-| Same as a used route | 30 |
-| Out of scope | 155 |
+| Possible addition | 74 |
+| Not needed | 56 |
+| Same as a used route | 38 |
+| Out of scope | 86 |
 | Total | 352 |
 
 ## Connection and accounts
@@ -125,6 +125,8 @@ Home rows, libraries, details pages, search, filters and what you watched or mar
 | GET | `/UserViews/GroupingOptions` | UserView | Not needed |  |
 | GET | `/Years` | Year | Not needed |  |
 | GET | `/Years/{year}` | Year | Not needed |  |
+| GET | `/Albums/{itemId}/Similar` | Library | Same as a used route |  |
+| GET | `/Artists/{itemId}/Similar` | Library | Same as a used route |  |
 
 ## Collections and playlists
 
@@ -177,6 +179,8 @@ Playback information, video, subtitles, trickplay and media segments. Tags: Medi
 | GET | `/Videos/{itemId}/stream.{container}` | Video | Same as a used route |  |
 | HEAD | `/Videos/{itemId}/stream.{container}` | Video | Same as a used route |  |
 | GET | `/Videos/{videoId}/{mediaSourceId}/Attachments/{index}` | Video | Possible addition | Embedded fonts for styled subtitles when the server transcodes |
+| POST | `/LiveStreams/Close` | MediaInfo | Possible addition | Live TV, after 1.0 |
+| POST | `/LiveStreams/Open` | MediaInfo | Not needed |  |
 
 ## Images
 
@@ -215,6 +219,12 @@ Tags: Image, RemoteImage.
 | GET | `/Items/{itemId}/RemoteImages` | RemoteImage | Used |  |
 | POST | `/Items/{itemId}/RemoteImages/Download` | RemoteImage | Used |  |
 | GET | `/Items/{itemId}/RemoteImages/Providers` | RemoteImage | Used |  |
+| GET | `/Artists/{name}/Images/{imageType}/{imageIndex}` | Image | Same as a used route |  |
+| HEAD | `/Artists/{name}/Images/{imageType}/{imageIndex}` | Image | Same as a used route |  |
+| GET | `/MusicGenres/{name}/Images/{imageType}` | Image | Same as a used route |  |
+| HEAD | `/MusicGenres/{name}/Images/{imageType}` | Image | Same as a used route |  |
+| GET | `/MusicGenres/{name}/Images/{imageType}/{imageIndex}` | Image | Same as a used route |  |
+| HEAD | `/MusicGenres/{name}/Images/{imageType}/{imageIndex}` | Image | Same as a used route |  |
 
 ## Sessions and SyncPlay
 
@@ -282,6 +292,79 @@ Tags: ItemUpdate, ItemLookup, Localization.
 | GET | `/Localization/Cultures` | Localization | Used |  |
 | GET | `/Localization/Options` | Localization | Not needed |  |
 | GET | `/Localization/ParentalRatings` | Localization | Possible addition | Official rating picked from a list in Edit Metadata |
+| POST | `/Items/RemoteSearch/Book` | ItemLookup | Possible addition | Audiobooks and books, after 1.0 |
+| POST | `/Items/RemoteSearch/MusicAlbum` | ItemLookup | Possible addition | Music, after 1.0 |
+| POST | `/Items/RemoteSearch/MusicArtist` | ItemLookup | Possible addition | Music, after 1.0 |
+| POST | `/Items/RemoteSearch/MusicVideo` | ItemLookup | Possible addition | Music videos, after 1.0 |
+
+## Live TV
+
+Live TV and recordings, planned after 1.0. Tags: LiveTv.
+
+| Method | Path | Tag | Status | Note |
+| --- | --- | --- | --- | --- |
+| GET | `/LiveTv/ChannelMappingOptions` | LiveTv | Not needed |  |
+| POST | `/LiveTv/ChannelMappings` | LiveTv | Not needed |  |
+| GET | `/LiveTv/Channels` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/Channels/{channelId}` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/GuideInfo` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/Info` | LiveTv | Not needed |  |
+| DELETE | `/LiveTv/ListingProviders` | LiveTv | Not needed |  |
+| POST | `/LiveTv/ListingProviders` | LiveTv | Not needed |  |
+| GET | `/LiveTv/ListingProviders/Default` | LiveTv | Not needed |  |
+| GET | `/LiveTv/ListingProviders/Lineups` | LiveTv | Not needed |  |
+| GET | `/LiveTv/ListingProviders/SchedulesDirect/Countries` | LiveTv | Not needed |  |
+| GET | `/LiveTv/LiveRecordings/{recordingId}/stream` | LiveTv | Not needed |  |
+| GET | `/LiveTv/LiveStreamFiles/{streamId}/stream.{container}` | LiveTv | Not needed |  |
+| GET | `/LiveTv/Programs` | LiveTv | Possible addition | Live TV, after 1.0 |
+| POST | `/LiveTv/Programs` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/Programs/Recommended` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/Programs/{programId}` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/Recordings` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/Recordings/Folders` | LiveTv | Possible addition | Live TV, after 1.0 |
+| DELETE | `/LiveTv/Recordings/{recordingId}` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/Recordings/{recordingId}` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/SeriesTimers` | LiveTv | Possible addition | Live TV, after 1.0 |
+| POST | `/LiveTv/SeriesTimers` | LiveTv | Possible addition | Live TV, after 1.0 |
+| DELETE | `/LiveTv/SeriesTimers/{timerId}` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/SeriesTimers/{timerId}` | LiveTv | Possible addition | Live TV, after 1.0 |
+| POST | `/LiveTv/SeriesTimers/{timerId}` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/Timers` | LiveTv | Possible addition | Live TV, after 1.0 |
+| POST | `/LiveTv/Timers` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/Timers/Defaults` | LiveTv | Possible addition | Live TV, after 1.0 |
+| DELETE | `/LiveTv/Timers/{timerId}` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/Timers/{timerId}` | LiveTv | Possible addition | Live TV, after 1.0 |
+| POST | `/LiveTv/Timers/{timerId}` | LiveTv | Possible addition | Live TV, after 1.0 |
+| DELETE | `/LiveTv/TunerHosts` | LiveTv | Not needed |  |
+| POST | `/LiveTv/TunerHosts` | LiveTv | Not needed |  |
+| GET | `/LiveTv/TunerHosts/Types` | LiveTv | Not needed |  |
+| GET | `/LiveTv/Tuners/Discover` | LiveTv | Not needed |  |
+| GET | `/LiveTv/Tuners/Discvover` | LiveTv | Not needed |  |
+| POST | `/LiveTv/Tuners/{tunerId}/Reset` | LiveTv | Not needed |  |
+
+## Music and audiobooks
+
+Music with lyrics and audiobooks, planned after 1.0. Tags: Audio, InstantMix, Lyric.
+
+| Method | Path | Tag | Status | Note |
+| --- | --- | --- | --- | --- |
+| GET | `/Albums/{itemId}/InstantMix` | InstantMix | Possible addition | Music, after 1.0 |
+| GET | `/Artists/{itemId}/InstantMix` | InstantMix | Possible addition | Music, after 1.0 |
+| DELETE | `/Audio/{itemId}/Lyrics` | Lyric | Possible addition | Music, after 1.0 |
+| GET | `/Audio/{itemId}/Lyrics` | Lyric | Possible addition | Music, after 1.0 |
+| POST | `/Audio/{itemId}/Lyrics` | Lyric | Possible addition | Music, after 1.0 |
+| GET | `/Audio/{itemId}/RemoteSearch/Lyrics` | Lyric | Possible addition | Music, after 1.0 |
+| POST | `/Audio/{itemId}/RemoteSearch/Lyrics/{lyricId}` | Lyric | Possible addition | Music, after 1.0 |
+| GET | `/Audio/{itemId}/stream` | Audio | Possible addition | Music, after 1.0 |
+| HEAD | `/Audio/{itemId}/stream` | Audio | Possible addition | Music, after 1.0 |
+| GET | `/Audio/{itemId}/stream.{container}` | Audio | Possible addition | Music, after 1.0 |
+| HEAD | `/Audio/{itemId}/stream.{container}` | Audio | Possible addition | Music, after 1.0 |
+| GET | `/Audio/{itemId}/universal` | Audio | Not needed |  |
+| HEAD | `/Audio/{itemId}/universal` | Audio | Not needed |  |
+| GET | `/Items/{itemId}/InstantMix` | InstantMix | Possible addition | Music, after 1.0 |
+| GET | `/Playlists/{itemId}/InstantMix` | InstantMix | Possible addition | Music, after 1.0 |
+| GET | `/Providers/Lyrics/{lyricId}` | Lyric | Not needed |  |
+| GET | `/Songs/{itemId}/InstantMix` | InstantMix | Possible addition | Music, after 1.0 |
 
 ## Server administration
 
@@ -375,86 +458,3 @@ Out of scope: Kinefin opens the server's web interface for administration.
 | DELETE | `/Users/{userId}` | User | Out of scope | Users |
 | GET | `/Users/{userId}` | User | Out of scope | Users |
 | POST | `/Users/{userId}/Policy` | User | Out of scope | Users |
-
-## Live TV
-
-Out of scope: Live TV is not planned.
-
-| Method | Path | Tag | Status | Note |
-| --- | --- | --- | --- | --- |
-| GET | `/LiveTv/ChannelMappingOptions` | LiveTv | Out of scope | Live TV |
-| POST | `/LiveTv/ChannelMappings` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Channels` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Channels/{channelId}` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/GuideInfo` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Info` | LiveTv | Out of scope | Live TV |
-| DELETE | `/LiveTv/ListingProviders` | LiveTv | Out of scope | Live TV |
-| POST | `/LiveTv/ListingProviders` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/ListingProviders/Default` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/ListingProviders/Lineups` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/ListingProviders/SchedulesDirect/Countries` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/LiveRecordings/{recordingId}/stream` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/LiveStreamFiles/{streamId}/stream.{container}` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Programs` | LiveTv | Out of scope | Live TV |
-| POST | `/LiveTv/Programs` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Programs/Recommended` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Programs/{programId}` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Recordings` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Recordings/Folders` | LiveTv | Out of scope | Live TV |
-| DELETE | `/LiveTv/Recordings/{recordingId}` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Recordings/{recordingId}` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/SeriesTimers` | LiveTv | Out of scope | Live TV |
-| POST | `/LiveTv/SeriesTimers` | LiveTv | Out of scope | Live TV |
-| DELETE | `/LiveTv/SeriesTimers/{timerId}` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/SeriesTimers/{timerId}` | LiveTv | Out of scope | Live TV |
-| POST | `/LiveTv/SeriesTimers/{timerId}` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Timers` | LiveTv | Out of scope | Live TV |
-| POST | `/LiveTv/Timers` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Timers/Defaults` | LiveTv | Out of scope | Live TV |
-| DELETE | `/LiveTv/Timers/{timerId}` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Timers/{timerId}` | LiveTv | Out of scope | Live TV |
-| POST | `/LiveTv/Timers/{timerId}` | LiveTv | Out of scope | Live TV |
-| DELETE | `/LiveTv/TunerHosts` | LiveTv | Out of scope | Live TV |
-| POST | `/LiveTv/TunerHosts` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/TunerHosts/Types` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Tuners/Discover` | LiveTv | Out of scope | Live TV |
-| GET | `/LiveTv/Tuners/Discvover` | LiveTv | Out of scope | Live TV |
-| POST | `/LiveTv/Tuners/{tunerId}/Reset` | LiveTv | Out of scope | Live TV |
-| POST | `/LiveStreams/Close` | MediaInfo | Out of scope | Live TV |
-| POST | `/LiveStreams/Open` | MediaInfo | Out of scope | Live TV |
-
-## Music and books
-
-Out of scope: music and audiobooks are ideas, not planned ([TODO.md](../TODO.md)).
-
-| Method | Path | Tag | Status | Note |
-| --- | --- | --- | --- | --- |
-| GET | `/Audio/{itemId}/stream` | Audio | Out of scope | Music |
-| HEAD | `/Audio/{itemId}/stream` | Audio | Out of scope | Music |
-| GET | `/Audio/{itemId}/stream.{container}` | Audio | Out of scope | Music |
-| HEAD | `/Audio/{itemId}/stream.{container}` | Audio | Out of scope | Music |
-| GET | `/Audio/{itemId}/universal` | Audio | Out of scope | Music |
-| HEAD | `/Audio/{itemId}/universal` | Audio | Out of scope | Music |
-| GET | `/Artists/{name}/Images/{imageType}/{imageIndex}` | Image | Out of scope | Music |
-| HEAD | `/Artists/{name}/Images/{imageType}/{imageIndex}` | Image | Out of scope | Music |
-| GET | `/MusicGenres/{name}/Images/{imageType}` | Image | Out of scope | Music |
-| HEAD | `/MusicGenres/{name}/Images/{imageType}` | Image | Out of scope | Music |
-| GET | `/MusicGenres/{name}/Images/{imageType}/{imageIndex}` | Image | Out of scope | Music |
-| HEAD | `/MusicGenres/{name}/Images/{imageType}/{imageIndex}` | Image | Out of scope | Music |
-| GET | `/Albums/{itemId}/InstantMix` | InstantMix | Out of scope | Music |
-| GET | `/Artists/{itemId}/InstantMix` | InstantMix | Out of scope | Music |
-| GET | `/Items/{itemId}/InstantMix` | InstantMix | Out of scope | Music |
-| GET | `/Playlists/{itemId}/InstantMix` | InstantMix | Out of scope | Music |
-| GET | `/Songs/{itemId}/InstantMix` | InstantMix | Out of scope | Music |
-| POST | `/Items/RemoteSearch/Book` | ItemLookup | Out of scope | Books and audiobooks |
-| POST | `/Items/RemoteSearch/MusicAlbum` | ItemLookup | Out of scope | Music |
-| POST | `/Items/RemoteSearch/MusicArtist` | ItemLookup | Out of scope | Music |
-| POST | `/Items/RemoteSearch/MusicVideo` | ItemLookup | Out of scope | Music |
-| GET | `/Albums/{itemId}/Similar` | Library | Out of scope | Music |
-| GET | `/Artists/{itemId}/Similar` | Library | Out of scope | Music |
-| DELETE | `/Audio/{itemId}/Lyrics` | Lyric | Out of scope | Music |
-| GET | `/Audio/{itemId}/Lyrics` | Lyric | Out of scope | Music |
-| POST | `/Audio/{itemId}/Lyrics` | Lyric | Out of scope | Music |
-| GET | `/Audio/{itemId}/RemoteSearch/Lyrics` | Lyric | Out of scope | Music |
-| POST | `/Audio/{itemId}/RemoteSearch/Lyrics/{lyricId}` | Lyric | Out of scope | Music |
-| GET | `/Providers/Lyrics/{lyricId}` | Lyric | Out of scope | Music |

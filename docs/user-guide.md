@@ -73,7 +73,7 @@ It needs:
 - Plasma on Wayland. A native build (one that is not the Flatpak) may also start on X11, which is untested.
 - Flatpak, the only way Kinefin is packaged.
 
-Kinefin covers movies and shows. Music and audiobooks are not supported: those libraries show on Home but stay disabled with "Not supported yet", and they have no rail entries.
+Kinefin covers movies and shows. Music, audiobooks and Live TV are planned after 1.0: until then those libraries show on Home but stay disabled with "Not supported yet", and they have no rail entries.
 
 Server administration is not part of Kinefin. If you are an administrator, **Admin Dashboard** in the main menu opens the server's web interface in your browser. User management, library management, plugins and Live TV setup happen there.
 
