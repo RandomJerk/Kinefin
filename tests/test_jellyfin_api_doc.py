@@ -14,15 +14,26 @@ DOC = ROOT / "docs" / "jellyfin-api.md"
 STATUSES = ("Used", "Possible addition", "Not needed", "Same as a used route", "Out of scope")
 
 
+# The areas whose rows are all out of scope, by kind; every other area holds the rows of its OpenAPI tags that Kinefin covers or could cover
+OUT_OF_SCOPE_AREAS = ("Server administration", "Live TV", "Music and books")
+
+
+def area_rows() -> list[tuple[str, str, str, str, str]]:
+    """Area, method, path, tag and status of every operation row, from the sections after the summary."""
+    areas = DOC.read_text(encoding="utf-8").split("## Summary\n", 1)[1].split("\n## ")[1:]
+    found = []
+    for section in areas:
+        area, body = section.split("\n", 1)
+        for line in body.splitlines():
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            if len(cells) == 5 and cells[1].startswith("`/"):
+                found.append((area, cells[0], cells[1].strip("`"), cells[2], cells[3]))
+    return found
+
+
 def rows() -> list[tuple[str, str, str]]:
     """Method, path and status of every operation row."""
-    table = DOC.read_text(encoding="utf-8").split("## Operations\n", 1)[1]
-    found = []
-    for line in table.splitlines():
-        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if len(cells) == 5 and cells[1].startswith("`/"):
-            found.append((cells[0], cells[1].strip("`"), cells[3]))
-    return found
+    return [(method, path, status) for _, method, path, _, status in area_rows()]
 
 
 def client_literals() -> list[str]:
@@ -59,6 +70,17 @@ class JellyfinApiDoc(unittest.TestCase):
         for status in STATUSES:
             self.assertIn(f"| {status} | {counts[status]} |", summary, status)
         self.assertIn(f"| Total | {len(found)} |", summary)
+
+    def test_out_of_scope_rows_sit_in_their_kind_and_the_others_in_the_area_of_their_tag(self) -> None:
+        area_of_tag: dict[str, set[str]] = {}
+        for area, method, path, tag, status in area_rows():
+            with self.subTest(method=method, path=path):
+                self.assertEqual(status == "Out of scope", area in OUT_OF_SCOPE_AREAS, area)
+            if area not in OUT_OF_SCOPE_AREAS:
+                area_of_tag.setdefault(tag, set()).add(area)
+        self.assertEqual({tag: areas for tag, areas in area_of_tag.items() if len(areas) > 1}, {}, "a tag is split across areas")
+        headings = [line[3:] for line in DOC.read_text(encoding="utf-8").splitlines() if line.startswith("## ")]
+        self.assertEqual(headings[-len(OUT_OF_SCOPE_AREAS):], list(OUT_OF_SCOPE_AREAS))
 
     def test_every_route_the_client_builds_has_a_used_row(self) -> None:
         used = [p for _, p, s in rows() if s == "Used"]
