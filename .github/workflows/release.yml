@@ -164,7 +164,7 @@ jobs:
           KINEFIN_EXPECT_VERSION: ${{ needs.validate.outputs.version }}
         run: build/flatpak/test-flatpak.sh dist/Kinefin-x86_64.flatpak
 
-      # The ostree of the runner image, as in prepare-flatpak: the script only copies commits between repositories
+      # The ostree of the runner image (Ubuntu 24.04's, older than prepare-flatpak's): the script only copies commits between repositories
       - name: Export the new commits
         run: |
           sudo apt-get update
@@ -199,7 +199,8 @@ jobs:
   # Everything that parses what the build made, and everything that is generated: the unsigned repository on top of gh-pages, its summary and appstream data, the list of refs to sign. No environment, no secret (the script refuses to run with one), no write token
   prepare-flatpak:
     needs: [validate, build-flatpak]
-    runs-on: ubuntu-24.04
+    # Every job that installs flatpak from apt runs on Ubuntu 26.04, whose flatpak (1.16) meets the manifest's --require-version: Ubuntu 24.04's 1.14 refuses to install the app
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -250,7 +251,8 @@ jobs:
   # Checks everything prepare-flatpak made on a machine of its own with no environment and no secret, and archives the checked repository. The sign job takes that archive by artifact id and against the hash below. The environment approval is asked only when this job is green
   check-flatpak:
     needs: [validate, build-flatpak, prepare-flatpak]
-    runs-on: ubuntu-24.04
+    # Ubuntu 26.04 for its flatpak, as in prepare-flatpak
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -307,7 +309,8 @@ jobs:
   sign-flatpak:
     needs: [validate, ci-gate, build-flatpak, prepare-flatpak, check-flatpak]
     if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
+    # Ubuntu 26.04 for its flatpak, as in prepare-flatpak
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     environment: release-signing
     permissions:
@@ -380,7 +383,8 @@ jobs:
   # No secret, another machine: trusts nothing the signing job returned. It checks that the signed repository is the prepared one plus signatures, that a client with only the public key accepts it (a remote install, which honours --no-deploy), and writes the site archive and the signed bundle without installing it
   finish-flatpak:
     needs: [validate, build-flatpak, prepare-flatpak, sign-flatpak]
-    runs-on: ubuntu-24.04
+    # Ubuntu 26.04 for its flatpak, as in prepare-flatpak
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -449,7 +453,8 @@ jobs:
   # The only job that installs the signed bundle: flatpak deploys a bundle even with --no-deploy (exports, host triggers), so it holds no write, signing or attestation permission, no token, no secret and no environment, and it has no outputs and uploads nothing, so that what the bundle does on deploy cannot choose what attest-flatpak and publish trust. attest-flatpak and publish need it, so a bundle that fails here is never attested or published
   check-bundle:
     needs: [validate, build-flatpak, finish-flatpak]
-    runs-on: ubuntu-24.04
+    # Ubuntu 26.04 for its flatpak, as in prepare-flatpak
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read

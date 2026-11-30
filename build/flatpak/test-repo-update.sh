@@ -14,7 +14,7 @@ usage: test-repo-update.sh [<built repository>]
   6. the served .flatpakref installs with a real client (its Homepage, Icon and RuntimeRepo fields are accepted)
   7. a release candidate: the built tree as the ref of the branch beta goes through the same scripts with KINEFIN_FLATPAK_BRANCH=beta, on an empty pages directory although gh-pages exists, signs its app ref alone, and writes a bundle but no site archive; that bundle installs as //beta beside the //stable app of the client from 6, and make-current goes back to stable
   the built repository must have no object over 100 MiB, GitHub's limit for a push
-  needs flatpak, ostree, gpg, git, python3, curl and diffutils (cmp, diff), no D-Bus, no bwrap, no network and no real key; CI runs it on ubuntu-24.04
+  needs flatpak, ostree, gpg, git, python3, curl and diffutils (cmp, diff), no D-Bus, no bwrap, no network and no real key; CI runs it on ubuntu-26.04
 exit: 0 every assertion passed, 1 an assertion failed or a tool is missing, 2 bad arguments
 EOF
 }

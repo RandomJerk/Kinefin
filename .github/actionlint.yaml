@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Kinefin contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

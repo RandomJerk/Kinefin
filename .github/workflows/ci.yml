@@ -221,7 +221,7 @@ jobs:
     # As in `check`
     if: needs.changes.outputs.packaging == 'true'
     runs-on: ${{ matrix.runner }}
-    # The cold build time of the aarch64 leg is not measured yet: measure it before the release builds aarch64, since a release always builds cold (release.yml has no cache)
+    # Cold, either leg takes about 9 minutes with the smoke test and the lint; a release always builds cold (release.yml has no cache)
     timeout-minutes: 45
     strategy:
       # A failing arch must not cancel the other one, which still shows whether the failure is that arch's
@@ -357,7 +357,8 @@ jobs:
       !cancelled() && needs.changes.result == 'success'
       && needs.flatpak.result == 'success'
       && needs.changes.outputs.packaging == 'true'
-    runs-on: ubuntu-24.04
+    # Ubuntu 26.04, whose flatpak (1.16) meets the manifest's --require-version: Ubuntu 24.04's 1.14 refuses to install the app (release.yml's flatpak jobs run there too)
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
