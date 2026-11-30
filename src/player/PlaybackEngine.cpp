@@ -90,11 +90,8 @@ bool PlaybackEngine::attach(MpvAbstractItem *item, MpvController *controller)
 
 void PlaybackEngine::applyInitialOptions()
 {
+    // ytdl=no and load-scripts=no are not set here: the vendored mpvqt controller (third_party/mpvqt) sets them before mpv_initialize, so the ytdl_hook never loads
     setProperty(QStringLiteral("network-timeout"), 15);
-    // mpvqt creates and initializes the handle in one call, so this is the first point options can be set: a libmpv with Lua (Fedora's 0.41) loads its ytdl_hook by default, which would hand a failed http load to yt-dlp, and ytdl=no unloads it here (verified offline); a libmpv without Lua, like the Flatpak's, has neither the option nor the hook, and the set fails harmlessly
-    setProperty(QStringLiteral("ytdl"), false);
-    // mpv reads it only in mpv_initialize, where libmpv's config=no left no script folder to load from (verified offline): set too, so the handle reports it off
-    setProperty(QStringLiteral("load-scripts"), false);
 }
 
 void PlaybackEngine::detach(const MpvAbstractItem *item, bool stopSession)

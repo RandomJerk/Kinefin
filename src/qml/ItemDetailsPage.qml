@@ -1118,11 +1118,16 @@ Kirigami.ScrollablePage {
                                 // At the width of the view in steps, not the largest every time; the URL of the details is read too, so a reload of them follows
                                 source: page.inView && page.details.backdropUrl.toString().length > 0 ? page.details.backdropUrlFor(width * Screen.devicePixelRatio) : ""
                                 // The picture comes in slowly over the blurred one, which it hides in the end
-                                opacity: status === Image.Ready ? 1 : 0
+                                opacity: 0
                                 Behavior on opacity {
                                     NumberAnimation { duration: Kirigami.Units.veryLongDuration * 2; easing.type: Easing.InOutQuad }
                                 }
-                                onStatusChanged: if (status === Image.Ready || status === Image.Error) page.coverSettled = true
+                                // The fade is set here and not bound to the status: starting it can advance the page row's slide at once, which moves the page out of view and clears the source, so a binding on the status would be re-entered while it writes (a binding loop)
+                                onStatusChanged: {
+                                    if (status === Image.Ready || status === Image.Error)
+                                        page.coverSettled = true;
+                                    opacity = status === Image.Ready ? 1 : 0;
+                                }
                                 Accessible.ignored: true
                             }
 

@@ -31,18 +31,20 @@ qt_policy(SET QTP0004 OLD)
 set(KINEFIN_MPVQT_URL "https://download.kde.org/stable/mpvqt/mpvqt-1.2.1.tar.xz"
     CACHE STRING "URL of the pinned mpvqt 1.2.1 tarball (see the Flatpak manifest)")
 include(FetchContent)
-# The hash of the vendored renderer is part of the patch step, so an edit of third_party/mpvqt reaches an existing build tree too
+# The hashes of the vendored sources are part of the patch step, so an edit of third_party/mpvqt reaches an existing build tree too
 file(SHA256 ${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpvqt/mpvrenderer.cpp KINEFIN_MPVQT_RENDERER_CPP)
 file(SHA256 ${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpvqt/mpvrenderer.h KINEFIN_MPVQT_RENDERER_H)
+file(SHA256 ${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpvqt/mpvcontroller.cpp KINEFIN_MPVQT_CONTROLLER_CPP)
 FetchContent_Declare(mpvqt
     URL "${KINEFIN_MPVQT_URL}"
     URL_HASH SHA256=6ff5f56a0edd8248073446e5cc038f47d4b17c46b6af43cf438123d0ac911189
-    # The renderer sources of third_party/mpvqt replace the tarball's (the build image has no patch tool); copy_if_different keeps a repeated populate harmless. A new mpvqt version needs them diffed against its own renderer first
+    # The renderer and controller sources of third_party/mpvqt replace the tarball's (the build image has no patch tool); copy_if_different keeps a repeated populate harmless. A new mpvqt version needs each of them diffed against its own copy first
     PATCH_COMMAND ${CMAKE_COMMAND} -E copy_if_different
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpvqt/mpvrenderer.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpvqt/mpvrenderer.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpvqt/mpvcontroller.cpp
         <SOURCE_DIR>/src/
-    COMMAND ${CMAKE_COMMAND} -E echo "vendored mpvqt renderer ${KINEFIN_MPVQT_RENDERER_CPP} ${KINEFIN_MPVQT_RENDERER_H}"
+    COMMAND ${CMAKE_COMMAND} -E echo "vendored mpvqt sources ${KINEFIN_MPVQT_RENDERER_CPP} ${KINEFIN_MPVQT_RENDERER_H} ${KINEFIN_MPVQT_CONTROLLER_CPP}"
 )
 set(BUILD_SHARED_LIBS OFF)
 if(POLICY CMP0169)

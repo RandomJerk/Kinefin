@@ -19,6 +19,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHostAddress>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -184,9 +185,37 @@ class TestPlaybackEngine : public QObject {
         QVERIFY(engine.init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
         QCOMPARE(engine.mpvProperty(QStringLiteral("ytdl")), QVariant(false));
         QCOMPARE(engine.mpvProperty(QStringLiteral("load-scripts")), QVariant(false));
-        // mpv refuses a message to a client it no longer has: the hook is gone, not only switched off
+        // mpv refuses a message to a client it does not have: the hook never loaded, it is not only switched off
         QTRY_VERIFY(!engine.mpvCommand({QStringLiteral("script-message-to"),
                                         QStringLiteral("ytdl_hook"), QStringLiteral("probe")}));
+    }
+
+    void theHandleReadsNoMpvqtConf()
+    {
+        // Upstream mpvqt includes $XDG_CONFIG_HOME/mpvqt/mpvqt.conf right after mpv_initialize, past the mpv.conf check
+        QTemporaryDir config;
+        QVERIFY(config.isValid());
+        QVERIFY(QDir(config.path()).mkpath(QStringLiteral("mpvqt")));
+        const QString conf = settingsFile(config, QStringLiteral("mpvqt/mpvqt.conf"),
+                                          QByteArrayLiteral("volume=37\nytdl=yes\n"));
+        QVERIFY(!conf.isEmpty());
+        const QByteArray previousConfig = qgetenv("XDG_CONFIG_HOME");
+        qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
+        const auto restoreConfig = qScopeGuard([&previousConfig] {
+            if (previousConfig.isEmpty())
+                qunsetenv("XDG_CONFIG_HOME");
+            else
+                qputenv("XDG_CONFIG_HOME", previousConfig);
+        });
+        JellyfinClient client;
+        PlaybackSession session;
+        PlaybackEngine engine(client, session);
+        QVERIFY(engine.init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        QCOMPARE(engine.mpvProperty(QStringLiteral("volume")).toDouble(), 100.0);
+        QCOMPARE(engine.mpvProperty(QStringLiteral("ytdl")), QVariant(false));
+        // The same file included by hand does reach mpv, so the checks above cannot pass on a file mpv would not take
+        engine.setMpvProperty(QStringLiteral("include"), conf);
+        QTRY_COMPARE(engine.mpvProperty(QStringLiteral("volume")).toDouble(), 37.0);
     }
 
     void uninitialisedOrBusyRefusals()

@@ -16,7 +16,7 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 Kinefin contributors"
 SPDX-License-Identifier = "CC0-1.0"
 
-# The vendored mpvqt renderer sources are LGPL, not GPL (copied over the fetched mpvqt tree at configure time)
+# The vendored mpvqt renderer and controller sources are LGPL, not GPL (copied over the fetched mpvqt tree at configure time)
 [[annotations]]
 path = "third_party/mpvqt/**"
 precedence = "override"

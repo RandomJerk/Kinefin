@@ -44,7 +44,7 @@ A native build takes the same libraries from the system, except mpvqt, which CMa
 
 | Files | From | Changed | License |
 | --- | --- | --- | --- |
-| `third_party/mpvqt/mpvrenderer.{h,cpp}` | mpvqt 1.2.1 | Yes: the renderer replaces mpvqt's own at configure time | LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL |
+| `third_party/mpvqt/mpvrenderer.{h,cpp}`, `third_party/mpvqt/mpvcontroller.cpp` | mpvqt 1.2.1 | Yes: the renderer and the controller replace mpvqt's own at configure time | LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL |
 | `third_party/openscreen/*.der` | The Cast and Eureka root certificates of Chromium's [Open Screen](https://chromium.googlesource.com/openscreen/), where the certificate chain of a Google Cast device must end ([details](third_party/openscreen/README.md)) | No | BSD-3-Clause, The Chromium Authors |
 | `third_party/wayland/xx-pip-v1.xml` | KWin's picture-in-picture Wayland protocol, which the KDE runtime does not ship | No | MIT, Vlad Zahorodnii |
 
