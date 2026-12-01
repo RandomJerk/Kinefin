@@ -1090,13 +1090,18 @@ class TestPlaybackEngine : public QObject {
         auto *engine = controller.findChild<PlaybackEngine *>();
         QVERIFY(engine);
         const QString item = QStringLiteral("c7dd3b1ac7dd3b1a9d42f2ab74f8a1b9");
+        // The item's own source never comes, so no stream opens and ends: the settings are applied when the source is asked for, and only then does the viewer choose
+        server.holdPlaybackInfo = true;
         QVERIFY(controller.playItem(item, 0));
         QVERIFY(engine->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        QTRY_VERIFY(server.playbackInfoRequests > 0);
         controller.setAspectMode(QStringLiteral("zoom"));
         engine->setRate(1.5);
         QTRY_COMPARE(engine->playbackRate(), 1.5);
         // The same item again keeps both, although the settings are applied again before it opens
+        const int sourceRequests = server.playbackInfoRequests;
         QVERIFY(controller.playItem(item, 0));
+        QTRY_COMPARE(server.playbackInfoRequests, sourceRequests + 1);
         QCOMPARE(controller.aspectMode(), QStringLiteral("zoom"));
         QCOMPARE(engine->mpvProperty(QStringLiteral("panscan")).toDouble(), 1.0);
         QCOMPARE(engine->mpvProperty(QStringLiteral("speed")).toDouble(), 1.5);

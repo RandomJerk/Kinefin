@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: kinefin 0\n"
 "Report-Msgid-Bugs-To: https://github.com/the-beper/Kinefin/issues\n"
-"POT-Creation-Date: 2026-12-01 13:01+0000\n"
+"POT-Creation-Date: 2026-12-01 16:01+0000\n"
 "PO-Revision-Date: 2026-11-07 00:00+0000\n"
 "Last-Translator: the-beper\n"
 "Language-Team: English\n"
@@ -13,7 +13,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/app/ConnectionController.cpp:79
+#: src/app/ConnectionController.cpp:83
 msgid ""
 "The server's certificate is not valid: check the certificate, the address "
 "and the port, or turn on Ignore Certificate Errors in Settings"
@@ -21,54 +21,54 @@ msgstr ""
 "The server's certificate is not valid: check the certificate, the address "
 "and the port, or turn on Ignore Certificate Errors in Settings"
 
-#: src/app/ConnectionController.cpp:497
+#: src/app/ConnectionController.cpp:486
 msgid "Could not save the session. You will have to sign in again next time"
 msgstr "Could not save the session. You will have to sign in again next time"
 
-#: src/app/ConnectionController.cpp:658
+#: src/app/ConnectionController.cpp:652
 msgid ""
 "Server not reachable: check the address, the port and the network connection"
 msgstr ""
 "Server not reachable: check the address, the port and the network connection"
 
-#: src/app/ConnectionController.cpp:694
+#: src/app/ConnectionController.cpp:697
 msgid "Jellyfin server reachable"
 msgstr "Jellyfin server reachable"
 
-#: src/app/ConnectionController.cpp:696
+#: src/app/ConnectionController.cpp:699
 msgid "Jellyfin server reachable at %1"
 msgstr "Jellyfin server reachable at %1"
 
-#: src/app/ConnectionController.cpp:720 src/app/ConnectionController.cpp:733
-#: src/app/ConnectionController.cpp:836
+#: src/app/ConnectionController.cpp:723 src/app/ConnectionController.cpp:736
+#: src/app/ConnectionController.cpp:839
 msgid "Enter a valid server address"
 msgstr "Enter a valid server address"
 
-#: src/app/ConnectionController.cpp:723
+#: src/app/ConnectionController.cpp:726
 msgid "Testing connection…"
 msgstr "Testing connection…"
 
-#: src/app/ConnectionController.cpp:832
+#: src/app/ConnectionController.cpp:835
 msgid "The device identity of this profile is invalid"
 msgstr "The device identity of this profile is invalid"
 
-#: src/app/ConnectionController.cpp:873
+#: src/app/ConnectionController.cpp:876
 msgid "Could not read the saved session. Sign in again"
 msgstr "Could not read the saved session. Sign in again"
 
-#: src/app/ConnectionController.cpp:939
+#: src/app/ConnectionController.cpp:942
 msgid "Enter a username"
 msgstr "Enter a username"
 
-#: src/app/ConnectionController.cpp:951
+#: src/app/ConnectionController.cpp:954
 msgid "Quick Connect is not available"
 msgstr "Quick Connect is not available"
 
-#: src/app/ConnectionController.cpp:1291
+#: src/app/ConnectionController.cpp:1294
 msgid "Your session has expired. Sign in again"
 msgstr "Your session has expired. Sign in again"
 
-#: src/app/ConnectionController.cpp:1306
+#: src/app/ConnectionController.cpp:1309
 msgid ""
 "Could not reach a Jellyfin server. Check the address and your network "
 "connection"
@@ -76,23 +76,23 @@ msgstr ""
 "Could not reach a Jellyfin server. Check the address and your network "
 "connection"
 
-#: src/app/ConnectionController.cpp:1310
+#: src/app/ConnectionController.cpp:1313
 msgid "Wrong username or password"
 msgstr "Wrong username or password"
 
-#: src/app/ConnectionController.cpp:1311
+#: src/app/ConnectionController.cpp:1314
 msgid "Signing in failed. Try again, or check the server"
 msgstr "Signing in failed. Try again, or check the server"
 
-#: src/app/ConnectionController.cpp:1316
+#: src/app/ConnectionController.cpp:1319
 msgid "Quick Connect is not available on this server"
 msgstr "Quick Connect is not available on this server"
 
-#: src/app/ConnectionController.cpp:1317
+#: src/app/ConnectionController.cpp:1320
 msgid "Quick Connect failed or expired. Start it again"
 msgstr "Quick Connect failed or expired. Start it again"
 
-#: src/app/ConnectionController.cpp:1324
+#: src/app/ConnectionController.cpp:1327
 msgid "Could not load the libraries. Try again"
 msgstr "Could not load the libraries. Try again"
 
@@ -2442,9 +2442,20 @@ msgstr "Because you like movies with %1"
 msgid "Suggested for you"
 msgstr "Suggested for you"
 
-#: src/qml/LibraryTile.qml:19 src/qml/LibraryTile.qml:137
+#: src/qml/LibraryTile.qml:19 src/qml/LibraryTile.qml:178
 msgid "Not supported yet"
 msgstr "Not supported yet"
+
+#: src/qml/LibraryTile.qml:164 src/qml/ItemListRow.qml:253
+#: src/qml/MediaCard.qml:607
+msgid "More Actions for %1"
+msgstr "More Actions for %1"
+
+#: src/qml/LibraryTile.qml:165 src/qml/SyncPlayDialog.qml:319
+#: src/qml/ItemListRow.qml:251 src/qml/MediaCard.qml:608
+#: src/qml/PlayerPage.qml:1688
+msgid "More Actions"
+msgstr "More Actions"
 
 #: src/qml/LibraryMenu.qml:33
 msgctxt "@action:inmenu"
@@ -3599,11 +3610,6 @@ msgctxt "@action:button %1 title"
 msgid "Play %1"
 msgstr "Play %1"
 
-#: src/qml/SyncPlayDialog.qml:319 src/qml/ItemListRow.qml:251
-#: src/qml/MediaCard.qml:608 src/qml/PlayerPage.qml:1688
-msgid "More Actions"
-msgstr "More Actions"
-
 #: src/qml/SyncPlayDialog.qml:321
 msgctxt "@action:button %1 is the item"
 msgid "More Actions for %1"
@@ -4727,10 +4733,6 @@ msgstr[1] "%1 unplayed items"
 msgctxt "@action:button %1 is an item name"
 msgid "Select %1"
 msgstr "Select %1"
-
-#: src/qml/ItemListRow.qml:253 src/qml/MediaCard.qml:607
-msgid "More Actions for %1"
-msgstr "More Actions for %1"
 
 #: src/qml/MediaCard.qml:105 src/qml/MediaCard.qml:348
 msgctxt "badge on a recently added item"

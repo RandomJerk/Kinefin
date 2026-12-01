@@ -24,31 +24,31 @@
   <screenshots>
     <screenshot type="default">
       <caption>A movie library with filters and sorting</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/library.png</image>
     </screenshot>
     <screenshot>
       <caption>The details page of a movie</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/details.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/details.png</image>
     </screenshot>
     <screenshot>
       <caption>The player with its controls</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/player.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/player.png</image>
     </screenshot>
     <screenshot>
       <caption>A series with its next episode</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/series.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/series.png</image>
     </screenshot>
     <screenshot>
       <caption>Home with libraries, Continue Watching, and Next Up</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/home.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/home.png</image>
     </screenshot>
     <screenshot>
       <caption>The subtitle menu in the player</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/player-subtitles.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/player-subtitles.png</image>
     </screenshot>
     <screenshot environment="plasma:dark">
       <caption>A movie library in the dark color scheme</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/v0.10.0-rc.1/docs/images/dark/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/dark/library.png</image>
     </screenshot>
   </screenshots>
   <url type="homepage">https://github.com/the-beper/Kinefin</url>
@@ -60,6 +60,43 @@
     <color type="primary" scheme_preference="dark">#3a2463</color>
   </branding>
   <releases>
+    <release version="0.10.0-rc.2" date="2026-12-01" type="development">
+      <description>
+        <ul>
+          <li>The library tiles of Home have a menu, opened from the button in their corner, a right click, the Menu key, Shift+F10 or a press held on a touch screen, with Shuffle, Select Items, Add to Playlist… and, for administrators, Edit Metadata…, Edit Images… and Refresh Metadata…</li>
+          <li>The toolbar of Movies, Shows and collections pages has Shuffle, which plays up to 100 random videos of the library, and the overflow menu has the same library actions, with the administrator ones under Edit</li>
+          <li>Add to Playlist… on a library adds its videos, up to 1000 at a time, and skips the ones the playlist already holds</li>
+          <li>Select Items puts a library list into a Select mode: with check boxes and a bar at the foot of the page you mark many items as watched, unwatched or favorite, add them to a playlist or a collection, or refresh their metadata</li>
+          <li>Group Versions… in the selection bar joins 2 to 8 movies, episodes or videos into one item with several versions, and Split Versions… on its page separates them again (administrators)</li>
+          <li>Refresh Metadata… opens a dialog with the choices of jellyfin-web: Scan for new and updated files, Search for missing metadata or Replace all metadata, with Replace existing images and Replace existing trickplay images (administrators)</li>
+          <li>Edit Metadata… works on a library and changes its overview</li>
+          <li>Edit Metadata… lets you pick the official rating from the ratings the server knows</li>
+          <li>Identify… also works on collections and on people, and can search by a provider ID such as an IMDb ID</li>
+          <li>Edit Images uploads work again with Jellyfin 12.4</li>
+          <li>Details pages show a Collections row with the collections an item belongs to</li>
+          <li>Remove from Collection… in the card menu of a collection's page takes an item out of the collection, for users the server lets manage collections; Add to Collection… is hidden for the others</li>
+          <li>Share… on a playlist you own opens it to every user or shares it with chosen users, who can view it or also edit it; on a playlist someone else owns, the page offers only what the owner allows</li>
+          <li>Adding to a playlist reads the whole playlist, so duplicates are skipped in playlists of any length</li>
+          <li>A movie kept in several files plays them one after another as one item, and the player's second line reads Part 1 of 2</li>
+          <li>The new Cinema Mode setting, on by default, plays the intros the server offers before a video you start from the beginning; the server needs an intros plugin for this</li>
+          <li>Play Trailer plays the trailer files the server keeps with the item, and opens the online trailer in the browser only when there are none</li>
+          <li>With Quality on Automatic, Kinefin measures the connection before a video from a server outside your network starts and asks for at most 70 percent of the rate, shown as Automatic (n Mbps); Lower Quality on Slow Connections turns this and the automatic lowering off</li>
+          <li>Styled ASS and SSA subtitles on a transcode keep the fonts stored in the video file</li>
+          <li>The new Theme Songs setting, off by default, plays the theme songs of an item while its details page is open, and Stop Theme Song in the overflow menu stops them</li>
+          <li>The new Theme Videos setting, off by default, plays the theme videos with sound in place of the backdrop of a details page, and Stop Theme Video stops them</li>
+          <li>The Remote Sessions dialog gets a menu for each session with Previous, Next, Rewind, Fast Forward, Mute, volume, the Audio and Subtitles tracks and Toggle Full Screen, and a position bar that seeks</li>
+          <li>Send Message… in that menu sends a text message to another session, and a message sent to Kinefin shows as a notification</li>
+          <li>Also Watching in that menu adds a user to a session so that they get its progress and watched marks; administrators can also add users to Kinefin's own session</li>
+          <li>Settings has a Quick Connect entry that signs in another device from the code that device shows</li>
+          <li>Settings has a Profile entry to change your picture and your password, for administrators and for users the server lets change their profile</li>
+          <li>Forgot Password… on the sign-in page resets a password with a PIN the server saves in a file on its own computer, and only when your device is on the same network as the server</li>
+          <li>Use Quick Connect shows on the sign-in page only when the server has Quick Connect on</li>
+          <li>Shuffle no longer picks the missing episodes of a series</li>
+          <li>The player no longer reads an mpvqt.conf file in your config folder</li>
+          <li>The deb, rpm and Arch packages are no longer built: the Flatpak is the only package</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.10.0-rc.1" date="2026-11-30" type="development">
       <description>
         <p>Kinefin now needs Flatpak 1.16 or later.</p>
