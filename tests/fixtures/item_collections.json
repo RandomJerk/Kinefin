@@ -1,0 +1,37 @@
+{
+  "Items": [
+    {
+      "Name": "Semaphore Collection",
+      "Id": "bb11cc22dd33ee44ff5566778899aabb",
+      "Type": "BoxSet",
+      "IsFolder": true,
+      "ChildCount": 3,
+      "ImageTags": {
+        "Primary": "semaphore-collection-primary"
+      },
+      "BackdropImageTags": [
+        "semaphore-collection-backdrop"
+      ],
+      "UserData": {
+        "Key": "semaphorecollection",
+        "Played": false
+      }
+    },
+    {
+      "Name": "Harbour Lights",
+      "Id": "cc22dd33ee44ff5566778899aabbcc11",
+      "Type": "BoxSet",
+      "IsFolder": true,
+      "ChildCount": 2,
+      "ImageTags": {
+        "Primary": "harbour-lights-primary"
+      },
+      "UserData": {
+        "Key": "harbourlights",
+        "Played": false
+      }
+    }
+  ],
+  "StartIndex": 0,
+  "TotalRecordCount": 2
+}

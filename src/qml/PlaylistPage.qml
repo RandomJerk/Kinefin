@@ -23,16 +23,21 @@ Kirigami.ScrollablePage {
 
     readonly property PlaylistEntriesModel entries: connection.playlistEntries
     readonly property PlayQueue queue: connection.queue
+    // What the user may do with this playlist, once the server said it: until then the page behaves as for its owner, and the server refuses what it must
+    readonly property PlaylistSharingModel sharing: connection.playlistSharing
+    readonly property bool sharingKnown: sharing.playlistId.length > 0 && isThisPlaylist(sharing.playlistId)
+    readonly property bool owner: sharingKnown && sharing.owner
+    readonly property bool readOnly: sharingKnown && sharing.readOnly
     readonly property bool loading: entries.status === PlaylistEntriesModel.Loading
     readonly property bool failed: entries.status === PlaylistEntriesModel.Failed
     // A queue that could not be read back stays untouched until it is (the queue offers Retry); the queue reads the playlist from the server, so not while edits are on their way
     readonly property bool canPlay: entries.count > 0 && !entries.writing && !queue.busy && !queue.restoreFailed && !!page.Window.window?.player && !shell.playlistWaiting && !shell.remotePlayWaiting
-    // One write of a playlist at a time: a rename or a delete waits for the edits of the rows, and the other way round
-    readonly property bool canChangePlaylist: !entries.writing && !connection.playlists.writing
-    // The rows stay as they are while a rename or delete is on its way, and while the queue reads the playlist (an edit then would give it half of each order)
-    readonly property bool canEditRows: !connection.playlists.writing && !shell.playlistWaiting
-    // One box at a time, the first that applies: a failed read (the rows are stale), a refused change, the cap
-    readonly property string notice: failed && entries.count > 0 ? "failed" : entries.editError !== PlaylistEntriesModel.NoEditError ? "editFailed" : entries.capped ? "capped" : ""
+    // One write of a playlist at a time: a rename, a delete or a sharing change waits for the edits of the rows, and the other way round
+    readonly property bool canChangePlaylist: !entries.writing && !connection.playlists.writing && !sharing.writing
+    // The rows stay as they are while a rename, delete or sharing change is on its way, and while the queue reads the playlist (an edit then would give it half of each order)
+    readonly property bool canEditRows: !readOnly && !connection.playlists.writing && !sharing.writing && !shell.playlistWaiting
+    // One box at a time, the first that applies: a failed read (the rows are stale), a refused change, the cap, a playlist the user may only view
+    readonly property string notice: failed && entries.count > 0 ? "failed" : entries.editError !== PlaylistEntriesModel.NoEditError ? "editFailed" : entries.capped ? "capped" : readOnly ? "readOnly" : ""
 
     // Read again with the list of playlists
     readonly property string knownName: name || (connection.playlists.status, connection.playlists.nameOf(playlistId))
@@ -47,6 +52,7 @@ Kirigami.ScrollablePage {
     Component.onCompleted: {
         shell.playlistPages++;
         entries.load(playlistId);
+        sharing.load(playlistId);
     }
     Component.onDestruction: shell?.playlistPageGone?.()
     // Read again when the page comes back to the front, not as it is first shown (Component.onCompleted reads then); at once when the shared model holds another playlist
@@ -54,6 +60,9 @@ Kirigami.ScrollablePage {
     onIsCurrentPageChanged: {
         if (isCurrentPage && shownOnce && (entries.playlistId !== playlistId || !loading))
             entries.load(playlistId);
+        // The rights are read once per visit: again only when another playlist page asked in between
+        if (isCurrentPage && shownOnce && !sharingKnown)
+            sharing.load(playlistId);
         shownOnce = shownOnce || isCurrentPage;
     }
 
@@ -134,18 +143,37 @@ Kirigami.ScrollablePage {
             displayHint: Kirigami.DisplayHint.AlwaysHide
             // Only while the page is in front: a page left under another keeps its actions
             shortcut: "F2"
-            enabled: page.canChangePlaylist && page.isCurrentPage && !removeDialog.visible
+            visible: !page.readOnly
+            enabled: page.canChangePlaylist && !page.readOnly && page.isCurrentPage && !removeDialog.visible
             onTriggered: page.shell.renamePlaylist(page.playlistId, page.knownName)
+        },
+        Kirigami.Action {
+            objectName: "sharePlaylistAction"
+            text: i18nc("@action:intoolbar", "Share…")
+            icon.name: "document-share"
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            // The server lists the shares of a playlist to its owner only
+            visible: page.owner
+            enabled: page.canChangePlaylist
+            onTriggered: shareDialog.open()
         },
         Kirigami.Action {
             objectName: "deletePlaylistAction"
             text: i18nc("@action:intoolbar", "Delete…")
             icon.name: "edit-delete"
             displayHint: Kirigami.DisplayHint.AlwaysHide
-            enabled: page.canChangePlaylist
+            visible: !page.readOnly
+            enabled: page.canChangePlaylist && !page.readOnly
             onTriggered: page.shell.askDeletePlaylist(page.playlistId)
         }
     ]
+
+    PlaylistShareDialog {
+        id: shareDialog
+        sharing: page.sharing
+        maximumWidth: Math.min(Kirigami.Units.gridUnit * 30, page.width - Kirigami.Units.largeSpacing * 2)
+        onClosed: page.focusPrimary()
+    }
 
     // The entry is named in a plain-text label: the dialog's subtitle would read a title that starts with a tag as rich text
     Kirigami.PromptDialog {
@@ -223,6 +251,13 @@ Kirigami.ScrollablePage {
             visible: page.notice === "editFailed"
             type: Kirigami.MessageType.Warning
             text: page.entries.editError === PlaylistEntriesModel.EditForbidden ? i18n("Missing permission to change this playlist") : i18n("The change could not be saved and the playlist was read again from the server: try the change again")
+        }
+        MessageBox {
+            objectName: "playlistReadOnly"
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            visible: page.notice === "readOnly"
+            text: i18n("This playlist is shared with you for viewing: you cannot change it")
         }
         MessageBox {
             objectName: "playlistCapped"

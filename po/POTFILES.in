@@ -22,12 +22,14 @@ src/qml/ItemDetailsPage.qml
 src/qml/CastDialog.qml
 src/qml/LibraryPage.qml
 src/qml/LibraryTile.qml
+src/qml/LibraryMenu.qml
 src/qml/ResumeItemsPage.qml
 src/qml/PersonPage.qml
 src/qml/PersonSeriesEpisodesPage.qml
 src/qml/AddToCollectionDialog.qml
 src/qml/CollectionDialogs.qml
 src/qml/EditMetadataDialog.qml
+src/qml/RefreshMetadataDialog.qml
 src/qml/IdentifyDialog.qml
 src/qml/EditImagesPage.qml
 src/qml/RemoteImagesPage.qml
@@ -50,12 +52,14 @@ src/qml/UploadSubtitleDialog.qml
 src/qml/GenreRailsView.qml
 src/qml/GenreRailsPage.qml
 src/qml/LibraryContent.qml
+src/qml/SelectionBar.qml
 src/qml/ItemListRow.qml
 src/qml/ItemRowGrid.qml
 src/qml/MediaCard.qml
 src/qml/CardMenu.qml
 src/qml/CardRow.qml
 src/qml/LoginPage.qml
+src/qml/ForgotPasswordDialog.qml
 src/qml/UserPickerPage.qml
 src/qml/UserTile.qml
 src/qml/Main.qml
@@ -66,6 +70,7 @@ src/qml/MediaListRow.qml
 src/qml/PlaylistsPage.qml
 src/qml/PlaylistPage.qml
 src/qml/PlaylistDialogs.qml
+src/qml/PlaylistShareDialog.qml
 src/qml/AddToPlaylistDialog.qml
 src/qml/PageBackButton.qml
 src/qml/PlaybackInfoOverlay.qml
@@ -78,6 +83,8 @@ src/qml/DialogTitleBar.qml
 src/qml/ServersPage.qml
 src/qml/SettingRow.qml
 src/qml/SettingsPage.qml
+src/qml/ProfileSettings.qml
+src/qml/QuickConnectSettings.qml
 src/qml/UserPreferencesForm.qml
 src/qml/UserPreferencesSaveBar.qml
 src/qml/FavoritesPage.qml

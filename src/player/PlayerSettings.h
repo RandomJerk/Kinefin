@@ -52,6 +52,12 @@ class PlayerSettings final : public QObject {
     [[nodiscard]] bool tlsVerify() const;
     [[nodiscard]] QString tlsCaFile() const;
 
+    // The mpv `audio-device` for the `audio.device` setting `wanted`: "auto" when it is empty, or, with a warning, when mpv's `audio-device-list` (`devices`, when known) does not have it
+    static QString availableAudioDevice(const QString &wanted, const QVariantList &devices);
+    // Whether the `audio.device` setting `wanted` names a device and not the default one: only then is mpv's `audio-device-list` worth reading, since reading it opens and closes every audio output of mpv on the calling thread, and with libpipewire 1.6.2 and no PipeWire config the close can hang
+    static bool audioDeviceChosen(const QString &wanted);
+    // The mpv `hwdec` for the `video.hardwareDecoding` setting
+    static QString hwdecValue(const QString &setting);
     // The CA bundle paths tried by `autodetectCertBundle`, in order
     static QStringList certBundleCandidates();
     // The first of `candidates` that is a readable file, or empty

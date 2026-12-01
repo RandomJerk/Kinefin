@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "JellyfinClient.h"
 
+#include "api/DisplayName.h"
+
 #include <QDate>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QHostAddress>
@@ -13,6 +16,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSslError>
 #include <QStringConverter>
 #include <QUrlQuery>
@@ -20,6 +24,9 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
+#include <string>
+#include <utility>
 
 Q_LOGGING_CATEGORY(apiLog, "kinefin.api")
 
@@ -36,6 +43,10 @@ int unplayedCountOf(const QJsonObject &userData)
 }
 
 constexpr int MaxResponseBytes = 1'048'576;
+// A bit rate test step that is cut short (by its time limit or by the open's budget) counts what arrived only when it ran at least this long from the headers: a few bytes of the first burst over a few milliseconds say nothing of the connection
+constexpr qint64 MinCutMeasureMs = 1000;
+// A trickplay tile is a JPEG of a whole grid of thumbnails: above the response cap, so it passes its own to attach
+constexpr int MaxTrickplayTileBytes = 2 * 1024 * 1024;
 constexpr int MaxPublicRedirects = 3;
 constexpr int MaxRecommendationCategories = 20;
 constexpr int MaxRecommendationItems = 100;
@@ -130,6 +141,19 @@ bool parseArray(QNetworkReply *reply, QJsonArray *array)
             return false;
     }
     *array = document.array();
+    return true;
+}
+
+// A bare JSON boolean, which parseObject and parseArray refuse: at most 16 bytes, exactly `true` or `false` once trimmed
+bool parseBareBool(QNetworkReply *reply, bool *value)
+{
+    const QByteArray bytes = reply->read(17);
+    if (bytes.size() > 16)
+        return false;
+    const QByteArray word = bytes.trimmed();
+    if (word != "true" && word != "false")
+        return false;
+    *value = word == "true";
     return true;
 }
 
@@ -324,18 +348,18 @@ bool isValidUserImageTag(QStringView tag)
     return true;
 }
 
-// A user name from the server: bounded, one line, no control characters (remote text, shown as plain text); empty when it does not qualify
+// A user name from the server as it is sent back to it (the sign-in form, the stored session), so it keeps every character: bounded, with no control character, and one that shows as something (see displayName); empty when it does not qualify. Remote text: shown as plain text, through displayName
 QString validUserName(const QJsonValue &value)
 {
     const QString name = value.toString();
-    if (name.trimmed().isEmpty() || name.size() > MaxUserNameChars)
+    if (name.size() > MaxUserNameChars)
         return {};
     for (const QChar c : name) {
         const char16_t u = c.unicode();
         if (u < 0x20 || (u >= 0x7f && u <= 0x9f) || u == 0x2028 || u == 0x2029)
             return {};
     }
-    return name;
+    return displayName(name).isEmpty() ? QString() : name;
 }
 
 QString validUserImageTag(const QJsonValue &value)
@@ -379,6 +403,31 @@ bool userCanTranscode(const QJsonObject &user)
     return flag.isBool() && flag.toBool();
 }
 
+// `Policy.EnableCollectionManagement` of a UserDto: false when absent or not a bool
+bool userCanManageCollections(const QJsonObject &user)
+{
+    const QJsonValue flag = user.value(QStringLiteral("Policy"))
+                                .toObject()
+                                .value(QStringLiteral("EnableCollectionManagement"));
+    return flag.isBool() && flag.toBool();
+}
+
+// `Policy.EnableUserPreferenceAccess` of a UserDto: false when absent or not a bool
+bool userCanEditProfile(const QJsonObject &user)
+{
+    const QJsonValue flag = user.value(QStringLiteral("Policy"))
+                                .toObject()
+                                .value(QStringLiteral("EnableUserPreferenceAccess"));
+    return flag.isBool() && flag.toBool();
+}
+
+// `HasConfiguredPassword` of a UserDto: only a bool false says there is none, so the current password is asked for whenever it is unclear
+bool userHasPassword(const QJsonObject &user)
+{
+    const QJsonValue flag = user.value(QStringLiteral("HasConfiguredPassword"));
+    return !flag.isBool() || flag.toBool();
+}
+
 // `Policy.SyncPlayAccess` of a UserDto: one of the three values the server knows, else empty
 QString userSyncPlayAccess(const QJsonObject &user)
 {
@@ -401,6 +450,18 @@ bool splitTokenList(const QString &value, QList<QString> *tokens)
             return false;
     }
     return true;
+}
+
+// Aborts a request whose body passes `maxBytes` while it arrives: the transfer timeout counts only silence, so without this a server could stream a body without end into memory; the read buffer is held just past the cap (unless the caller already limited it further), so a stalled event loop cannot let the HTTP thread buffer more
+void capDownload(QNetworkReply *reply, qint64 maxBytes)
+{
+    if (reply->readBufferSize() == 0 || reply->readBufferSize() > maxBytes + 1)
+        reply->setReadBufferSize(maxBytes + 1);
+    QObject::connect(reply, &QNetworkReply::downloadProgress, reply,
+                     [reply, maxBytes](qint64 received, qint64) {
+                         if (received > maxBytes)
+                             reply->abort();
+                     });
 }
 
 // Qt warns about any POST without a content type, an empty one included
@@ -454,6 +515,52 @@ bool validProviderIds(const QVariantMap &ids)
             return false;
     }
     return true;
+}
+
+// Text of the MetadataEditor reply or a remote search result: trimmed, 1 to `limit` characters on one line with no control character and no refused character (see isRefusedNameCharacter), else empty
+QString metadataEditorText(const QJsonValue &value, int limit)
+{
+    const QString text = value.toString().trimmed();
+    if (text.isEmpty() || text.size() > limit)
+        return {};
+    for (const char32_t c : text.toStdU32String()) {
+        const QChar::Category category = QChar::category(c);
+        if (category == QChar::Other_Control || category == QChar::Separator_Line
+            || category == QChar::Separator_Paragraph || isRefusedNameCharacter(c))
+            return {};
+    }
+    return text;
+}
+
+// The rating names and the providers of a MetadataEditorInfo, see fetchMetadataEditor
+void parseMetadataEditor(const QJsonObject &info, QStringList *ratings, QVariantList *providers)
+{
+    for (const QJsonValue &entry : info.value(QStringLiteral("ParentalRatingOptions")).toArray()) {
+        if (ratings->size() == MaxRatingOptions)
+            break;
+        const QString name = metadataEditorText(entry.toObject().value(QStringLiteral("Name")), 64);
+        if (!name.isEmpty() && !ratings->contains(name))
+            ratings->append(name);
+    }
+    static const QStringList kinds{QStringLiteral("Movie"),  QStringLiteral("Series"),
+                                   QStringLiteral("Season"), QStringLiteral("Episode"),
+                                   QStringLiteral("BoxSet"), QStringLiteral("Person")};
+    QSet<QString> keys;
+    for (const QJsonValue &entry : info.value(QStringLiteral("ExternalIdInfos")).toArray()) {
+        if (providers->size() == MaxProviderOptions)
+            break;
+        const QJsonObject object = entry.toObject();
+        const QString key = object.value(QStringLiteral("Key")).toString();
+        const QString name = metadataEditorText(object.value(QStringLiteral("Name")), 128);
+        if (!validProviderKey(key) || name.isEmpty() || keys.contains(key))
+            continue;
+        keys.insert(key);
+        const QString type = object.value(QStringLiteral("Type")).toString();
+        providers->append(
+            QVariantMap{{QStringLiteral("key"), key},
+                        {QStringLiteral("name"), name},
+                        {QStringLiteral("type"), kinds.contains(type) ? type : QString()}});
+    }
 }
 
 constexpr qint64 MaxImageBytes = 20LL * 1024 * 1024;
@@ -695,6 +802,28 @@ QString normalizedPlaylistName(const QString &name)
         visible = visible || !QChar::isSpace(cp);
     }
     return visible ? trimmed : QString();
+}
+
+ThemeMedia parseThemeMedia(const QJsonObject &reply)
+{
+    const auto read = [](const QJsonValue &value, QStringList *ids, QString *ownerId) {
+        const QJsonObject result = value.toObject();
+        if (const QString owner = result.value(QStringLiteral("OwnerId")).toString();
+            isValidJellyfinId(owner))
+            *ownerId = owner;
+        const QJsonArray items = result.value(QStringLiteral("Items")).toArray();
+        for (const QJsonValue &item : items) {
+            if (ids->size() >= MaxThemeMediaIds)
+                break;
+            const QString id = item.toObject().value(QStringLiteral("Id")).toString();
+            if (isValidJellyfinId(id) && !ids->contains(id))
+                ids->append(id);
+        }
+    };
+    ThemeMedia media;
+    read(reply.value(QStringLiteral("ThemeSongsResult")), &media.songIds, &media.songOwnerId);
+    read(reply.value(QStringLiteral("ThemeVideosResult")), &media.videoIds, &media.videoOwnerId);
+    return media;
 }
 
 JellyfinClient::JellyfinClient(QObject *parent) : QObject(parent)
@@ -981,6 +1110,9 @@ void JellyfinClient::finishAuthentication(QNetworkReply *finished)
     m_canDownload = userCanDownload(user);
     m_canManageSubtitles = userCanManageSubtitles(user);
     m_canTranscode = userCanTranscode(user);
+    m_canManageCollections = userCanManageCollections(user);
+    m_canEditProfile = userCanEditProfile(user);
+    m_hasPassword = userHasPassword(user);
     m_syncPlayAccess = userSyncPlayAccess(user);
     m_state = State::Authenticated;
     Q_EMIT loginSucceeded(m_userId);
@@ -1069,10 +1201,12 @@ void addLibraryFilterParameters(QUrlQuery &wire, const ItemQuery &query)
     addTrue("isUnaired", query.isUnaired);
 }
 
-// Whether a listing of items can hold episodes: `includeItemTypes` names the type
-bool asksForEpisodes(const QString &includeItemTypes)
+// Whether a listing of items can hold episodes: `includeItemTypes` names the type, or the listing asks for videos of any type
+bool asksForEpisodes(const ItemQuery &query)
 {
-    return includeItemTypes.split(QLatin1Char(','), Qt::SkipEmptyParts)
+    if (query.includeItemTypes.isEmpty())
+        return query.mediaTypes.split(QLatin1Char(',')).contains(QStringLiteral("Video"));
+    return query.includeItemTypes.split(QLatin1Char(','), Qt::SkipEmptyParts)
         .contains(QStringLiteral("Episode"));
 }
 
@@ -1097,8 +1231,8 @@ QUrlQuery listingQuery(const ItemQuery &query, const QString &userId)
         if (!query.personIds.isEmpty())
             wire.addQueryItem(QStringLiteral("personIds"), query.personIds.join(QLatin1Char(',')));
         addLibraryFilterParameters(wire, query);
-        // The episodes the server only knows of (missing and unaired ones) have no media: a listing of episodes leaves them out, unless a filter asks for them. The server applies the filter before it pages, so totals and pages count real episodes only; Latest and NextUp never list them and need no filter
-        if (!query.isMissing && !query.isUnaired && asksForEpisodes(query.includeItemTypes))
+        // The episodes the server only knows of (missing and unaired ones) have no media: a listing that can hold episodes leaves them out, unless a filter asks for them. The server applies the filter before it pages, so totals and pages count real episodes only; Latest and NextUp never list them and need no filter
+        if (!query.isMissing && !query.isUnaired && asksForEpisodes(query))
             wire.addQueryItem(QStringLiteral("isMissing"), QStringLiteral("false"));
         if (!query.searchTerm.isEmpty())
             // Encoded here, once: QUrlQuery keeps a %XX of its input as it is, so a typed "%25" must already be "%2525"
@@ -1533,6 +1667,133 @@ bool JellyfinClient::fetchSpecialFeatures(const QString &itemId, int channel)
     return true;
 }
 
+bool JellyfinClient::fetchItemCollections(const QString &itemId, int limit, int channel)
+{
+    if (m_state != State::Authenticated || !isValidJellyfinId(itemId) || limit <= 0)
+        return false;
+    const QString family = QStringLiteral("ItemCollections");
+    const QString key = listingKey(family, channel);
+    const quint64 serial = supersedeListing(key);
+    QUrl url = endpoint(QStringLiteral("/Items/") + itemId + QStringLiteral("/Collections"));
+    QUrlQuery wire;
+    wire.addQueryItem(QStringLiteral("limit"), QString::number(limit));
+    wire.addQueryItem(QStringLiteral("userId"), m_userId);
+    url.setQuery(wire);
+    QNetworkReply *reply = m_network.get(requestFor(url, true));
+    m_listingReplies.insert(key, reply);
+    attach(reply, m_generation, [this, family, key, channel, serial](QNetworkReply *finished) {
+        if (listingSuperseded(key, serial))
+            return;
+        QJsonArray items;
+        int total = 0;
+        if (!listingEnvelope(finished, family, channel, &items, &total))
+            return;
+        Q_EMIT itemCollectionsReady(items, total, channel);
+    });
+    return true;
+}
+
+bool JellyfinClient::fetchAdditionalParts(const QString &itemId, int channel)
+{
+    if (m_state != State::Authenticated || !isValidJellyfinId(itemId))
+        return false;
+    const QString family = QStringLiteral("AdditionalParts");
+    const QString key = listingKey(family, channel);
+    const quint64 serial = supersedeListing(key);
+    QUrl url = endpoint(QStringLiteral("/Videos/") + itemId + QStringLiteral("/AdditionalParts"));
+    QUrlQuery wire;
+    wire.addQueryItem(QStringLiteral("userId"), m_userId);
+    url.setQuery(wire);
+    QNetworkReply *reply = m_network.get(requestFor(url, true));
+    m_listingReplies.insert(key, reply);
+    attach(reply, m_generation, [this, family, key, channel, serial](QNetworkReply *finished) {
+        if (listingSuperseded(key, serial))
+            return;
+        QJsonArray items;
+        int total = 0;
+        if (!listingEnvelope(finished, family, channel, &items, &total))
+            return;
+        Q_EMIT additionalPartsReady(items, total, channel);
+    });
+    return true;
+}
+
+bool JellyfinClient::fetchLocalTrailers(const QString &itemId, int channel)
+{
+    if (m_state != State::Authenticated || !isValidJellyfinId(itemId))
+        return false;
+    const QString family = QStringLiteral("LocalTrailers");
+    const QString key = listingKey(family, channel);
+    const quint64 serial = supersedeListing(key);
+    QUrl url = endpoint(QStringLiteral("/Items/") + itemId + QStringLiteral("/LocalTrailers"));
+    QUrlQuery wire;
+    wire.addQueryItem(QStringLiteral("userId"), m_userId);
+    url.setQuery(wire);
+    QNetworkReply *reply = m_network.get(requestFor(url, true));
+    m_listingReplies.insert(key, reply);
+    attach(reply, m_generation, [this, family, key, channel, serial](QNetworkReply *finished) {
+        if (listingSuperseded(key, serial))
+            return;
+        QJsonArray items;
+        if (!listingArray(finished, family, channel, &items))
+            return;
+        Q_EMIT localTrailersReady(items, channel);
+    });
+    return true;
+}
+
+bool JellyfinClient::fetchIntros(const QString &itemId, int channel)
+{
+    if (m_state != State::Authenticated || !isValidJellyfinId(itemId))
+        return false;
+    const QString family = QStringLiteral("Intros");
+    const QString key = listingKey(family, channel);
+    const quint64 serial = supersedeListing(key);
+    QUrl url = endpoint(QStringLiteral("/Items/") + itemId + QStringLiteral("/Intros"));
+    QUrlQuery wire;
+    wire.addQueryItem(QStringLiteral("userId"), m_userId);
+    url.setQuery(wire);
+    QNetworkReply *reply = m_network.get(requestFor(url, true));
+    m_listingReplies.insert(key, reply);
+    attach(reply, m_generation, [this, family, key, channel, serial](QNetworkReply *finished) {
+        if (listingSuperseded(key, serial))
+            return;
+        QJsonArray items;
+        int total = 0;
+        if (!listingEnvelope(finished, family, channel, &items, &total))
+            return;
+        Q_EMIT introsReady(items, total, channel);
+    });
+    return true;
+}
+
+bool JellyfinClient::fetchThemeMedia(const QString &itemId, int channel)
+{
+    if (m_state != State::Authenticated || !isValidJellyfinId(itemId))
+        return false;
+    const QString family = QStringLiteral("ThemeMedia");
+    const QString key = listingKey(family, channel);
+    const quint64 serial = supersedeListing(key);
+    QUrl url = endpoint(QStringLiteral("/Items/") + itemId + QStringLiteral("/ThemeMedia"));
+    QUrlQuery wire;
+    wire.addQueryItem(QStringLiteral("userId"), m_userId);
+    wire.addQueryItem(QStringLiteral("inheritFromParent"), QStringLiteral("true"));
+    wire.addQueryItem(QStringLiteral("sortBy"), QStringLiteral("Random"));
+    url.setQuery(wire);
+    QNetworkReply *reply = m_network.get(requestFor(url, true));
+    m_listingReplies.insert(key, reply);
+    attach(reply, m_generation,
+           [this, family, key, itemId, channel, serial](QNetworkReply *finished) {
+               if (listingSuperseded(key, serial))
+                   return;
+               QJsonObject result;
+               if (!listingObject(finished, family, channel, &result))
+                   return;
+               Q_EMIT themeMediaReady(itemId, parseThemeMedia(result), channel);
+           });
+    return true;
+}
+
 bool JellyfinClient::fetchGenres(const QString &parentId, int startIndex, int limit,
                                  const QString &includeItemTypes, int channel)
 {
@@ -1871,6 +2132,169 @@ bool JellyfinClient::fetchPlaylistEntries(const QString &playlistId, int startIn
     return true;
 }
 
+bool JellyfinClient::fetchPlaylist(const QString &playlistId, int channel)
+{
+    if (m_state != State::Authenticated || !isValidJellyfinId(playlistId))
+        return false;
+    const QString family = QStringLiteral("Playlist");
+    const QString key = listingKey(family, channel);
+    const quint64 serial = supersedeListing(key);
+    const QUrl url = endpoint(QStringLiteral("/Playlists/") + playlistId);
+    QNetworkReply *reply = m_network.get(requestFor(url, true));
+    m_listingReplies.insert(key, reply);
+    attach(reply, m_generation,
+           [this, family, key, playlistId, channel, serial](QNetworkReply *finished) {
+               if (listingSuperseded(key, serial))
+                   return;
+               QJsonObject playlist;
+               if (!listingObject(finished, family, channel, &playlist))
+                   return;
+               const QJsonValue openAccess = playlist.value(QStringLiteral("OpenAccess"));
+               const QJsonValue shares = playlist.value(QStringLiteral("Shares"));
+               const QJsonValue entries = playlist.value(QStringLiteral("ItemIds"));
+               if (!openAccess.isBool() || !shares.isArray() || !entries.isArray()) {
+                   const int status =
+                       finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                   Q_EMIT listingFailed(family, status, QStringLiteral("Invalid listing response"),
+                                        channel);
+                   return;
+               }
+               QVariantList shareList;
+               for (const QJsonValue &value : shares.toArray()) {
+                   if (shareList.size() >= MaxPlaylistShares)
+                       break;
+                   const QJsonObject share = value.toObject();
+                   const QString userId = share.value(QStringLiteral("UserId")).toString();
+                   const QJsonValue canEdit = share.value(QStringLiteral("CanEdit"));
+                   if (isValidJellyfinId(userId) && canEdit.isBool())
+                       shareList.append(QVariantMap{{QStringLiteral("userId"), userId},
+                                                    {QStringLiteral("canEdit"), canEdit.toBool()}});
+               }
+               QStringList itemIds;
+               for (const QJsonValue &value : entries.toArray()) {
+                   const QString id = value.toString();
+                   if (isValidJellyfinId(id))
+                       itemIds.append(id);
+               }
+               Q_EMIT playlistReady(playlistId, openAccess.toBool(), shareList, itemIds, channel);
+           });
+    return true;
+}
+
+bool JellyfinClient::fetchPlaylistUsers(const QString &playlistId, int channel)
+{
+    if (m_state != State::Authenticated || !isValidJellyfinId(playlistId))
+        return false;
+    const QString family = QStringLiteral("PlaylistUsers");
+    const QString key = listingKey(family, channel);
+    const quint64 serial = supersedeListing(key);
+    const QUrl url =
+        endpoint(QStringLiteral("/Playlists/") + playlistId + QStringLiteral("/Users"));
+    QNetworkReply *reply = m_network.get(requestFor(url, true));
+    m_listingReplies.insert(key, reply);
+    attach(reply, m_generation,
+           [this, family, key, playlistId, channel, serial](QNetworkReply *finished) {
+               if (listingSuperseded(key, serial) || sharingReadRefused(finished, family, channel))
+                   return;
+               QJsonArray entries;
+               if (!listingArray(finished, family, channel, &entries))
+                   return;
+               QVariantList shares;
+               for (const QJsonValue &value : std::as_const(entries)) {
+                   if (shares.size() >= MaxPlaylistShares)
+                       break;
+                   const QJsonObject share = value.toObject();
+                   const QString userId = share.value(QStringLiteral("UserId")).toString();
+                   const QJsonValue canEdit = share.value(QStringLiteral("CanEdit"));
+                   if (isValidJellyfinId(userId) && canEdit.isBool())
+                       shares.append(QVariantMap{{QStringLiteral("userId"), userId},
+                                                 {QStringLiteral("canEdit"), canEdit.toBool()}});
+               }
+               Q_EMIT playlistUsersReady(playlistId, shares, channel);
+           });
+    return true;
+}
+
+bool JellyfinClient::fetchPlaylistUser(const QString &playlistId, const QString &userId,
+                                       int channel)
+{
+    if (m_state != State::Authenticated || !isValidJellyfinId(playlistId)
+        || !isValidJellyfinId(userId))
+        return false;
+    const QString family = QStringLiteral("PlaylistUser");
+    const QString key = listingKey(family, channel);
+    const quint64 serial = supersedeListing(key);
+    const QUrl url =
+        endpoint(QStringLiteral("/Playlists/") + playlistId + QStringLiteral("/Users/") + userId);
+    QNetworkReply *reply = m_network.get(requestFor(url, true));
+    m_listingReplies.insert(key, reply);
+    attach(reply, m_generation,
+           [this, family, key, playlistId, userId, channel, serial](QNetworkReply *finished) {
+               if (listingSuperseded(key, serial) || sharingReadRefused(finished, family, channel))
+                   return;
+               QJsonObject share;
+               if (!listingObject(finished, family, channel, &share))
+                   return;
+               const QJsonValue canEdit = share.value(QStringLiteral("CanEdit"));
+               if (!canEdit.isBool()) {
+                   const int status =
+                       finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                   Q_EMIT listingFailed(family, status, QStringLiteral("Invalid listing response"),
+                                        channel);
+                   return;
+               }
+               Q_EMIT playlistUserReady(playlistId, userId, canEdit.toBool(), channel);
+           });
+    return true;
+}
+
+bool JellyfinClient::sharingReadRefused(QNetworkReply *finished, const QString &family, int channel)
+{
+    const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (status != 401)
+        return false;
+    // What 12.4 answers a user who may not read the shares or the user list is not observed: a 401 ends the session only when /Users/Me refuses the token too
+    verifySession();
+    Q_EMIT listingFailed(family, status, QStringLiteral("Listing request refused"), channel);
+    return true;
+}
+
+bool JellyfinClient::fetchUsers(int channel)
+{
+    if (m_state != State::Authenticated)
+        return false;
+    const QString family = QStringLiteral("Users");
+    const QString key = listingKey(family, channel);
+    const quint64 serial = supersedeListing(key);
+    QUrl url = endpoint(QStringLiteral("/Users"));
+    QUrlQuery wire;
+    wire.addQueryItem(QStringLiteral("isDisabled"), QStringLiteral("false"));
+    url.setQuery(wire);
+    QNetworkReply *reply = m_network.get(requestFor(url, true));
+    m_listingReplies.insert(key, reply);
+    attach(reply, m_generation, [this, family, key, channel, serial](QNetworkReply *finished) {
+        if (listingSuperseded(key, serial) || sharingReadRefused(finished, family, channel))
+            return;
+        // Every entry carries the user's policy and configuration: only the id and the name are kept
+        QJsonArray entries;
+        if (!listingArray(finished, family, channel, &entries))
+            return;
+        QVariantList users;
+        for (const QJsonValue &value : std::as_const(entries)) {
+            if (users.size() >= MaxServerUsers)
+                break;
+            const QJsonObject user = value.toObject();
+            const QString id = user.value(QStringLiteral("Id")).toString();
+            const QString name = displayName(validUserName(user.value(QStringLiteral("Name"))));
+            if (isValidJellyfinId(id) && !name.isEmpty())
+                users.append(
+                    QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("name"), name}});
+        }
+        Q_EMIT usersReady(users, channel);
+    });
+    return true;
+}
+
 bool JellyfinClient::createPlaylist(const QString &name, const QStringList &itemIds)
 {
     const QString trimmed = normalizedPlaylistName(name);
@@ -1929,6 +2353,37 @@ bool JellyfinClient::renamePlaylist(const QString &playlistId, const QString &na
         return false;
     const QJsonObject body{{QStringLiteral("Name"), trimmed}};
     return sendPlaylistWrite(PlaylistOp::Rename, playlistId, QByteArrayLiteral("POST"),
+                             endpoint(QStringLiteral("/Playlists/") + playlistId),
+                             QJsonDocument(body).toJson(QJsonDocument::Compact));
+}
+
+bool JellyfinClient::sharePlaylist(const QString &playlistId, const QString &userId, bool canEdit)
+{
+    if (!isAuthenticated() || !isValidJellyfinId(playlistId) || !isValidJellyfinId(userId))
+        return false;
+    const QJsonObject body{{QStringLiteral("CanEdit"), canEdit}};
+    return sendPlaylistWrite(
+        PlaylistOp::Share, playlistId, QByteArrayLiteral("POST"),
+        endpoint(QStringLiteral("/Playlists/") + playlistId + QStringLiteral("/Users/") + userId),
+        QJsonDocument(body).toJson(QJsonDocument::Compact));
+}
+
+bool JellyfinClient::unsharePlaylist(const QString &playlistId, const QString &userId)
+{
+    if (!isAuthenticated() || !isValidJellyfinId(playlistId) || !isValidJellyfinId(userId))
+        return false;
+    return sendPlaylistWrite(
+        PlaylistOp::Unshare, playlistId, QByteArrayLiteral("DELETE"),
+        endpoint(QStringLiteral("/Playlists/") + playlistId + QStringLiteral("/Users/") + userId));
+}
+
+bool JellyfinClient::setPlaylistPublic(const QString &playlistId, bool isPublic)
+{
+    if (!isAuthenticated() || !isValidJellyfinId(playlistId))
+        return false;
+    // Only `IsPublic`: the route leaves the name, the entries and the shares alone when they are absent (inferred from the server's source; `playlistEdits` in tests/test_jellyfin_live.cpp checks the name and the entries)
+    const QJsonObject body{{QStringLiteral("IsPublic"), isPublic}};
+    return sendPlaylistWrite(PlaylistOp::SetPublic, playlistId, QByteArrayLiteral("POST"),
                              endpoint(QStringLiteral("/Playlists/") + playlistId),
                              QJsonDocument(body).toJson(QJsonDocument::Compact));
 }
@@ -2019,14 +2474,23 @@ void JellyfinClient::dispatchPlaylistWrite(PlaylistOp op, const QString &playlis
     });
 }
 
-bool JellyfinClient::sendSessionPlaystate(const QString &sessionId, const QString &command)
+bool JellyfinClient::sendSessionPlaystate(const QString &sessionId, const QString &command,
+                                          qint64 seekPositionTicks)
 {
+    static const QStringList commands{
+        QStringLiteral("Pause"),         QStringLiteral("Unpause"),   QStringLiteral("Stop"),
+        QStringLiteral("PreviousTrack"), QStringLiteral("NextTrack"), QStringLiteral("Rewind"),
+        QStringLiteral("FastForward"),   QStringLiteral("Seek")};
+    const bool seek = command == QLatin1String("Seek");
     if (m_state != State::Authenticated || !isValidJellyfinId(sessionId)
-        || (command != QLatin1String("Pause") && command != QLatin1String("Unpause")
-            && command != QLatin1String("Stop")))
+        || !commands.contains(command)
+        || (seek ? seekPositionTicks < 0 || seekPositionTicks > MaxSessionSeekTicks
+                 : seekPositionTicks != -1))
         return false;
-    const QUrl url =
+    QUrl url =
         endpoint(QStringLiteral("/Sessions/") + sessionId + QStringLiteral("/Playing/") + command);
+    if (seek)
+        url.setQuery(QStringLiteral("seekPositionTicks=") + QString::number(seekPositionTicks));
     QNetworkReply *reply = postEmpty(m_network, requestFor(url, true));
     attach(reply, m_generation, [this, sessionId, command](QNetworkReply *finished) {
         const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -2036,6 +2500,99 @@ bool JellyfinClient::sendSessionPlaystate(const QString &sessionId, const QStrin
             Q_EMIT sessionPlaystateSucceeded(sessionId, command);
         else
             Q_EMIT sessionPlaystateFailed(sessionId, command, status);
+    });
+    return true;
+}
+
+const QStringList &JellyfinClient::sessionCommandNames()
+{
+    static const QStringList names{QStringLiteral("Mute"),
+                                   QStringLiteral("Unmute"),
+                                   QStringLiteral("ToggleMute"),
+                                   QStringLiteral("VolumeUp"),
+                                   QStringLiteral("VolumeDown"),
+                                   QStringLiteral("SetAudioStreamIndex"),
+                                   QStringLiteral("SetSubtitleStreamIndex"),
+                                   QStringLiteral("ToggleFullscreen")};
+    return names;
+}
+
+bool JellyfinClient::sendSessionCommand(const QString &sessionId, const QString &name,
+                                        const QVariantMap &arguments)
+{
+    if (m_state != State::Authenticated || !isValidJellyfinId(sessionId)
+        || !sessionCommandNames().contains(name))
+        return false;
+    const bool audio = name == QLatin1String("SetAudioStreamIndex");
+    const bool subtitles = name == QLatin1String("SetSubtitleStreamIndex");
+    QJsonObject wireArguments;
+    if (audio || subtitles) {
+        bool ok = false;
+        const int index = arguments.value(QStringLiteral("Index")).toString().toInt(&ok);
+        if (arguments.size() != 1 || !ok || index < (subtitles ? -1 : 0) || index > 1024)
+            return false;
+        wireArguments.insert(QStringLiteral("Index"), QString::number(index));
+    } else if (!arguments.isEmpty()) {
+        return false;
+    }
+    const QUrl url =
+        endpoint(QStringLiteral("/Sessions/") + sessionId + QStringLiteral("/Command"));
+    QNetworkReply *reply = postJson(
+        m_network, requestFor(url, true),
+        QJsonObject{{QStringLiteral("Name"), name}, {QStringLiteral("Arguments"), wireArguments}});
+    attach(reply, m_generation, [this, sessionId, name](QNetworkReply *finished) {
+        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status == 401)
+            invalidateSession();
+        if ((status == 204 || status == 200) && finished->error() == QNetworkReply::NoError)
+            Q_EMIT sessionCommandSucceeded(sessionId, name);
+        else
+            Q_EMIT sessionCommandFailed(sessionId, name, status);
+    });
+    return true;
+}
+
+bool JellyfinClient::sendSessionMessage(const QString &sessionId, const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    if (m_state != State::Authenticated || !isValidJellyfinId(sessionId) || trimmed.isEmpty()
+        || trimmed.size() > MaxSessionMessageChars)
+        return false;
+    const QUrl url =
+        endpoint(QStringLiteral("/Sessions/") + sessionId + QStringLiteral("/Message"));
+    QNetworkReply *reply = postJson(m_network, requestFor(url, true),
+                                    QJsonObject{{QStringLiteral("Header"), userDisplayName()},
+                                                {QStringLiteral("Text"), trimmed}});
+    attach(reply, m_generation, [this, sessionId](QNetworkReply *finished) {
+        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status == 401)
+            invalidateSession();
+        if ((status == 204 || status == 200) && finished->error() == QNetworkReply::NoError)
+            Q_EMIT sessionMessageSent(sessionId);
+        else
+            Q_EMIT sessionMessageFailed(sessionId, status);
+    });
+    return true;
+}
+
+bool JellyfinClient::setSessionUser(const QString &sessionId, const QString &userId, bool add)
+{
+    if (m_state != State::Authenticated || !isValidJellyfinId(sessionId)
+        || !isValidJellyfinId(userId))
+        return false;
+    const QUrl url =
+        endpoint(QStringLiteral("/Sessions/") + sessionId + QStringLiteral("/User/") + userId);
+    QNetworkReply *reply =
+        add ? postEmpty(m_network, requestFor(url, true))
+            : m_network.sendCustomRequest(requestFor(url, true), QByteArrayLiteral("DELETE"));
+    attach(reply, m_generation, [this, sessionId, userId, add](QNetworkReply *finished) {
+        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status == 401)
+            invalidateSession();
+        if ((status == 204 || status == 200) && finished->error() == QNetworkReply::NoError)
+            Q_EMIT sessionUserChanged(sessionId, userId, add);
+        else
+            Q_EMIT sessionUserChangeFailed(sessionId, userId, add, status);
     });
     return true;
 }
@@ -2714,6 +3271,196 @@ bool JellyfinClient::fetchPublicUsers()
     return true;
 }
 
+bool JellyfinClient::fetchQuickConnectEnabled()
+{
+    if (m_state == State::Disconnected || m_state == State::Probing)
+        return false;
+    const QString family = QStringLiteral("QuickConnectEnabled");
+    const quint64 serial = supersedeListing(family);
+    QNetworkReply *reply =
+        m_network.get(requestFor(endpoint(QStringLiteral("/QuickConnect/Enabled")), false));
+    m_listingReplies.insert(family, reply);
+    attach(reply, m_generation, [this, family, serial](QNetworkReply *finished) {
+        if (listingSuperseded(family, serial))
+            return;
+        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        bool enabled = false;
+        const bool answered = status == 200 && finished->error() == QNetworkReply::NoError
+                              && parseBareBool(finished, &enabled);
+        Q_EMIT quickConnectEnabledReady(answered && enabled);
+    });
+    return true;
+}
+
+bool JellyfinClient::authorizeQuickConnect(const QString &code)
+{
+    QString digits = code;
+    digits.remove(QRegularExpression(QStringLiteral("\\s")));
+    static const QRegularExpression shape(QStringLiteral("\\A[0-9]{6,16}\\z"));
+    if (m_state != State::Authenticated || m_quickConnectAuthorizePending
+        || !shape.match(digits).hasMatch())
+        return false;
+    QUrl url = endpoint(QStringLiteral("/QuickConnect/Authorize"));
+    QUrlQuery wire;
+    // The code signs a device in as this user: never log this URL, redactSecrets does not mask `code`
+    wire.addQueryItem(QStringLiteral("code"), digits);
+    url.setQuery(wire);
+    m_quickConnectAuthorizePending = true;
+    QNetworkReply *reply = postEmpty(m_network, requestFor(url, true));
+    attach(reply, m_generation, [this](QNetworkReply *finished) {
+        m_quickConnectAuthorizePending = false;
+        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        // 12.4 answers 401 when Quick Connect is off: the session is ended only when it really expired
+        if (status == 401) {
+            verifySession();
+            Q_EMIT quickConnectAuthorizeFailed(status);
+            return;
+        }
+        bool authorized = false;
+        if (status == 200 && finished->error() == QNetworkReply::NoError
+            && parseBareBool(finished, &authorized) && authorized)
+            Q_EMIT quickConnectAuthorized();
+        else
+            Q_EMIT quickConnectAuthorizeFailed(status);
+    });
+    return true;
+}
+
+namespace {
+// Whether text holds a C0 or C1 control character, a line or paragraph separator, or a format character such as a bidirectional override, which would show the text reordered
+bool hasControlCharacter(QStringView text)
+{
+    return std::any_of(text.begin(), text.end(), [](QChar c) {
+        const char16_t u = c.unicode();
+        return u < 0x20 || (u >= 0x7f && u <= 0x9f) || u == 0x2028 || u == 0x2029
+               || c.category() == QChar::Other_Format;
+    });
+}
+} // namespace
+
+bool JellyfinClient::requestPasswordReset(const QString &username)
+{
+    if (m_state != State::Ready || m_deviceId.isEmpty() || m_passwordResetPending
+        || username.trimmed().isEmpty() || username.size() > MaxUserNameChars
+        || !transportAllowsAuthentication())
+        return false;
+    QNetworkRequest request = requestFor(endpoint(QStringLiteral("/Users/ForgotPassword")), false);
+    request.setRawHeader("Authorization", identityAuthorization());
+    m_passwordResetPending = true;
+    QNetworkReply *reply =
+        postJson(m_network, request, QJsonObject{{QStringLiteral("EnteredUsername"), username}});
+    attach(reply, m_generation, [this](QNetworkReply *finished) {
+        m_passwordResetPending = false;
+        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        QJsonObject result;
+        if (status != 200 || finished->error() != QNetworkReply::NoError
+            || !parseObject(finished, &result)) {
+            Q_EMIT passwordResetStartFailed(status);
+            return;
+        }
+        QString action = result.value(QStringLiteral("Action")).toString();
+        QString pinFile = result.value(QStringLiteral("PinFile")).toString();
+        // A path on the server is shown, never opened: an address in its place is no path
+        if (pinFile.size() > MaxPinFileChars || hasControlCharacter(pinFile)
+            || pinFile.startsWith(QLatin1String("http://"), Qt::CaseInsensitive)
+            || pinFile.startsWith(QLatin1String("https://"), Qt::CaseInsensitive))
+            pinFile.clear();
+        if (action != QLatin1String("InNetworkRequired")
+            && (action != QLatin1String("PinCode") || pinFile.isEmpty()))
+            action = QStringLiteral("ContactAdmin");
+        if (action != QLatin1String("PinCode")) {
+            Q_EMIT passwordResetStarted(action, QString(), QDateTime());
+            return;
+        }
+        const QDateTime expires = QDateTime::fromString(
+            result.value(QStringLiteral("PinExpirationDate")).toString(), Qt::ISODateWithMs);
+        Q_EMIT passwordResetStarted(action, pinFile, expires);
+    });
+    return true;
+}
+
+bool JellyfinClient::redeemPasswordResetPin(const QString &pin)
+{
+    const QString trimmed = pin.trimmed();
+    if (m_state != State::Ready || m_deviceId.isEmpty() || m_passwordResetPending
+        || trimmed.isEmpty() || trimmed.size() > MaxResetPinChars || hasControlCharacter(trimmed)
+        || !transportAllowsAuthentication())
+        return false;
+    QNetworkRequest request =
+        requestFor(endpoint(QStringLiteral("/Users/ForgotPassword/Pin")), false);
+    request.setRawHeader("Authorization", identityAuthorization());
+    m_passwordResetPending = true;
+    // The PIN becomes the password: never log this body, redactSecrets does not mask `Pin`
+    QNetworkReply *reply =
+        postJson(m_network, request, QJsonObject{{QStringLiteral("Pin"), trimmed}});
+    attach(reply, m_generation, [this](QNetworkReply *finished) {
+        m_passwordResetPending = false;
+        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        QJsonObject result;
+        if (status != 200 || finished->error() != QNetworkReply::NoError
+            || !parseObject(finished, &result)) {
+            Q_EMIT passwordResetPinFailed(status);
+            return;
+        }
+        const QJsonValue success = result.value(QStringLiteral("Success"));
+        if (success.isBool() && !success.toBool()) {
+            Q_EMIT passwordResetPinFailed(404);
+            return;
+        }
+        QStringList users;
+        QStringList loginNames;
+        for (const QJsonValue &name : result.value(QStringLiteral("UsersReset")).toArray()) {
+            if (users.size() >= MaxResetUsers)
+                break;
+            const QString valid = validUserName(name);
+            if (valid.isEmpty())
+                continue;
+            users.append(displayName(valid));
+            loginNames.append(valid);
+        }
+        if (!success.isBool() || users.isEmpty()) {
+            Q_EMIT passwordResetPinFailed(status);
+            return;
+        }
+        Q_EMIT passwordResetPinRedeemed(users, loginNames);
+    });
+    return true;
+}
+
+bool JellyfinClient::changePassword(const QString &current, const QString &newPassword)
+{
+    if (m_state != State::Authenticated || m_passwordChangePending
+        || !(isAdministrator() || canEditProfile()) || current.size() > MaxPasswordChars
+        || newPassword.size() > MaxPasswordChars || (isAdministrator() && newPassword.isEmpty()))
+        return false;
+    // The own id makes the server check the current password of an administrator too, which it skips without one
+    QUrl url = endpoint(QStringLiteral("/Users/Password"));
+    QUrlQuery wire;
+    wire.addQueryItem(QStringLiteral("userId"), m_userId);
+    url.setQuery(wire);
+    m_passwordChangePending = true;
+    QNetworkReply *reply = postJson(m_network, requestFor(url, true),
+                                    QJsonObject{{QStringLiteral("CurrentPw"), current},
+                                                {QStringLiteral("NewPw"), newPassword}});
+    attach(reply, m_generation,
+           [this, hasPassword = !newPassword.isEmpty()](QNetworkReply *finished) {
+               m_passwordChangePending = false;
+               const int status =
+                   finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+               // A wrong current password is a 403: a 401 is the token
+               if (status == 401)
+                   invalidateSession();
+               if (status == 204 && finished->error() == QNetworkReply::NoError) {
+                   // The server takes an empty new password as no password at all
+                   m_hasPassword = hasPassword;
+                   Q_EMIT passwordChanged();
+               } else {
+                   Q_EMIT passwordChangeFailed(status);
+               }
+           });
+    return true;
+}
+
 bool JellyfinClient::fetchUserViews()
 {
     if (m_state != State::Authenticated)
@@ -2894,11 +3641,7 @@ bool JellyfinClient::downloadExternalSubtitle(const QUrl &url, bool extracted)
         request.setTransferTimeout(5 * 60 * 1000);
     QNetworkReply *reply = m_network.get(request);
     m_subtitleReply = reply;
-    // The 1 MiB cap holds while the body arrives, and the transfer timeout counts only silence: a server trickling bytes meets the total
-    connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64) {
-        if (received > 1024 * 1024)
-            reply->abort();
-    });
+    // The transfer timeout counts only silence: a server trickling bytes meets the total
     QTimer::singleShot(extracted ? 6 * 60 * 1000 : 60 * 1000, reply, [reply] { reply->abort(); });
     attach(reply, m_generation, [this, url, serial](QNetworkReply *finished) {
         if (serial != m_subtitleSerial)
@@ -2931,6 +3674,53 @@ void JellyfinClient::cancelExternalSubtitle()
         m_subtitleReply->abort();
 }
 
+bool JellyfinClient::downloadAttachment(const QUrl &url)
+{
+    if (m_state != State::Authenticated || !allowedPlayerFile(m_base, url)
+        || !url.path().contains(QStringLiteral("/Attachments/")))
+        return false;
+    const quint64 serial = ++m_attachmentSerial;
+    if (m_attachmentReply)
+        m_attachmentReply->abort();
+    QNetworkReply *reply = m_network.get(requestFor(url, true));
+    m_attachmentReply = reply;
+    // The total time bounds a server trickling bytes
+    QTimer::singleShot(60 * 1000, reply, [reply] { reply->abort(); });
+    attach(
+        reply, m_generation,
+        [this, url, serial](QNetworkReply *finished) {
+            if (serial != m_attachmentSerial)
+                return;
+            m_attachmentReply.clear();
+            const int status =
+                finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status == 401) {
+                invalidateSession();
+                return;
+            }
+            if (status != 200 || finished->error() != QNetworkReply::NoError
+                || finished->bytesAvailable() > MaxAttachmentBytes) {
+                Q_EMIT attachmentFailed(url);
+                return;
+            }
+            const QByteArray bytes = finished->read(MaxAttachmentBytes + 1);
+            if (bytes.isEmpty() || bytes.size() > MaxAttachmentBytes) {
+                Q_EMIT attachmentFailed(url);
+                return;
+            }
+            Q_EMIT attachmentDownloaded(url, bytes);
+        },
+        MaxAttachmentBytes);
+    return true;
+}
+
+void JellyfinClient::cancelAttachment()
+{
+    ++m_attachmentSerial;
+    if (m_attachmentReply)
+        m_attachmentReply->abort();
+}
+
 bool JellyfinClient::fetchPlaybackItem(const QString &itemId)
 {
     if (m_state != State::Authenticated || !isValidJellyfinId(itemId))
@@ -2958,6 +3748,135 @@ bool JellyfinClient::fetchPlaybackItem(const QString &itemId)
     return true;
 }
 
+bool JellyfinClient::fetchEndpointInfo()
+{
+    if (m_state != State::Authenticated)
+        return false;
+    const quint64 serial = ++m_endpointSerial;
+    if (m_endpointReply)
+        m_endpointReply->abort();
+    QNetworkRequest request = requestFor(endpoint(QStringLiteral("/System/Endpoint")), true);
+    request.setTransferTimeout(m_bandwidthStepTimeoutMs);
+    QNetworkReply *reply = m_network.get(request);
+    m_endpointReply = reply;
+    attach(reply, m_generation, [this, serial](QNetworkReply *finished) {
+        if (serial != m_endpointSerial)
+            return;
+        m_endpointReply.clear();
+        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status == 401) {
+            invalidateSession();
+            return;
+        }
+        QJsonObject root;
+        if (status != 200 || finished->error() != QNetworkReply::NoError
+            || !parseObject(finished, &root)) {
+            Q_EMIT endpointInfoFailed();
+            return;
+        }
+        const QJsonValue local = root.value(QStringLiteral("IsLocal"));
+        const QJsonValue inNetwork = root.value(QStringLiteral("IsInNetwork"));
+        if (!local.isBool() || !inNetwork.isBool()) {
+            Q_EMIT endpointInfoFailed();
+            return;
+        }
+        Q_EMIT endpointInfoReady(local.toBool(), inNetwork.toBool());
+    });
+    return true;
+}
+
+bool JellyfinClient::measureDownload(int bytes)
+{
+    if (m_state != State::Authenticated || bytes < 1 || bytes > MaxBitrateTestBytes)
+        return false;
+    const quint64 serial = ++m_measureSerial;
+    if (m_measureReply)
+        m_measureReply->abort();
+    QUrl url = endpoint(QStringLiteral("/Playback/BitrateTest"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("size"), QString::number(bytes));
+    url.setQuery(query);
+    QNetworkReply *reply = m_network.get(requestFor(url, true));
+    m_measureReply = reply;
+    // The body is counted and dropped as it arrives: it is never held whole, nor parsed
+    reply->setReadBufferSize(64 * 1024);
+    // The server answers from a pooled buffer, which can be longer than the size asked but never twice it
+    const qint64 most = 2 * qint64(bytes) + 64 * 1024;
+    const auto received = std::make_shared<qint64>(0);
+    const auto clock = std::make_shared<QElapsedTimer>();
+    const auto drain = [reply, received, most] {
+        char chunk[16 * 1024];
+        qint64 read = 0;
+        while ((read = reply->read(chunk, sizeof chunk)) > 0)
+            *received += read;
+        if (*received > most)
+            reply->abort();
+    };
+    // The time counts from the headers: what the server took to answer is not the connection's
+    connect(reply, &QNetworkReply::metaDataChanged, reply, [clock] {
+        if (!clock->isValid())
+            clock->start();
+    });
+    connect(reply, &QIODevice::readyRead, reply, drain);
+    const auto timedOut = std::make_shared<bool>(false);
+    m_measureTimedOut = timedOut;
+    QTimer::singleShot(m_bandwidthStepTimeoutMs, reply, [reply, timedOut] {
+        *timedOut = true;
+        reply->abort();
+    });
+    attach(
+        reply, m_generation,
+        [this, serial, bytes, received, clock, most, drain, timedOut](QNetworkReply *finished) {
+            if (serial != m_measureSerial)
+                return;
+            m_measureReply.clear();
+            const int status =
+                finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status == 401) {
+                invalidateSession();
+                return;
+            }
+            // A connection too slow to finish in time is measured by what arrived, once it ran long enough to tell
+            if (*timedOut && status == 200 && clock->isValid() && *received > 0
+                && *received < bytes) {
+                if (clock->elapsed() >= MinCutMeasureMs)
+                    Q_EMIT downloadMeasured(*received, clock->elapsed());
+                else
+                    Q_EMIT downloadMeasureFailed();
+                return;
+            }
+            if (status == 200 && finished->error() == QNetworkReply::NoError)
+                drain();
+            if (status != 200 || finished->error() != QNetworkReply::NoError || !clock->isValid()
+                || *received < bytes || *received > most) {
+                Q_EMIT downloadMeasureFailed();
+                return;
+            }
+            Q_EMIT downloadMeasured(*received, clock->elapsed());
+        },
+        most);
+    return true;
+}
+
+bool JellyfinClient::cutBandwidthStep()
+{
+    if (!m_measureReply || !m_measureReply->isRunning() || !m_measureTimedOut)
+        return false;
+    *m_measureTimedOut = true;
+    m_measureReply->abort();
+    return true;
+}
+
+void JellyfinClient::cancelBandwidthTest()
+{
+    ++m_endpointSerial;
+    ++m_measureSerial;
+    if (m_endpointReply)
+        m_endpointReply->abort();
+    if (m_measureReply)
+        m_measureReply->abort();
+}
+
 bool JellyfinClient::fetchTrickplayTile(const QString &itemId, const QString &mediaSourceId,
                                         int width, int tileIndex)
 {
@@ -2979,27 +3898,31 @@ bool JellyfinClient::fetchTrickplayTile(const QString &itemId, const QString &me
                          QNetworkRequest::ManualRedirectPolicy);
     QNetworkReply *reply = m_network.get(request);
     m_trickplayTileReply = reply;
-    attach(reply, m_generation, [this, itemId, width, tileIndex, serial](QNetworkReply *finished) {
-        if (serial != m_trickplayTileSerial)
-            return;
-        m_trickplayTileReply.clear();
-        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (status == 401) {
-            invalidateSession();
-            return;
-        }
-        if (status != 200 || finished->error() != QNetworkReply::NoError
-            || finished->bytesAvailable() > 2 * 1024 * 1024) {
-            Q_EMIT trickplayTileFailed(itemId, width, tileIndex);
-            return;
-        }
-        const QByteArray bytes = finished->read(2 * 1024 * 1024 + 1);
-        if (bytes.size() > 4 && bytes.size() <= 2 * 1024 * 1024
-            && bytes.startsWith(QByteArray::fromHex("ffd8")))
-            Q_EMIT trickplayTileReady(itemId, width, tileIndex, bytes);
-        else
-            Q_EMIT trickplayTileFailed(itemId, width, tileIndex);
-    });
+    attach(
+        reply, m_generation,
+        [this, itemId, width, tileIndex, serial](QNetworkReply *finished) {
+            if (serial != m_trickplayTileSerial)
+                return;
+            m_trickplayTileReply.clear();
+            const int status =
+                finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status == 401) {
+                invalidateSession();
+                return;
+            }
+            if (status != 200 || finished->error() != QNetworkReply::NoError
+                || finished->bytesAvailable() > MaxTrickplayTileBytes) {
+                Q_EMIT trickplayTileFailed(itemId, width, tileIndex);
+                return;
+            }
+            const QByteArray bytes = finished->read(MaxTrickplayTileBytes + 1);
+            if (bytes.size() > 4 && bytes.size() <= MaxTrickplayTileBytes
+                && bytes.startsWith(QByteArray::fromHex("ffd8")))
+                Q_EMIT trickplayTileReady(itemId, width, tileIndex, bytes);
+            else
+                Q_EMIT trickplayTileFailed(itemId, width, tileIndex);
+        },
+        MaxTrickplayTileBytes);
     return true;
 }
 
@@ -3150,7 +4073,17 @@ QUrl JellyfinClient::streamUrl(const QString &itemId, const QString &mediaSource
     return url;
 }
 
-bool JellyfinClient::refreshItem(const QString &itemId)
+QUrl JellyfinClient::audioStreamUrl(const QString &itemId) const
+{
+    if (m_state != State::Authenticated || !isValidJellyfinId(itemId))
+        return {};
+    QUrl url = endpoint(QStringLiteral("/Audio/") + itemId + QStringLiteral("/stream"));
+    url.setQuery(QStringLiteral("static=true"));
+    return url;
+}
+
+bool JellyfinClient::refreshItem(const QString &itemId, RefreshMode mode, bool replaceImages,
+                                 bool regenerateTrickplay)
 {
     if (!isAuthenticated() || !isAdministrator() || !isValidJellyfinId(itemId))
         return false;
@@ -3160,11 +4093,16 @@ bool JellyfinClient::refreshItem(const QString &itemId)
     m_refreshItemId = key;
 
     QUrl url = endpoint(QStringLiteral("/Items/") + itemId + QStringLiteral("/Refresh"));
+    const bool full = mode != RefreshMode::Scan;
+    const auto flag = [](bool on) { return on ? QStringLiteral("true") : QStringLiteral("false"); };
     QUrlQuery query;
-    query.addQueryItem(QStringLiteral("metadataRefreshMode"), QStringLiteral("FullRefresh"));
-    query.addQueryItem(QStringLiteral("imageRefreshMode"), QStringLiteral("FullRefresh"));
-    query.addQueryItem(QStringLiteral("replaceAllMetadata"), QStringLiteral("false"));
-    query.addQueryItem(QStringLiteral("replaceAllImages"), QStringLiteral("false"));
+    query.addQueryItem(QStringLiteral("metadataRefreshMode"),
+                       full ? QStringLiteral("FullRefresh") : QStringLiteral("Default"));
+    query.addQueryItem(QStringLiteral("imageRefreshMode"),
+                       full ? QStringLiteral("FullRefresh") : QStringLiteral("Default"));
+    query.addQueryItem(QStringLiteral("replaceAllMetadata"), flag(mode == RefreshMode::ReplaceAll));
+    query.addQueryItem(QStringLiteral("replaceAllImages"), flag(full && replaceImages));
+    query.addQueryItem(QStringLiteral("regenerateTrickplay"), flag(full && regenerateTrickplay));
     url.setQuery(query);
     const QNetworkRequest request = requestFor(url, true);
     QNetworkReply *reply = postEmpty(m_network, request);
@@ -3183,7 +4121,7 @@ bool JellyfinClient::refreshItem(const QString &itemId)
 
 bool JellyfinClient::createCollection(const QString &name, const QStringList &itemIds)
 {
-    if (!isAuthenticated() || m_collectionWrites.contains(QStringLiteral("create")))
+    if (!canManageCollections() || m_collectionWrites.contains(QStringLiteral("create")))
         return false;
     const QString clean = normalizedPlaylistName(name);
     if (clean.isEmpty() || !validPlaylistIds(itemIds, true))
@@ -3218,22 +4156,30 @@ bool JellyfinClient::createCollection(const QString &name, const QStringList &it
     return true;
 }
 
-bool JellyfinClient::addToCollection(const QString &collectionId, const QString &itemId)
+namespace {
+// The write slot of a collection: adds and removes share it, so one write per collection is in flight
+QString collectionWriteKey(const QString &collectionId)
 {
-    if (!isAuthenticated() || !isValidJellyfinId(collectionId) || !isValidJellyfinId(itemId))
+    return QStringLiteral("collection:") + QString(collectionId).remove(QLatin1Char('-')).toLower();
+}
+} // namespace
+
+bool JellyfinClient::addToCollection(const QString &collectionId, const QStringList &itemIds)
+{
+    if (!canManageCollections() || !isValidJellyfinId(collectionId)
+        || !validPlaylistIds(itemIds, false))
         return false;
-    const QString key =
-        QStringLiteral("add:") + QString(collectionId).remove(QLatin1Char('-')).toLower();
+    const QString key = collectionWriteKey(collectionId);
     if (m_collectionWrites.contains(key))
         return false;
     m_collectionWrites.insert(key);
     QUrl url = endpoint(QStringLiteral("/Collections/") + collectionId + QStringLiteral("/Items"));
     QUrlQuery query;
-    query.addQueryItem(QStringLiteral("ids"), itemId);
+    query.addQueryItem(QStringLiteral("ids"), itemIds.join(QLatin1Char(',')));
     url.setQuery(query);
     const QNetworkRequest request = requestFor(url, true);
     QNetworkReply *reply = postEmpty(m_network, request);
-    attach(reply, m_generation, [this, collectionId, itemId, key](QNetworkReply *finished) {
+    attach(reply, m_generation, [this, collectionId, itemIds, key](QNetworkReply *finished) {
         m_collectionWrites.remove(key);
         const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (status == 401) {
@@ -3241,9 +4187,39 @@ bool JellyfinClient::addToCollection(const QString &collectionId, const QString 
             return;
         }
         if (status == 204 && finished->error() == QNetworkReply::NoError)
-            Q_EMIT collectionItemsAdded(collectionId, itemId);
+            Q_EMIT collectionItemsAdded(collectionId, itemIds);
         else
-            Q_EMIT collectionItemsAddFailed(collectionId, itemId, status);
+            Q_EMIT collectionItemsAddFailed(collectionId, itemIds, status);
+    });
+    return true;
+}
+
+bool JellyfinClient::removeFromCollection(const QString &collectionId, const QStringList &itemIds)
+{
+    if (!canManageCollections() || !isValidJellyfinId(collectionId)
+        || !validPlaylistIds(itemIds, false))
+        return false;
+    const QString key = collectionWriteKey(collectionId);
+    if (m_collectionWrites.contains(key))
+        return false;
+    m_collectionWrites.insert(key);
+    QUrl url = endpoint(QStringLiteral("/Collections/") + collectionId + QStringLiteral("/Items"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("ids"), itemIds.join(QLatin1Char(',')));
+    url.setQuery(query);
+    const QNetworkRequest request = requestFor(url, true);
+    QNetworkReply *reply = m_network.sendCustomRequest(request, QByteArrayLiteral("DELETE"));
+    attach(reply, m_generation, [this, collectionId, itemIds, key](QNetworkReply *finished) {
+        m_collectionWrites.remove(key);
+        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status == 401) {
+            invalidateSession();
+            return;
+        }
+        if (status == 204 && finished->error() == QNetworkReply::NoError)
+            Q_EMIT collectionItemsRemoved(collectionId, itemIds);
+        else
+            Q_EMIT collectionItemsRemoveFailed(collectionId, itemIds, status);
     });
     return true;
 }
@@ -3403,19 +4379,30 @@ bool JellyfinClient::updateItem(const QString &itemId, const QVariantMap &fields
 }
 
 bool JellyfinClient::remoteSearch(const QString &itemId, const QString &type, const QString &name,
-                                  int year)
+                                  int year, const QVariantMap &providerIds)
 {
+    const bool hasYear = type == QLatin1String("Movie") || type == QLatin1String("Series");
     if (!isAuthenticated() || !isAdministrator() || !isValidJellyfinId(itemId)
-        || (type != QLatin1String("Movie") && type != QLatin1String("Series"))
-        || name.trimmed().isEmpty() || name.size() > 512 || year < 0 || year > 9999)
+        || (!hasYear && type != QLatin1String("BoxSet") && type != QLatin1String("Person"))
+        || (name.trimmed().isEmpty() && providerIds.isEmpty()) || name.size() > 512
+        || (!providerIds.isEmpty() && !validProviderIds(providerIds)) || year < 0 || year > 9999)
         return false;
     const QString key = QString(itemId).remove(QLatin1Char('-')).toLower();
     if (m_remoteSearchPending.contains(key))
         return false;
     m_remoteSearchPending.insert(key);
-    QJsonObject info{{QStringLiteral("Name"), name.trimmed()}};
-    if (year > 0)
+    QJsonObject info;
+    if (!name.trimmed().isEmpty())
+        info.insert(QStringLiteral("Name"), name.trimmed());
+    // A collection or a person has no year to search by
+    if (hasYear && year > 0)
         info.insert(QStringLiteral("Year"), year);
+    if (!providerIds.isEmpty()) {
+        QJsonObject ids;
+        for (auto it = providerIds.cbegin(); it != providerIds.cend(); ++it)
+            ids.insert(it.key(), it.value().toString());
+        info.insert(QStringLiteral("ProviderIds"), ids);
+    }
     const QJsonObject body{{QStringLiteral("SearchInfo"), info},
                            {QStringLiteral("ItemId"), itemId},
                            {QStringLiteral("IncludeDisabledProviders"), false}};
@@ -3431,19 +4418,18 @@ bool JellyfinClient::remoteSearch(const QString &itemId, const QString &type, co
             invalidateSession();
             return;
         }
-        // A capped read: a hostile or broken server cannot make the client buffer an unbounded body
-        const QByteArray bytes = finished->read(MaxResponseBytes + 1);
+        // A capped read, only of a reply that ended cleanly (an aborted one has its device closed): a hostile or broken server cannot make the client buffer an unbounded body
+        const bool ended = finished->error() == QNetworkReply::NoError;
+        const QByteArray bytes = ended ? finished->read(MaxResponseBytes + 1) : QByteArray();
         // A server with no provider to ask can answer with no content: that is an empty search, not a failure
-        if (finished->error() == QNetworkReply::NoError
-            && (status == 204 || (status == 200 && bytes.isEmpty()))) {
+        if (ended && (status == 204 || (status == 200 && bytes.isEmpty()))) {
             Q_EMIT remoteSearchFinished(itemId, QVariantList{});
             return;
         }
         QJsonParseError error;
         const QJsonDocument document = QJsonDocument::fromJson(bytes, &error);
-        if (status != 200 || finished->error() != QNetworkReply::NoError
-            || bytes.size() > MaxResponseBytes || error.error != QJsonParseError::NoError
-            || !document.isArray()) {
+        if (status != 200 || !ended || bytes.size() > MaxResponseBytes
+            || error.error != QJsonParseError::NoError || !document.isArray()) {
             qCWarning(apiLog) << "remote search failed with status" << status << finished->error();
             Q_EMIT remoteSearchFailed(itemId, status);
             return;
@@ -3455,14 +4441,14 @@ bool JellyfinClient::remoteSearch(const QString &itemId, const QString &type, co
             if (!entry.isObject())
                 continue;
             const QJsonObject object = entry.toObject();
-            const QString name = object.value(QStringLiteral("Name")).toString().left(512);
+            const QString name = metadataEditorText(object.value(QStringLiteral("Name")), 512);
             if (name.isEmpty())
                 continue;
             const QVariantMap ids =
                 object.value(QStringLiteral("ProviderIds")).toObject().toVariantMap();
             if (!validProviderIds(ids))
                 continue;
-            int year = object.value(QStringLiteral("ProductionYear")).toInt(0);
+            int year = object.value(QStringLiteral("ProductionYear")).toInt();
             if (year < 1 || year > 9999)
                 year = 0;
             // The provider's own artwork, only when it is an https URL on a known provider domain
@@ -3471,7 +4457,7 @@ bool JellyfinClient::remoteSearch(const QString &itemId, const QString &type, co
                 {QStringLiteral("name"), name},
                 {QStringLiteral("year"), year},
                 {QStringLiteral("provider"),
-                 object.value(QStringLiteral("SearchProviderName")).toString().left(128)},
+                 metadataEditorText(object.value(QStringLiteral("SearchProviderName")), 128)},
                 {QStringLiteral("providerIds"), ids},
                 {QStringLiteral("imageUrl"), isProviderImageUrl(imageUrl) ? imageUrl : QUrl()}});
         }
@@ -3489,7 +4475,7 @@ bool JellyfinClient::applyRemoteSearch(const QString &itemId, const QVariantMap 
         return false;
     const QString name = result.value(QStringLiteral("name")).toString().trimmed();
     const QVariantMap ids = result.value(QStringLiteral("providerIds")).toMap();
-    const int year = result.value(QStringLiteral("year")).toInt(0);
+    const int year = result.value(QStringLiteral("year")).toInt();
     if (name.isEmpty() || name.size() > 512 || !validProviderIds(ids) || year < 0 || year > 9999)
         return false;
     QJsonObject providerIds;
@@ -3522,6 +4508,94 @@ bool JellyfinClient::applyRemoteSearch(const QString &itemId, const QVariantMap 
                               << finished->error();
             Q_EMIT remoteSearchApplyFailed(itemId, status);
         }
+    });
+    return true;
+}
+
+bool JellyfinClient::fetchMetadataEditor(const QString &itemId)
+{
+    if (!isAuthenticated() || !isAdministrator() || !isValidJellyfinId(itemId))
+        return false;
+    const QString key = normalizedItemId(itemId);
+    if (m_metadataEditorPending.contains(key))
+        return false;
+    m_metadataEditorPending.insert(key);
+    QNetworkReply *reply = m_network.get(requestFor(
+        endpoint(QStringLiteral("/Items/") + itemId + QStringLiteral("/MetadataEditor")), true));
+    attach(reply, m_generation, [this, itemId, key](QNetworkReply *finished) {
+        m_metadataEditorPending.remove(key);
+        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status == 401) {
+            invalidateSession();
+            return;
+        }
+        QJsonObject info;
+        if (status != 200 || finished->error() != QNetworkReply::NoError
+            || !parseObject(finished, &info)) {
+            Q_EMIT metadataEditorFailed(itemId, status);
+            return;
+        }
+        QStringList ratings;
+        QVariantList providers;
+        parseMetadataEditor(info, &ratings, &providers);
+        Q_EMIT metadataEditorReady(itemId, ratings, providers);
+    });
+    return true;
+}
+
+bool JellyfinClient::splitVersions(const QString &itemId)
+{
+    if (!isAuthenticated() || !isAdministrator() || !isValidJellyfinId(itemId)
+        || !m_versionWritePending.isEmpty())
+        return false;
+    m_versionWritePending = normalizedItemId(itemId);
+    QNetworkReply *reply = m_network.deleteResource(requestFor(
+        endpoint(QStringLiteral("/Videos/") + itemId + QStringLiteral("/AlternateSources")), true));
+    attach(reply, m_generation, [this, itemId](QNetworkReply *finished) {
+        m_versionWritePending.clear();
+        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status == 401) {
+            invalidateSession();
+            return;
+        }
+        if (status == 204 && finished->error() == QNetworkReply::NoError)
+            Q_EMIT versionsSplit(itemId);
+        else
+            Q_EMIT versionsSplitFailed(itemId, status);
+    });
+    return true;
+}
+
+bool JellyfinClient::mergeVersions(const QStringList &itemIds)
+{
+    if (!isAuthenticated() || !isAdministrator() || itemIds.size() < 2
+        || itemIds.size() > MaxMergeVersions || !m_versionWritePending.isEmpty())
+        return false;
+    QSet<QString> keys;
+    for (const QString &id : itemIds) {
+        if (!isValidJellyfinId(id))
+            return false;
+        keys.insert(normalizedItemId(id));
+    }
+    if (keys.size() != itemIds.size())
+        return false;
+    QUrl url = endpoint(QStringLiteral("/Videos/MergeVersions"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("ids"), itemIds.join(QLatin1Char(',')));
+    url.setQuery(query);
+    m_versionWritePending = normalizedItemId(itemIds.constFirst());
+    QNetworkReply *reply = postEmpty(m_network, requestFor(url, true));
+    attach(reply, m_generation, [this, itemIds](QNetworkReply *finished) {
+        m_versionWritePending.clear();
+        const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status == 401) {
+            invalidateSession();
+            return;
+        }
+        if (status == 204 && finished->error() == QNetworkReply::NoError)
+            Q_EMIT versionsMerged(itemIds);
+        else
+            Q_EMIT versionsMergeFailed(itemIds, status);
     });
     return true;
 }
@@ -3562,6 +4636,62 @@ bool JellyfinClient::uploadImage(const QString &itemId, const QString &imageType
             Q_EMIT itemImageUpdateFailed(itemId, imageType, index, status);
     });
     return true;
+}
+
+bool JellyfinClient::uploadUserImage(const QUrl &fileUrl)
+{
+    if (m_state != State::Authenticated || m_userImagePending
+        || !(isAdministrator() || canEditProfile()))
+        return false;
+    QByteArray data;
+    QString mime;
+    if (!readImageUpload(fileUrl, &data, &mime))
+        return false;
+    QNetworkRequest request = requestFor(userImageEndpoint(), true);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, mime);
+    m_userImagePending = true;
+    QNetworkReply *reply = m_network.post(request, data);
+    attach(reply, m_generation,
+           [this](QNetworkReply *finished) { finishUserImageWrite(finished); });
+    return true;
+}
+
+bool JellyfinClient::deleteUserImage()
+{
+    if (m_state != State::Authenticated || m_userImagePending
+        || !(isAdministrator() || canEditProfile()))
+        return false;
+    m_userImagePending = true;
+    QNetworkReply *reply = m_network.sendCustomRequest(requestFor(userImageEndpoint(), true),
+                                                       QByteArrayLiteral("DELETE"));
+    attach(reply, m_generation,
+           [this](QNetworkReply *finished) { finishUserImageWrite(finished); });
+    return true;
+}
+
+QUrl JellyfinClient::userImageEndpoint() const
+{
+    QUrl url = endpoint(QStringLiteral("/UserImage"));
+    QUrlQuery wire;
+    wire.addQueryItem(QStringLiteral("userId"), m_userId);
+    url.setQuery(wire);
+    return url;
+}
+
+void JellyfinClient::finishUserImageWrite(QNetworkReply *finished)
+{
+    m_userImagePending = false;
+    const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (status == 401)
+        invalidateSession();
+    if (status != 204 || finished->error() != QNetworkReply::NoError) {
+        Q_EMIT userImageChangeFailed(status);
+        return;
+    }
+    // The new tag comes with the user: a re-check already on its way may have left before the write, so it runs once more after it
+    if (!verifySession())
+        m_reverifyRequested = true;
+    Q_EMIT userImageChanged();
 }
 
 bool JellyfinClient::deleteImage(const QString &itemId, const QString &imageType, int index)
@@ -3935,6 +5065,11 @@ bool JellyfinClient::verifySession()
     QNetworkReply *reply = m_network.get(requestFor(endpoint(QStringLiteral("/Users/Me")), true));
     attach(reply, m_generation, [this](QNetworkReply *finished) {
         m_verifyInFlight = false;
+        // A picture written while this check was on its way: its tag needs one more
+        const auto again = qScopeGuard([this, rerun = std::exchange(m_reverifyRequested, false)] {
+            if (rerun)
+                verifySession();
+        });
         const int status = finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (status == 401) {
             invalidateSession();
@@ -3957,6 +5092,9 @@ bool JellyfinClient::verifySession()
         m_canDownload = userCanDownload(me);
         m_canManageSubtitles = userCanManageSubtitles(me);
         m_canTranscode = userCanTranscode(me);
+        m_canManageCollections = userCanManageCollections(me);
+        m_canEditProfile = userCanEditProfile(me);
+        m_hasPassword = userHasPassword(me);
         m_syncPlayAccess = userSyncPlayAccess(me);
         Q_EMIT userProfileRefreshed(m_userId, m_userName, m_userImageTag);
     });
@@ -4121,6 +5259,11 @@ void JellyfinClient::releaseListingChannel(int channel)
                                   QStringLiteral("NextUp"),
                                   QStringLiteral("Similar"),
                                   QStringLiteral("SpecialFeatures"),
+                                  QStringLiteral("ItemCollections"),
+                                  QStringLiteral("AdditionalParts"),
+                                  QStringLiteral("LocalTrailers"),
+                                  QStringLiteral("Intros"),
+                                  QStringLiteral("ThemeMedia"),
                                   QStringLiteral("Seasons"),
                                   QStringLiteral("Episodes"),
                                   QStringLiteral("Genres"),
@@ -4133,6 +5276,10 @@ void JellyfinClient::releaseListingChannel(int channel)
                                   QStringLiteral("Persons"),
                                   QStringLiteral("Sessions"),
                                   QStringLiteral("PlaylistEntries"),
+                                  QStringLiteral("Playlist"),
+                                  QStringLiteral("PlaylistUsers"),
+                                  QStringLiteral("PlaylistUser"),
+                                  QStringLiteral("Users"),
                                   remoteImagesFamily,
                                   remoteImageProvidersFamily,
                                   itemImagesFamily}) {
@@ -4229,8 +5376,9 @@ bool JellyfinClient::listingObject(QNetworkReply *finished, const QString &famil
 }
 
 void JellyfinClient::attach(QNetworkReply *reply, quint64 generation,
-                            const std::function<void(QNetworkReply *)> &handler)
+                            const std::function<void(QNetworkReply *)> &handler, qint64 maxBytes)
 {
+    capDownload(reply, maxBytes > 0 ? maxBytes : MaxResponseBytes);
     m_pending.insert(reply);
     connect(reply, &QNetworkReply::finished, this, [this, reply, generation, handler] {
         m_pending.remove(reply);
@@ -4253,6 +5401,8 @@ void JellyfinClient::abortPending()
     m_updatePending.clear();
     m_remoteSearchPending.clear();
     m_remoteSearchApplyPending.clear();
+    m_metadataEditorPending.clear();
+    m_versionWritePending.clear();
     m_imagePending.clear();
     m_remoteImageOffers.clear();
     m_subtitlePending.clear();
@@ -4263,6 +5413,11 @@ void JellyfinClient::abortPending()
     m_syncPlayQueue.clear();
     m_syncPlayBusy = false;
     m_verifyInFlight = false;
+    m_quickConnectAuthorizePending = false;
+    m_passwordResetPending = false;
+    m_passwordChangePending = false;
+    m_userImagePending = false;
+    m_reverifyRequested = false;
     const auto pending = m_pending;
     m_pending.clear();
     for (QNetworkReply *reply : pending)
@@ -4282,6 +5437,9 @@ void JellyfinClient::clearToken()
     m_canDownload = false;
     m_canManageSubtitles = false;
     m_canTranscode = false;
+    m_canManageCollections = false;
+    m_canEditProfile = false;
+    m_hasPassword = true;
     m_syncPlayAccess.clear();
     if (hadToken)
         Q_EMIT credentialsCleared();
@@ -4342,6 +5500,7 @@ void JellyfinClient::logout()
         request.setTransferTimeout(LogoutTimeoutMs);
         // Not attached: abortPending() in forgetSession() would cancel it before it leaves
         QNetworkReply *reply = postEmpty(m_network, request);
+        capDownload(reply, MaxResponseBytes);
         connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
     }
     forgetSession();
@@ -4392,6 +5551,10 @@ QString JellyfinClient::userName() const
 {
     return m_userName;
 }
+QString JellyfinClient::userDisplayName() const
+{
+    return displayName(m_userName);
+}
 QString JellyfinClient::userImageTag() const
 {
     return m_userImageTag;
@@ -4411,9 +5574,24 @@ bool JellyfinClient::canManageSubtitles() const
     return m_state == State::Authenticated && m_canManageSubtitles;
 }
 
+bool JellyfinClient::canManageCollections() const
+{
+    return m_state == State::Authenticated && m_canManageCollections;
+}
+
 bool JellyfinClient::canDownload() const
 {
     return m_state == State::Authenticated && m_canDownload;
+}
+
+bool JellyfinClient::canEditProfile() const
+{
+    return m_state == State::Authenticated && m_canEditProfile;
+}
+
+bool JellyfinClient::hasPassword() const
+{
+    return m_hasPassword;
 }
 
 QString JellyfinClient::syncPlayAccess() const

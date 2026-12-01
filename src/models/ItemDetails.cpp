@@ -174,6 +174,7 @@ SourceSummary parseMediaSource(const QJsonObject &source)
         summary.etag = text(source.value(QStringLiteral("Etag")), 256);
     summary.size = boundedInt64(source.value(QStringLiteral("Size")), 0, 1'000'000'000'000'000, 0);
     summary.bitrate = boundedInt64(source.value(QStringLiteral("Bitrate")), 0, 100'000'000'000, 0);
+    summary.grouping = source.value(QStringLiteral("Type")).toString() == QLatin1String("Grouping");
     const QJsonValue streams = source.value(QStringLiteral("MediaStreams"));
     if (streams.isArray()) {
         for (const QJsonValue &stream : streams.toArray()) {
@@ -247,6 +248,8 @@ ItemDetails parseItemDetails(const QJsonObject &item)
     details.canDelete = item.value(QStringLiteral("CanDelete")).toBool(false);
     details.specialFeatureCount =
         boundedInt(item.value(QStringLiteral("SpecialFeatureCount")), 0, 1'000'000, 0);
+    details.localTrailerCount =
+        boundedInt(item.value(QStringLiteral("LocalTrailerCount")), 0, 1'000'000, 0);
 
     details.seriesName = text(item.value(QStringLiteral("SeriesName")), ItemDetails::MaxName);
     details.seriesId = validId(item.value(QStringLiteral("SeriesId")));

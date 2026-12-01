@@ -154,6 +154,9 @@ Kirigami.ScrollablePage {
                             if (!event.isAutoRepeat)
                                 tile.clicked();
                             event.accepted = true;
+                        } else if (event.key === Qt.Key_Menu || (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10)) {
+                            tile.openMenu();
+                            event.accepted = true;
                         } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
                             event.accepted = Spatial.move(tile, event.key);
                         } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {

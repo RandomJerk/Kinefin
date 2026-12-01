@@ -13,6 +13,9 @@
 
 using Kinefin::ItemDetailsModel;
 
+// Group Versions on a details page joins the versions it lists
+static_assert(Kinefin::ItemDetails::MaxSources == Kinefin::MaxMergeVersions);
+
 namespace {
 const QString kMovie = QStringLiteral("f0e1d2c3b4a5968778695a4b3c2d1e0f");
 const QString kEpisode = QStringLiteral("c2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7");
@@ -881,6 +884,42 @@ class TestItemDetailsModel : public QObject {
         QCOMPARE(parsed.sources.constFirst().name, QStringLiteral("Director's Cut 4K"));
     }
 
+    // Only a version Group Versions linked (a source of Type "Grouping") can be split: the item's own file and the versions found by file name ("Default") cannot, and a Type that is no string reads as neither
+    void aGroupedVersionIsMarked()
+    {
+        const auto source = [](const QString &id, const QJsonValue &type) {
+            QJsonObject object{{QStringLiteral("Id"), id}};
+            if (!type.isUndefined())
+                object.insert(QStringLiteral("Type"), type);
+            return object;
+        };
+        const QJsonObject item{
+            {QStringLiteral("Id"), kMovie},
+            {QStringLiteral("Type"), QStringLiteral("Movie")},
+            {QStringLiteral("MediaSources"),
+             QJsonArray{source(kMovie, QStringLiteral("Default")),
+                        source(QStringLiteral("a"), QStringLiteral("Grouping")),
+                        source(QStringLiteral("b"), QJsonValue(QJsonValue::Undefined)),
+                        source(QStringLiteral("c"), 1)}}};
+        const Kinefin::ItemDetails parsed = Kinefin::parseItemDetails(item);
+        QCOMPARE(parsed.sources.size(), 4);
+        QList<bool> grouping;
+        for (const Kinefin::SourceSummary &summary : parsed.sources)
+            grouping << summary.grouping;
+        QCOMPARE(grouping, (QList<bool>{false, true, false, false}));
+        // The page reads it from the fixture's second version
+        Fixture f;
+        QVERIFY(f.ok);
+        f.server.itemsById.insert(kMovie,
+                                  fixtureItem(QStringLiteral("movie_item_grouped_versions")));
+        auto model = f.open(kMovie);
+        QTRY_COMPARE(model->status(), ItemDetailsModel::Ready);
+        const QVariantList sources = model->mediaSources();
+        QCOMPARE(sources.size(), 2);
+        QCOMPARE(sources.at(0).toMap().value(QStringLiteral("grouping")).toBool(), false);
+        QCOMPARE(sources.at(1).toMap().value(QStringLiteral("grouping")).toBool(), true);
+    }
+
     void requestCarriesExactlyIdsFieldsUserIdOnItsChannel()
     {
         Fixture f;
@@ -897,7 +936,8 @@ class TestItemDetailsModel : public QObject {
               QStringLiteral("Chapters"), QStringLiteral("MediaSources"),
               QStringLiteral("Taglines"), QStringLiteral("OriginalTitle"),
               QStringLiteral("Studios"), QStringLiteral("CanDownload"), QStringLiteral("CanDelete"),
-              QStringLiteral("RemoteTrailers"), QStringLiteral("SpecialFeatureCount")})
+              QStringLiteral("RemoteTrailers"), QStringLiteral("SpecialFeatureCount"),
+              QStringLiteral("LocalTrailerCount")})
             QVERIFY2(fields.contains(field), qPrintable(field));
         QVERIFY(!wire.hasQueryItem(QStringLiteral("parentId")));
         QVERIFY(!wire.hasQueryItem(QStringLiteral("limit")));
@@ -964,6 +1004,129 @@ class TestItemDetailsModel : public QObject {
         QTest::qWait(100);
         QCOMPARE(episodeDetails->specialFeatures()->count(), 0);
         QCOMPARE(f.server.listingRoutes.value(QStringLiteral("SpecialFeatures")).size(), 2);
+    }
+
+    void localTrailersAreListedOnlyWhenTheServerCountsAny()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        // The fixture movie counts no trailer file: nothing is asked
+        auto plain = f.open(kMovie);
+        QTRY_COMPARE(plain->status(), ItemDetailsModel::Ready);
+        QCOMPARE(plain->localTrailerCount(), 0);
+        QVERIFY(!plain->requestLocalTrailers());
+        QVERIFY(f.server.listingRoutes.value(QStringLiteral("LocalTrailers")).isEmpty());
+        plain.reset();
+
+        QJsonObject movie =
+            QJsonDocument::fromJson(fixtureItem(QStringLiteral("movie_item"))).object();
+        movie.insert(QStringLiteral("LocalTrailerCount"), 2);
+        f.server.itemsById.insert(kMovie, QJsonDocument(movie).toJson(QJsonDocument::Compact));
+        auto details = f.open(kMovie, ItemDetailsModel::FirstChannel + 2);
+        QTRY_COMPARE(details->status(), ItemDetailsModel::Ready);
+        QCOMPARE(details->localTrailerCount(), 2);
+        // Nothing is listed before it is asked for
+        QTest::qWait(100);
+        QVERIFY(f.server.listingRoutes.value(QStringLiteral("LocalTrailers")).isEmpty());
+        QSignalSpy ready(details.get(), &ItemDetailsModel::localTrailersReady);
+        QSignalSpy failed(details.get(), &ItemDetailsModel::localTrailersFailed);
+        QVERIFY(details->requestLocalTrailers());
+        QTRY_COMPARE(ready.size(), 1);
+        QCOMPARE(ready.constFirst().constFirst().toStringList(),
+                 (QStringList{QStringLiteral("b3c3d3e3f3a30313233343536373839b"),
+                              QStringLiteral("c4d4e4f4a4b40414243444546474849c")}));
+        QVERIFY(f.server.lastListingRoute.value(QStringLiteral("LocalTrailers"))
+                    .contains(QByteArray(QByteArrayLiteral("/Items/") + kMovie.toLatin1()
+                                         + QByteArrayLiteral("/LocalTrailers?"))));
+
+        // A failed listing, and a list without a usable id, are failures
+        f.server.listingStatus.insert(QStringLiteral("LocalTrailers"), 500);
+        QVERIFY(details->requestLocalTrailers());
+        QTRY_COMPARE(failed.size(), 1);
+        f.server.listingStatus.remove(QStringLiteral("LocalTrailers"));
+        f.server.listingRawBody.insert(QStringLiteral("LocalTrailers"),
+                                       QByteArrayLiteral("[{\"Id\":\"../x\"}]"));
+        QVERIFY(details->requestLocalTrailers());
+        QTRY_COMPARE(failed.size(), 2);
+        QCOMPARE(ready.size(), 1);
+    }
+
+    void collectionsAreAskedForOnlyForMoviesSeriesAndVideos()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        f.server.listingFixtures.insert(QStringLiteral("ItemCollections"),
+                                        QStringLiteral("item_collections"));
+        const auto collectionRoutes = [&f] {
+            return f.server.listingRoutes.value(QStringLiteral("ItemCollections"));
+        };
+        auto movie = f.open(kMovie);
+        QTRY_COMPARE(movie->collections()->count(), 2);
+        QCOMPARE(collectionRoutes().size(), 1);
+        const QByteArray route = collectionRoutes().constFirst();
+        QVERIFY(route.contains(QByteArray(QByteArrayLiteral("/Items/") + kMovie.toLatin1()
+                                          + QByteArrayLiteral("/Collections?"))));
+        QCOMPARE(FakeJellyfin::capturedListingQuery(route).queryItemValue(QStringLiteral("limit")),
+                 QString::number(Kinefin::ItemRowModel::MaxItems));
+        Kinefin::ItemRowModel *row = movie->collections();
+        QVERIFY(!row->landscape());
+        const QModelIndex first = row->index(0);
+        QCOMPARE(row->data(first, Kinefin::ItemRowModel::ItemIdRole).toString(),
+                 QStringLiteral("bb11cc22dd33ee44ff5566778899aabb"));
+        QCOMPARE(row->data(first, Kinefin::ItemRowModel::NameRole).toString(),
+                 QStringLiteral("Semaphore Collection"));
+        QCOMPARE(row->data(first, Kinefin::ItemRowModel::TypeRole).toString(),
+                 QStringLiteral("BoxSet"));
+        const QUrl poster = row->data(first, Kinefin::ItemRowModel::ImageUrlRole).toUrl();
+        QVERIFY(poster.isValid());
+        QVERIFY(allowed(f, poster));
+
+        // A failed listing keeps the row, an empty answer empties it, and an item that is gone takes it away
+        f.server.listingStatus.insert(QStringLiteral("ItemCollections"), 500);
+        movie->reload();
+        QTRY_COMPARE(collectionRoutes().size(), 2);
+        QTest::qWait(100);
+        QCOMPARE(movie->collections()->count(), 2);
+        f.server.listingStatus.remove(QStringLiteral("ItemCollections"));
+        f.server.listingRawBody.insert(QStringLiteral("ItemCollections"), envelope(QJsonArray()));
+        movie->reload();
+        QTRY_COMPARE(movie->collections()->count(), 0);
+        f.server.listingRawBody.remove(QStringLiteral("ItemCollections"));
+        movie->reload();
+        QTRY_COMPARE(movie->collections()->count(), 2);
+        const QByteArray movieBody = f.server.itemsById.take(kMovie);
+        movie->reload();
+        QTRY_COMPARE(movie->status(), ItemDetailsModel::NotFound);
+        QCOMPARE(movie->collections()->count(), 0);
+        f.server.itemsById.insert(kMovie, movieBody);
+        movie.reset();
+        const qsizetype afterMovie = collectionRoutes().size();
+        QCOMPARE(afterMovie, 4);
+
+        // A series and a video ask too, an episode and a season do not
+        const QString series = QStringLiteral("aa11bb22cc33dd44ee55ff6677889900");
+        const QString season = QStringLiteral("11aa22bb33cc44dd55ee66ff778899aa");
+        const QString video = QStringLiteral("0a1b2c3d4e5f60718293a4b5c6d7e8f9");
+        f.server.itemsById.insert(series, fixtureItem(QStringLiteral("series_item")));
+        f.server.itemsById.insert(season, fixtureItem(QStringLiteral("season_item")));
+        QJsonObject homeVideo =
+            QJsonDocument::fromJson(fixtureItem(QStringLiteral("movie_item"))).object();
+        homeVideo.insert(QStringLiteral("Id"), video);
+        homeVideo.insert(QStringLiteral("Type"), QStringLiteral("Video"));
+        f.server.itemsById.insert(video, QJsonDocument(homeVideo).toJson(QJsonDocument::Compact));
+        auto seriesDetails = f.open(series, ItemDetailsModel::FirstChannel + 2);
+        QTRY_COMPARE(seriesDetails->collections()->count(), 2);
+        auto videoDetails = f.open(video, ItemDetailsModel::FirstChannel + 4);
+        QTRY_COMPARE(videoDetails->collections()->count(), 2);
+        QCOMPARE(collectionRoutes().size(), afterMovie + 2);
+        auto episodeDetails = f.open(kEpisode, ItemDetailsModel::FirstChannel + 6);
+        auto seasonDetails = f.open(season, ItemDetailsModel::FirstChannel + 8);
+        QTRY_COMPARE(episodeDetails->status(), ItemDetailsModel::Ready);
+        QTRY_COMPARE(seasonDetails->status(), ItemDetailsModel::Ready);
+        QTest::qWait(100);
+        QCOMPARE(episodeDetails->collections()->count(), 0);
+        QCOMPARE(seasonDetails->collections()->count(), 0);
+        QCOMPARE(collectionRoutes().size(), afterMovie + 2);
     }
 
     void theBackdropPlaceholderComesFromAValidBlurHashOfTheItemsOwnBackdrop()
@@ -1200,6 +1363,29 @@ class TestItemDetailsModel : public QObject {
         QCOMPARE(f.server.listingRoutes.value(QStringLiteral("Similar")).size(), 0);
         QCOMPARE(details->similarStatus(), ItemDetailsModel::Idle);
         QVERIFY(!details->playable());
+    }
+
+    // A library is read only for its Edit Metadata dialog, which shows no similar items
+    void aLibrarySkipsTheSimilarRequest()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QString library = QStringLiteral("e2a1aa11a8d94b5c999a25cf59abcd01");
+        f.server.itemsById.insert(
+            library,
+            QJsonDocument(QJsonObject{{QStringLiteral("Id"), library},
+                                      {QStringLiteral("Type"), QStringLiteral("CollectionFolder")},
+                                      {QStringLiteral("CollectionType"), QStringLiteral("movies")},
+                                      {QStringLiteral("Name"), QStringLiteral("Movies")},
+                                      {QStringLiteral("Overview"), QStringLiteral("Films")}})
+                .toJson(QJsonDocument::Compact));
+        auto details = f.open(library);
+        QTRY_COMPARE(details->status(), ItemDetailsModel::Ready);
+        QCOMPARE(details->type(), QStringLiteral("CollectionFolder"));
+        QCOMPARE(details->overview(), QStringLiteral("Films"));
+        QTest::qWait(200);
+        QCOMPARE(f.server.listingRoutes.value(QStringLiteral("Similar")).size(), 0);
+        QCOMPARE(details->similarStatus(), ItemDetailsModel::Idle);
     }
 
     void aDestroyedModelReleasesItsChannelAndItsRequest()

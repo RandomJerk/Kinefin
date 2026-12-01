@@ -3,6 +3,43 @@
 // UI tests of the Home page: its rows, tiles and cards, Continue Watching and the see-all pages
 #include "UiHarness.h"
 
+namespace {
+const QString kPlaylistsView = QStringLiteral("e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0");
+
+// The tiles of a server with every kind of library, the playlists view and a music library among them
+void serveEveryKindOfLibrary(Ui &ui)
+{
+    ui.serveViews({{kMovies, QStringLiteral("Movies"), QStringLiteral("movies")},
+                   {kSeries, QStringLiteral("Series"), QStringLiteral("tvshows")},
+                   {kCollections, QStringLiteral("Collections"), QStringLiteral("boxsets")},
+                   {kPlaylistsView, QStringLiteral("Playlists"), QStringLiteral("playlists")},
+                   {kMusic, QStringLiteral("Music"), QStringLiteral("music")}});
+}
+
+// The centre of a library tile once it holds still: the tiles shift while the page around them loads
+QPoint restingTileCenter(const Ui &ui, const QString &id)
+{
+    QPointF before(-1, -1);
+    QPointF now(-2, -2);
+    const bool settled = qWaitForScaled(
+        [&] {
+            const QQuickItem *tile = ui.item(QStringLiteral("libraryCard_") + id);
+            now = tile ? tile->mapToScene(QPointF(tile->width() / 2, tile->height() / 2))
+                       : QPointF(-2, -2);
+            const bool still = tile && now == before;
+            before = now;
+            QTest::qWait(50);
+            return still;
+        },
+        3000);
+    // A function that returns a point cannot QVERIFY, so the failure is recorded here and the test goes on
+    if (!settled)
+        QTest::qFail(qPrintable(QStringLiteral("the library tile %1 never held still").arg(id)),
+                     __FILE__, __LINE__);
+    return now.toPoint();
+}
+} // namespace
+
 class TestUiHome : public UiTestCase {
     Q_OBJECT
 
@@ -530,6 +567,61 @@ class TestUiHome : public UiTestCase {
         QTRY_COMPARE(ui.currentDetails()->property("itemId").toString(), kSeriesId);
     }
 
+    // A press held on a touch screen opens the card menu, and the lift that ends it opens nothing; a mouse held down as long opens no menu, and the item when it lets go
+    void aPressHeldOnATouchScreenOpensTheCardMenu()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("library")));
+        QQuickItem *page = ui.item(QStringLiteral("libraryPage"));
+        const QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = Ui::itemIn(page, QStringLiteral("mediaCard_") + kMovieId)) != nullptr);
+        QObject *menu = ui.popup(QStringLiteral("cardMenu"));
+        QVERIFY(menu);
+        const int hold = QGuiApplication::styleHints()->mousePressAndHoldInterval() + 300;
+        // A point on the card once it holds still: the page slides back in after Back
+        const auto pointOnCard = [&] {
+            QPoint before(-1, -1);
+            QPoint now(-2, -2);
+            qWaitForScaled(
+                [&] {
+                    const QQuickItem *found =
+                        Ui::itemIn(page, QStringLiteral("mediaCard_") + kMovieId);
+                    const QPointF inside(found ? found->width() / 2 : 0,
+                                         found ? found->height() / 3 : 0);
+                    now = found ? found->mapToScene(inside).toPoint() : QPoint(-2, -2);
+                    const bool still = found && now == before;
+                    before = now;
+                    QTest::qWait(50);
+                    return still;
+                },
+                3000);
+            return now;
+        };
+        QPoint at = pointOnCard();
+        QTest::mousePress(ui.window, Qt::LeftButton, Qt::NoModifier, at);
+        QTest::qWait(hold);
+        QVERIFY(!menu->property("visible").toBool());
+        QTest::mouseRelease(ui.window, Qt::LeftButton, Qt::NoModifier, at);
+        QTRY_VERIFY(ui.item(QStringLiteral("itemDetailsPage")) != nullptr);
+        QCOMPARE(ui.currentDetails()->property("itemId").toString(), kMovieId);
+        QVERIFY(!menu->property("visible").toBool());
+        QTest::keyClick(ui.window, Qt::Key_Left, Qt::AltModifier);
+        QTRY_COMPARE(ui.currentDetails(), page);
+        QTRY_VERIFY(ui.item(QStringLiteral("itemDetailsPage")) == nullptr);
+
+        at = pointOnCard();
+        QPointingDevice *touch = QTest::createTouchDevice();
+        QTest::touchEvent(ui.window, touch).press(0, at);
+        QTest::qWait(hold);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTest::touchEvent(ui.window, touch).release(0, at);
+        QTest::qWait(300);
+        QCOMPARE(ui.currentDetails(), page);
+        QVERIFY(ui.item(QStringLiteral("itemDetailsPage")) == nullptr);
+    }
+
     void cardMenuFavoriteTogglesTheFlagOfTheItem()
     {
         Ui ui(m_home->path());
@@ -985,6 +1077,386 @@ class TestUiHome : public UiTestCase {
         QVERIFY(ui.clickTab(QStringLiteral("Movies")));
         QTRY_COMPARE(ui.rootTab(), QStringLiteral("movies"));
         QCOMPARE(ui.stackDepth(), 1);
+    }
+
+    // The menu of a library tile, as an administrator sees it: a right click and a press held on a touch screen open it at the pointer, the Menu key and Shift+F10 below the tile; Shuffle, Select Items, Add to Playlist…, Edit Metadata… and Refresh Metadata… on the libraries of videos, Edit Images… on every library, nothing on a tile that cannot be opened
+    void libraryTileMenu()
+    {
+        Ui ui(m_home->path());
+        serveEveryKindOfLibrary(ui);
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QTRY_VERIFY(ui.item(QStringLiteral("libraryCard_") + kMusic) != nullptr);
+        QObject *menu = ui.popup(QStringLiteral("libraryMenu"));
+        QVERIFY(menu);
+        const auto menuOpen = [menu] { return menu->property("opened").toBool(); };
+        const auto entryShown = [&ui](const QString &name) {
+            const QQuickItem *found = ui.item(name);
+            return found && found->isVisible();
+        };
+        const auto closeMenu = [&] {
+            QTest::keyClick(ui.window, Qt::Key_Escape);
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        };
+        const auto tile = [&ui](const QString &id) {
+            return ui.item(QStringLiteral("libraryCard_") + id);
+        };
+
+        // A right click on a library of videos, which opens nothing else
+        QTest::mouseClick(ui.window, Qt::RightButton, Qt::NoModifier,
+                          restingTileCenter(ui, kMovies));
+        QTRY_VERIFY(menuOpen());
+        QVERIFY(entryShown(QStringLiteral("libraryMenuShuffle")));
+        QVERIFY(entryShown(QStringLiteral("libraryMenuSelect")));
+        QVERIFY(entryShown(QStringLiteral("libraryMenuAddToPlaylist")));
+        QVERIFY(entryShown(QStringLiteral("libraryMenuEditMetadata")));
+        QVERIFY(entryShown(QStringLiteral("libraryMenuEditImages")));
+        QVERIFY(entryShown(QStringLiteral("libraryMenuRefresh")));
+        QCOMPARE(ui.stackDepth(), 1);
+        QCOMPARE(ui.rootTab(), QStringLiteral("home"));
+        closeMenu();
+
+        // The keys open it below the tile that has the focus, never over it
+        for (const auto &[key, modifiers] :
+             {std::pair{Qt::Key_Menu, Qt::NoModifier}, std::pair{Qt::Key_F10, Qt::ShiftModifier}}) {
+            tile(kSeries)->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(tile(kSeries)->hasActiveFocus());
+            QTest::keyClick(ui.window, key, modifiers);
+            QTRY_VERIFY(menuOpen());
+            QTRY_VERIFY2(popupProblem(menu, tile(kSeries), ui.window).isEmpty(),
+                         qPrintable(popupProblem(menu, tile(kSeries), ui.window)));
+            QVERIFY(entryShown(QStringLiteral("libraryMenuShuffle")));
+            closeMenu();
+        }
+
+        // A press held on a touch screen, whose lift opens no library
+        QPointingDevice *touch = QTest::createTouchDevice();
+        const QPoint onCollections = restingTileCenter(ui, kCollections);
+        QTest::touchEvent(ui.window, touch).press(0, onCollections);
+        QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 300);
+        QTRY_VERIFY(menuOpen());
+        QTest::touchEvent(ui.window, touch).release(0, onCollections);
+        QTest::qWait(300);
+        QCOMPARE(ui.stackDepth(), 1);
+        QVERIFY(ui.item(QStringLiteral("libraryPage")) == nullptr);
+        QVERIFY(entryShown(QStringLiteral("libraryMenuShuffle")));
+        closeMenu();
+
+        // The playlists view has only its picture to offer
+        QTest::mouseClick(ui.window, Qt::RightButton, Qt::NoModifier,
+                          restingTileCenter(ui, kPlaylistsView));
+        QTRY_VERIFY(menuOpen());
+        QVERIFY(!entryShown(QStringLiteral("libraryMenuShuffle")));
+        QVERIFY(!entryShown(QStringLiteral("libraryMenuSelect")));
+        QVERIFY(!entryShown(QStringLiteral("libraryMenuAddToPlaylist")));
+        QVERIFY(!entryShown(QStringLiteral("libraryMenuEditMetadata")));
+        QVERIFY(entryShown(QStringLiteral("libraryMenuEditImages")));
+        QVERIFY(!entryShown(QStringLiteral("libraryMenuRefresh")));
+        closeMenu();
+
+        // A library the app cannot browse has no menu
+        QVERIFY(!tile(kMusic)->isEnabled());
+        QTest::mouseClick(ui.window, Qt::RightButton, Qt::NoModifier,
+                          restingTileCenter(ui, kMusic));
+        QTest::qWait(300);
+        QVERIFY(!menu->property("visible").toBool());
+
+        // Edit Images… opens the page of the library's own picture above Home
+        QTest::mouseClick(ui.window, Qt::RightButton, Qt::NoModifier,
+                          restingTileCenter(ui, kMovies));
+        QTRY_VERIFY(menuOpen());
+        QVERIFY(
+            QMetaObject::invokeMethod(ui.item(QStringLiteral("libraryMenuEditImages")), "click"));
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = ui.item(QStringLiteral("editImagesPage"))) != nullptr);
+        QCOMPARE(page->property("itemId").toString(), kMovies);
+        QCOMPARE(page->property("itemName").toString(), QStringLiteral("Movies"));
+        QCOMPARE(stringsOf(page->property("imageTypes")), QStringList{QStringLiteral("Primary")});
+        QCOMPARE(ui.stackPages().constFirst()->objectName(), QStringLiteral("homePage"));
+
+        // The Playlists tab offers the picture of the playlists view in its overflow menu
+        QVERIFY(QMetaObject::invokeMethod(ui.engine.rootObjects().constFirst(), "openPlaylists"));
+        QTRY_VERIFY((page = ui.item(QStringLiteral("playlistsPage"))) != nullptr);
+        QObject *edit = page->findChild<QObject *>(QStringLiteral("playlistsEditImagesAction"));
+        QVERIFY(edit);
+        QTRY_VERIFY(edit->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(edit, "trigger"));
+        QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("editImagesPage"));
+        QTRY_COMPARE(ui.currentDetails()->property("itemId").toString(), kPlaylistsView);
+    }
+
+    // The menu of a library tile as a user who is no administrator sees it: Shuffle, Select Items and Add to Playlist…, and no menu at all on the playlists view
+    void libraryTileMenuOfAUser()
+    {
+        Ui ui(m_home->path());
+        ui.server.administrator = false;
+        serveEveryKindOfLibrary(ui);
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QTRY_VERIFY(ui.item(QStringLiteral("libraryCard_") + kMusic) != nullptr);
+        QVERIFY(!ui.controller.currentUserIsAdministrator());
+        QObject *menu = ui.popup(QStringLiteral("libraryMenu"));
+        QVERIFY(menu);
+        const auto entryShown = [&ui](const QString &name) {
+            const QQuickItem *found = ui.item(name);
+            return found && found->isVisible();
+        };
+        QTest::mouseClick(ui.window, Qt::RightButton, Qt::NoModifier,
+                          restingTileCenter(ui, kCollections));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(entryShown(QStringLiteral("libraryMenuShuffle")));
+        QVERIFY(entryShown(QStringLiteral("libraryMenuSelect")));
+        QVERIFY(entryShown(QStringLiteral("libraryMenuAddToPlaylist")));
+        QVERIFY(!entryShown(QStringLiteral("libraryMenuEditMetadata")));
+        QVERIFY(!entryShown(QStringLiteral("libraryMenuEditImages")));
+        QVERIFY(!entryShown(QStringLiteral("libraryMenuRefresh")));
+        QTest::keyClick(ui.window, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTest::mouseClick(ui.window, Qt::RightButton, Qt::NoModifier,
+                          restingTileCenter(ui, kPlaylistsView));
+        QTest::qWait(300);
+        QVERIFY(!menu->property("visible").toBool());
+        // A mouse press held as long as a touch one opens no menu, and the library when it lets go
+        const QPoint onCollections = restingTileCenter(ui, kCollections);
+        QTest::mousePress(ui.window, Qt::LeftButton, Qt::NoModifier, onCollections);
+        QTest::qWait(QGuiApplication::styleHints()->mousePressAndHoldInterval() + 300);
+        QVERIFY(!menu->property("visible").toBool());
+        QTest::mouseRelease(ui.window, Qt::LeftButton, Qt::NoModifier, onCollections);
+        QTRY_COMPARE(ui.stackDepth(), 2);
+        QCOMPARE(ui.currentDetails()->objectName(), QStringLiteral("libraryPage"));
+        QCOMPARE(ui.currentDetails()->property("title").toString(), QStringLiteral("Collections"));
+        QVERIFY(!menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(ui.engine.rootObjects().constFirst(), "openPlaylists"));
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = ui.item(QStringLiteral("playlistsPage"))) != nullptr);
+        QObject *edit = page->findChild<QObject *>(QStringLiteral("playlistsEditImagesAction"));
+        QVERIFY(edit);
+        QVERIFY(!edit->property("visible").toBool());
+    }
+
+    // Refresh Metadata… of a library tile opens the window's dialog on a scan for new and updated files, with a note that every item of the library is refreshed; a failure the server reports afterwards is told on Home
+    void refreshingALibraryStartsFromAScan()
+    {
+        Ui ui(m_home->path());
+        serveEveryKindOfLibrary(ui);
+        ui.server.refreshStatus = 500;
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QTRY_VERIFY(ui.item(QStringLiteral("libraryCard_") + kMusic) != nullptr);
+        QObject *menu = ui.popup(QStringLiteral("libraryMenu"));
+        QVERIFY(menu);
+        QTest::mouseClick(ui.window, Qt::RightButton, Qt::NoModifier,
+                          restingTileCenter(ui, kSeries));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QQuickItem *refresh = ui.item(QStringLiteral("libraryMenuRefresh"));
+        QVERIFY(refresh && refresh->isVisible());
+        QCOMPARE(refresh->property("text").toString(), QStringLiteral("Refresh Metadata…"));
+        QVERIFY(QMetaObject::invokeMethod(refresh, "click"));
+        QObject *dialog = ui.popup(QStringLiteral("refreshMetadataDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(dialog->property("title").toString(), QStringLiteral("Refresh Metadata"));
+        const QQuickItem *scan = ui.item(QStringLiteral("refreshModeScan"));
+        const QQuickItem *missing = ui.item(QStringLiteral("refreshModeMissing"));
+        const QQuickItem *images = ui.item(QStringLiteral("refreshReplaceImages"));
+        const QQuickItem *note = ui.item(QStringLiteral("refreshMetadataLibraryNote"));
+        QVERIFY(scan && missing && images && note);
+        QVERIFY(scan->property("checked").toBool());
+        QVERIFY(!missing->property("checked").toBool());
+        QVERIFY(!images->isEnabled());
+        QVERIFY(note->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(ui.popup(QStringLiteral("refreshMetadataConfirm")),
+                                          "trigger"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_COMPARE(ui.server.refreshRequests.size(), 1);
+        const QByteArray route = ui.server.refreshRequests.constFirst();
+        QVERIFY(route.contains(QByteArray("/Items/" + kSeries.toUtf8() + "/Refresh?")));
+        const QUrlQuery query = FakeJellyfin::capturedListingQuery(route);
+        QCOMPARE(query.queryItemValue(QStringLiteral("metadataRefreshMode")),
+                 QStringLiteral("Default"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("imageRefreshMode")),
+                 QStringLiteral("Default"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("replaceAllMetadata")),
+                 QStringLiteral("false"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("replaceAllImages")), QStringLiteral("false"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("regenerateTrickplay")),
+                 QStringLiteral("false"));
+        QTRY_VERIFY(ui.showsText(QStringLiteral("The metadata refresh failed")));
+        QCOMPARE(ui.stackDepth(), 1);
+        QCOMPARE(ui.rootTab(), QStringLiteral("home"));
+    }
+
+    // Add to Playlist… of a library tile opens the picker for the library, with a note on what goes in: a pick adds the library's videos the playlist does not hold and says how many, New Playlist… makes a playlist that then holds them all, and the picker of a video has no note
+    void aLibraryGoesIntoAPlaylistFromItsTileMenu()
+    {
+        Ui ui(m_home->path());
+        serveEveryKindOfLibrary(ui);
+        ui.server.generatedItemTotal = 3;
+        QStringList videos;
+        for (int row = 0; row < 3; ++row)
+            videos.append(QStringLiteral("%1").arg(row + 1, 32, 16, QLatin1Char('0')));
+        const QString evening = ui.server.seedPlaylist(QStringLiteral("Evening"), {videos.at(1)});
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QTRY_VERIFY(ui.item(QStringLiteral("libraryCard_") + kMusic) != nullptr);
+        QObject *root = ui.engine.rootObjects().constFirst();
+        QObject *menu = ui.popup(QStringLiteral("libraryMenu"));
+        QObject *picker = ui.popup(QStringLiteral("addToPlaylistDialog"));
+        QVERIFY(menu && picker);
+        const auto noteShown = [&ui] {
+            const QQuickItem *note = ui.item(QStringLiteral("addToPlaylistLibraryNote"));
+            return note && note->isVisible();
+        };
+
+        QTest::mouseClick(ui.window, Qt::RightButton, Qt::NoModifier,
+                          restingTileCenter(ui, kMovies));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QQuickItem *entry = ui.item(QStringLiteral("libraryMenuAddToPlaylist"));
+        QVERIFY(entry && entry->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(entry, "click"));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QCOMPARE(picker->property("itemId").toString(), kMovies);
+        QVERIFY(picker->property("library").toBool());
+        QTRY_VERIFY(ui.item(QStringLiteral("addToPlaylistRow_0")) != nullptr);
+        QVERIFY(noteShown());
+        QVERIFY(QMetaObject::invokeMethod(picker, "pick", Q_ARG(QVariant, evening)));
+        QTRY_COMPARE(ui.server.playlistItemIds(evening),
+                     (QStringList{videos.at(1), videos.at(0), videos.at(2)}));
+        QTRY_VERIFY(
+            ui.showsText(QStringLiteral("2 videos of the library were added to the playlist")));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QTRY_VERIFY(!ui.controller.playlists()->writing());
+        QVERIFY(std::any_of(ui.server.itemsRoutes.cbegin(), ui.server.itemsRoutes.cend(),
+                            [](const QByteArray &route) {
+                                return FakeJellyfin::capturedListingQuery(route).queryItemValue(
+                                           QStringLiteral("parentId"))
+                                       == kMovies;
+                            }));
+
+        // New Playlist… in the picker of a library: the playlist is made empty, then the videos go in. The window opens the picker, as the tile's entry did: the notification may cover the tiles
+        QVERIFY(QMetaObject::invokeMethod(root, "addLibraryToPlaylist", Q_ARG(QVariant, kSeries)));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QCOMPARE(picker->property("itemId").toString(), kSeries);
+        QVERIFY(picker->property("library").toBool());
+        QVERIFY(QMetaObject::invokeMethod(picker, "requestNewPlaylist"));
+        QObject *nameDialog = ui.popup(QStringLiteral("playlistNameDialog"));
+        QObject *field = ui.popup(QStringLiteral("playlistNameField"));
+        QVERIFY(nameDialog && field);
+        QTRY_VERIFY(nameDialog->property("opened").toBool());
+        QVERIFY(field->setProperty("text", QStringLiteral("Late")));
+        QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));
+        const auto late = [&ui] {
+            for (const auto &playlist : std::as_const(ui.server.playlists)) {
+                if (playlist.name == QLatin1String("Late"))
+                    return playlist.id;
+            }
+            return QString();
+        };
+        QTRY_VERIFY(!late().isEmpty());
+        QTRY_COMPARE(ui.server.playlistItemIds(late()), videos);
+        QTRY_VERIFY(
+            ui.showsText(QStringLiteral("3 videos of the library were added to the playlist")));
+        QTRY_VERIFY(!ui.controller.playlists()->writing());
+        QTRY_VERIFY(!nameDialog->property("visible").toBool());
+
+        // The picker of a video afterwards has no note
+        QVERIFY(QMetaObject::invokeMethod(root, "addToPlaylist", Q_ARG(QVariant, videos.at(0))));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QVERIFY(!picker->property("library").toBool());
+        QTRY_VERIFY(ui.item(QStringLiteral("addToPlaylistRow_0")) != nullptr);
+        QVERIFY(!noteShown());
+        QVERIFY(QMetaObject::invokeMethod(picker, "close"));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+    }
+
+    // Edit Metadata… of a library tile reads the library and offers only its overview, which Tab leaves without typing a tab; the save posts the library as the server sent it with the new overview, and the dialog and its reader go away. A library the server does not find opens no dialog and is told
+    void editingALibraryChangesOnlyItsOverview()
+    {
+        Ui ui(m_home->path());
+        serveEveryKindOfLibrary(ui);
+        const QJsonObject stored{{QStringLiteral("Id"), kMovies},
+                                 {QStringLiteral("Name"), QStringLiteral("Movies")},
+                                 {QStringLiteral("Type"), QStringLiteral("CollectionFolder")},
+                                 {QStringLiteral("CollectionType"), QStringLiteral("movies")},
+                                 {QStringLiteral("Overview"), QStringLiteral("Every film")},
+                                 {QStringLiteral("Genres"), QJsonArray{}},
+                                 {QStringLiteral("LockData"), true}};
+        const QByteArray storedBody = QJsonDocument(stored).toJson(QJsonDocument::Compact);
+        ui.server.itemsById.insert(kMovies, storedBody);
+        ui.server.editableItems.insert(kMovies, storedBody);
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QTRY_VERIFY(ui.item(QStringLiteral("libraryCard_") + kMusic) != nullptr);
+        QObject *menu = ui.popup(QStringLiteral("libraryMenu"));
+        QVERIFY(menu);
+        QVERIFY(ui.popup(QStringLiteral("editMetadataDialog")) == nullptr);
+        QTest::mouseClick(ui.window, Qt::RightButton, Qt::NoModifier,
+                          restingTileCenter(ui, kMovies));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QQuickItem *entry = ui.item(QStringLiteral("libraryMenuEditMetadata"));
+        QVERIFY(entry && entry->isVisible());
+        QCOMPARE(entry->property("text").toString(), QStringLiteral("Edit Metadata…"));
+        QVERIFY(QMetaObject::invokeMethod(entry, "click"));
+        QObject *dialog = nullptr;
+        QTRY_VERIFY((dialog = ui.popup(QStringLiteral("editMetadataDialog"))) != nullptr);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(dialog->property("library").toBool());
+        QQuickItem *overview = ui.item(QStringLiteral("editMetadataOverview"));
+        QVERIFY(overview && overview->isVisible());
+        QCOMPARE(overview->property("text").toString(), QStringLiteral("Every film"));
+        for (const char *name : {"editMetadataName", "editMetadataYear", "editMetadataRating",
+                                 "editMetadataRatingChoice", "editMetadataGenres"}) {
+            const QQuickItem *field = ui.item(QString::fromLatin1(name));
+            QVERIFY2(field, name);
+            QVERIFY2(!field->isVisible(), name);
+        }
+        // A library has no rating, so the server's list of ratings is not read
+        QVERIFY(ui.server.metadataEditorRequests.isEmpty());
+        QVERIFY(!dialog->property("acceptable").toBool());
+
+        // With no other field, Tab and Backtab leave the overview for another control of the dialog
+        auto *content = dialog->property("contentItem").value<QQuickItem *>();
+        QQuickItem *dialogRoot = content ? content->parentItem() : nullptr;
+        QVERIFY(dialogRoot);
+        const auto focusLeftTheOverview = [&] {
+            QQuickItem *focused = ui.window->activeFocusItem();
+            return focused && focused != overview && focused->isVisible()
+                   && dialogRoot->isAncestorOf(focused);
+        };
+        for (const auto &[key, modifiers] : {std::pair{Qt::Key_Tab, Qt::NoModifier},
+                                             std::pair{Qt::Key_Backtab, Qt::ShiftModifier}}) {
+            overview->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(overview->hasActiveFocus());
+            QTest::keyClick(ui.window, key, modifiers);
+            QTRY_VERIFY(focusLeftTheOverview());
+            QCOMPARE(overview->property("text").toString(), QStringLiteral("Every film"));
+        }
+
+        overview->setProperty("text", QStringLiteral("Films of the family"));
+        QTRY_VERIFY(dialog->property("acceptable").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "save"));
+        QTRY_COMPARE(ui.server.itemUpdates.size(), 1);
+        QJsonObject expected = stored;
+        expected.insert(QStringLiteral("Overview"), QStringLiteral("Films of the family"));
+        QCOMPARE(QJsonDocument::fromJson(ui.server.itemUpdates.constFirst()).object(), expected);
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Metadata saved")));
+        QTRY_VERIFY(ui.popup(QStringLiteral("editMetadataDialog")) == nullptr);
+        QCOMPARE(ui.stackDepth(), 1);
+
+        // From the keys: the notification may lie over the tiles
+        QQuickItem *seriesTile = ui.item(QStringLiteral("libraryCard_") + kSeries);
+        QVERIFY(seriesTile);
+        seriesTile->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(seriesTile->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(
+            QMetaObject::invokeMethod(ui.item(QStringLiteral("libraryMenuEditMetadata")), "click"));
+        QTRY_VERIFY(
+            ui.showsText(QStringLiteral("Could not read the library from the server: try again")));
+        QTest::qWait(300);
+        QVERIFY(ui.popup(QStringLiteral("editMetadataDialog")) == nullptr);
+        QCOMPARE(ui.server.itemUpdates.size(), 1);
     }
 
     void homeHeroTiles()

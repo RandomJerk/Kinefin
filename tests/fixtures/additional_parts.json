@@ -1,0 +1,17 @@
+{
+  "Items": [
+    {
+      "Name": "Arcturus (part 2)",
+      "Id": "a2b2c2d2e2f20212223242526272829a",
+      "Type": "Movie",
+      "MediaType": "Video",
+      "RunTimeTicks": 36000000000,
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "Played": false
+      }
+    }
+  ],
+  "TotalRecordCount": 1,
+  "StartIndex": 0
+}

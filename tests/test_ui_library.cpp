@@ -2240,7 +2240,7 @@ class TestUiLibrary : public UiTestCase {
         }
     }
 
-    // The divider between the sub-tab buttons and Filters… stands as far from the button before it as from the one after it, on Movies and on Shows
+    // The divider between the sub-tab buttons and Shuffle stands as far from the button before it as from the one after it, on Movies and on Shows
     void theToolbarDividerHasTheSameGapOnBothSides()
     {
         Ui ui(m_home->path());
@@ -2258,9 +2258,9 @@ class TestUiLibrary : public UiTestCase {
         };
         const auto dividerProblem = [&]() -> QString {
             QQuickItem *bar = ui.item(QStringLiteral("libraryToolbar"));
-            QQuickItem *filters = toolbarButton(ui, QStringLiteral("filtersAction"));
-            if (!bar || !filters)
-                return QStringLiteral("no toolbar or no Filters… button");
+            QQuickItem *shuffle = toolbarButton(ui, QStringLiteral("libraryShuffleAction"));
+            if (!bar || !shuffle)
+                return QStringLiteral("no toolbar or no Shuffle button");
             QQuickItem *divider = nullptr;
             QList<QQuickItem *> buttons;
             for (QQuickItem *item : allItems(bar)) {
@@ -2268,7 +2268,7 @@ class TestUiLibrary : public UiTestCase {
                     continue;
                 if (item->inherits("QQuickToolSeparator"))
                     divider = item;
-                else if (item->inherits("QQuickAbstractButton") && item != filters)
+                else if (item->inherits("QQuickAbstractButton") && item != shuffle)
                     buttons.append(item);
             }
             if (!divider)
@@ -2283,7 +2283,7 @@ class TestUiLibrary : public UiTestCase {
             if (before < 0)
                 return QStringLiteral("no button before the divider");
             const qreal left = line.left() - before;
-            const qreal right = drawn(filters).left() - line.right();
+            const qreal right = drawn(shuffle).left() - line.right();
             if (std::abs(left - right) > 1)
                 return QStringLiteral("gap before the divider %1, after it %2")
                     .arg(left)
@@ -2295,7 +2295,7 @@ class TestUiLibrary : public UiTestCase {
         QTRY_VERIFY2(dividerProblem().isEmpty(), qPrintable(dividerProblem()));
         QVERIFY(ui.clickTab(QStringLiteral("Shows")));
         QTRY_COMPARE(ui.rootTab(), QStringLiteral("tvshows"));
-        QTRY_VERIFY(toolbarButton(ui, QStringLiteral("filtersAction")) != nullptr);
+        QTRY_VERIFY(toolbarButton(ui, QStringLiteral("libraryShuffleAction")) != nullptr);
         settleToolbar(ui);
         QTRY_VERIFY2(dividerProblem().isEmpty(), qPrintable(dividerProblem()));
     }
@@ -2689,7 +2689,9 @@ class TestUiLibrary : public UiTestCase {
     {
         Ui ui(m_home->path());
         QVERIFY(ui.load());
-        QVERIFY(ui.opensWindowOfWidth(1400));
+        // Wide enough for the whole toolbar with its labels, Shuffle and the overflow button of the library's edits included
+        const int wide = 1600;
+        QVERIFY(ui.opensWindowOfWidth(wide));
         // The library selector and the Genres sub-tab ask for room enough that the toolbar gives way within the wide header
         QVERIFY(buildState(ui, QStringLiteral("moviesTwoLibraries")));
         setSubtabSetting(ui, QStringLiteral("movies.genres"), true);
@@ -2709,7 +2711,7 @@ class TestUiLibrary : public UiTestCase {
         bool iconWithWholeToolbar = false;
         bool toolbarGaveWay = false;
         const int least = ui.window->property("wideLimit").toInt();
-        for (int width = 1400; width >= least; width -= 20) {
+        for (int width = wide; width >= least; width -= 20) {
             QVERIFY(ui.opensWindowOfWidth(width));
             settleToolbar(ui);
             QVERIFY2(!labelled() || toolbarWhole(),
@@ -2722,7 +2724,7 @@ class TestUiLibrary : public UiTestCase {
         QVERIFY(iconWithWholeToolbar);
         QVERIFY(toolbarGaveWay);
         // Wide again, the label comes back
-        QVERIFY(ui.opensWindowOfWidth(1400));
+        QVERIFY(ui.opensWindowOfWidth(wide));
         settleToolbar(ui);
         QTRY_VERIFY(labelled());
     }
@@ -2775,6 +2777,383 @@ class TestUiLibrary : public UiTestCase {
         // Kirigami puts the header of a page after its content in the Tab order, so the selector follows the grid
         QVERIFY(selectorAt > 8);
         QVERIFY(gridAt > 8);
+    }
+
+    // The library actions of the toolbar act on the library the page shows: the one chosen in the selector, none for All libraries (Shuffle alone stays, over the whole type), the tab's only one, a collections library opened from its tile; Edit Metadata… reads that library, Refresh Metadata… starts from a scan of it, and Shuffle makes one page of its videos the queue and plays it
+    void libraryActionsFollowTheScope()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.server.generatedItemTotal = 5;
+        ui.serveViews({{kMovies, QStringLiteral("Movies"), QStringLiteral("movies")},
+                       {kMovies2, QStringLiteral("Films"), QStringLiteral("movies")},
+                       {kSeries, QStringLiteral("Series"), QStringLiteral("tvshows")},
+                       {kCollections, QStringLiteral("Collections"), QStringLiteral("boxsets")}});
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("moviesTwoLibraries")));
+        QObject *root = ui.engine.rootObjects().constFirst();
+        QVERIFY(root->setProperty("player", QVariant::fromValue<QObject *>(&stub)));
+        // The id of the library the page in front acts on, empty for none
+        const auto target = [&ui] {
+            const QQuickItem *page = ui.currentDetails();
+            const QVariant value = page ? page->property("targetLibrary") : QVariant();
+            if (value.metaType() == QMetaType::fromType<QJSValue>()) {
+                const QJSValue library = value.value<QJSValue>();
+                return library.isObject() ? library.property(QStringLiteral("id")).toString()
+                                          : QString();
+            }
+            return value.toMap().value(QStringLiteral("id")).toString();
+        };
+        const auto action = [&ui](const QString &name) {
+            QQuickItem *page = ui.currentDetails();
+            return page ? page->findChild<QObject *>(name) : nullptr;
+        };
+        const auto shown = [&action](const QString &name) {
+            const QObject *found = action(name);
+            return found && found->property("visible").toBool();
+        };
+        const QString shuffleName = QStringLiteral("libraryShuffleAction");
+        const QString editName = QStringLiteral("libraryEditMenuAction");
+
+        const QString refreshName = QStringLiteral("libraryRefreshAction");
+        const QString editMetadataName = QStringLiteral("libraryEditMetadataAction");
+        const QString addName = QStringLiteral("libraryAddToPlaylistAction");
+
+        // The tile chose the first library
+        QTRY_COMPARE(target(), kMovies);
+        QVERIFY(shown(shuffleName));
+        QVERIFY(shown(addName));
+        QVERIFY(shown(editName));
+        QVERIFY(shown(editMetadataName));
+        QVERIFY(shown(QStringLiteral("libraryEditImagesAction")));
+        QVERIFY(shown(refreshName));
+        QCOMPARE(action(shuffleName)->property("tooltip").toString(),
+                 QStringLiteral("Play random videos from this library"));
+        // Its Edit Metadata… reads that library for the dialog
+        QVERIFY(QMetaObject::invokeMethod(action(editMetadataName), "trigger"));
+        QTRY_VERIFY(std::any_of(ui.server.itemsRoutes.cbegin(), ui.server.itemsRoutes.cend(),
+                                [](const QByteArray &route) {
+                                    return FakeJellyfin::capturedListingQuery(route).queryItemValue(
+                                               QStringLiteral("ids"))
+                                           == kMovies;
+                                }));
+        // Its refresh asks first and starts from a scan for new and updated files
+        QVERIFY(QMetaObject::invokeMethod(action(refreshName), "trigger"));
+        QObject *dialog = ui.popup(QStringLiteral("refreshMetadataDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        const QQuickItem *scan = ui.item(QStringLiteral("refreshModeScan"));
+        QVERIFY(scan && scan->property("checked").toBool());
+        const QQuickItem *note = ui.item(QStringLiteral("refreshMetadataLibraryNote"));
+        QVERIFY(note && note->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(ui.popup(QStringLiteral("refreshMetadataConfirm")),
+                                          "trigger"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_COMPARE(ui.server.refreshRequests.size(), 1);
+        QVERIFY(ui.server.refreshRequests.constFirst().contains(
+            QByteArray("/Items/" + kMovies.toUtf8() + "/Refresh?")));
+        const QUrlQuery refreshQuery =
+            FakeJellyfin::capturedListingQuery(ui.server.refreshRequests.constFirst());
+        QCOMPARE(refreshQuery.queryItemValue(QStringLiteral("metadataRefreshMode")),
+                 QStringLiteral("Default"));
+        QCOMPARE(refreshQuery.queryItemValue(QStringLiteral("imageRefreshMode")),
+                 QStringLiteral("Default"));
+        // All libraries: Shuffle alone, over every movie
+        QQuickItem *selector = ui.item(QStringLiteral("librarySelector"));
+        QVERIFY(selector);
+        QVERIFY(QMetaObject::invokeMethod(selector, "activated", Q_ARG(int, 0)));
+        QTRY_COMPARE(ui.controller.movies()->libraryId(), QString());
+        QTRY_COMPARE(target(), QString());
+        QVERIFY(shown(shuffleName));
+        QVERIFY(!shown(addName));
+        QVERIFY(!shown(editName));
+        QVERIFY(!shown(editMetadataName));
+        QVERIFY(!shown(refreshName));
+        QCOMPARE(action(shuffleName)->property("tooltip").toString(),
+                 QStringLiteral("Play random movies from every library"));
+        // A tab with one library acts on it
+        QVERIFY(ui.clickTab(QStringLiteral("Shows")));
+        QTRY_COMPARE(ui.rootTab(), QStringLiteral("tvshows"));
+        QTRY_COMPARE(target(), kSeries);
+        QVERIFY(shown(shuffleName));
+        QVERIFY(shown(addName));
+        QVERIFY(shown(editName));
+        QVERIFY(shown(editMetadataName));
+        QVERIFY(shown(refreshName));
+        // A collections library opened from its tile acts on itself, and its Shuffle plays one page of its videos
+        QVERIFY(ui.clickTab(QStringLiteral("Home")));
+        QTRY_COMPARE(ui.rootTab(), QStringLiteral("home"));
+        QVERIFY(ui.openLibraryTile(kCollections));
+        QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("libraryPage"));
+        QTRY_COMPARE(target(), kCollections);
+        QVERIFY(shown(addName));
+        QObject *shuffle = action(shuffleName);
+        QVERIFY(shuffle);
+        QTRY_VERIFY(shuffle->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(shuffle, "trigger"));
+        QTRY_VERIFY(stub.calls.contains(QStringLiteral("playQueue 0")));
+        QCOMPARE(ui.controller.queue()->count(), 5);
+        const auto shuffled =
+            std::find_if(ui.server.itemsRoutes.cbegin(), ui.server.itemsRoutes.cend(),
+                         [](const QByteArray &route) { return route.contains("sortBy=Random"); });
+        QVERIFY(shuffled != ui.server.itemsRoutes.cend());
+        const QUrlQuery query = FakeJellyfin::capturedListingQuery(*shuffled);
+        QCOMPARE(query.queryItemValue(QStringLiteral("parentId")), kCollections);
+        QCOMPARE(query.queryItemValue(QStringLiteral("limit")), QStringLiteral("100"));
+    }
+
+    // Select Items from a tile's menu opens the library in the Select mode: a click puts an item in the selection instead of opening it, the bar at the foot acts on the selection, and Esc leaves the mode
+    void theSelectModeActsOnTheChosenItems()
+    {
+        Ui ui(m_home->path());
+        ui.server.generatedItemTotal = 5;
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QObject *root = ui.engine.rootObjects().constFirst();
+        QQuickItem *tile = nullptr;
+        QTRY_VERIFY((tile = ui.item(QStringLiteral("libraryCard_") + kMovies)) != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(root, "openLibraryMenuFrom",
+                                          Q_ARG(QVariant, QVariant::fromValue<QObject *>(tile)),
+                                          Q_ARG(QVariant, tile->property("library"))));
+        QObject *selectEntry = ui.popup(QStringLiteral("libraryMenuSelect"));
+        QTRY_VERIFY(selectEntry && selectEntry->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(selectEntry, "click"));
+        QTRY_COMPARE(ui.rootTab(), QStringLiteral("movies"));
+        QQuickItem *page = ui.currentDetails();
+        QVERIFY(page);
+        QTRY_VERIFY(page->property("selecting").toBool());
+        auto *movies = ui.controller.movies();
+        // The fake's item of a row
+        const auto idOf = [](int row) {
+            return QStringLiteral("%1").arg(row + 1, 32, 16, QLatin1Char('0'));
+        };
+        const auto card = [&](int row) {
+            return Ui::itemIn(page, QStringLiteral("mediaCard_") + idOf(row));
+        };
+        QTRY_VERIFY(card(0) && card(2) && card(4));
+        QQuickItem *bar = Ui::itemIn(page, QStringLiteral("selectionBar"));
+        QTRY_VERIFY(bar && bar->isVisible());
+        QTRY_VERIFY(Ui::itemIn(card(0), QStringLiteral("cardSelect")) != nullptr);
+        QVERIFY(ui.showsText(QStringLiteral("No items selected")));
+
+        ui.clickCenter(card(0));
+        ui.clickCenter(card(2));
+        QTRY_COMPARE(movies->selectedCount(), 2);
+        QCOMPARE(ui.currentDetails(), page);
+        QTRY_VERIFY(ui.showsText(QStringLiteral("2 items selected")));
+        QTRY_VERIFY(
+            Ui::itemIn(card(0), QStringLiteral("cardSelect"))->property("checked").toBool());
+        QVERIFY(!Ui::itemIn(card(1), QStringLiteral("cardSelect"))->property("checked").toBool());
+
+        // Mark as Watched writes each item of the selection, one after the other
+        QObject *watched = page->findChild<QObject *>(QStringLiteral("selectionMarkWatched"));
+        QVERIFY(watched && watched->property("visible").toBool());
+        QTRY_VERIFY(watched->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(watched, "trigger"));
+        QTRY_COMPARE(ui.server.playedWrites.size(), 2);
+        QVERIFY(ui.server.playedWrites.at(0).route.contains(idOf(0).toLatin1()));
+        QVERIFY(ui.server.playedWrites.at(1).route.contains(idOf(2).toLatin1()));
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Marked 2 items as watched")));
+
+        // Refresh Metadata… asks first; a refusal of the server is said as one, not as a lost connection
+        ui.server.refreshStatus = 403;
+        QObject *refresh = page->findChild<QObject *>(QStringLiteral("selectionRefresh"));
+        QVERIFY(refresh && refresh->property("visible").toBool());
+        QTRY_VERIFY(refresh->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(refresh, "trigger"));
+        QObject *refreshDialog = ui.popup(QStringLiteral("refreshMetadataDialog"));
+        QTRY_VERIFY(refreshDialog && refreshDialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(ui.popup(QStringLiteral("refreshMetadataConfirm")),
+                                          "trigger"));
+        QTRY_COMPARE(ui.server.refreshRequests.size(), 2);
+        QTRY_VERIFY(ui.showsText(QStringLiteral("The server did not allow a metadata refresh")));
+        ui.server.refreshStatus = 204;
+
+        // Select All takes the other rows; Add to Playlist… leaves out what the playlist holds
+        QObject *all = page->findChild<QObject *>(QStringLiteral("selectionSelectAll"));
+        QVERIFY(all);
+        QTRY_VERIFY(all->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(all, "trigger"));
+        QTRY_COMPARE(movies->selectedCount(), 5);
+        const QString evening = ui.server.seedPlaylist(QStringLiteral("Evening"), {idOf(1)});
+        QObject *add = page->findChild<QObject *>(QStringLiteral("selectionAddToPlaylist"));
+        QVERIFY(add && add->property("visible").toBool());
+        QTRY_VERIFY(add->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(add, "trigger"));
+        QObject *picker = ui.popup(QStringLiteral("addToPlaylistDialog"));
+        QTRY_VERIFY(picker && picker->property("opened").toBool());
+        QTRY_VERIFY(ui.item(QStringLiteral("addToPlaylistRow_0")) != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(picker, "pick", Q_ARG(QVariant, evening)));
+        QTRY_COMPARE(ui.server.playlistItemIds(evening),
+                     (QStringList{idOf(1), idOf(0), idOf(2), idOf(3), idOf(4)}));
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Added 4 items to the playlist")));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+
+        // Esc leaves the mode and drops the selection; the page stays
+        QTest::keyClick(ui.window, Qt::Key_Escape);
+        QTRY_VERIFY(!page->property("selecting").toBool());
+        QCOMPARE(movies->selectedCount(), 0);
+        QTRY_VERIFY(!bar->isVisible());
+        QCOMPARE(ui.currentDetails(), page);
+        QObject *select = page->findChild<QObject *>(QStringLiteral("librarySelectAction"));
+        QVERIFY(select && select->property("visible").toBool()
+                && select->property("enabled").toBool());
+    }
+
+    // Group Versions in the selection bar is for administrators and a selection of movies, episodes or videos of one kind: for 2 to 8 items it sends the ids after a confirmation, then the Select mode ends and the list is read again, and for another count it says the range; a refusal keeps the selection and says why
+    void groupVersionsIsOfferedToAdministratorsForTwoToEightMovies()
+    {
+        for (const bool administrator : {false, true}) {
+            Ui ui(m_home->path());
+            ui.server.administrator = administrator;
+            ui.server.generatedItemTotal = 10;
+            QVERIFY(ui.load());
+            QVERIFY(ui.signIn());
+            QVERIFY(ui.clickTab(QStringLiteral("Movies")));
+            QQuickItem *page = nullptr;
+            QTRY_VERIFY((page = ui.currentDetails()) != nullptr
+                        && page->objectName() == QStringLiteral("libraryPage"));
+            auto *movies = ui.controller.movies();
+            QTRY_COMPARE(movies->rowCount(), 10);
+            QVERIFY(QMetaObject::invokeMethod(page, "startSelecting"));
+            QTRY_VERIFY(page->property("selecting").toBool());
+            QObject *group = page->findChild<QObject *>(QStringLiteral("selectionGroupVersions"));
+            QVERIFY(group);
+            // The bar's literal is the client's limit
+            QQuickItem *bar = Ui::itemIn(page, QStringLiteral("selectionBar"));
+            QVERIFY(bar);
+            QCOMPARE(bar->property("maxVersions").toInt(), Kinefin::MaxMergeVersions);
+            QVERIFY(movies->toggleSelected(0));
+            QVERIFY(movies->toggleSelected(1));
+            if (!administrator) {
+                QTest::qWait(50);
+                QVERIFY(!group->property("visible").toBool());
+                continue;
+            }
+            QTRY_VERIFY(group->property("visible").toBool());
+            QTRY_VERIFY(group->property("enabled").toBool());
+            QObject *dialog = page->findChild<QObject *>(QStringLiteral("groupVersionsDialog"));
+            QVERIFY(dialog);
+            // One item, or more than 8, cannot be grouped: the action says the range and asks nothing
+            QVERIFY(movies->toggleSelected(1));
+            QCOMPARE(movies->selectedCount(), 1);
+            QTRY_VERIFY(group->property("enabled").toBool());
+            QVERIFY(QMetaObject::invokeMethod(group, "trigger"));
+            QTRY_VERIFY(ui.showsText(
+                QStringLiteral("Select between 2 and 8 items to group them as versions")));
+            QVERIFY(movies->selectAll());
+            QCOMPARE(movies->selectedCount(), 10);
+            QVERIFY(QMetaObject::invokeMethod(group, "trigger"));
+            QTest::qWait(300);
+            QVERIFY(!dialog->property("visible").toBool());
+            QVERIFY(ui.server.versionWrites.isEmpty());
+            movies->clearSelection();
+            for (int row = 0; row < 8; ++row)
+                QVERIFY(movies->toggleSelected(row));
+            QVERIFY(QMetaObject::invokeMethod(group, "trigger"));
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QCOMPARE(dialog->property("itemIds").toStringList().size(), 8);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+            movies->clearSelection();
+
+            // A refusal says why and keeps the mode and the selection
+            QVERIFY(movies->toggleSelected(0));
+            QVERIFY(movies->toggleSelected(1));
+            QTRY_VERIFY(group->property("enabled").toBool());
+            const QStringList ids = movies->selectedIds();
+            ui.server.versionWriteStatus = 400;
+            QVERIFY(QMetaObject::invokeMethod(group, "trigger"));
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QCOMPARE(dialog->property("itemIds").toStringList(), ids);
+            QVERIFY(ui.server.versionWrites.isEmpty());
+            QVERIFY(QMetaObject::invokeMethod(dialog, "confirm"));
+            QTRY_COMPARE(ui.server.versionWrites.size(), 1);
+            QTRY_VERIFY(
+                ui.showsText(QStringLiteral("The server could not group these items as versions")));
+            QVERIFY(page->property("selecting").toBool());
+            QCOMPARE(movies->selectedCount(), 2);
+
+            // Grouped: the ids go out in one request, the mode ends and the list is read again
+            ui.server.versionWriteStatus = 204;
+            const qsizetype reads = ui.server.itemsRoutes.size();
+            QTRY_VERIFY(group->property("enabled").toBool());
+            QVERIFY(QMetaObject::invokeMethod(group, "trigger"));
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QVERIFY(QMetaObject::invokeMethod(dialog, "confirm"));
+            QTRY_COMPARE(ui.server.versionWrites.size(), 2);
+            const QByteArray write = ui.server.versionWrites.constLast();
+            QVERIFY(write.startsWith("POST /jellyfin/Videos/MergeVersions?"));
+            QCOMPARE(QUrlQuery(QUrl(QString::fromLatin1(write.mid(5))))
+                         .queryItemValue(QStringLiteral("ids")),
+                     ids.join(QLatin1Char(',')));
+            QTRY_VERIFY(ui.showsText(QStringLiteral("Versions grouped")));
+            QTRY_VERIFY(!page->property("selecting").toBool());
+            QCOMPARE(movies->selectedCount(), 0);
+            QTRY_VERIFY(ui.server.itemsRoutes.size() > reads);
+        }
+    }
+
+    // Add to Playlist… in the toolbar's overflow menu opens the picker for the library the page shows; the notification says what went in: nothing new, the first videos of a library whose listing stopped short of its total, nothing from a library with no video, or a failure
+    void aLibraryGoesIntoAPlaylistFromItsToolbar()
+    {
+        Ui ui(m_home->path());
+        ui.server.generatedItemTotal = 3;
+        QStringList videos;
+        for (int row = 0; row < 4; ++row)
+            videos.append(QStringLiteral("%1").arg(row + 1, 32, 16, QLatin1Char('0')));
+        const QString evening = ui.server.seedPlaylist(QStringLiteral("Evening"), videos.first(3));
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("moviesTwoLibraries")));
+        QObject *add = nullptr;
+        QTRY_VERIFY((add = ui.currentDetails()->findChild<QObject *>(
+                         QStringLiteral("libraryAddToPlaylistAction")))
+                    != nullptr);
+        QTRY_VERIFY(add->property("visible").toBool());
+        QObject *picker = ui.popup(QStringLiteral("addToPlaylistDialog"));
+        QVERIFY(picker);
+        // Picks Evening in the picker the action opens; true once the add has ended
+        const auto addToEvening = [&] {
+            if (!QMetaObject::invokeMethod(add, "trigger")
+                || !qWaitForScaled([picker] { return picker->property("opened").toBool(); }, 5000)
+                || picker->property("itemId").toString() != kMovies
+                || !picker->property("library").toBool()
+                || !QMetaObject::invokeMethod(picker, "pick", Q_ARG(QVariant, evening)))
+                return false;
+            return qWaitForScaled(
+                [&] {
+                    return !picker->property("visible").toBool()
+                           && !ui.controller.playlists()->writing();
+                },
+                5000);
+        };
+
+        QVERIFY(addToEvening());
+        QTRY_VERIFY(
+            ui.showsText(QStringLiteral("The playlist already holds every video of the library")));
+        QCOMPARE(ui.server.playlistItemIds(evening), videos.first(3));
+
+        ui.server.generatedItemTotal = 5000;
+        ui.server.generatedAvailable = 4;
+        QVERIFY(addToEvening());
+        QTRY_VERIFY(ui.showsText(QStringLiteral(
+            "The playlist holds the first 4 videos of the library: the others were not added")));
+        QCOMPARE(ui.server.playlistItemIds(evening), videos);
+
+        ui.server.generatedItemTotal = 0;
+        ui.server.generatedAvailable = -1;
+        QVERIFY(addToEvening());
+        QTRY_VERIFY(ui.showsText(QStringLiteral("The library holds no videos to add")));
+
+        ui.server.itemsResponder = [](const QByteArray &route) {
+            return route.contains("filters=IsNotFolder") ? std::pair<int, QByteArray>{500, {}}
+                                                         : std::pair<int, QByteArray>{};
+        };
+        QVERIFY(addToEvening());
+        QTRY_VERIFY(
+            ui.showsText(QStringLiteral("The library could not be added to the playlist: "
+                                        "check the connection to the server and try again")));
+        QCOMPARE(ui.server.playlistItemIds(evening), videos);
     }
 
     void selectorNamesArePlainText()

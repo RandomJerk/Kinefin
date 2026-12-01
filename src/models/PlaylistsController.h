@@ -7,6 +7,7 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 
 #include <optional>
 #include <vector>
@@ -24,17 +25,19 @@ class PlaylistsController final : public QObject {
     Q_PROPERTY(bool writing READ writing NOTIFY writingChanged)
     // The longest name the server takes, in UTF-16 units for a text field (a code point is at least one)
     Q_PROPERTY(int maxNameLength READ maxNameLength CONSTANT)
+    Q_PROPERTY(int maxAddIds READ maxAddIds CONSTANT)
 
   public:
     enum Status { Idle, Loading, Ready, Failed };
     Q_ENUM(Status)
     static constexpr int Channel = 5120;
-    // The entries an add reads first, to skip an item already there (copies of one item share one entry on the server, which breaks removing and moving them)
+    // The playlist an add reads first, to skip the items already there (copies of one item share one entry on the server, which breaks removing and moving them), and after it the videos of a library that addLibrary lists
     static constexpr int CheckChannel = 5122;
-    static constexpr int CheckPageSize = 100;
-    static constexpr int MaxCheckedEntries = 1000;
-    // The pages one check asks for at most, the cap's and two more
-    static constexpr int MaxCheckPages = MaxCheckedEntries / CheckPageSize + 2;
+    // The most ids one add takes: ten writes of MaxPlaylistWriteIds, and as many entries as the playlist page shows
+    static constexpr int MaxAddIds = 1000;
+    // The videos of a library are listed in pages of this size, in at most MaxLibraryPages pages: 30,000 videos, the entries the read of a playlist returns before its reply passes the 1 MiB cap and the MaxAddIds past them, so that an add goes on where the one before stopped
+    static constexpr int LibraryPageSize = 100;
+    static constexpr int MaxLibraryPages = 300;
 
     explicit PlaylistsController(JellyfinClient *client, QObject *parent = nullptr);
 
@@ -55,15 +58,22 @@ class PlaylistsController final : public QObject {
     // The name `name` stands for as a playlist name (normalizedPlaylistName), empty when it does not qualify
     Q_INVOKABLE QString validName(const QString &name) const;
 
-    bool writing() const { return !m_writes.empty() || m_check.has_value(); }
+    bool writing() const { return !m_writes.empty() || m_add.has_value(); }
     static int maxNameLength() { return MaxPlaylistNameChars; }
+    static int maxAddIds() { return MaxAddIds; }
     // Sends the rename or the delete; false when refused (an invalid id or name, a write of the playlist already on its way, no session). The outcome comes as renamed or deleted, else as renameFailed or deleteFailed
     Q_INVOKABLE bool rename(const QString &playlistId, const QString &name);
     Q_INVOKABLE bool deletePlaylist(const QString &playlistId);
     // Makes a private video playlist holding `itemIds` (may be empty); false when refused (an invalid name or id, a create already on its way, no session). The outcome comes as created, else as createFailed
     Q_INVOKABLE bool create(const QString &name, const QStringList &itemIds);
-    // Adds `itemId` at the end of the playlist unless its first MaxCheckedEntries entries already hold it (a longer playlist gets it without the rest checked); one add at a time, false when refused. The outcome comes as added or alreadyInPlaylist, else as addFailed
-    Q_INVOKABLE bool add(const QString &playlistId, const QString &itemId);
+    // Makes an empty private video playlist, as create() does, then adds the videos of the library to it with addLibrary(); the create's outcome comes first (created with no items, or createFailed), then the add's
+    Q_INVOKABLE bool createWithLibrary(const QString &name, const QString &libraryId);
+    // Makes an empty private video playlist, as create() does, then adds `itemIds` to it with add(), for more items than one create carries; the create's outcome comes first (created with no items, or createFailed), then the add's. Refused as add() refuses its ids
+    Q_INVOKABLE bool createWithItems(const QString &name, const QStringList &itemIds);
+    // Adds at the end of the playlist, in their order and each once, the items of `itemIds` it does not hold yet: the whole playlist is read first in one request, then the rest goes in writes of at most MaxPlaylistWriteIds ids, one after the other. One add at a time; false when refused (no id, more than MaxAddIds, an invalid id, an add on its way, no session). The outcome comes as added (with the number of items sent) or alreadyInPlaylist when the playlist holds them all, else as addFailed or addBusy, which leave the writes answered before them applied
+    Q_INVOKABLE bool add(const QString &playlistId, const QStringList &itemIds);
+    // Adds the videos of a library the way add() adds items: the playlist is read first, then the videos of the library are listed (every video under it, recursively, with no folder and no missing episode, by series, season, episode and name) in pages of LibraryPageSize, up to MaxLibraryPages pages, the ones the playlist holds left out, until MaxAddIds others are found; those go in writes. A library with more than that is added by running it again, which goes on past the videos the playlist holds. Same refusals as add, and an invalid library id. The outcome comes as libraryAdded, else as addFailed or addBusy with `library` set
+    Q_INVOKABLE bool addLibrary(const QString &playlistId, const QString &libraryId);
 
   Q_SIGNALS:
     void statusChanged();
@@ -77,11 +87,14 @@ class PlaylistsController final : public QObject {
     // `withItems`: the create carried items
     void created(const QString &playlistId, bool withItems);
     void createFailed(bool forbidden);
-    void added(const QString &playlistId);
+    void added(const QString &playlistId, int count);
     void alreadyInPlaylist(const QString &playlistId);
-    void addFailed(const QString &playlistId, bool forbidden);
-    // The client refused the add after the check: another write of the playlist (an edit of its rows) is on its way
-    void addBusy(const QString &playlistId);
+    // The outcome of addLibrary in place of added and alreadyInPlaylist: `count` videos sent (none when the playlist held every one), `listed` the videos of the library that were looked at, those the playlist held included (none: it holds no video), `capped` when it holds more than were looked at and the others were left out
+    void libraryAdded(const QString &playlistId, int count, int listed, bool capped);
+    // `library`: the add of addLibrary
+    void addFailed(const QString &playlistId, bool forbidden, bool library);
+    // The client refused a write of the add after the read: another write of the playlist (an edit of its rows) is on its way
+    void addBusy(const QString &playlistId, bool library);
 
   private:
     struct Write {
@@ -89,21 +102,40 @@ class PlaylistsController final : public QObject {
         QString playlistId;
         QString name;
         bool withItems = false;
+        // The library a createWithLibrary adds once the playlist exists, or the items of createWithItems
+        QString libraryId{};
+        QStringList addIds{};
     };
-    // The entries read of an add: the item to look for and how far the read got
-    struct Check {
+    // The add on its way: until the playlist is read, the ids asked for, each once; then the ones it does not hold. `sent` of them went in the writes answered, `sending` in the one on its way. An add of a library lists its videos once the playlist is read: `present` are the ids the playlist holds, `listedNext` is where the next page starts, `looked` the ids of the videos looked at, and `itemIds` the ones of them the playlist does not hold
+    struct Add {
         QString playlistId;
-        QString itemId;
-        int received = 0;
+        QStringList itemIds{};
+        bool reading = true;
+        qsizetype sent = 0;
+        qsizetype sending = 0;
+        QString libraryId{};
+        bool listing = false;
+        int listedNext = 0;
         int pages = 0;
+        QSet<QString> present{};
+        QSet<QString> looked{};
+        bool capped = false;
     };
     void setStatus(Status status);
     // The write of `op` on `playlistId` (any create for a create) this controller sent, taken off the list; empty when it sent none
     std::optional<Write> takeWrite(JellyfinClient::PlaylistOp op, const QString &playlistId);
-    void onCheckEntries(const QJsonArray &items, int total);
-    bool requestCheckPage();
-    void sendAdd();
-    void failCheck(int httpStatus);
+    bool requestLibraryPage();
+    void onLibraryPage(const QJsonArray &items, int total);
+    bool readPlaylist();
+    void onPlaylistRead(const QStringList &entries);
+    void sendAddWrite();
+    void onAddWritten();
+    // Ends the add and returns it; the list is read again when a write was sent and a page shows it
+    Add finishAdd();
+    // The outcomes that end the add: added, alreadyInPlaylist or libraryAdded; addFailed; addBusy
+    void succeedAdd();
+    void failAdd(int httpStatus);
+    void refuseAdd();
     void updateWriting();
 
     QPointer<JellyfinClient> m_client;
@@ -113,7 +145,7 @@ class PlaylistsController final : public QObject {
     Status m_status = Idle;
     int m_total = 0;
     std::vector<Write> m_writes;
-    std::optional<Check> m_check;
+    std::optional<Add> m_add;
     bool m_wasWriting = false;
     // A page shows the list: between reload() and close()
     bool m_open = false;

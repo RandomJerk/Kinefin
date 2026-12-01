@@ -8,10 +8,12 @@
 #include "api/JellyfinClient.h"
 #include "cast/CastController.h"
 #include "models/ItemDetails.h"
+#include "player/BandwidthTest.h"
 #include "player/BitrateFallback.h"
 #include "player/ClipExporter.h"
 #include "player/GroupPlayback.h"
 #include "player/HdrPolicy.h"
+#include "player/PlaybackChain.h"
 #include "player/PlaybackEngine.h"
 #include "player/PlaybackReporter.h"
 #include "player/PlayerSettings.h"
@@ -29,6 +31,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <algorithm>
+#include <memory>
 #include <optional>
 
 class MpvAbstractItem;
@@ -131,6 +134,12 @@ class PlayerController final : public QObject {
     Q_PROPERTY(int queueCount READ queueCount NOTIFY changed)
     Q_PROPERTY(bool hasNext READ hasNext NOTIFY changed)
     Q_PROPERTY(bool hasPrevious READ hasPrevious NOTIFY changed)
+    // The part of a multi-part movie that plays, from 1, and how many there are: both 0 for a movie in one part, and until its other parts are known
+    Q_PROPERTY(int partNumber READ partNumber NOTIFY changed)
+    Q_PROPERTY(int partCount READ partCount NOTIFY changed)
+    // The intro the server plays before the feature (Cinema Mode), from 1, and how many there are: the number 0 when none plays
+    Q_PROPERTY(int introNumber READ introNumber NOTIFY changed)
+    Q_PROPERTY(int introCount READ introCount NOTIFY changed)
     Q_PROPERTY(QVariantList audioTracks READ audioTracks NOTIFY tracksChanged)
     Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY tracksChanged)
     Q_PROPERTY(QVariantList externalSubtitles READ externalSubtitles NOTIFY tracksChanged)
@@ -241,12 +250,20 @@ class PlayerController final : public QObject {
     // The saved queue only: the episodes of a series played alone are not in it
     int currentIndex() const { return m_playlistEphemeral ? -1 : m_queueIndex; }
     int queueCount() const { return m_playlistEphemeral ? 0 : m_playlist.size(); }
-    // Whether Next and Previous have somewhere to go, in the saved queue or the episodes of the series
-    bool hasNext() const { return grouped() ? m_group->hasNext() : nextIndex(1, false) >= 0; }
+    // Whether Next and Previous have somewhere to go, among the parts of a movie, in the saved queue or the episodes of the series
+    bool hasNext() const
+    {
+        return grouped() ? m_group->hasNext() : m_chain.hasNext() || nextIndex(1, false) >= 0;
+    }
     bool hasPrevious() const
     {
-        return grouped() ? m_group->hasPrevious() : nextIndex(-1, false) >= 0;
+        return grouped() ? m_group->hasPrevious()
+                         : m_chain.hasPrevious() || nextIndex(-1, false) >= 0;
     }
+    int partNumber() const { return m_chain.partNumber(); }
+    int partCount() const { return m_chain.partCount(); }
+    int introNumber() const { return m_chain.introNumber(); }
+    int introCount() const { return m_chain.introCount(); }
     QVariantList audioTracks() const { return m_audioTracks; }
     QVariantList subtitleTracks() const { return m_subtitleTracks; }
     QVariantList externalSubtitles() const { return m_externalSubtitles; }
@@ -313,6 +330,8 @@ class PlayerController final : public QObject {
     Q_INVOKABLE bool playItemWithStreams(const QString &id, qint64 resumeTicks,
                                          int audioStreamIndex, int subtitleStreamIndex,
                                          const QString &sourceId = {});
+    // Plays `ids` one after another as one entry (the trailer files of an item), from their start and alone: the saved queue and the series list are left; the valid ids count, each once, at most PlaybackChain::MaxItems. In a group the group gets them as its queue. False when none is valid
+    Q_INVOKABLE bool playSequence(const QStringList &ids);
     // Hands the current playback to a renderer at the current position; `local` brings a cast back here at the renderer's position, or a failed cast's item from where it stopped
     Q_INVOKABLE bool castTo(const QString &udn);
     // Starts `id` on a renderer, or here for `local` (a cast stops first); `sourceId` as for playItemWithStreams
@@ -419,6 +438,17 @@ class PlayerController final : public QObject {
     void setFallbackTiming(const BitrateFallback::Timing &timing) { m_fallback.setTiming(timing); }
     // The stream switch watchdog, for the tests
     void setSwitchTimeout(int milliseconds) { m_switchTimeout.setInterval(milliseconds); }
+    // The wait before the parts of a movie are asked for again, for the tests
+    void setPartsRetryDelay(int milliseconds) { m_partsRetry.setInterval(milliseconds); }
+    // How long a new playback waits for the list of its intros, for the tests
+    void setIntroTimeout(int milliseconds) { m_introTimeout.setInterval(milliseconds); }
+    // The bandwidth test and how long an item's first open waits for it, for the tests
+    BandwidthTest &bandwidthTest() { return m_bandwidth; }
+    void setBandwidthBudget(int milliseconds) { m_bandwidthBudget.setInterval(milliseconds); }
+    // The wait after a sign-in before the bandwidth test, for the tests; a running wait starts again
+    void setBandwidthWarmUp(int milliseconds) { m_bandwidthWarmUp.setInterval(milliseconds); }
+    // How long a styled subtitle waits for the fonts of its transcode, for the tests
+    void setFontWait(int milliseconds) { m_fontWait.setInterval(milliseconds); }
     // One of the `video.aspect` values except `custom`: applied at once to this playback only, the setting is not written
     Q_INVOKABLE void setAspectMode(const QString &mode);
     // Turns the night-mode filter on or off, through the profile's setting; the chain is rebuilt at once
@@ -506,6 +536,8 @@ class PlayerController final : public QObject {
     void qualityLowered(qint64 bitsPerSecond);
     // A requested quality the server refused, or a stream that did not open: playback goes on
     void qualityChangeFailed();
+    // A movie in several parts ended after its first one: its other parts could not be listed
+    void nextPartFailed();
     // The stream kept starving and the request for a lower one failed or was refused: playback goes on as it was
     void qualityUnavailable();
     // Night mode was turned on while a passthrough codec is selected: the codec is decoded instead, so the chain can act
@@ -541,6 +573,8 @@ class PlayerController final : public QObject {
   private:
     // The listing channel of the series' episodes (see the channel table in the architecture doc)
     static constexpr int EpisodesChannel = 4096;
+    // The listing channel of the intros and the other parts of the movie that plays
+    static constexpr int PlayerChannel = 4097;
     // A provider may answer with thousands of results; the dialog lists the first ones
     static constexpr int MaxRemoteSubtitles = 100;
     bool remoteSearchIsCurrent(const QString &itemId, const QString &language) const;
@@ -550,9 +584,26 @@ class PlayerController final : public QObject {
 
     // `grouped` starts an item of a watching-together group (see openGroupItem)
     // `sourceId` is the version a play asks for (empty for the server's choice); none keeps the current item's on a reopen
+    // `keepCap` keeps the bit rate the fallback lowered to for another item (the next part of a movie)
     bool startItem(const QString &id, qint64 resumeTicks, bool grouped = false,
-                   const std::optional<QString> &sourceId = std::nullopt);
+                   const std::optional<QString> &sourceId = std::nullopt, bool keepCap = false);
     bool playAlone(const QString &id, qint64 resumeTicks, const QString &sourceId);
+    // A new entry of the playlist plays: its chain holds it alone; dropChain forgets the chain and its requests
+    void startChain(const QString &featureId);
+    void dropChain();
+    // Plays the next or the previous item of the chain, from its start, at the bit rate the last one played at
+    bool stepChain(bool forward);
+    // The playlist's entry that plays: the chain's feature, or the item itself
+    QString playlistEntryId() const { return m_chain.isEmpty() ? m_itemId : m_chain.featureId(); }
+    // The feature lists its other parts once its PartCount and the source that opened are both known
+    void maybeFetchParts();
+    void onParts(const QJsonArray &items, int channel);
+    // Cinema Mode: a new playback from the start, here and alone, plays the server's intros first. The feature waits for their list (at most m_introTimeout), then the first intro starts, or the feature without one
+    bool introsWanted(qint64 resumeTicks) const;
+    void requestIntros();
+    void finishIntros(const QStringList &ids);
+    // An intro that cannot be opened or played gives way to what follows it: false when no intro plays
+    bool skipFailedIntro();
     // Whether the user's playback actions go to a group now
     bool grouped() const { return m_group && m_group->routesPlayback(); }
     void seekLocally(qint64 ticks);
@@ -565,14 +616,35 @@ class PlayerController final : public QObject {
     std::optional<int> streamIndexOfTrack(const QString &type, int id) const;
     std::optional<int> serverStreamIndex(const QVariantMap &track, bool direct) const;
     void requestPending();
+    // The subtitle file downloaded for the pending request goes to mpv, in the slot it was asked for; it clears m_heldSubtitleFile, so that one is passed as a copy
+    void addDownloadedSubtitle(const QString &filename);
+    static bool isStyledSubtitle(const QString &filename);
+    // The fonts of the ASS and SSA files of a transcode: fetched one after another into a folder of the item's own as the source opens, and dropped with the item
+    void startFonts(const PlaybackSource &source);
+    void fetchNextFont();
+    void onFont(const QUrl &url, const QByteArray &bytes);
+    void dropFonts();
+    // The fonts of one item, all together
+    static constexpr qint64 MaxFontBytes = 100 * 1024 * 1024;
     // The fallback: the stream keeps starving, so the server is asked for the same item at `cap`
     void onStarving(qint64 cap);
     // A PlaybackInfo reply that came while the item plays: the lowered stream, accepted when it is lower
     void acceptFallback(const PlaybackSource &source);
     bool fallbackApplies() const;
     bool fallbackEligible() const;
-    // The cap the next request asks: the manual pin when set, else the fallback's
+    // The cap the next request asks: the manual pin when set, else automaticCap()
     qint64 effectiveCap() const;
+    // Automatic quality: the lower of the fallback's cap and the bandwidth test's
+    qint64 automaticCap() const;
+    // The bandwidth test: under Automatic quality, with the fallback's switch on, the first open of an item the server may transcode waits for the connection's measurement (at most m_bandwidthBudget) unless one from the last hour is kept
+    bool bandwidthApplies() const;
+    QString bandwidthKey() const;
+    // Starts the measurement unless one runs: the server's network first, then the downloads
+    void startBandwidthTest();
+    // The next download of the measurement, 0 when it is over
+    void stepBandwidthTest(int bytes);
+    // The measurement ended or the wait ran out: the open that waits goes on at the cap kept
+    void endBandwidthWait();
     // Asks PlaybackInfo at `cap`: the fallback's step or the user's choice, which ignores the fallback's gates and may go up
     bool requestStreamChange(qint64 cap, bool manual);
     // The new stream did not open: the item stays with Try Again at the cap before the switch
@@ -833,6 +905,17 @@ class PlayerController final : public QObject {
     QString m_localSourcePath;
     // The pending download goes to the second slot, not to the primary
     bool m_pendingSubtitleSecondary = false;
+    // The fonts of the item's styled subtitles: their folder, the version they belong to, the attachments still to fetch and the one on its way, what was written, and the user's own `sub-fonts-dir`, put back when the folder goes
+    std::unique_ptr<QTemporaryDir> m_fontDir;
+    QString m_fontSource;
+    QList<FontAttachment> m_fontQueue;
+    QUrl m_fontPending;
+    int m_fontFiles = 0;
+    qint64 m_fontBytes = 0;
+    std::optional<QVariant> m_userFontsDir;
+    // The pending download, saved and waiting for those fonts (at most m_fontWait)
+    QString m_heldSubtitleFile;
+    QTimer m_fontWait;
     // A subtitle file added for the second slot, waiting for mpv to list it
     QString m_pendingSecondaryFile;
     // The server's stream index of each external subtitle file loaded into mpv for this stream, by file name, in the order it was added (mpv's track ids follow that order)
@@ -849,6 +932,20 @@ class PlayerController final : public QObject {
     QVariantList m_segments;
     QVariantList m_segmentBands;
     QStringList m_playlist;
+    // The items that play as the current entry of m_playlist (or alone)
+    PlaybackChain m_chain;
+    // The parts of the chain's feature: its PartCount, the source that opened, the title its parts keep and where the listing stands (one retry after m_partsRetry)
+    enum class PartsRequest { None, Asked, Retrying, Done, Failed };
+    PartsRequest m_parts = PartsRequest::None;
+    int m_partCount = 0;
+    QString m_partsSource;
+    QString m_featureTitle;
+    QString m_featureSubtitle;
+    QTimer m_partsRetry;
+    bool m_introsPending = false;
+    QTimer m_introTimeout;
+    // An item played alone lists its series' episodes once the feature, not an intro, starts
+    bool m_featureWantsSeries = false;
     QString m_itemId;
     QString m_title;
     QString m_subtitle;
@@ -886,12 +983,21 @@ class PlayerController final : public QObject {
     QString m_remoteSubtitleLanguage;
     // The bit rate fallback: the rule, the request in flight, the lowered source waiting for the reopen and what the last request asked for
     BitrateFallback m_fallback;
+    // The bandwidth test: the cap it set for the item that plays, whether the item's first open has yet to ask for it, whether that open waits for it, and the warm-up after a sign-in
+    BandwidthTest m_bandwidth;
+    qint64 m_measuredCap = UnlimitedBitrate;
+    bool m_bandwidthCheck = false;
+    bool m_bandwidthPending = false;
+    QTimer m_bandwidthBudget;
+    QTimer m_bandwidthWarmUp;
     struct FallbackRequest {
         QString playSessionId;
         qint64 cap = 0;
         JellyfinClient::StreamChoice streams;
         bool active = false;
         bool manual = false;
+        // The user picked Automatic: no pin, whatever the cap
+        bool automatic = false;
     } m_fallbackRequest;
     std::optional<PlaybackSource> m_preparedSource;
     // The file opening is the lowered stream: its load completes the step, its failure offers Try Again

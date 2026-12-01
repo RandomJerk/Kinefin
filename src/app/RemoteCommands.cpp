@@ -45,6 +45,25 @@ const QHash<QString, QString> &generalKeycodes()
     return keycodes;
 }
 
+// Remote text on one line: control, format (bidirectional overrides among them) and line-separator characters become spaces, then whitespace runs collapse
+QString oneLine(QString text, int max)
+{
+    for (QChar &character : text) {
+        const QChar::Category category = character.category();
+        if (category == QChar::Other_Control || category == QChar::Other_Format
+            || category == QChar::Separator_Line || category == QChar::Separator_Paragraph)
+            character = QLatin1Char(' ');
+    }
+    QString line = text.simplified();
+    if (line.size() > max) {
+        line.truncate(max);
+        // A cut between the two halves of a surrogate pair would leave a broken character
+        if (line.back().isHighSurrogate())
+            line.chop(1);
+    }
+    return line;
+}
+
 // An integer argument in [low, high], as QString::toInt reads it
 bool intArgument(const QVariantMap &arguments, const QString &key, int low, int high, int *out)
 {
@@ -114,6 +133,13 @@ void RemoteCommands::handleGeneralCommand(const QString &name, const QVariantMap
         const QString mode = arguments.value(QStringLiteral("ShuffleMode")).toString();
         if (mode == QLatin1String("Shuffle") || mode == QLatin1String("Sorted"))
             Q_EMIT shuffleRequested(mode == QLatin1String("Shuffle"));
+    } else if (name == QLatin1String("DisplayMessage")) {
+        const QString text =
+            oneLine(arguments.value(QStringLiteral("Text")).toString(), MaxMessageChars);
+        if (!text.isEmpty())
+            Q_EMIT messageRequested(oneLine(arguments.value(QStringLiteral("Header")).toString(),
+                                            MaxMessageHeaderChars),
+                                    text);
     }
 }
 

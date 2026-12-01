@@ -16,6 +16,8 @@
 #include <QUrlQuery>
 #include <QtTest/QtTest>
 
+#include <algorithm>
+
 using Kinefin::LibraryFeature;
 using Kinefin::LibraryFilterState;
 using Kinefin::LibraryItemsModel;
@@ -487,6 +489,122 @@ class TestLibraryItemsModel : public QObject {
         for (const int page : f.model.residentPages())
             QVERIFY(page * LibraryItemsModel::PageSize < 230);
         QVERIFY(f.loadedRow(120));
+    }
+
+    // The selection is kept by item id: a selected row whose page leaves memory stays selected, Select All takes the rows in memory up to the cap, and the list starting over drops it
+    void aSelectionIsKeptByIdUntilTheListStartsOver()
+    {
+        Fixture f;
+        f.server.generatedItemTotal = 1200;
+        QVERIFY(f.ok);
+        QAbstractItemModelTester tester(&f.model);
+        QVERIFY(f.openMovies());
+        QTRY_COMPARE(f.model.status(), LibraryItemsModel::Ready);
+        // The fake's item of a row
+        const auto idOf = [](int row) {
+            return QStringLiteral("%1").arg(row + 1, 32, 16, QLatin1Char('0'));
+        };
+        const auto selected = [&f](int row) {
+            return f.model.data(f.model.index(row), LibraryItemsModel::SelectedRole).toBool();
+        };
+        // The selection is made on page 1: the tester reads row 0 at every change, so page 0 never leaves memory
+        f.loadedRow(100);
+        QTRY_VERIFY(f.loadedRow(100));
+        QSignalSpy changed(&f.model, &LibraryItemsModel::selectionChanged);
+        QVERIFY(!selected(100));
+        QVERIFY(f.model.toggleSelected(100));
+        QVERIFY(f.model.toggleSelected(102));
+        QVERIFY(selected(100) && !selected(101) && selected(102));
+        QCOMPARE(f.model.selectedCount(), 2);
+        QCOMPARE(f.model.selectedIds(), (QStringList{idOf(100), idOf(102)}));
+        QCOMPARE(f.model.selectedTypes(), QStringList{QStringLiteral("Movie")});
+        QCOMPARE(changed.size(), 2);
+        // Toggled again, out; a row whose page is not in memory cannot be selected
+        QVERIFY(f.model.toggleSelected(102));
+        QVERIFY(!selected(102));
+        QVERIFY(!f.model.toggleSelected(250));
+        QCOMPARE(f.model.selectedIds(), QStringList{idOf(100)});
+
+        // Pages read later leave page 1 out of memory: its item stays selected
+        for (int page = 2; page <= 8; ++page) {
+            f.loadedRow(page * 100);
+            QTRY_VERIFY(f.loadedRow(page * 100));
+        }
+        QVERIFY(!f.model.residentPages().contains(1));
+        QCOMPARE(f.model.selectedIds(), QStringList{idOf(100)});
+        f.loadedRow(100);
+        QTRY_VERIFY(f.loadedRow(100));
+        QVERIFY(selected(100));
+
+        // Select All: the rows in memory (eight pages), up to the cap
+        f.model.clearSelection();
+        QCOMPARE(f.model.selectedCount(), 0);
+        QVERIFY(!f.model.selectAll());
+        QCOMPARE(f.model.selectedCount(), LibraryItemsModel::MaxSelection);
+        const QList<int> pages = f.model.residentPages();
+        const int lastRow = *std::max_element(pages.cbegin(), pages.cend()) * 100 + 99;
+        QVERIFY(!f.model.toggleSelected(lastRow));
+        QCOMPARE(f.model.selectedCount(), LibraryItemsModel::MaxSelection);
+
+        // A reload, a sort, a filter or a search starts the list over: the selection goes
+        const qsizetype before = changed.size();
+        f.model.reload();
+        QCOMPARE(f.model.selectedCount(), 0);
+        QVERIFY(f.model.selectedIds().isEmpty());
+        QCOMPARE(changed.size(), before + 1);
+        QTRY_COMPARE(f.model.status(), LibraryItemsModel::Ready);
+        QVERIFY(f.model.toggleSelected(0));
+        f.model.setSortBy(QStringLiteral("PremiereDate"));
+        QCOMPARE(f.model.selectedCount(), 0);
+        QTRY_COMPARE(f.model.status(), LibraryItemsModel::Ready);
+        QVERIFY(f.model.toggleSelected(0));
+        f.model.setFilter(LibraryItemsModel::Unplayed);
+        QCOMPARE(f.model.selectedCount(), 0);
+        QTRY_COMPARE(f.model.status(), LibraryItemsModel::Ready);
+        QVERIFY(f.model.toggleSelected(0));
+        f.model.setSearchDebounceInterval(0);
+        f.model.setSearchTerm(QStringLiteral("dune"));
+        QTRY_COMPARE(f.model.selectedCount(), 0);
+        QVERIFY(f.model.selectedTypes().isEmpty());
+    }
+
+    // The types of a mixed selection are listed once each, sorted, and follow what is selected
+    void theTypesOfAMixedSelectionAreListedOnceEachAndSorted()
+    {
+        Fixture f;
+        f.server.generatedItemTotal = -1;
+        QVERIFY(f.ok);
+        QJsonArray items;
+        for (const QString &type : {QStringLiteral("Series"), QStringLiteral("Movie"),
+                                    QStringLiteral("Series"), QStringLiteral("BoxSet")}) {
+            items.append(
+                QJsonObject{{QStringLiteral("Id"),
+                             QStringLiteral("%1").arg(items.size() + 1, 32, 16, QLatin1Char('0'))},
+                            {QStringLiteral("Name"), QStringLiteral("Item %1").arg(items.size())},
+                            {QStringLiteral("Type"), type}});
+        }
+        f.server.listingRawBody.insert(
+            QStringLiteral("Items"),
+            QJsonDocument(QJsonObject{{QStringLiteral("Items"), items},
+                                      {QStringLiteral("TotalRecordCount"), int(items.size())}})
+                .toJson(QJsonDocument::Compact));
+        QVERIFY(f.openMovies());
+        QTRY_COMPARE(f.model.status(), LibraryItemsModel::Ready);
+        QTRY_COMPARE(f.model.rowCount(), 4);
+        QVERIFY(f.model.selectedTypes().isEmpty());
+        for (int row = 0; row < 3; ++row)
+            QVERIFY(f.model.toggleSelected(row));
+        QCOMPARE(f.model.selectedTypes(),
+                 (QStringList{QStringLiteral("Movie"), QStringLiteral("Series")}));
+        // One of the two series still selected keeps the type; the movie out takes its type out
+        QVERIFY(f.model.toggleSelected(0));
+        QVERIFY(f.model.toggleSelected(1));
+        QCOMPARE(f.model.selectedTypes(), QStringList{QStringLiteral("Series")});
+        QVERIFY(f.model.toggleSelected(3));
+        QCOMPARE(f.model.selectedTypes(),
+                 (QStringList{QStringLiteral("BoxSet"), QStringLiteral("Series")}));
+        QVERIFY(f.model.toggleSelected(2));
+        QCOMPARE(f.model.selectedTypes(), QStringList{QStringLiteral("BoxSet")});
     }
 
     void sortOrFilterChangeResetsAndSupersedes()

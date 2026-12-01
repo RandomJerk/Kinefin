@@ -34,6 +34,54 @@ Kirigami.Page {
     // Whether the Genres sub-tab is on: the rails are its, and the toolbar action that opens them as a page of their own makes way
     readonly property bool genresSubtab: hasSubtabs && subtabs.available.indexOf("genres") >= 0
 
+    // The library the library actions act on: the page's own, the tab's only one or the one chosen in the selector; none for All libraries
+    readonly property var targetLibrary: {
+        if (tabType === "")
+            return connection.libraries.find(entry => entry.id === model.libraryId) ?? null;
+        if (libraries.length === 1)
+            return libraries[0];
+        return libraries.find(entry => entry.id === model.libraryId) ?? null;
+    }
+    readonly property LibraryActions libraryActions: LibraryActions {
+        connection: page.connection
+        shell: page.Window.window
+        library: page.targetLibrary
+        scopeType: page.tabType
+        fromPage: page
+    }
+
+    // The Select mode of the list in view: a click, Return or Space puts an item in the selection or takes it out, the bar at the foot acts on the selection, and Esc or Exit Selection Mode leaves it. A list that gives way to another one (a sub-tab) ends it
+    property bool selecting: false
+    function startSelecting() {
+        if (listModel === null && hasSubtabs)
+            subtabs.select("main");
+        if (listModel === null)
+            return;
+        listModel.clearSelection();
+        selecting = true;
+    }
+    function stopSelecting() {
+        selecting = false;
+        listContent.heldModel?.clearSelection();
+    }
+    function showSelectionCap() {
+        Window.window?.showPassiveNotification(i18np("At most %1 item can be selected", "At most %1 items can be selected", listContent.heldModel.maxSelection));
+    }
+    Shortcut {
+        sequences: ["Escape"]
+        enabled: page.selecting && page.isCurrentPage
+        onActivated: page.stopSelecting()
+    }
+
+    footer: SelectionBar {
+        visible: page.selecting
+        connection: page.connection
+        list: listContent.heldModel
+        shell: page.Window.window
+        onExitRequested: page.stopSelecting()
+        onSelectionCapped: page.showSelectionCap()
+    }
+
     title: tabType === "movies" ? i18n("Movies") : tabType === "tvshows" ? i18n("Shows") : libraryName
     padding: 0
     // No title row: the page of a tab is named by the tab, a library opened from a tile by its own row (the way back and the name), and the title stays for the accessible name
@@ -212,6 +260,8 @@ Kirigami.Page {
     }
 
     onListModelChanged: {
+        if (selecting)
+            stopSelecting();
         if (listModel !== null)
             listContent.heldModel = listModel;
     }
@@ -230,7 +280,7 @@ Kirigami.Page {
         anchors.fill: parent
         spacing: 0
 
-        // The sub-tabs the settings turn on (the main list is none of them), then filters, sort, view and view options; what does not fit goes into the overflow menu, and below the Wide mode the buttons are icons with tooltips. A sub-tab without a list of the model leaves the sub-tab entries alone in the toolbar
+        // The sub-tabs the settings turn on (the main list is none of them), then Shuffle, filters, sort, view and view options, and Select Items, Add to Playlist… and the library's edits in the overflow menu; what does not fit goes into the overflow menu too, and below the Wide mode the buttons are icons with tooltips. A sub-tab without a list of the model leaves the sub-tab entries and Shuffle alone in the toolbar
         RowLayout {
             id: toolbarRow
 
@@ -360,7 +410,17 @@ Kirigami.Page {
                     },
                     Kirigami.Action {
                         separator: true
-                        visible: page.hasSubtabs && page.subtabs.available.length > 1 && page.listModel !== null
+                        visible: page.hasSubtabs && page.subtabs.available.length > 1 && (page.listModel !== null || page.libraryActions.canShuffle)
+                    },
+                    // Over the whole library, so on every sub-tab
+                    Kirigami.Action {
+                        objectName: "libraryShuffleAction"
+                        text: i18nc("@action:intoolbar", "Shuffle")
+                        tooltip: page.libraryActions.library ? i18nc("@info:tooltip", "Play random videos from this library") : page.libraryActions.collectionType === "tvshows" ? i18nc("@info:tooltip", "Play random episodes from every library") : i18nc("@info:tooltip", "Play random movies from every library")
+                        icon.name: "media-playlist-shuffle"
+                        visible: page.libraryActions.canShuffle
+                        enabled: page.libraryActions.shuffleEnabled
+                        onTriggered: page.libraryActions.shuffle()
                     },
                     Kirigami.Action {
                         objectName: "filtersAction"
@@ -545,6 +605,54 @@ Kirigami.Page {
                         icon.name: "tag"
                         visible: page.listModel !== null && page.subtab === "main" && !page.genresSubtab && page.listModel.filterOptions.available
                         onTriggered: page.Window.window.openGenres(page)
+                    },
+                    // The list in view, of a library or of the whole tab
+                    Kirigami.Action {
+                        objectName: "librarySelectAction"
+                        displayHint: Kirigami.DisplayHint.AlwaysHide
+                        text: i18nc("@action:inmenu", "Select Items")
+                        icon.name: "edit-select"
+                        visible: page.listModel !== null
+                        enabled: !page.selecting
+                        onTriggered: page.startSelecting()
+                    },
+                    Kirigami.Action {
+                        objectName: "libraryAddToPlaylistAction"
+                        displayHint: Kirigami.DisplayHint.AlwaysHide
+                        text: i18nc("@action:inmenu", "Add to Playlist…")
+                        icon.name: "media-playlist-append"
+                        visible: page.libraryActions.canAddToPlaylist
+                        onTriggered: page.libraryActions.addToPlaylist()
+                    },
+                    // The edits of the library on the server, in the overflow menu as on a details page: jellyfin-web's library toolbar has none
+                    Kirigami.Action {
+                        objectName: "libraryEditMenuAction"
+                        displayHint: Kirigami.DisplayHint.AlwaysHide
+                        text: i18nc("@action:inmenu submenu of the library menu", "Edit")
+                        icon.name: "document-edit"
+                        visible: page.libraryActions.canEditMetadata || page.libraryActions.canEditImages || page.libraryActions.canRefresh
+
+                        Kirigami.Action {
+                            objectName: "libraryEditMetadataAction"
+                            text: i18n("Edit Metadata…")
+                            icon.name: "document-properties"
+                            visible: page.libraryActions.canEditMetadata
+                            onTriggered: page.libraryActions.editMetadata()
+                        }
+                        Kirigami.Action {
+                            objectName: "libraryEditImagesAction"
+                            text: i18n("Edit Images…")
+                            icon.name: "edit-image"
+                            visible: page.libraryActions.canEditImages
+                            onTriggered: page.libraryActions.editImages()
+                        }
+                        Kirigami.Action {
+                            objectName: "libraryRefreshAction"
+                            text: i18n("Refresh Metadata…")
+                            icon.name: "view-refresh"
+                            visible: page.libraryActions.canRefresh
+                            onTriggered: page.libraryActions.refresh()
+                        }
                     }
                 ]
             }
@@ -750,6 +858,8 @@ Kirigami.Page {
                 sourceComponent: LibraryContent {
                     listModel: listContent.heldModel
                     ownerPage: page
+                    selecting: page.selecting
+                    onSelectionCapped: page.showSelectionCap()
                     accessibleName: page.title
                     emptyText: page.emptyText
                     canClear: filterDialog.chips.length > 0 || listContent.heldModel.searchTerm.length > 0 || listContent.heldModel.resolvingFacets

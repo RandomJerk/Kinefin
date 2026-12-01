@@ -14,6 +14,9 @@ Controls.Menu {
     property string itemType: ""
     // The series of an episode or season; empty for anything else
     property string seriesId: ""
+    // The collection whose page lists the card, for Remove from Collection…; empty anywhere else
+    property string collectionId: ""
+    readonly property bool removableFromCollection: collectionId.length > 0 && connection.currentUserCanManageCollections
 
     // The saved position of a card with a quick play (0: none), -1 for a card without one: then the menu has no Resume or Play entry
     property real resumeTicks: -1
@@ -66,6 +69,7 @@ Controls.Menu {
     property bool queueAvailable: !connection.queue.busy
     signal renamePlaylistRequested(string targetId)
     signal deletePlaylistRequested(string targetId)
+    signal removeFromCollectionRequested(string targetId, string collectionId)
 
     // From the More Actions button of a card: below the button, above it when there is no room below, never over it (the menu at the pointer or from the keyboard opens with `popup` at its point)
     function openFor(button: Item): void {
@@ -189,6 +193,18 @@ Controls.Menu {
         visible: menu.playable
         height: visible ? implicitHeight : 0
         onTriggered: menu.playedRequested(menu.itemId, !menu.watched)
+    }
+    Controls.MenuSeparator {
+        visible: menu.removableFromCollection
+        height: visible ? implicitHeight : 0
+    }
+    Controls.MenuItem {
+        objectName: "cardMenuRemoveFromCollection"
+        text: i18nc("@action:inmenu", "Remove from Collection…")
+        icon.name: "edit-delete-remove"
+        visible: menu.removableFromCollection
+        height: visible ? implicitHeight : 0
+        onTriggered: menu.removeFromCollectionRequested(menu.itemId, menu.collectionId)
     }
     Controls.MenuSeparator {
         visible: menu.itemType === "Playlist"

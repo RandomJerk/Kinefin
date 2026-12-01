@@ -23,6 +23,7 @@
 #include "api/JellyfinClient.h"
 #include "api/JellyfinSocketClient.h"
 #include "imagecache/ImageOrigin.h"
+#include "models/BulkItemActions.h"
 #include "models/CollectionsModel.h"
 #include "models/EditImagesModel.h"
 #include "models/FavoritesModel.h"
@@ -34,6 +35,7 @@
 #include "models/PersonItemsModel.h"
 #include "models/PlayQueue.h"
 #include "models/PlaylistEntriesModel.h"
+#include "models/PlaylistSharingModel.h"
 #include "models/PlaylistsController.h"
 #include "models/RemoteImagesModel.h"
 #include "models/RemoteSessionsModel.h"
@@ -67,11 +69,25 @@ class ConnectionController : public QObject {
     // The name the sign-in page starts with: the saved user that was chosen or whose session ended, empty for a fresh sign-in
     Q_PROPERTY(QString loginUserName READ loginUserName NOTIFY loginUserNameChanged)
     Q_PROPERTY(bool hasSavedUsers READ hasSavedUsers NOTIFY usersChanged)
+    // Whether the server has Quick Connect on, as checkQuickConnect() last found: false until the server answers true, after any failure and once the server is left
+    Q_PROPERTY(
+        bool quickConnectAvailable READ quickConnectAvailable NOTIFY quickConnectAvailableChanged)
     // The id of the signed-in user, empty while nobody is (also during a restore that has not landed yet): the page matches it against the `id` of `users`
     Q_PROPERTY(QString currentUserId READ currentUserId NOTIFY currentUserIdChanged)
+    // The signed-in user's name as the server last reported it, empty while unknown (a restored session until its re-check answers) and signed out: remote text, render it as plain text
+    Q_PROPERTY(QString currentUserName READ currentUserName NOTIFY currentUserAccountChanged)
+    // Whether the signed-in user may change the password and the picture: an administrator, or `Policy.EnableUserPreferenceAccess`; false while unknown. The Profile entry of Settings shows only with it
+    Q_PROPERTY(bool currentUserCanEditProfile READ currentUserCanEditProfile NOTIFY
+                   currentUserAccountChanged)
+    // `HasConfiguredPassword` of the signed-in user, true while unknown: a password change asks for the current one only with it
+    Q_PROPERTY(
+        bool currentUserHasPassword READ currentUserHasPassword NOTIFY currentUserAccountChanged)
     // `Policy.IsAdministrator` of the signed-in user, false while unknown (a restored session until its re-check answers): only for showing or hiding entries, the server enforces the rights
     Q_PROPERTY(bool currentUserIsAdministrator READ currentUserIsAdministrator NOTIFY
                    currentUserIsAdministratorChanged)
+    // `Policy.EnableCollectionManagement` of the signed-in user, false while unknown: Add to Collection… and Remove from Collection… show only with it, administrators included
+    Q_PROPERTY(bool currentUserCanManageCollections READ currentUserCanManageCollections NOTIFY
+                   currentUserCanManageCollectionsChanged)
     // True in the Offline state: only the Downloads tab and the player are usable
     Q_PROPERTY(bool offline READ offline NOTIFY stateChanged)
     // The saved user whose downloads are shown while offline
@@ -110,6 +126,10 @@ class ConnectionController : public QObject {
     // The user's video playlists, and the entries of the one the Playlist page shows
     Q_PROPERTY(Kinefin::PlaylistsController *playlists READ playlists CONSTANT)
     Q_PROPERTY(Kinefin::PlaylistEntriesModel *playlistEntries READ playlistEntries CONSTANT)
+    // What the signed-in user may do with the playlist the Playlist page shows, and its sharing
+    Q_PROPERTY(Kinefin::PlaylistSharingModel *playlistSharing READ playlistSharing CONSTANT)
+    // The actions of the items selected in a library list, one batch at a time
+    Q_PROPERTY(Kinefin::BulkItemActions *bulk READ bulk CONSTANT)
     // What other Jellyfin sessions ask of this one over the WebSocket: the shell plays it
     Q_PROPERTY(Kinefin::RemoteCommands *remoteCommands READ remoteCommands CONSTANT)
     // The downloads of the profile: its model, the policy and the actions the Downloads page and the item pages take
@@ -129,6 +149,10 @@ class ConnectionController : public QObject {
     };
     Q_ENUM(State)
 
+    // The choices of the Refresh Metadata dialog: new and changed files only, the missing metadata, or all of it again
+    enum RefreshMode { RefreshScan, RefreshMissing, RefreshReplaceAll };
+    Q_ENUM(RefreshMode)
+
     // `deviceId` is the profile's stable device id (profileDeviceId()). Tokens go to `store`, which must outlive the controller; without one the user's keyring is used
     ConnectionController(const QString &profileId, const QString &deviceId, const QString &version,
                          TokenStore *store = nullptr, QObject *parent = nullptr);
@@ -144,12 +168,17 @@ class ConnectionController : public QObject {
     QVariantList publicUsers() const { return m_publicUsers; }
     QString loginUserName() const { return m_loginUserName; }
     QString currentUserId() const { return m_client.userId(); }
+    QString currentUserName() const { return m_currentUserName; }
+    bool currentUserCanEditProfile() const { return m_currentUserCanEditProfile; }
+    bool currentUserHasPassword() const { return m_currentUserHasPassword; }
     bool currentUserIsAdministrator() const { return m_client.isAdministrator(); }
+    bool currentUserCanManageCollections() const { return m_client.canManageCollections(); }
     bool offline() const { return m_state == Offline; }
     // The value last announced: the records are looked at again at most once a second
     bool offlineAvailable() const { return m_offlineAvailable; }
     QString offlineUserName() const { return m_offlineUserName; }
     bool hasSavedUsers() const { return !m_users.isEmpty(); }
+    bool quickConnectAvailable() const { return m_quickConnectAvailable; }
     QVariantList libraries() const { return m_libraries; }
     bool librariesLoaded() const { return m_librariesLoaded; }
     // The server's EnableNextEpisodeAutoPlay for the signed-in user, true while the configuration is unknown
@@ -190,6 +219,8 @@ class ConnectionController : public QObject {
     FavoritesModel *favorites() { return &m_favorites; }
     PlaylistsController *playlists() { return &m_playlists; }
     PlaylistEntriesModel *playlistEntries() { return &m_playlistEntries; }
+    PlaylistSharingModel *playlistSharing() { return &m_playlistSharing; }
+    BulkItemActions *bulk() { return &m_bulk; }
     RemoteCommands *remoteCommands() { return &m_remoteCommands; }
     DownloadsController *downloads() { return &m_downloads; }
     // For tests: the server's push channel this controller owns
@@ -202,6 +233,8 @@ class ConnectionController : public QObject {
 
     // For tests; the default is 5 s
     void setQuickConnectPollInterval(std::chrono::milliseconds interval);
+    // For tests; the default is 10 s: the longest one reachability probe of an endpoint may take in all, however slowly its body drips
+    void setProbeDeadline(std::chrono::milliseconds deadline);
 
     // The key the browse state store keeps a view under, `libraryId` lower-cased without dashes. Without a `subtab` it is the scope of a tab or a collection library: `movies`, `tvshows:<id>`, `boxsets:<id>` (an empty `libraryId` is all libraries). The sub-tabs are `movies` or `tvshows` + `favorites` (`movies/favorites[:<id>]`, `tvshows/favorites[:<id>]`), `movies` or `tvshows` + `collections` (`movies/collections` for both, `libraryId` ignored: collections belong to no one library), `tvshows` + `episodes` (`tvshows/episodes[:<id>]`) and `tvshows` + `network`, where `libraryId` is the studio id (`tvshows/network:<studioId>`, required). Empty for any other combination
     static QString scopeKey(const QString &type, const QString &subtab, const QString &libraryId);
@@ -219,6 +252,18 @@ class ConnectionController : public QObject {
     Q_INVOKABLE void login(const QString &username, const QString &password);
     Q_INVOKABLE void startQuickConnect();
     Q_INVOKABLE void cancelQuickConnect();
+    // Asks the server whether Quick Connect is on; the answer sets `quickConnectAvailable`
+    Q_INVOKABLE void checkQuickConnect();
+    // Signs in the device that shows this Quick Connect code as the signed-in user (6 to 16 digits, whitespace ignored); false when the code is refused or a call is under way. The outcome is quickConnectAuthorized/quickConnectAuthorizeFailed (401: Quick Connect is off, or the session ended)
+    Q_INVOKABLE bool authorizeQuickConnect(const QString &code);
+    // Forgot Password on the sign-in page (NeedsLogin only): asks the server for a reset PIN for `username`, then redeems the PIN, which becomes the password of the users it matches. False when the call is refused: another one under way, a transport that may not carry credentials, invalid input. The outcomes are passwordResetStarted/passwordResetStartFailed and passwordResetPinRedeemed/passwordResetPinFailed (404: the PIN matched no user)
+    Q_INVOKABLE bool requestPasswordReset(const QString &username);
+    Q_INVOKABLE bool redeemPasswordResetPin(const QString &pin);
+    // Changes the signed-in user's password (`current` empty for a user without one); needs `currentUserCanEditProfile`. False when the change is refused without a request (an administrator's empty new password, a change under way). The outcome is passwordChanged/passwordChangeFailed (403: the current password is wrong); `currentUserHasPassword` follows the new password before passwordChanged
+    Q_INVOKABLE bool changePassword(const QString &current, const QString &newPassword);
+    // Sets the signed-in user's picture from a local JPEG, PNG or WebP of at most 20 MiB, or removes it; needs `currentUserCanEditProfile`. False when the file or the call is refused without a request. The outcome is userImageChanged/userImageChangeFailed; the new picture reaches `users` once the server's answer to the following session check has
+    Q_INVOKABLE bool uploadUserImage(const QUrl &fileUrl);
+    Q_INVOKABLE bool deleteUserImage();
     // Disconnects the active server and returns to Idle, cancelling what is in flight; the stored session is kept (a later connect restores it)
     Q_INVOKABLE void cancel();
     // Removes the signed-in user as removeUser() does; lands on the picker when other users of the server remain, else on Idle. Without a signed-in user it only leaves the server
@@ -285,19 +330,30 @@ class ConnectionController : public QObject {
     // The token-free static stream URL of an item, for Copy Stream URL; empty when not signed in or for an invalid id
     Q_INVOKABLE QUrl streamUrl(const QString &itemId,
                                const QString &mediaSourceId = QString()) const;
-    // Asks the server to refresh the item's metadata and images; administrators only. False when the request cannot be sent or another refresh is pending. The outcome is `itemRefreshFinished`
-    Q_INVOKABLE bool refreshItem(const QString &itemId);
-    // Creates a collection holding one item, or adds the item to an existing one; the outcomes are collectionCreated/collectionCreateFailed and collectionItemsAdded/collectionItemsAddFailed
+    // Asks the server to refresh the metadata and images of an item or a library; administrators only. The two replace flags count only outside RefreshScan. False when the request cannot be sent or another refresh is pending. The outcome is `itemRefreshFinished`
+    Q_INVOKABLE bool refreshItem(const QString &itemId, RefreshMode mode = RefreshMissing,
+                                 bool replaceImages = false, bool regenerateTrickplay = false);
+    // The same for the items of a selection, one after the other through `bulk`: false when a batch is on its way or the input is refused. The outcome is the batch's `finished`
+    Q_INVOKABLE bool refreshItems(const QStringList &itemIds, RefreshMode mode,
+                                  bool replaceImages = false, bool regenerateTrickplay = false);
+    // Creates a collection holding one item, adds the item to an existing one, or takes items out of one (they stay in the library); each needs `currentUserCanManageCollections`. The outcomes are collectionCreated/collectionCreateFailed, collectionItemsAdded/collectionItemsAddFailed and collectionItemsRemoved/collectionItemsRemoveFailed, for the writes made here only: the writes of `bulk` end with its own outcome
     Q_INVOKABLE bool createCollection(const QString &name, const QString &itemId);
     Q_INVOKABLE bool addToCollection(const QString &collectionId, const QString &itemId);
+    Q_INVOKABLE bool removeFromCollection(const QString &collectionId, const QStringList &itemIds);
     // Deletes a movie, episode or video after the server says CanDelete; administrators only. The outcome is itemDeleted/itemDeleteFailed
     Q_INVOKABLE bool deleteItem(const QString &itemId);
     // Updates Name, Overview, ProductionYear, OfficialRating and Genres; administrators only. The outcome is itemUpdated/itemUpdateFailed
     Q_INVOKABLE bool updateItem(const QString &itemId, const QVariantMap &fields);
-    // Identify: searches Movie or Series providers and applies one result; administrators only. The outcomes are remoteSearchFinished/remoteSearchFailed and remoteSearchApplied/remoteSearchApplyFailed
+    // Identify: searches the providers of a Movie, Series, BoxSet or Person by name, year (Movie and Series) and provider ids ({key: id}), and applies one result; administrators only. The outcomes are remoteSearchFinished/remoteSearchFailed and remoteSearchApplied/remoteSearchApplyFailed
     Q_INVOKABLE bool remoteSearch(const QString &itemId, const QString &type, const QString &name,
-                                  int year);
+                                  int year, const QVariantMap &providerIds = {});
     Q_INVOKABLE bool applyRemoteSearch(const QString &itemId, const QVariantMap &result);
+    // The official ratings and the providers the server offers for an item's editors; administrators only. The outcome is metadataEditorReady/metadataEditorFailed
+    Q_INVOKABLE bool fetchMetadataEditor(const QString &itemId);
+    // Split Versions: makes each version Group Versions linked to the item an item of its own again; administrators only. The outcome is versionsSplit/versionsSplitFailed
+    Q_INVOKABLE bool splitVersions(const QString &itemId);
+    // Group Versions: joins 2 to 8 movies, episodes or videos into one item with several versions; administrators only. The outcome is versionsMerged/versionsMergeFailed
+    Q_INVOKABLE bool mergeVersions(const QStringList &itemIds);
     // Edit Images: uploads a local file to an image type (Backdrop and Screenshot take an index from 0 to 99, or -1 to add one after the others; the other types take -1) or deletes one; administrators only. The outcomes are itemImageUpdated/itemImageUpdateFailed
     Q_INVOKABLE bool uploadImage(const QString &itemId, const QString &imageType, int index,
                                  const QUrl &fileUrl);
@@ -336,12 +392,15 @@ class ConnectionController : public QObject {
     void playedUpdated(const QString &itemId, bool played);
     // A metadata refresh requested through refreshItem ended
     void itemRefreshFinished(const QString &itemId, bool ok, int httpStatus);
-    // A collection created, or an item added to one
+    // The outcomes of the collection writes made here: a collection created, items added to one or taken out of one
     void collectionCreated(const QString &collectionId, const QString &name);
     void collectionCreateFailed(int httpStatus);
-    void collectionItemsAdded(const QString &collectionId, const QString &itemId);
-    void collectionItemsAddFailed(const QString &collectionId, const QString &itemId,
+    void collectionItemsAdded(const QString &collectionId, const QStringList &itemIds);
+    void collectionItemsAddFailed(const QString &collectionId, const QStringList &itemIds,
                                   int httpStatus);
+    void collectionItemsRemoved(const QString &collectionId, const QStringList &itemIds);
+    void collectionItemsRemoveFailed(const QString &collectionId, const QStringList &itemIds,
+                                     int httpStatus);
     // A media delete the server confirmed, or one it refused
     void itemDeleted(const QString &itemId);
     void itemDeleteFailed(const QString &itemId, int httpStatus);
@@ -351,15 +410,38 @@ class ConnectionController : public QObject {
     void remoteSearchFailed(const QString &itemId, int httpStatus);
     void remoteSearchApplied(const QString &itemId);
     void remoteSearchApplyFailed(const QString &itemId, int httpStatus);
+    // `providers` holds {key, name, type} maps
+    void metadataEditorReady(const QString &itemId, const QStringList &ratings,
+                             const QVariantList &providers);
+    void metadataEditorFailed(const QString &itemId, int httpStatus);
+    void versionsSplit(const QString &itemId);
+    void versionsSplitFailed(const QString &itemId, int httpStatus);
+    void versionsMerged(const QStringList &itemIds);
+    void versionsMergeFailed(const QStringList &itemIds, int httpStatus);
     void itemImageUpdated(const QString &itemId, const QString &imageType, int index);
     void itemImageUpdateFailed(const QString &itemId, const QString &imageType, int index,
                                int httpStatus);
     void itemSubtitleUpdated(const QString &itemId);
     void itemSubtitleUpdateFailed(const QString &itemId, int httpStatus);
+    void quickConnectAuthorized();
+    void quickConnectAuthorizeFailed(int httpStatus);
+    // `action` is "PinCode" (with the path of the PIN file on the server, remote text, and its expiry, invalid when unknown), "InNetworkRequired" or "ContactAdmin"
+    void passwordResetStarted(const QString &action, const QString &pinFile,
+                              const QDateTime &expires);
+    void passwordResetStartFailed(int httpStatus);
+    // The names of the users whose password is now the PIN: remote text
+    // `users` as they are shown, `loginNames` the same users as the server spells them: the sign-in after a reset sends the latter
+    void passwordResetPinRedeemed(const QStringList &users, const QStringList &loginNames);
+    void passwordResetPinFailed(int httpStatus);
+    void passwordChanged();
+    void passwordChangeFailed(int httpStatus);
+    void userImageChanged();
+    void userImageChangeFailed(int httpStatus);
     void stateChanged();
     void errorTextChanged();
     void serverUrlChanged();
     void quickConnectCodeChanged();
+    void quickConnectAvailableChanged();
     void serversChanged();
     void offlineAvailableChanged();
     void savedFiltersChanged();
@@ -372,7 +454,9 @@ class ConnectionController : public QObject {
     void publicUsersChanged();
     void loginUserNameChanged();
     void currentUserIdChanged();
+    void currentUserAccountChanged();
     void currentUserIsAdministratorChanged();
+    void currentUserCanManageCollectionsChanged();
     void librariesChanged();
     // `homeLibraries` or `recentLibraries` may have changed (also with every librariesChanged)
     void homeProjectionChanged();
@@ -431,6 +515,7 @@ class ConnectionController : public QObject {
     QUrl avatarUrl(const QString &userId, const QString &tag) const;
     void setError(const QString &text);
     void clearQuickConnect();
+    void setQuickConnectAvailable(bool available);
     void clearLibraryError();
     void refreshServers();
     void startProbeCheck(const QString &key, const QList<QUrl> &candidates, int index,
@@ -443,7 +528,7 @@ class ConnectionController : public QObject {
     void setLoginUserName(const QString &name);
     // Emits currentUserIdChanged when the client's user differs from the last one announced
     void refreshCurrentUserId();
-    // Emits currentUserIsAdministratorChanged when the client's flag differs from the last one announced
+    // Emits currentUserIsAdministratorChanged, currentUserCanManageCollectionsChanged and currentUserAccountChanged when what the client knows of the user differs from what was last announced
     void refreshCurrentUserIsAdministrator();
     // Takes the configuration the server confirmed (null: it could not be loaded, Home goes unprojected) as the Home projection and rebuilds the Home rows when what they ask for changed
     void applyPreferences(const UserPreferencesSnapshot *snapshot);
@@ -459,6 +544,8 @@ class ConnectionController : public QObject {
     QSet<QString> m_cardFavoriteRequests;
     // The items whose watched write came from `setPlayed`, by dashless lower-case id: the details page reports its own failures
     QSet<QString> m_cardPlayedRequests;
+    // The collection writes made here, `create` and `add:` with the dashless lower-case collection id: the client takes one create and one write per collection at a time, so an answer under a key held here is this write's, and the bulk actions' answers are not relayed
+    QSet<QString> m_collectionRequests;
     ServerCredentialSync m_sync;
     // After the sync, so the sync has connected to the client first on every shared signal
     DownloadsController m_downloads;
@@ -482,6 +569,8 @@ class ConnectionController : public QObject {
     FavoritesModel m_favorites{&m_client};
     PlaylistsController m_playlists{&m_client};
     PlaylistEntriesModel m_playlistEntries{&m_client};
+    PlaylistSharingModel m_playlistSharing{&m_client};
+    BulkItemActions m_bulk{&m_client};
     // The server's push channel: it starts with every sign-in or restored session, stops with the credentials, announces media control and carries the remote commands
     JellyfinSocketClient m_socket{&m_client};
     RemoteCommands m_remoteCommands;
@@ -496,9 +585,11 @@ class ConnectionController : public QObject {
     QString m_errorText;
     QString m_serverUrl;
     QString m_quickConnectCode;
+    bool m_quickConnectAvailable = false;
     QVariantList m_servers;
     QVariantMap m_serverReachability;
     QNetworkAccessManager m_probeNetwork;
+    std::chrono::milliseconds m_probeDeadline{10'000};
     bool m_ignoreCertificateErrors = false;
     QHash<QString, QPointer<QNetworkReply>> m_probeReplies;
     QHash<QString, quint64> m_probeGeneration;
@@ -532,9 +623,13 @@ class ConnectionController : public QObject {
     bool m_socketWasUp = false;
     static constexpr qint64 SocketGapMs = 30000;
     qint64 m_socketGapMs = SocketGapMs;
-    QString m_currentUserId;                   // the last value announced
-    bool m_currentUserIsAdministrator = false; // the last value announced
-    QString m_restoringUserId;                 // the saved user a restore in flight is for
+    QString m_currentUserId;                        // the last value announced
+    bool m_currentUserIsAdministrator = false;      // the last value announced
+    bool m_currentUserCanManageCollections = false; // the last value announced
+    QString m_currentUserName;                      // the last value announced
+    bool m_currentUserCanEditProfile = false;       // the last value announced
+    bool m_currentUserHasPassword = true;           // the last value announced
+    QString m_restoringUserId;                      // the saved user a restore in flight is for
     QVariantList m_libraries;
     bool m_identityValid = false;
     bool m_libraryError = false; // errorText currently shows the libraries' failure

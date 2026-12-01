@@ -12,15 +12,20 @@
   - [Add a server](#add-a-server)
   - [Test a server](#test-a-server)
   - [Sign in with a password or Quick Connect](#sign-in-with-a-password-or-quick-connect)
+  - [Approve another device with Quick Connect](#approve-another-device-with-quick-connect)
+  - [Reset a forgotten password](#reset-a-forgotten-password)
+  - [Change your password or picture](#change-your-password-or-picture)
   - [Several users on one server](#several-users-on-one-server)
 - [Browse](#browse)
   - [Home](#home)
   - [Act on a card](#act-on-a-card)
   - [Movies and Shows](#movies-and-shows)
+  - [Select several items](#select-several-items)
   - [Show more library tabs](#show-more-library-tabs)
   - [Missing and unaired episodes](#missing-and-unaired-episodes)
   - [Item details](#item-details)
   - [Edit images](#edit-images)
+  - [Refresh metadata](#refresh-metadata)
   - [Search](#search)
   - [Favorites](#favorites)
   - [Playlists](#playlists)
@@ -147,11 +152,35 @@ While Kinefin connects, the **Servers** page shows **Cancel**.
 
 ### Sign in with a password or Quick Connect
 
-After the server answers, the sign-in page offers a password or Quick Connect. Users the server lists as public appear as tiles above the form; selecting one fills in the name. **Use Quick Connect**, **Choose Another User** (when users are saved) and **Switch Server** are buttons under **Sign In**: side by side when the window is wide enough, stacked when it is narrow. A server with many public users shows two rows of tiles and a **Show All** button. For a user without a password, leave **Password** empty and press **Sign In**.
+After the server answers, the sign-in page offers a password or Quick Connect. Users the server lists as public appear as tiles above the form; selecting one fills in the name. **Use Quick Connect** (when the server has Quick Connect on), **Choose Another User** (when users are saved) and **Switch Server** are buttons under **Sign In**: side by side when the window is wide enough, stacked when it is narrow. A server with many public users shows two rows of tiles and a **Show All** button. For a user without a password, leave **Password** empty and press **Sign In**.
 
-To use Quick Connect, choose it on the sign-in page and confirm the code it shows from a Jellyfin client that is already signed in to the same server.
+To use Quick Connect, choose it on the sign-in page and confirm the code it shows from a Jellyfin client that is already signed in to the same server. Kinefin asks the server whether Quick Connect is on each time the sign-in page opens; an administrator turns it on in the server's dashboard.
 
 Kinefin never stores your password. The access token is kept in the system keyring. The Flatpak reaches it through the Secret portal (on Plasma 6.2 or later, KWallet's portal backend; on GNOME, GNOME Keyring); a native build uses KWallet on Plasma and the Secret Service, such as GNOME Keyring, elsewhere. Without a keyring the session stays in memory and you sign in again at the next start; see [Security](../SECURITY.md).
+
+### Approve another device with Quick Connect
+
+While you are signed in, **Settings**, **Quick Connect** signs in another device that shows a Quick Connect code, such as a TV app. The entry is there only when the server has Quick Connect on. Type the 6-digit code the other device shows into **Code** and press **Authorize**: the device is signed in at once as you, with no further question, so check the code first. A code that is wrong or has expired (after 10 minutes on a standard server) is refused. Kinefin approves a code only for your own account, also when you are an administrator.
+
+### Reset a forgotten password
+
+**Forgot Password…** under **Sign In** opens a dialog of the same name:
+
+1. Check the name and press **Request PIN**. The server writes a PIN into a file on the server computer, and only when this device is on the same network as the server; its answer looks the same whether the account exists or not.
+2. The dialog shows the path of that file and until when the PIN is valid (30 minutes on a standard server). Someone with access to the server computer reads the PIN from the file. Type it into **PIN** and press **Reset Password**.
+3. The password of the account is now the PIN. If the PIN reset one account, **Sign In** signs in with it. If it reset several, the dialog names them and you sign in from the sign-in page with the PIN as password. Then choose a new password in **Settings**, **Profile**, which shows only when the server lets your account change its password. Without it, ask the server's administrator.
+
+If the server asks you to contact its administrator, or to try again from its own network, the dialog says so. Kinefin never opens an address the server sends in place of the path.
+
+### Change your password or picture
+
+While you are signed in, **Settings**, **Profile** changes your picture and your password on the server. The entry is there for administrators and for users the server lets change their profile. Both changes apply at once, not with the **User** entry's **Save**.
+
+**Choose Picture…** sets a JPEG, PNG or WebP image of at most 20 MiB as your picture; the rail, the user picker and the other Jellyfin apps show it. **Remove Picture…** takes it off the server after a confirmation.
+
+For the password, type the current password (not asked when the account has none) and the new one twice, then press **Change Password**. Leaving the new password empty removes the password, and a warning says so before you press the button; an administrator account cannot be left without a password.
+
+After a password change, every other device signed in as you has to sign in again; this one stays signed in. A wrong current password is refused, and too many wrong attempts disable the account on the server (three by default).
 
 ### Several users on one server
 
@@ -206,7 +235,11 @@ It opens from **Menu** in the rail and from the **Main Menu** row of the drawer;
 
 Ctrl+1 to Ctrl+6 open the middle entries by their position among the visible ones, so without a Movies library **Shows** is Ctrl+2, and with both video libraries **Favorites** is Ctrl+4, **Playlists** Ctrl+5 and **Downloads** Ctrl+6.
 
-In a window narrower than the smallest window plus the rail (Compact), the rail gives way to a drawer, and the window has no bar. A button in the top left corner (top right in a right-to-left layout) opens the drawer, and so does a swipe from the window edge. The pages leave the corner free: the toolbar of a page starts after the button, and a page without one keeps room above its content. The drawer has the rail's entries in the rail's order, as rows with the labels beside the icons: **Search**, a line, **Home**, **Movies** and **Shows**, a line, **Favorites**, **Playlists** and **Downloads**, then **Queue** with its count, **Remote Sessions**, **SyncPlay**, **Main Menu** and, at the foot, a row with your avatar and name and **Switch User** under it, which opens the user picker. The **SyncPlay** row works like the rail entry (see [Watch together with SyncPlay](#watch-together-with-syncplay)): in a group it shows the state under its label, and the group's menu hangs from the row while the drawer stays open. The rows that open a menu end with an arrow. The main menu hangs from its row too, with the drawer open under it: Escape or a click outside closes only the menu, and a choice closes the drawer before it runs. The drawer never scrolls: the least window height shows every row. While you work offline Downloads is the only section, so the window has no drawer, only a bar with the main menu button, and the **Servers**, sign-in and user picker pages have only the main menu button in the top corner. The toolbar of every page has framed buttons and a full-width line under it, with a soft shadow below.
+In a window narrower than the smallest window plus the rail (Compact), the rail gives way to a drawer, and the window has no bar. A button in the top left corner (top right in a right-to-left layout) opens the drawer, and so does a swipe from the window edge. The pages leave the corner free: the toolbar of a page starts after the button, and a page without one keeps room above its content.
+
+The drawer has the rail's entries in the rail's order, as rows with the labels beside the icons: **Search**, a line, **Home**, **Movies** and **Shows**, a line, **Favorites**, **Playlists** and **Downloads**, then **Queue** with its count, **Remote Sessions**, **SyncPlay**, **Main Menu** and, at the foot, a row with your avatar and name and **Switch User** under it, which opens the user picker. The **SyncPlay** row works like the rail entry (see [Watch together with SyncPlay](#watch-together-with-syncplay)): in a group it shows the state under its label, and the group's menu hangs from the row while the drawer stays open. The rows that open a menu end with an arrow. The main menu hangs from its row too, with the drawer open under it: Escape or a click outside closes only the menu, and a choice closes the drawer before it runs. The drawer never scrolls: the least window height shows every row.
+
+While you work offline Downloads is the only section, so the window has no drawer, only a bar with the main menu button, and the **Servers**, sign-in and user picker pages have only the main menu button in the top corner. The toolbar of every page has framed buttons and a full-width line under it, with a soft shadow below.
 
 Escape and Alt+Left go back. The mouse back button does too. Ctrl+R reloads the page in front.
 
@@ -234,13 +267,26 @@ Progress, watched marks and favorites that change on the server, because you pla
 
 Below the rows, under **Libraries**, is one tile per library. A tile of a movie or TV library opens its tab with that library selected, and a collections tile opens a library page.
 
+A right click on a tile, a press held on a touch screen, the Menu key or Shift+F10 open the tile's menu, which acts on that library:
+
+| Entry                 | Shown                                                     |
+| --------------------- | --------------------------------------------------------- |
+| **Shuffle**           | On movie, TV and collections libraries                    |
+| **Select Items**      | On movie, TV and collections libraries                    |
+| **Add to Playlist…**  | On movie, TV and collections libraries                    |
+| **Edit Metadata…**    | To administrators, on movie, TV and collections libraries |
+| **Edit Images…**      | To administrators, on every library                       |
+| **Refresh Metadata…** | To administrators, on movie, TV and collections libraries |
+
+**Shuffle** works as on the library's page (see [Movies and Shows](#movies-and-shows)), **Select Items** opens that page ready to select items (see [Select several items](#select-several-items)), **Add to Playlist…** adds the library's videos to a playlist (see [Playlists](#playlists)), **Edit Metadata…** changes the library's overview (its name is a setting of the server, which you change in the server's dashboard), **Edit Images…** opens the library's picture, the one its tile shows (see [Edit images](#edit-images)), and **Refresh Metadata…** asks the server to refresh the whole library (see [Refresh metadata](#refresh-metadata)). The Playlists tile has only **Edit Images…**, so it has no menu for a user who is not an administrator, and a tile Kinefin cannot open has none.
+
 Cards show a rating, the minutes left, a played check or the number of unplayed episodes, and a **New** chip for items added in the last 7 days that you have not played. A series card also shows its seasons, episodes and a watched-episode bar. Hovering a Continue Watching card shows a **Play** disc and a **Mark as Watched** button.
 
 The **Favorites** row, the **Libraries** tiles, the **New** chip and the library sub-tabs can be switched off in **Settings**, **Library**.
 
 ### Act on a card
 
-The overflow button on a card, a right click, the Menu key or Shift+F10 open the card menu:
+The overflow button on a card, a right click, a press held on a touch screen, the Menu key or Shift+F10 open the card menu:
 
 - **Open**, **Play Now** and **Cast…** for playable items; a Continue Watching card has **Resume** and **Play from Beginning** in place of **Play Now**
 - **Go to Series** on an episode
@@ -248,8 +294,9 @@ The overflow button on a card, a right click, the Menu key or Shift+F10 open the
 - **Add to Favorites** or **Remove from Favorites**
 - **Add to Playlist…** for a movie, episode or video
 - **Mark as Watched** or **Mark as Unwatched**
+- **Remove from Collection…** on a collection's page, for the cards of its own row, when the server lets you manage collections. It asks first and takes the item out of the collection; the item stays in the library
 
-The entries shown depend on the item's type. Marking as watched from a card shows a notification with **Undo**.
+The entries shown depend on the item's type. Marking as watched from a card shows a notification with **Undo**. Lifting the finger after a held press on a card or a tile opens nothing.
 
 ### Movies and Shows
 
@@ -260,7 +307,9 @@ The entries shown depend on the item's type. Marking as watched from a card show
 
 **Movies** and **Shows** list every library of that type. When you have two or more such libraries, a selector lets you pick one or **All Libraries**. Kinefin remembers the selection, the view options, the filters and the sort for each library.
 
-The toolbar has the sub-tabs, **Filters**, **Sort** and the view options. A Compact window adds a search row under it that filters the list in front of you; in a wide window use [Search](#search).
+The toolbar has the sub-tabs, **Shuffle**, **Filters**, **Sort** and the view options. A Compact window adds a search row under it that filters the list in front of you; in a wide window use [Search](#search).
+
+**Shuffle** replaces the queue with up to 100 videos of the selected library in random order and plays them, and the queue's **Undo** takes that back. With **All Libraries** selected it picks among the movies, or the episodes, of every library of the tab. The overflow menu (the **⋮** button) has **Select Items** (see [Select several items](#select-several-items)), **Add to Playlist…** for the selected library, and for administrators **Edit**, with **Edit Metadata…**, **Edit Images…** and **Refresh Metadata…**; with **All Libraries** selected it has only **Select Items**. The page a collections tile opens has the same **Shuffle**, **Select Items**, **Add to Playlist…** and **Edit**. jellyfin-web's library toolbar has no **Edit**: it is a Kinefin addition.
 
 To filter:
 
@@ -309,6 +358,22 @@ Sort keys differ by list: movies have 10 (Name, Random, Community Rating, Critic
 
 The grid scrolls continuously. **Return to Top** sits at the right end of the toolbar. Going back from an item restores your scroll position.
 
+### Select several items
+
+**Select Items**, in the overflow menu of a library's page or in the menu of its tile on Home, puts the list in view into the Select mode. Each card and each row gets a check box, and a click, Space or Return puts the item into the selection or takes it out instead of opening it; a right click still opens the item's own menu. A bar at the foot of the page counts the selected items and acts on all of them. An entry shows only when it suits every selected item:
+
+| Entry                                         | What it does                                                    | Shown for                                                      |
+| --------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------- |
+| **Select All**                                | Selects every item loaded so far (at most 500)                  | Any item                                                       |
+| **Add to Playlist…**                          | Adds the items the playlist does not hold yet                   | Movies, episodes and videos                                    |
+| **Add to Collection…**                        | Adds the items to a collection, or to a new one                 | Movies and shows, when the server lets you manage collections |
+| **Mark as Watched**, **Mark as Unwatched**    | Changes the watched state of each item                          | Movies, shows, seasons, episodes and videos                    |
+| **Add to Favorites**, **Remove from Favorites** | Changes the favorite mark of each item                        | Movies, shows, seasons, episodes, collections and videos       |
+| **Refresh Metadata…**                         | Opens [Refresh metadata](#refresh-metadata) for all the items   | Administrators                                                 |
+| **Group Versions…**                           | Joins 2 to 8 items into one item with several versions          | Administrators, when every item is a movie, or every one an episode, or every one a video |
+
+The changes go to the server one item after the other (a collection takes up to 100 items at a time), and a notification says how many went through; they have no **Undo**. **Group Versions…** asks first and sends the items in one request; the server picks one of them, whose page then lists the others under **Version**, and **Split Versions…** on that page separates them again. Another sort, filter, search or library, or **Refresh**, empties the selection and keeps the mode. Another sub-tab, a **Group Versions…** that went through, **Exit Selection Mode** and Esc leave the mode.
+
 ### Show more library tabs
 
 Sub-tabs sit in the toolbar of **Movies** and **Shows**. The main tab is always there. Each other one is a switch in **Settings**, **Library**.
@@ -344,28 +409,44 @@ When the server knows a series from a metadata provider such as TMDb, it can lis
 
 Selecting a card opens the details page: a hero with the backdrop, logo, a facts line (year, rating, runtime, end time) and **Play** or **Resume**. Under it come media badges (resolution, HDR, codecs, subtitle count), the overview, the credits, the cast and the related rows. The toolbar keeps **Cast…**, **Download**, the favorite toggle, **Mark as Watched** or **Mark as Unwatched**, and **Show Media Info**. The overflow menu (the **⋮** button) holds:
 
-| Entry                           | Contains                                                                                       | Shown                                        |
-| ------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| **Play Trailer**                |                                                                                                | When the server has one                      |
-| **Play Next**, **Add to Queue** |                                                                                                | Queueable items                              |
-| **Add to Playlist…**            |                                                                                                | Movies, episodes and videos                  |
-| **Add to Collection…**          |                                                                                                | Movies and series                            |
-| **Stop Automatic Downloads**    |                                                                                                | Series and seasons, only while a rule exists |
-| **Edit**                        | **Edit Metadata…**, **Identify…**, **Edit Images…**, **Edit Subtitles…**, **Refresh Metadata** | Administrators                               |
-| **Copy Stream URL**             |                                                                                                | When the item has a source                   |
-| **Delete Media…**               |                                                                                                | Last entry, when the server allows deletion  |
+| Entry                           | Contains                                                                                        | Shown                                        |
+| ------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| **Play Trailer**                |                                                                                                 | When the server has one                      |
+| **Stop Theme Song**, **Stop Theme Video** |                                                                                       | While a theme song or video plays            |
+| **Play Next**, **Add to Queue** |                                                                                                 | Queueable items                              |
+| **Add to Playlist…**            |                                                                                                 | Movies, episodes and videos                  |
+| **Add to Collection…**          |                                                                                                 | Movies and series, when the server lets you manage collections |
+| **Stop Automatic Downloads**    |                                                                                                 | Series and seasons, only while a rule exists |
+| **Edit**                        | **Edit Metadata…**, **Identify…**, **Edit Images…**, **Edit Subtitles…**, **Split Versions…**, **Refresh Metadata…** | Administrators                               |
+| **Copy Stream URL**             |                                                                                                 | When the item has a source                   |
+| **Delete Media…**               |                                                                                                 | Last entry, when the server allows deletion  |
 
 **Show Media Info**, a button in the toolbar of the page, opens a dialog with the container, size, bit rate and streams of each source, and **Copy** puts the text on the clipboard.
 
-Before you play, choose the audio track and the subtitles (or **Off**) with the selectors **Audio** and **Subtitles** (each with an icon) in the row under the facts, which appears only when there is a choice; **Play** and **Resume** use them. When the item has a resume point, **Play from Beginning** appears left of **Resume** and starts from the first second. **Play Trailer** opens the item's first trailer in your browser. **Copy Stream URL** puts the URL of the version shown on the clipboard, without a token. **Refresh Metadata** asks the server to fetch the item's metadata and images again.
+Before you play, choose the audio track and the subtitles (or **Off**) with the selectors **Audio** and **Subtitles** (each with an icon) in the row under the facts, which appears only when there is a choice; **Play** and **Resume** use them. When the item has a resume point, **Play from Beginning** appears left of **Resume** and starts from the first second. **Play Trailer** plays the trailer files the server keeps with the item in the player, one after another (in a SyncPlay group they become the group's queue); without them, or when the server cannot list them or the player cannot play them, it opens the item's first online trailer in your browser. **Copy Stream URL** puts the URL of the version shown on the clipboard, without a token. **Refresh Metadata…** asks the server to fetch the item's metadata and images again (see [Refresh metadata](#refresh-metadata)).
 
 When a movie or an episode has more than one version (for example a 4K file and a 1080p one, or a director's cut), the row starts with **Version**. **Default**, its first entry, leaves the choice to the server, which lists first the version you were watching. The other entries name each version with its resolution, size and container. The badges, the **Audio** and **Subtitles** choices, **Play**, **Cast…**, **Copy Stream URL** and **Download** follow the version you pick, and a chosen track that version does not have goes back to its default. The server keeps a resume point per version, and the one the page shows is the first version's: with another version picked, **Play** starts it from the beginning. With **Default** and a track chosen, the first version plays, because the tracks listed are its own. The pick lasts while the page is open. **Version** is disabled while you follow a SyncPlay group.
 
-On a movie or show page, **Add to Collection…** puts the item into an existing collection or a new one. An administrator can change the item on the server. **Delete Media…** removes a movie, episode or video when the server allows it, after a confirmation; the server deletes the file and it cannot be recovered. **Edit Metadata…** changes the name, overview, year, official rating and genres. Kinefin reads the whole item from the server first and sends it back with your changes, so the fields the dialog does not show, such as the original title, the community and critic ratings, the episode numbers, the cast and the metadata lock, stay as they are. **Identify…** on a movie or a show searches the metadata providers; select a match and press **Apply Match** to apply it. **Edit Images…** opens the page described in [Edit images](#edit-images). **Edit Subtitles…** uploads an external subtitle file or deletes an external track. Clicking a cast member opens the movies and shows that person appears in, up to 1000. A show where the person appears only in episodes has one card that counts them, for example "4 episodes", and opens a page with those episodes grouped by season; the person's episodes count up to 1000 in all.
+On a movie or show page, **Add to Collection…** puts the item into an existing collection or a new one. It shows only to users with the server's permission to manage collections, which administrators need too (from the server's source, not observed).
+
+An administrator can change the item on the server:
+
+- **Delete Media…** removes a movie, episode or video when the server allows it, after a confirmation; the server deletes the file and it cannot be recovered.
+- **Edit Metadata…** changes the name, overview, year, official rating and genres. You pick the official rating from the ratings the server knows, or **None**; an item's rating that is not in that list stays as one more entry, and while the list loads, or when the server does not send it, you type the rating instead. Kinefin reads the whole item from the server first and sends it back with your changes, so the fields the dialog does not show, such as the original title, the community and critic ratings, the episode numbers, the cast and the metadata lock, stay as they are.
+- **Identify…** on a movie, show or collection page, and in the toolbar of a person's page, searches the metadata providers by name and, for a movie or a show, year, or, when the server lists its providers, by a provider ID such as an IMDb id, which needs no name; select a match and press **Apply Match** to apply it. A person's page keeps the name it opened with until you open the person again.
+- **Edit Images…** opens the page described in [Edit images](#edit-images).
+- **Edit Subtitles…** uploads an external subtitle file or deletes an external track.
+- **Split Versions…** shows on a movie, episode or video whose versions were joined with Group Versions (see [Select several items](#select-several-items)), and after a confirmation makes each of them an item of its own again; versions the server found by their file names cannot be split.
+
+Clicking a cast member opens the movies and shows that person appears in, up to 1000. A show where the person appears only in episodes has one card that counts them, for example "4 episodes", and opens a page with those episodes grouped by season; the person's episodes count up to 1000 in all.
 
 A series page lists seasons and one Next Up entry, a season page lists its episodes, and an episode page has buttons for its series and season, in the text colour with the series' name in bold. On a season page of a wide window the series name and the season name share one line, and no episode is highlighted until you move into the list. Episodes and cast stay within the reading width of a very wide window. A series or a season has **Play**, which plays its first episode (a series starts from its first regular season, not from the Specials). **Mark as Watched** or **Mark as Unwatched** in the toolbar marks every episode of a series or a season; the seasons, the episode to continue with and the episode list are read again afterwards. Once you have watched part of it, **Continue** goes on with the series' Next Up episode, or the season's first unwatched one (it reads **Resume** and picks up where you stopped when that episode is in progress), and **Play from Beginning** starts over from the first episode. The buttons appear when the server has answered for both. Each plays one episode, like opening that episode and pressing Play. A collection page lists its first 100 items. **Add to Playlist…** is on movie, episode and video pages.
 
+With **Theme Songs** on in **Settings**, **Library** (off by default), a movie, show, season, episode, video or collection page plays the theme songs the server keeps for its item, or for its series or another parent, once each in a random order. With **Theme Videos** on, a page with a backdrop plays the theme videos instead, with their sound, in place of the backdrop: the video fades in over it once it starts, and the backdrop comes back when the videos end. Opening a season or an episode of the same series lets the song or the video go on. It stops when you leave for a page with other themes or none, play or cast something, join a SyncPlay group, minimize the window or sign out. **Stop Theme Song** or **Stop Theme Video** in the overflow menu stops it, and the themes of that item, or of its series, stay silent until another item's themes play. Kinefin does not report theme songs or videos to the server.
+
 A movie or a show with extras on the server (behind the scenes, deleted scenes, featurettes, interviews, scenes, shorts, clips) has a **Special Features** row under the cast, up to 100 cards, each with the kind of extra under its name. Selecting a card plays that extra in the player, from where you stopped if you watched part of it; its card menu has the usual actions. Without extras the row does not appear.
+
+A movie, a show or a video that belongs to collections on the server has a **Collections** row after the special features, up to 100 cards. Selecting a card opens that collection's page; its card menu has the usual actions. When the item is in no collection, or the server does not answer, the row does not appear.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/dark/series.png">
@@ -379,7 +460,9 @@ A movie or a show with extras on the server (behind the scenes, deleted scenes, 
 
 ### Edit images
 
-**Edit Images…** opens the **Edit Images** page above the page you opened it from. It is in the **Edit** submenu of a movie, series, season, episode or collection, and in the toolbar of a person's page (administrators only). The page has one card for each image type the item can have: Primary, Backdrop, Logo, Banner, Thumb, Art and Disc, and Box, Box (rear), Menu and Screenshot when the item already has some. The cards form a grid that follows the width of the window: one column in a narrow window, more as it widens. A card shows the type, a preview of its image (or **None**), the image's size in pixels and its file size, and the buttons below. In a card too narrow for them, **Upload…** and **Search Online…** show only their icons, with their names as tooltips. A type with several images (Backdrop, Screenshot) shows one at a time with its place, for example 1 of 3. A person has only a Primary image: opened for a person, the page shows that image alone, with its size, its file size and the buttons beside it (below it in a narrow window), without cards or type titles. **Back** (Esc) returns to that page. A details page reads its item again after every change to the item's images or to the photo of a person in its cast.
+**Edit Images…** opens the **Edit Images** page above the page you opened it from. It is in the **Edit** submenu of a movie, series, season, episode or collection, in the toolbar of a person's page, and for a library in the menu of its tile on Home, in the **Edit** submenu of its page and, for the Playlists tile, in the overflow menu of the **Playlists** tab (administrators only). The page has one card for each image type the item can have: Primary, Backdrop, Logo, Banner, Thumb, Art and Disc, and Box, Box (rear), Menu and Screenshot when the item already has some. The cards form a grid that follows the width of the window: one column in a narrow window, more as it widens. A card shows the type, a preview of its image (or **None**), the image's size in pixels and its file size, and the buttons below. In a card too narrow for them, **Upload…** and **Search Online…** show only their icons, with their names as tooltips. A type with several images (Backdrop, Screenshot) shows one at a time with its place, for example 1 of 3. A person and a library have only a Primary image: opened for one of them, the page shows that image alone, with its size, its file size and the buttons beside it (below it in a narrow window), without cards or type titles. **Back** (Esc) returns to that page. A details page reads its item again after every change to the item's images or to the photo of a person in its cast, and Home reads the libraries again after a change to a library's picture.
+
+The buttons of a card:
 
 | Button                             | What it does                                                                                                                                                               |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -389,7 +472,19 @@ A movie or a show with extras on the server (behind the scenes, deleted scenes, 
 | **Move Earlier**, **Move Later**   | Moves the image in view earlier or later among the images of its type; the first backdrop is the one the details page shows                                                |
 | **Delete…**                        | Removes the image in view from the server after a confirmation; it cannot be recovered                                                                                     |
 
-**Search Online…** opens the **Search Online** page, a grid of the images that the item's metadata providers offer. Each image shows its provider, its size, its language and the rating its users gave it. **Image type** switches the type (opened for a person, the page has no such box, as only the Primary image applies), **Provider** narrows the list to one provider that offers that type, and **Include all languages** adds the images in other languages; the list moves 24 images at a time with **Previous** and **Next**. Select an image, or move to it with the arrow keys and press Return, and the server downloads it as that type of image of the item; Kinefin then goes back to the **Edit Images** page. The previews load from the providers' own sites without your sign-in, and the download itself goes through your server.
+**Search Online…** opens the **Search Online** page, a grid of the images that the item's metadata providers offer. Each image shows its provider, its size, its language and the rating its users gave it. **Image type** switches the type (opened for a person or a library, the page has no such box, as only the Primary image applies), **Provider** narrows the list to one provider that offers that type, and **Include all languages** adds the images in other languages; the list moves 24 images at a time with **Previous** and **Next**. Select an image, or move to it with the arrow keys and press Return, and the server downloads it as that type of image of the item; Kinefin then goes back to the **Edit Images** page. The previews load from the providers' own sites without your sign-in, and the download itself goes through your server.
+
+### Refresh metadata
+
+**Refresh Metadata…** asks the server to read an item or a whole library again (administrators only). It is in the **Edit** submenu of a details page, in the menu of a library tile on Home and in the **Edit** submenu of a library's page. A dialog asks how, with jellyfin-web's choices:
+
+| Choice                             | What the server does                                          | Default for |
+| ---------------------------------- | ------------------------------------------------------------- | ----------- |
+| **Scan for new and updated files** | Looks for new and changed files                               | A library   |
+| **Search for missing metadata**    | Fills in the missing metadata and images from the providers   | An item     |
+| **Replace all metadata**           | Fetches all metadata from the providers again and replaces it |             |
+
+**Replace existing images** and **Replace existing trickplay images** count only with the last two choices. A library refresh covers every item in it and can take a long time on the server. For one item or library, Kinefin shows a notification when the request is sent and another if the server refuses it; for a selection, one notification says for how many items the request went out, or how many the server refused. The refresh itself runs on the server.
 
 ### Search
 
@@ -403,9 +498,11 @@ The **Show All** pages have **Filters…** in their toolbar, the dialog of [Movi
 
 ### Playlists
 
-The **Playlists** tab lists your video playlists. A playlist page shows its entries in order, with **Play** and **Shuffle** at the top. **Play** and **Shuffle** replace the queue with the playlist, and the queue's **Undo** takes that back.
+The **Playlists** tab lists your video playlists. A playlist page shows its entries in order, with **Play** and **Shuffle** at the top. **Play** and **Shuffle** replace the queue with the playlist, and the queue's **Undo** takes that back. For administrators, the overflow menu of the tab has **Edit Images…** for the picture of the Playlists tile on Home.
 
 To add an item to a playlist, choose **Add to Playlist…** in a card menu, or **Playlist…** in the **Add to** submenu of a details page, then pick a playlist or **New Playlist…**. A video that is already in the playlist is not added twice.
+
+**Add to Playlist…** in a library's tile menu, or in the overflow menu of its page, adds the library's videos the same way: the first 1000 the playlist does not hold yet, by series, season and episode. The notification says how many went in and, when the library has more videos, that the playlist holds only the first of them. Run **Add to Playlist…** again to add the next 1000, and so on until the playlist holds the library; Kinefin looks at the first 30,000 videos of a library.
 
 To edit a playlist:
 
@@ -414,7 +511,15 @@ To edit a playlist:
 - **Rename…** (also F2) and **Delete…** are in the page toolbar overflow and in a playlist card's menu. Deleting asks first.
 - **New Playlist…** in the toolbar creates an empty playlist.
 
-Changes show at once and are sent to the server in order. If the server refuses one, for example on a playlist shared with you, the order is put back and a message appears.
+Changes show at once and are sent to the server in order. If the server refuses one, the order is put back and a message appears.
+
+To share a playlist you own, choose **Share…** in the overflow menu of its page. The dialog changes the server at once:
+
+- **Every user of the server can view this playlist** opens it to all users.
+- **Shared With** lists the users you shared it with: **Can edit** lets one of them change it, and **Stop Sharing** takes it back.
+- Pick a user, check **Can edit** if they may change it, and press **Share**. The list holds the server's enabled users, hidden ones included.
+
+On a playlist another user owns, the page follows what the owner allows: when you may only view it, **Rename…**, **Delete…** and the row edits are gone and a box says so. **Share…** is for the owner only.
 
 ### Queue
 
@@ -453,6 +558,10 @@ The top line starts with **Back** (leaves the player, playback continues in the 
 The bottom panel has the timeline with a thumbnail preview while you drag, **Previous** and **Next** (when there is one), **Pause** or **Resume**, a speaker button whose volume slider opens beside it, with the level at its end, **Audio**, **Subtitles**, **Full Screen Mode** and **More Actions**. The time at the left of the timeline is the current position. The one at the right toggles total and remaining time. A box above the timeline shows the time under the pointer, and the chapter there when the item has chapters; it also shows while you drag. A faint copy of the handle marks where a click would seek. **Ends at** shows the clock time the item ends at the current speed. **Skip Intro**, **Skip Recap** or **Skip Outro** appears during a segment the server knows, and the timeline marks each of them as a grey band; the box above the timeline names the segment under the pointer.
 
 A right click on the video, the Menu key or Shift+F10 open a context menu with the main actions: **Pause** or **Resume**, **Previous**, **Next**, **Audio**, **Subtitles**, **Full Screen Mode**, **Show Mini Player** and **More Actions**. A double click on the video toggles full screen. A single click pauses or resumes, unless **Click Video to Play/Pause** in **Settings**, **General** is off. The mouse wheel anywhere over the player changes the volume by 5.
+
+With **Cinema Mode** on in **Settings**, **Video** (the default), a new playback started from the beginning first plays the intros the server offers, such as a studio ident or trailers of other movies. That takes an intros plugin on the server; without one nothing plays before the video. The second line of the top bar reads "Intro", or "Intro 1 of 2" when there are several, and **Next** skips to the next intro or to the video. A queue plays intros only when it starts at its first item, and a resume, **Next** and **Previous**, a repeat, a cast device and a SyncPlay group play none.
+
+A movie the server keeps in several files plays them one after another as one item. Once the other parts are known, the second line of the top bar reads "Part 1 of 2", **Next** and **Previous** step between the parts, and no Up Next card shows between them; when they cannot be listed, a notification says so as the first part ends. The server keeps the resume point and the watched state of each part apart.
 
 To have the player open in full screen, also when another Jellyfin client starts the playback, switch on **Full Screen When Playing** in **Settings**, **General**. It does not apply while casting, and leaving the player gives the window back as it was.
 
@@ -508,7 +617,7 @@ The **Audio** and **Subtitles** menus list the tracks of the file. **Subtitles**
 
 To show a second subtitle line, for example a translation, choose a text track in **Secondary Subtitles** at the end of the Subtitles menu. The second line sits at the opposite edge of the screen from the first. One delay setting moves both.
 
-An external subtitle on a transcode is extracted by the server on first use. That can take minutes for a large file, and a notification says so.
+An external subtitle on a transcode is extracted by the server on first use. That can take minutes for a large file, and a notification says so. A styled ASS or SSA subtitle on a transcode keeps the fonts stored in the video file: Kinefin fetches them first, and the subtitle waits for them for up to 30 seconds.
 
 To show a subtitle file of your own, once the video has started, drop an `.srt`, `.ass`, `.ssa` or `.vtt` file on the player, or choose **Add Subtitle File…** in the **Subtitles** menu. The file, at most 2 MiB (eight files per item), is copied and shown at once under its file name; a notification says when something is wrong with it. In the Flatpak the sandbox may not see a file dropped from elsewhere: **Add Subtitle File…** opens it through the portal. A reopen of the item (a change of quality, for example) adds the files back and selects again the one that was shown. They are for the item that plays: they are not kept for its next visit or for the next episode, and they go when another item starts. An administrator is offered **Upload to Server…** in the notification: it names the item, asks for the language and **Forced**, and keeps the file on the server as an external subtitle of the item for everyone who watches it (UTF-8 only). Nothing is added while casting.
 
@@ -547,7 +656,7 @@ Near the end of an item that is followed by another, a card shows the next item'
 - Otherwise the card shows 30 seconds before the end.
 - There is no card under 10 minutes of runtime, with **Repeat** set to **Current Item**, or for a lone item.
 
-Return plays the next item now. Escape cancels, so the item ends without moving on. In the mini player the card is not shown, and the next item still starts.
+Return plays the next item now. Escape cancels, so the item ends without moving on. The next item starts without intros, whatever **Cinema Mode** says. In the mini player the card is not shown, and the next item still starts.
 
 To skip intros without pressing **Skip**, switch on **Skip Intros Automatically** in **Settings**, **Video**.
 
@@ -561,7 +670,7 @@ Under **More Actions**, **Quality** pins a maximum bit rate for the current play
 
 **Quality** is disabled for local files and in a SyncPlay group, and when your server user is not allowed to transcode video.
 
-When a server stream keeps stalling, Kinefin lowers the quality by itself and shows a notification with the new bit rate. **Lower Quality on Slow Connections** in **Settings**, **Video** turns this off; the [settings reference](settings.md#video-video) has its rules.
+Under **Automatic**, before a video from a server outside your network starts, Kinefin measures the connection for a few seconds and asks the server for at most 70 % of that rate; **Quality** then shows it as **Automatic (*n* Mbps)**. Inside the server's network there is no cap. When a server stream keeps stalling, Kinefin lowers the quality by itself and shows a notification with the new bit rate. **Lower Quality on Slow Connections** in **Settings**, **Video** turns both off; the [settings reference](settings.md#video-video) has their rules.
 
 ### Save a clip or a GIF
 
@@ -610,9 +719,11 @@ While you are in a group, **SyncPlay** opens the group's menu instead of the dia
 
 ### Control other sessions
 
-**Remote** in the rail (the **Remote Sessions** row of the drawer in a Compact window) opens a dialog listing the other sessions on the server. It refreshes every 5 seconds while open. Each session has **Pause**, **Resume** and **Stop**. To start a movie or an episode on another Jellyfin app, choose **Cast…** on its card or details page and pick the app under **Jellyfin Apps** (see [Cast to another device](#cast-to-another-device)); it then appears in this dialog.
+**Remote** in the rail (the **Remote Sessions** row of the drawer in a Compact window) opens a dialog listing the other sessions on the server. It refreshes every 5 seconds while open. A session that plays has **Pause** or **Resume**, **Stop** and a position bar: a drag seeks when you release it, the arrow keys seek half a second after the last press. The overflow button of a session, the Menu key or Shift+F10 open its menu, with **Previous**, **Next**, **Rewind** and **Fast Forward**, then **Mute**, **Volume Up** and **Volume Down**, then the **Audio** and **Subtitles** tracks and **Toggle Full Screen**, then **Also Watching** (below) and **Send Message…**. **Send Message…** closes the dialog and asks for a text of up to 500 characters, which the app shows with your user name as its title. A session shows only the controls its app announces, and the server decides which sessions you may control. To start a movie or an episode on another Jellyfin app, choose **Cast…** on its card or details page and pick the app under **Jellyfin Apps** (see [Cast to another device](#cast-to-another-device)); it then appears in this dialog.
 
-Other Jellyfin clients can also control Kinefin while you are signed in: in the web interface or the Jellyfin app on a phone, open the list behind the cast button and pick Kinefin. They can play, pause, stop, seek, skip to the next or previous item, and send navigation keys, volume, mute, full screen, repeat, shuffle, track and quality choices. A remote **Play** of one video plays it, in the version the other client names, if any. Several videos replace the queue and play from the one chosen (in the version named for it), with an **Undo** notice when they replace a queue you had; a remote Play Next adds them after the current item, a remote Play Last at the end of the queue. Remote navigation keys are ignored while a text field or a dialog has focus. Remote text messages are not shown.
+**Also Watching** in a session's menu lists the users who can be added to that session, with a check mark on those already added. An added user also gets the session's progress and watched marks, as if they watched it too. A click adds a user, a second click takes them off, and the session's row names them. An administrator can add any user of the server except the session's own user, and has **This Device** above the sessions, whose **Also Watching** button does the same for Kinefin's own session; anyone else can add only themselves, to another user's session. The server keeps the list in memory, so a restart of the server forgets it.
+
+Other Jellyfin clients can also control Kinefin while you are signed in: in the web interface or the Jellyfin app on a phone, open the list behind the cast button and pick Kinefin. They can play, pause, stop, seek, skip to the next or previous item, and send navigation keys, volume, mute, full screen, repeat, shuffle, track and quality choices. A remote **Play** of one video plays it, in the version the other client names, if any. Several videos replace the queue and play from the one chosen (in the version named for it), with an **Undo** notice when they replace a queue you had; a remote Play Next adds them after the current item, a remote Play Last at the end of the queue. Remote navigation keys are ignored while a text field or a dialog has focus. A text message another session sends shows as a notification that reads "Message from another session (title): text", without the parentheses when the sender gave no title; the title is cut at 128 characters and the text at 1024.
 
 MPRIS is supported: media keys and the Plasma media controls see the current item, and `Next` and `Previous` follow the queue or the series. Any program on your session bus can read the title, the series and episode label, the item id and, while casting, the artwork. During playback in Kinefin's window the artwork is left out, so that the preview of Plasma's task manager shows the video instead of the poster. The server address, your user name, the stream URL and the access token are never published.
 
@@ -622,7 +733,7 @@ While playback runs, Kinefin keeps the screen from blanking. Opening and bufferi
 
 The **Downloads** tab holds a download queue, saved files and offline playback. It needs a server user who is allowed to download media. Without that permission the Download actions are hidden and the tab shows a note.
 
-To download an item, choose **Download** on its details page or in a card menu. Kinefin fetches the original file with no re-encoding and resumes an interrupted transfer. Of an item with several versions it fetches the version picked in **Version** on the details page, and otherwise the item's own file (also for a card menu, **Download All…** and automatic downloads). An item has one download: to get another version, delete the download and download again. External text subtitles (up to 8) and chapters are saved with it, once the file completes. Embedded subtitles stay in the file.
+To download an item, choose **Download** on its details page or in a card menu. Kinefin fetches the original file with no re-encoding and resumes an interrupted transfer. Of an item with several versions it fetches the version picked in **Version** on the details page, and otherwise the item's own file (also for a card menu, **Download All…** and automatic downloads). An item has one download: to get another version, delete the download and download again. Of a movie in several files only the first part is downloaded. External text subtitles (up to 8) and chapters are saved with it, once the file completes. Embedded subtitles stay in the file.
 
 To download a whole series or season, choose **Download** in the toolbar of its page, then **Download All…**. A dialog reads the episodes and says how many it will fetch and how much space they take together (when the server gives every size). **Only unwatched episodes** is on by default; switch it off to include the ones you watched. An episode you watched offline counts as watched until the server has its watched mark. When every episode has been watched, the dialog says so and offers that switch. Episodes that are already on this device or have no file are left out, a series of more than 1000 episodes is cut at 1000, and nothing starts before you press **Download**. The batch joins the queue in order, and a notification names how many entered it.
 
@@ -681,7 +792,7 @@ To cast:
 
 A cast from a card or details page starts at the resume point, in the version picked on the details page. From the player the playing video moves to the device at its position, with its audio and subtitle choice and in the same version. **This Computer** brings the video back at the device's position.
 
-From a card or a details page, the dialog also lists under **Jellyfin Apps** your other Jellyfin apps that take remote commands and play video: the Jellyfin app on a TV or a phone, the web interface in a browser, another Kinefin. When the server lets you control other users' sessions, their apps are listed too, with the user's name beside the app. When the server cannot list them, a message takes their place, with **Try Again**. Picking one tells that app, through the server, to play the item at the resume point, in the version and with the audio and subtitle tracks chosen on the details page. The app streams the video with its own sign-in and player, so the player controls and subtitle handling described below are for devices only; **Show Remote Sessions** in the notification that follows opens the dialog that pauses, resumes or stops it (see [Control other sessions](#control-other-sessions)). The player's **Cast…** lists devices only.
+From a card or a details page, the dialog also lists under **Jellyfin Apps** your other Jellyfin apps that take remote commands and play video: the Jellyfin app on a TV or a phone, the web interface in a browser, another Kinefin. When the server lets you control other users' sessions, their apps are listed too, with the user's name beside the app. When the server cannot list them, a message takes their place, with **Try Again**. Picking one tells that app, through the server, to play the item at the resume point, in the version and with the audio and subtitle tracks chosen on the details page. The app streams the video with its own sign-in and player, so the player controls and subtitle handling described below are for devices only; **Show Remote Sessions** in the notification that follows opens the dialog that controls it (see [Control other sessions](#control-other-sessions)). The player's **Cast…** lists devices only.
 
 The controls of the player, the keyboard, MPRIS and other sessions act on the device: pause, resume, seek, chapters, **Next**, **Previous**, volume and mute where the device supports them. Speed, aspect, track menus, subtitle search, screenshots, clips, picture-in-picture, automatic quality lowering and the Up Next card are off while casting. On a DLNA renderer a chosen subtitle is burned in, which makes the server transcode. On a Google Cast device a text subtitle (SubRip, ASS, SSA, WebVTT, MOV text) goes to the device as a track, and an image subtitle (PGS, DVD, DVB) is burned in by the server. When the server transcodes and first has to take a text subtitle out of a large file, which can take minutes, the video starts without it and reloads at its position with the subtitle once the server has it. A subtitle file you added yourself is not sent to the device, neither as a track nor burned in. If a device refuses a direct play, Kinefin asks the server once more for a transcode.
 
@@ -804,7 +915,7 @@ A user set to **Ask for Password** is asked every time. Otherwise the saved toke
 Playback stutters when the connection cannot keep up with the stream, when the machine cannot decode it, or when Kinefin gets too little CPU time while other programs are busy.
 
 1. Pin a lower bit rate in **More Actions**, **Quality**, so the server transcodes.
-2. Check that **Lower Quality on Slow Connections** is on in **Settings**, **Video**.
+2. Check that **Lower Quality on Slow Connections** is on in **Settings**, **Video**. Outside the server's network it also measures the connection before the video starts.
 3. Increase **Cache Size** in **Settings**, **Video**.
 4. Try another **Hardware Decoding** value in **Settings**, **Video**.
 5. Press **Playback Info** in **More Actions** to see whether the item direct-plays or transcodes, and how many frames drop.

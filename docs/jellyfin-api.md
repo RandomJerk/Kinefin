@@ -30,11 +30,11 @@ A change that starts or stops calling an operation updates its row in the same c
 
 | Status | Operations |
 | --- | --- |
-| Used | 98 |
-| Possible addition | 74 |
-| Not needed | 56 |
-| Same as a used route | 38 |
-| Out of scope | 86 |
+| Used | 130 |
+| Possible addition | 37 |
+| Not needed | 58 |
+| Same as a used route | 42 |
+| Out of scope | 85 |
 | Total | 352 |
 
 ## Connection and accounts
@@ -43,23 +43,24 @@ Signing in, Quick Connect, the users of the server and its public information. T
 
 | Method | Path | Tag | Status | Note |
 | --- | --- | --- | --- | --- |
-| POST | `/QuickConnect/Authorize` | Authentication | Possible addition | Approve another device's Quick Connect code |
+| POST | `/QuickConnect/Authorize` | Authentication | Used |  |
 | GET | `/QuickConnect/Connect` | Authentication | Used |  |
-| GET | `/QuickConnect/Enabled` | Authentication | Possible addition | Hide Quick Connect when the server has it off |
+| GET | `/QuickConnect/Enabled` | Authentication | Used |  |
 | POST | `/QuickConnect/Initiate` | Authentication | Used |  |
 | POST | `/Users/AuthenticateByName` | Authentication | Used |  |
 | POST | `/Users/AuthenticateWithQuickConnect` | Authentication | Used |  |
-| POST | `/Users/ForgotPassword` | Authentication | Possible addition | Forgot password on the sign-in page |
-| POST | `/Users/ForgotPassword/Pin` | Authentication | Possible addition | Forgot password on the sign-in page |
+| POST | `/Users/ForgotPassword` | Authentication | Used |  |
+| POST | `/Users/ForgotPassword/Pin` | Authentication | Used |  |
 | POST | `/ClientLog/Document` | System | Not needed |  |
 | GET | `/GetUtcTime` | System | Used |  |
-| GET | `/System/Endpoint` | System | Possible addition | Bandwidth test before playing from outside the server's network |
+| GET | `/System/Endpoint` | System | Used |  |
 | GET | `/System/Info/Public` | System | Used |  |
 | GET | `/System/Ping` | System | Not needed |  |
 | POST | `/System/Ping` | System | Not needed |  |
+| GET | `/Users` | User | Used |  |
 | POST | `/Users/Configuration` | User | Used |  |
 | GET | `/Users/Me` | User | Used |  |
-| POST | `/Users/Password` | User | Possible addition | Change your password |
+| POST | `/Users/Password` | User | Used |  |
 | GET | `/Users/Public` | User | Used |  |
 
 ## Browsing and library
@@ -87,15 +88,15 @@ Home rows, libraries, details pages, search, filters and what you watched or mar
 | DELETE | `/Items/{itemId}` | Library | Used |  |
 | GET | `/Items/{itemId}` | Library | Used |  |
 | GET | `/Items/{itemId}/Ancestors` | Library | Not needed |  |
-| GET | `/Items/{itemId}/Collections` | Library | Possible addition | The collections an item belongs to |
+| GET | `/Items/{itemId}/Collections` | Library | Used |  |
 | GET | `/Items/{itemId}/Download` | Library | Used |  |
 | GET | `/Items/{itemId}/File` | Library | Same as a used route |  |
-| GET | `/Items/{itemId}/Intros` | Library | Possible addition | Intros before a movie (cinema mode) |
-| GET | `/Items/{itemId}/LocalTrailers` | Library | Possible addition | Local trailer files played in the player |
+| GET | `/Items/{itemId}/Intros` | Library | Used |  |
+| GET | `/Items/{itemId}/LocalTrailers` | Library | Used |  |
 | POST | `/Items/{itemId}/Refresh` | Library | Used |  |
 | GET | `/Items/{itemId}/Similar` | Library | Used |  |
 | GET | `/Items/{itemId}/SpecialFeatures` | Library | Used |  |
-| GET | `/Items/{itemId}/ThemeMedia` | Library | Possible addition | Theme songs and videos, planned with Plasma Bigscreen |
+| GET | `/Items/{itemId}/ThemeMedia` | Library | Used |  |
 | GET | `/Items/{itemId}/ThemeSongs` | Library | Not needed |  |
 | GET | `/Items/{itemId}/ThemeVideos` | Library | Not needed |  |
 | GET | `/Movies/{itemId}/Similar` | Library | Same as a used route |  |
@@ -135,19 +136,19 @@ Tags: Collection, Playlist.
 | Method | Path | Tag | Status | Note |
 | --- | --- | --- | --- | --- |
 | POST | `/Collections` | Collection | Used |  |
-| DELETE | `/Collections/{collectionId}/Items` | Collection | Possible addition | Remove an item from a collection |
+| DELETE | `/Collections/{collectionId}/Items` | Collection | Used |  |
 | POST | `/Collections/{collectionId}/Items` | Collection | Used |  |
 | POST | `/Playlists` | Playlist | Used |  |
-| GET | `/Playlists/{playlistId}` | Playlist | Possible addition | A playlist's entries and sharing state in one request |
+| GET | `/Playlists/{playlistId}` | Playlist | Used |  |
 | POST | `/Playlists/{playlistId}` | Playlist | Used |  |
 | DELETE | `/Playlists/{playlistId}/Items` | Playlist | Used |  |
 | GET | `/Playlists/{playlistId}/Items` | Playlist | Used |  |
 | POST | `/Playlists/{playlistId}/Items` | Playlist | Used |  |
 | POST | `/Playlists/{playlistId}/Items/{itemId}/Move/{newIndex}` | Playlist | Used |  |
-| GET | `/Playlists/{playlistId}/Users` | Playlist | Possible addition | Share playlists with other users |
-| DELETE | `/Playlists/{playlistId}/Users/{userId}` | Playlist | Possible addition | Share playlists with other users |
-| GET | `/Playlists/{playlistId}/Users/{userId}` | Playlist | Possible addition | Share playlists with other users |
-| POST | `/Playlists/{playlistId}/Users/{userId}` | Playlist | Possible addition | Share playlists with other users |
+| GET | `/Playlists/{playlistId}/Users` | Playlist | Used |  |
+| DELETE | `/Playlists/{playlistId}/Users/{userId}` | Playlist | Used |  |
+| GET | `/Playlists/{playlistId}/Users/{userId}` | Playlist | Used |  |
+| POST | `/Playlists/{playlistId}/Users/{userId}` | Playlist | Used |  |
 
 ## Playback
 
@@ -157,7 +158,7 @@ Playback information, video, subtitles, trickplay and media segments. Tags: Medi
 | --- | --- | --- | --- | --- |
 | GET | `/Items/{itemId}/PlaybackInfo` | MediaInfo | Same as a used route |  |
 | POST | `/Items/{itemId}/PlaybackInfo` | MediaInfo | Used |  |
-| GET | `/Playback/BitrateTest` | MediaInfo | Possible addition | Bandwidth test before playing from outside the server's network |
+| GET | `/Playback/BitrateTest` | MediaInfo | Used |  |
 | GET | `/MediaSegments/{itemId}` | MediaSegment | Used |  |
 | GET | `/FallbackFont/Fonts` | Subtitle | Not needed |  |
 | GET | `/FallbackFont/Fonts/{name}` | Subtitle | Not needed |  |
@@ -171,14 +172,14 @@ Playback information, video, subtitles, trickplay and media segments. Tags: Medi
 | GET | `/Videos/{routeItemId}/{routeMediaSourceId}/Subtitles/{routeIndex}/{routeStartPositionTicks}/Stream.{routeFormat}` | Subtitle | Used |  |
 | GET | `/Videos/{itemId}/Trickplay/{width}/tiles.m3u8` | TrickPlay | Same as a used route |  |
 | GET | `/Videos/{itemId}/Trickplay/{width}/{index}.jpg` | TrickPlay | Used |  |
-| POST | `/Videos/MergeVersions` | Video | Possible addition | Group versions, for administrators |
-| GET | `/Videos/{itemId}/AdditionalParts` | Video | Possible addition | Multi-part movies played to the end |
-| DELETE | `/Videos/{itemId}/AlternateSources` | Video | Possible addition | Split versions, for administrators |
+| POST | `/Videos/MergeVersions` | Video | Used |  |
+| GET | `/Videos/{itemId}/AdditionalParts` | Video | Used |  |
+| DELETE | `/Videos/{itemId}/AlternateSources` | Video | Used |  |
 | GET | `/Videos/{itemId}/stream` | Video | Used |  |
 | HEAD | `/Videos/{itemId}/stream` | Video | Same as a used route |  |
 | GET | `/Videos/{itemId}/stream.{container}` | Video | Same as a used route |  |
 | HEAD | `/Videos/{itemId}/stream.{container}` | Video | Same as a used route |  |
-| GET | `/Videos/{videoId}/{mediaSourceId}/Attachments/{index}` | Video | Possible addition | Embedded fonts for styled subtitles when the server transcodes |
+| GET | `/Videos/{videoId}/{mediaSourceId}/Attachments/{index}` | Video | Used |  |
 | POST | `/LiveStreams/Close` | MediaInfo | Possible addition | Live TV, after 1.0 |
 | POST | `/LiveStreams/Open` | MediaInfo | Not needed |  |
 
@@ -212,10 +213,10 @@ Tags: Image, RemoteImage.
 | HEAD | `/Studios/{name}/Images/{imageType}` | Image | Same as a used route |  |
 | GET | `/Studios/{name}/Images/{imageType}/{imageIndex}` | Image | Same as a used route |  |
 | HEAD | `/Studios/{name}/Images/{imageType}/{imageIndex}` | Image | Same as a used route |  |
-| DELETE | `/UserImage` | Image | Possible addition | Remove your avatar |
+| DELETE | `/UserImage` | Image | Used |  |
 | GET | `/UserImage` | Image | Used |  |
 | HEAD | `/UserImage` | Image | Same as a used route |  |
-| POST | `/UserImage` | Image | Possible addition | Set your avatar |
+| POST | `/UserImage` | Image | Used |  |
 | GET | `/Items/{itemId}/RemoteImages` | RemoteImage | Used |  |
 | POST | `/Items/{itemId}/RemoteImages/Download` | RemoteImage | Used |  |
 | GET | `/Items/{itemId}/RemoteImages/Providers` | RemoteImage | Used |  |
@@ -241,14 +242,14 @@ Remote control, playback reporting and watching together. Tags: Session, SyncPla
 | POST | `/Sessions/Playing/Progress` | Session | Used |  |
 | POST | `/Sessions/Playing/Stopped` | Session | Used |  |
 | POST | `/Sessions/Viewing` | Session | Not needed |  |
-| POST | `/Sessions/{sessionId}/Command` | Session | Possible addition | Fuller remote control of other sessions |
-| POST | `/Sessions/{sessionId}/Command/{command}` | Session | Possible addition | Fuller remote control of other sessions |
-| POST | `/Sessions/{sessionId}/Message` | Session | Possible addition | Messages to other sessions |
+| POST | `/Sessions/{sessionId}/Command` | Session | Used |  |
+| POST | `/Sessions/{sessionId}/Command/{command}` | Session | Same as a used route |  |
+| POST | `/Sessions/{sessionId}/Message` | Session | Used |  |
 | POST | `/Sessions/{sessionId}/Playing` | Session | Used |  |
 | POST | `/Sessions/{sessionId}/Playing/{command}` | Session | Used |  |
 | POST | `/Sessions/{sessionId}/System/{command}` | Session | Not needed |  |
-| DELETE | `/Sessions/{sessionId}/User/{userId}` | Session | Possible addition | Watch together with another user of the server |
-| POST | `/Sessions/{sessionId}/User/{userId}` | Session | Possible addition | Watch together with another user of the server |
+| DELETE | `/Sessions/{sessionId}/User/{userId}` | Session | Used |  |
+| POST | `/Sessions/{sessionId}/User/{userId}` | Session | Used |  |
 | POST | `/Sessions/{sessionId}/Viewing` | Session | Not needed |  |
 | POST | `/SyncPlay/Buffering` | SyncPlay | Used |  |
 | POST | `/SyncPlay/Join` | SyncPlay | Used |  |
@@ -280,18 +281,18 @@ Tags: ItemUpdate, ItemLookup, Localization.
 | Method | Path | Tag | Status | Note |
 | --- | --- | --- | --- | --- |
 | POST | `/Items/RemoteSearch/Apply/{itemId}` | ItemLookup | Used |  |
-| POST | `/Items/RemoteSearch/BoxSet` | ItemLookup | Possible addition | Identify for collections |
+| POST | `/Items/RemoteSearch/BoxSet` | ItemLookup | Used |  |
 | POST | `/Items/RemoteSearch/Movie` | ItemLookup | Used |  |
-| POST | `/Items/RemoteSearch/Person` | ItemLookup | Possible addition | Identify for people |
+| POST | `/Items/RemoteSearch/Person` | ItemLookup | Used |  |
 | POST | `/Items/RemoteSearch/Series` | ItemLookup | Used |  |
 | POST | `/Items/RemoteSearch/Trailer` | ItemLookup | Not needed |  |
-| GET | `/Items/{itemId}/ExternalIdInfos` | ItemLookup | Possible addition | Identify by provider id |
+| GET | `/Items/{itemId}/ExternalIdInfos` | ItemLookup | Not needed | `/Items/{itemId}/MetadataEditor` carries the providers |
 | POST | `/Items/{itemId}` | ItemUpdate | Used |  |
-| GET | `/Items/{itemId}/MetadataEditor` | ItemUpdate | Possible addition | Official rating picked from a list in Edit Metadata |
+| GET | `/Items/{itemId}/MetadataEditor` | ItemUpdate | Used |  |
 | GET | `/Localization/Countries` | Localization | Not needed |  |
 | GET | `/Localization/Cultures` | Localization | Used |  |
 | GET | `/Localization/Options` | Localization | Not needed |  |
-| GET | `/Localization/ParentalRatings` | Localization | Possible addition | Official rating picked from a list in Edit Metadata |
+| GET | `/Localization/ParentalRatings` | Localization | Not needed | `/Items/{itemId}/MetadataEditor` carries the list |
 | POST | `/Items/RemoteSearch/Book` | ItemLookup | Possible addition | Audiobooks and books, after 1.0 |
 | POST | `/Items/RemoteSearch/MusicAlbum` | ItemLookup | Possible addition | Music, after 1.0 |
 | POST | `/Items/RemoteSearch/MusicArtist` | ItemLookup | Possible addition | Music, after 1.0 |
@@ -344,7 +345,7 @@ Live TV and recordings, planned after 1.0. Tags: LiveTv.
 
 ## Music and audiobooks
 
-Music with lyrics and audiobooks, planned after 1.0. Tags: Audio, InstantMix, Lyric.
+Music with lyrics and audiobooks, planned after 1.0; the audio stream already plays the theme songs of the details pages. Tags: Audio, InstantMix, Lyric.
 
 | Method | Path | Tag | Status | Note |
 | --- | --- | --- | --- | --- |
@@ -355,10 +356,10 @@ Music with lyrics and audiobooks, planned after 1.0. Tags: Audio, InstantMix, Ly
 | POST | `/Audio/{itemId}/Lyrics` | Lyric | Possible addition | Music, after 1.0 |
 | GET | `/Audio/{itemId}/RemoteSearch/Lyrics` | Lyric | Possible addition | Music, after 1.0 |
 | POST | `/Audio/{itemId}/RemoteSearch/Lyrics/{lyricId}` | Lyric | Possible addition | Music, after 1.0 |
-| GET | `/Audio/{itemId}/stream` | Audio | Possible addition | Music, after 1.0 |
-| HEAD | `/Audio/{itemId}/stream` | Audio | Possible addition | Music, after 1.0 |
-| GET | `/Audio/{itemId}/stream.{container}` | Audio | Possible addition | Music, after 1.0 |
-| HEAD | `/Audio/{itemId}/stream.{container}` | Audio | Possible addition | Music, after 1.0 |
+| GET | `/Audio/{itemId}/stream` | Audio | Used | The theme songs of the details pages |
+| HEAD | `/Audio/{itemId}/stream` | Audio | Same as a used route |  |
+| GET | `/Audio/{itemId}/stream.{container}` | Audio | Same as a used route |  |
+| HEAD | `/Audio/{itemId}/stream.{container}` | Audio | Same as a used route |  |
 | GET | `/Audio/{itemId}/universal` | Audio | Not needed |  |
 | HEAD | `/Audio/{itemId}/universal` | Audio | Not needed |  |
 | GET | `/Items/{itemId}/InstantMix` | InstantMix | Possible addition | Music, after 1.0 |
@@ -452,7 +453,6 @@ Out of scope: Kinefin opens the server's web interface for administration.
 | GET | `/System/Logs/Log` | System | Out of scope | Logs |
 | POST | `/System/Restart` | System | Out of scope | Configuration |
 | POST | `/System/Shutdown` | System | Out of scope | Configuration |
-| GET | `/Users` | User | Out of scope | Users |
 | POST | `/Users` | User | Out of scope | Users |
 | POST | `/Users/New` | User | Out of scope | Users |
 | DELETE | `/Users/{userId}` | User | Out of scope | Users |

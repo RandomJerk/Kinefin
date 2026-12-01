@@ -65,7 +65,8 @@ Kirigami.Page {
     ].concat(downloadsAvailable ? [{ section: "downloads", title: i18n("Downloads"), icon: "folder-download-symbolic" }] : []).concat([
         { section: "other", title: i18n("mpv Configuration"), icon: "preferences-other" }
     ])
-    readonly property var accountEntries: signedIn ? [{ section: "user", title: i18n("User"), icon: "preferences-desktop-user" }] : []
+    // The account entries, as jellyfin-web's user settings have them: Profile only for a user the server lets change it, Quick Connect only while the server has it on
+    readonly property var accountEntries: signedIn ? [{ section: "user", title: i18n("User"), icon: "preferences-desktop-user" }].concat(connection.currentUserCanEditProfile ? [{ section: "profile", title: i18n("Profile"), icon: "user-identity" }] : []).concat(connection.quickConnectAvailable ? [{ section: "quickconnect", title: i18n("Quick Connect"), icon: "smartphone" }] : []) : []
     readonly property var entries: deviceEntries.concat(accountEntries)
     property string activeSection: "main"
     // The User form holds dozens of rows and takes a moment to build: it starts a few frames after the entry is chosen, so the list, the heading and the spinner show the choice first (built asynchronously instead, it crashed in the tests, cause not found)
@@ -73,6 +74,8 @@ Kirigami.Page {
     onActiveSectionChanged: {
         if (activeSection === "other")
             refreshMpvConf();
+        if (activeSection === "quickconnect")
+            connection.checkQuickConnect();
         userFormReady = false;
         if (activeSection === "user")
             userFormDelay.restart();
@@ -80,6 +83,8 @@ Kirigami.Page {
     Component.onCompleted: {
         if (activeSection === "user")
             userFormDelay.restart();
+        if (signedIn)
+            connection.checkQuickConnect();
     }
     Timer {
         id: userFormDelay
@@ -173,20 +178,13 @@ Kirigami.Page {
         if (narrow)
             Qt.callLater(focusPrimary);
     }
-    // The session ended under the User entry
     onSignedInChanged: {
-        if (!signedIn && activeSection === "user") {
-            activeSection = "main";
-            entryOpen = false;
-        }
-        if (!downloadsAvailable && activeSection === "downloads") {
-            activeSection = "main";
-            entryOpen = false;
-        }
+        if (signedIn)
+            connection.checkQuickConnect();
     }
-    // The server may withdraw the permission while the section shows
-    onDownloadsAvailableChanged: {
-        if (!downloadsAvailable && activeSection === "downloads") {
+    // The entry showing went: the session ended, the server withdrew a permission or turned Quick Connect off
+    onEntriesChanged: {
+        if (!entries.some(entry => entry.section === activeSection)) {
             activeSection = "main";
             entryOpen = false;
         }
@@ -485,6 +483,24 @@ Kirigami.Page {
                                 text: page.twinText
                                 description: i18n("Stored on your Jellyfin server")
                                 onClicked: page.selectSection("user")
+                            }
+                        }
+                        // Built anew each time the entry opens, so no password typed earlier stays
+                        Loader {
+                            Layout.fillWidth: true
+                            active: page.signedIn && page.activeSection === "profile"
+                            visible: active
+                            sourceComponent: ProfileSettings {
+                                connection: page.connection
+                            }
+                        }
+                        // Built anew each time the entry opens, so a code typed earlier is gone
+                        Loader {
+                            Layout.fillWidth: true
+                            active: page.signedIn && page.activeSection === "quickconnect"
+                            visible: active
+                            sourceComponent: QuickConnectSettings {
+                                connection: page.connection
                             }
                         }
                     }

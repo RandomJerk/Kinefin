@@ -1508,6 +1508,106 @@ class TestPlayQueue : public QObject {
         QTest::qWait(100);
         QCOMPARE(f.stored(), bytes);
     }
+
+    // The Shuffle of a library: one page of its videos in a random order becomes the queue, as one step Undo takes back; with no library, the movies or the episodes of every library of the type
+    void shufflingALibraryReplacesTheQueueWithOnePageOfItsVideos()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        QVERIFY(f.addAndWait(kMovie, PlayQueue::Last));
+        QJsonArray videos;
+        QStringList ids;
+        for (int i = 1; i <= 4; ++i) {
+            ids.append(episodeId(i));
+            videos.append(QJsonObject{{QStringLiteral("Id"), episodeId(i)},
+                                      {QStringLiteral("Type"),
+                                       i % 2 ? QStringLiteral("Movie") : QStringLiteral("Episode")},
+                                      {QStringLiteral("Name"), QStringLiteral("V%1").arg(i)}});
+        }
+        f.server.listingRawBody.insert(QStringLiteral("Items"), envelope(videos));
+        const auto wire = [&f] {
+            return FakeJellyfin::capturedListingQuery(
+                f.server.lastListingRoute.value(QStringLiteral("Items")));
+        };
+        const QString library = QStringLiteral("e2a1aa11a8d94b5c999a25cf59abcd01");
+        QSignalSpy replaced(&f.queue, &PlayQueue::replaced);
+        QVERIFY(f.queue.shuffleLibrary(library, QStringLiteral("movies")));
+        QVERIFY(f.queue.busy());
+        QTRY_COMPARE(replaced.size(), 1);
+        QCOMPARE(replaced.constFirst().at(0).toInt(), 4);
+        QVERIFY(!replaced.constFirst().at(1).toBool());
+        QStringList queued = f.queue.itemIds();
+        std::sort(queued.begin(), queued.end());
+        QCOMPARE(queued, ids);
+        // jellyfin-web's query, one page of it, without the server's virtual episodes
+        QUrlQuery query = wire();
+        QCOMPARE(query.queryItemValue(QStringLiteral("parentId")), library);
+        QCOMPARE(query.queryItemValue(QStringLiteral("mediaTypes")), QStringLiteral("Video"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("filters")), QStringLiteral("IsNotFolder"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("recursive")), QStringLiteral("true"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("sortBy")), QStringLiteral("Random"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("limit")),
+                 QString::number(PlayQueue::PageSize));
+        QCOMPARE(query.queryItemValue(QStringLiteral("isMissing")), QStringLiteral("false"));
+        QVERIFY(!query.hasQueryItem(QStringLiteral("includeItemTypes")));
+        QVERIFY(f.queue.canUndo());
+        QVERIFY(f.queue.undo());
+        QCOMPARE(f.queue.itemIds(), QStringList({kMovie}));
+        // Every library of a type: no parent, the type's own kind
+        QVERIFY(f.queue.shuffleLibrary(QString(), QStringLiteral("movies")));
+        QTRY_COMPARE(replaced.size(), 2);
+        query = wire();
+        QVERIFY(!query.hasQueryItem(QStringLiteral("parentId")));
+        QVERIFY(!query.hasQueryItem(QStringLiteral("mediaTypes")));
+        QCOMPARE(query.queryItemValue(QStringLiteral("includeItemTypes")), QStringLiteral("Movie"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("sortBy")), QStringLiteral("Random"));
+        QVERIFY(f.queue.shuffleLibrary(QString(), QStringLiteral("tvshows")));
+        QTRY_COMPARE(replaced.size(), 3);
+        query = wire();
+        QVERIFY(!query.hasQueryItem(QStringLiteral("parentId")));
+        QCOMPARE(query.queryItemValue(QStringLiteral("includeItemTypes")),
+                 QStringLiteral("Episode"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("isMissing")), QStringLiteral("false"));
+    }
+
+    void aLibraryShuffleIsRefusedOrEndsAsAnAddDoes()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        QVERIFY(f.addAndWait(kMovie, PlayQueue::Last));
+        // An id that is no Jellyfin id, and a type that has no kind of its own to ask for without its library, send nothing
+        const int before = f.server.listingRequests;
+        QVERIFY(!f.queue.shuffleLibrary(QStringLiteral("bad id"), QStringLiteral("movies")));
+        QVERIFY(!f.queue.shuffleLibrary(QString(), QStringLiteral("boxsets")));
+        QVERIFY(!f.queue.shuffleLibrary(QString(), QString()));
+        QCOMPARE(f.server.listingRequests, before);
+        QVERIFY(!f.queue.busy());
+        // An empty library has nothing to play, and a failed read changes nothing: the queue stays
+        f.server.listingRawBody.insert(QStringLiteral("Items"), envelope({}));
+        QSignalSpy nothing(&f.queue, &PlayQueue::nothingToAdd);
+        QSignalSpy failed(&f.queue, &PlayQueue::addFailed);
+        QSignalSpy replaced(&f.queue, &PlayQueue::replaced);
+        QVERIFY(f.queue.shuffleLibrary(QString(), QStringLiteral("movies")));
+        QTRY_COMPARE(nothing.size(), 1);
+        QCOMPARE(f.queue.itemIds(), QStringList({kMovie}));
+        f.server.listingStatus.insert(QStringLiteral("Items"), 500);
+        QVERIFY(f.queue.shuffleLibrary(QString(), QStringLiteral("tvshows")));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(f.queue.itemIds(), QStringList({kMovie}));
+        QVERIFY(!f.queue.busy());
+        f.server.listingStatus.remove(QStringLiteral("Items"));
+        // A queue at work refuses it, as it refuses an add
+        f.server.holdListings = true;
+        QVERIFY(f.queue.shuffleLibrary(QString(), QStringLiteral("movies")));
+        QVERIFY(f.queue.busy());
+        QVERIFY(!f.queue.shuffleLibrary(QString(), QStringLiteral("movies")));
+        QVERIFY(!f.queue.add(kMovie, PlayQueue::Last));
+        f.server.holdListings = false;
+        f.server.releaseHeld();
+        QTRY_COMPARE(nothing.size(), 2);
+        QVERIFY(!f.queue.busy());
+        QCOMPARE(replaced.size(), 0);
+    }
 };
 
 QTEST_MAIN(TestPlayQueue)

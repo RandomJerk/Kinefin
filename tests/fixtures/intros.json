@@ -1,0 +1,20 @@
+{
+  "Items": [
+    {
+      "Name": "Studio Ident",
+      "Id": "d5e5f5a5b5c50515253545556575859d",
+      "Type": "Video",
+      "MediaType": "Video",
+      "RunTimeTicks": 100000000
+    },
+    {
+      "Name": "Coming Soon",
+      "Id": "e6f6a6b6c6d60616263646566676869e",
+      "Type": "Trailer",
+      "MediaType": "Video",
+      "RunTimeTicks": 1200000000
+    }
+  ],
+  "TotalRecordCount": 2,
+  "StartIndex": 0
+}

@@ -150,12 +150,57 @@ class TestRemoteCommands : public QObject {
         RemoteCommands remote;
         QSignalSpy keycodes(&remote, &RemoteCommands::keycodeRequested);
         QSignalSpy plays(&remote, &RemoteCommands::playNowRequested);
-        // A message on the screen is never shown, nor anything the app does not announce
-        for (const char *name : {"DisplayMessage", "SendString", "GoToSettings", "TakeScreenshot"})
+        // Nothing the app does not announce
+        for (const char *name : {"DisplayContent", "SendString", "GoToSettings", "TakeScreenshot"})
             remote.handleGeneralCommand(QLatin1String(name),
                                         {{QStringLiteral("Text"), QStringLiteral("hello")}});
         QCOMPARE(keycodes.size(), 0);
         QCOMPARE(plays.size(), 0);
+    }
+
+    void aMessageBecomesOneLineOfBoundedText()
+    {
+        RemoteCommands remote;
+        QSignalSpy messages(&remote, &RemoteCommands::messageRequested);
+        remote.handleGeneralCommand(
+            QStringLiteral("DisplayMessage"),
+            {{QStringLiteral("Header"), QStringLiteral("Alice")},
+             {QStringLiteral("Text"), QStringLiteral("Dinner\nis <b>ready</b>")},
+             {QStringLiteral("TimeoutMs"), QStringLiteral("5000")}});
+        QCOMPARE(messages.size(), 1);
+        QCOMPARE(messages.at(0).at(0).toString(), QStringLiteral("Alice"));
+        // Markup stays text: the shell shows it as plain text
+        QCOMPARE(messages.at(0).at(1).toString(), QStringLiteral("Dinner is <b>ready</b>"));
+
+        // Each part is cut to its bound, a bidirectional override becomes a space
+        remote.handleGeneralCommand(
+            QStringLiteral("DisplayMessage"),
+            {{QStringLiteral("Header"), QString(300, QLatin1Char('h'))},
+             {QStringLiteral("Text"),
+              QString(QStringLiteral("a\u202Eb ") + QString(2000, QLatin1Char('t')))}});
+        QCOMPARE(messages.size(), 2);
+        QCOMPARE(messages.at(1).at(0).toString().size(), RemoteCommands::MaxMessageHeaderChars);
+        const QString text = messages.at(1).at(1).toString();
+        QCOMPARE(text.size(), RemoteCommands::MaxMessageChars);
+        QVERIFY(text.startsWith(QStringLiteral("a b t")));
+        // A cut never splits a character outside the Basic Multilingual Plane in two
+        const QString kept(RemoteCommands::MaxMessageChars - 1, QLatin1Char('t'));
+        remote.handleGeneralCommand(
+            QStringLiteral("DisplayMessage"),
+            {{QStringLiteral("Text"), QString(kept + QString::fromUcs4(U"\U0001F600"))}});
+        QCOMPARE(messages.size(), 3);
+        QCOMPARE(messages.at(2).at(1).toString(), kept);
+
+        // No header is an empty title; no text is no message
+        remote.handleGeneralCommand(QStringLiteral("DisplayMessage"),
+                                    {{QStringLiteral("Text"), QStringLiteral("Hello")}});
+        QCOMPARE(messages.size(), 4);
+        QVERIFY(messages.at(3).at(0).toString().isEmpty());
+        remote.handleGeneralCommand(QStringLiteral("DisplayMessage"),
+                                    {{QStringLiteral("Header"), QStringLiteral("Alice")},
+                                     {QStringLiteral("Text"), QStringLiteral(" \n  ")}});
+        remote.handleGeneralCommand(QStringLiteral("DisplayMessage"), {});
+        QCOMPARE(messages.size(), 4);
     }
 
     void playCommandsSplitIntoNowAndQueue()

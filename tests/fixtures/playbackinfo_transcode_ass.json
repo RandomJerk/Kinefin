@@ -1,0 +1,92 @@
+{
+  "MediaSources": [
+    {
+      "Id": "c1b2a3d4e5f6071829304a5b6c7d8e9f",
+      "Path": "/data/anime/arcturus/Arcturus.S01E01.mkv",
+      "Type": "Default",
+      "Protocol": "File",
+      "Container": "mkv",
+      "Size": 1422962856,
+      "RunTimeTicks": 14400000000,
+      "SupportsTranscoding": true,
+      "SupportsDirectStream": false,
+      "SupportsDirectPlay": false,
+      "RequiresOpening": false,
+      "TranscodingUrl": "/videos/c7dd3b1a-c7dd-3b1a-9d42-f2ab74f8a1b9/master.m3u8?VideoBitrate=8000000&TranscodingJobId=e9f0a1&playSessionId=b6c7d8e9f0a1b2c3&MediaSourceId=c1b2a3d4e5f6071829304a5b6c7d8e9f&ApiKey=f2f4b7c1ee8a4d0bb2a5f9d1f9e0e2ab",
+      "TranscodingSubProtocol": "hls",
+      "TranscodingContainer": "ts",
+      "MediaStreams": [
+        {
+          "Index": 0,
+          "Type": "Video",
+          "Codec": "hevc",
+          "BitRate": 6200000,
+          "Width": 1920,
+          "Height": 1080,
+          "AverageFrameRate": 23.976,
+          "RealFrameRate": 23.976,
+          "VideoRange": "SDR",
+          "VideoRangeType": "SDR"
+        },
+        {
+          "Index": 1,
+          "Type": "Audio",
+          "Codec": "flac",
+          "Channels": 2,
+          "IsDefault": true
+        },
+        {
+          "Index": 2,
+          "Type": "Subtitle",
+          "Codec": "ass",
+          "Language": "eng",
+          "DisplayTitle": "English - Signs and Songs",
+          "IsExternal": false,
+          "IsTextSubtitleStream": true,
+          "DeliveryMethod": "External",
+          "DeliveryUrl": "/Videos/c7dd3b1ac7dd3b1a9d42f2ab74f8a1b9/c1b2a3d4e5f6071829304a5b6c7d8e9f/Subtitles/2/0/Stream.ass?ApiKey=f2f4b7c1ee8a4d0bb2a5f9d1f9e0e2ab"
+        }
+      ],
+      "MediaAttachments": [
+        {
+          "Codec": "ttf",
+          "Index": 3,
+          "FileName": "../../ArcturusSans-Regular.ttf",
+          "MimeType": "application/x-truetype-font",
+          "DeliveryUrl": "https://elsewhere.invalid/fonts/3"
+        },
+        {
+          "Codec": "otf",
+          "Index": 4,
+          "FileName": "ArcturusSerif.otf",
+          "MimeType": "Font/OTF"
+        },
+        {
+          "Codec": "png",
+          "Index": 5,
+          "FileName": "cover.png",
+          "MimeType": "image/png"
+        },
+        {
+          "Codec": "ttf",
+          "Index": 4096,
+          "FileName": "Beyond.ttf",
+          "MimeType": "font/ttf"
+        },
+        {
+          "Codec": "woff2",
+          "Index": 6,
+          "FileName": "Web.woff2",
+          "MimeType": "font/woff2"
+        },
+        {
+          "Codec": "ttf",
+          "Index": 7,
+          "FileName": "Collection.ttc",
+          "MimeType": "font/collection"
+        }
+      ]
+    }
+  ],
+  "PlaySessionId": "b6c7d8e9f0a1b2c3"
+}

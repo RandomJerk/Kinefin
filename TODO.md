@@ -2,9 +2,9 @@
 
 ## Planned
 
-- Plasma Bigscreen support, with theme songs, theme videos and a backdrop screensaver
-- ARM64 builds
-- AppImage
+- Plasma Bigscreen support, with a backdrop screensaver
+- Flatpak ARM64 build
+- AppImage for x86_64
 - Flathub
 - Music, with lyrics
 - Audiobooks

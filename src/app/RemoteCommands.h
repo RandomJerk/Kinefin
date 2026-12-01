@@ -15,6 +15,9 @@ class RemoteCommands : public QObject {
     Q_OBJECT
 
   public:
+    static constexpr int MaxMessageHeaderChars = 128;
+    static constexpr int MaxMessageChars = 1024;
+
     explicit RemoteCommands(QObject *parent = nullptr);
 
     // Takes the validated commands of `socket` from now on
@@ -44,5 +47,7 @@ class RemoteCommands : public QObject {
                           const QString &mediaSourceId);
     // PlayNext and PlayLast: the items join the queue after the current one or at its end
     void queueRequested(const QStringList &itemIds, bool next);
+    // DisplayMessage: a text for this screen, the header (a title the sender chose, empty when none came) and the text each on one line, control, format and line-separator characters as spaces, cut to MaxMessageHeaderChars and MaxMessageChars; a message without text is dropped. Remote text: show it as plain text
+    void messageRequested(const QString &header, const QString &text);
 };
 } // namespace Kinefin

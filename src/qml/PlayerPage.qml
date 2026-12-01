@@ -69,7 +69,7 @@ Kirigami.Page {
     readonly property string endsAtText: page.endsAtFor(page.fixedNow ?? new Date(), page.clockTick)
     // The size of the video item in device pixels
     readonly property size videoPixelSize: {
-        const ratio = page.Window.window?.devicePixelRatio ?? 1;
+        const ratio = Screen.devicePixelRatio;
         return Qt.size(Math.round(slot.width * ratio), Math.round(slot.height * ratio));
     }
     // Whether the Playback Info panel is open
@@ -1013,7 +1013,14 @@ Kirigami.Page {
                         Layout.fillWidth: true
                         visible: text.length > 0
                         textFormat: Text.PlainText
-                        text: page.player.subtitle
+                        text: {
+                            const player = page.player;
+                            if (player.introNumber > 0)
+                                return player.introCount > 1 ? i18nc("@info player subtitle line while an intro plays", "Intro %1 of %2", player.introNumber, player.introCount) : i18nc("@info player subtitle line while an intro plays", "Intro");
+                            if (player.partCount > 1)
+                                return i18nc("@info player subtitle line of one part of a multi-part movie", "Part %1 of %2", player.partNumber, player.partCount);
+                            return player.subtitle;
+                        }
                         elide: Text.ElideRight
                         color: "white"
                         style: Text.Outline

@@ -5,7 +5,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-// The collection a movie or a show goes into: New Collection… first, then the user's collections by name, read again whenever the dialog opens. A pick closes the dialog and its outcome is a notification
+// The collection a movie or a show, or the movies and shows of a selection, go into: New Collection… first, then the user's collections by name, read again whenever the dialog opens. A pick closes the dialog and its outcome is a notification
 Kirigami.Dialog {
     id: dialog
     objectName: "addToCollectionDialog"
@@ -13,12 +13,12 @@ Kirigami.Dialog {
     required property ConnectionController connection
     // The window shows the notifications
     required property var shell
-    property string itemId: ""
+    property var itemIds: []
     property string itemName: ""
 
     readonly property CollectionsModel model: connection.collections
 
-    signal newCollectionRequested(string itemId, string itemName)
+    signal newCollectionRequested(var itemIds, string itemName)
 
     title: i18nc("@title:window", "Add to Collection")
     preferredWidth: Kirigami.Units.gridUnit * 22
@@ -38,15 +38,20 @@ Kirigami.Dialog {
     }
     onClosed: model.close()
 
+    // Several items go as one batch, which tells its own outcome
     function pick(collectionId) {
         close();
-        if (!connection.addToCollection(collectionId, itemId))
+        if (itemIds.length > 1) {
+            if (!connection.bulk.addToCollection(collectionId, itemIds))
+                shell.showPassiveNotification(i18n("Another change of several items is still on its way: try again when it ends"));
+        } else if (!connection.addToCollection(collectionId, itemIds[0] ?? "")) {
             shell.showPassiveNotification(i18n("The item could not be added to the collection: wait for the changes on their way and try again"));
+        }
     }
 
     function requestNewCollection() {
         close();
-        newCollectionRequested(itemId, itemName);
+        newCollectionRequested(itemIds, itemName);
     }
 
     ListView {

@@ -555,6 +555,27 @@ class TestPlaybackEngine : public QObject {
         QCOMPARE(mpv.displayRate(), QGuiApplication::primaryScreen()->refreshRate());
     }
 
+    // The player and the theme songs share it: the device chosen while mpv lists it or lists nothing yet, else auto with a warning
+    void theAudioDeviceFallsBackToAutoWhenMpvDoesNotListIt()
+    {
+        const QVariantList devices{
+            QVariantMap{{QStringLiteral("name"), QStringLiteral("auto")}},
+            QVariantMap{{QStringLiteral("name"), QStringLiteral("pipewire/hdmi")}}};
+        QCOMPARE(PlayerSettings::availableAudioDevice(QString(), devices), QStringLiteral("auto"));
+        QCOMPARE(PlayerSettings::availableAudioDevice(QStringLiteral("pipewire/hdmi"), devices),
+                 QStringLiteral("pipewire/hdmi"));
+        QTest::ignoreMessage(QtWarningMsg,
+                             "Audio device \"alsa/gone\" is not listed by mpv, playing on auto");
+        QCOMPARE(PlayerSettings::availableAudioDevice(QStringLiteral("alsa/gone"), devices),
+                 QStringLiteral("auto"));
+        QCOMPARE(PlayerSettings::availableAudioDevice(QStringLiteral("alsa/gone"), {}),
+                 QStringLiteral("alsa/gone"));
+        // Only a chosen device is worth reading mpv's list for
+        QVERIFY(!PlayerSettings::audioDeviceChosen(QString()));
+        QVERIFY(!PlayerSettings::audioDeviceChosen(QStringLiteral("auto")));
+        QVERIFY(PlayerSettings::audioDeviceChosen(QStringLiteral("pipewire/hdmi")));
+    }
+
     void theCertificateBundleIsTheFirstReadableCandidate()
     {
         QTemporaryDir bundles;
@@ -1079,11 +1100,11 @@ class TestPlaybackEngine : public QObject {
         QCOMPARE(controller.aspectMode(), QStringLiteral("zoom"));
         QCOMPARE(engine->mpvProperty(QStringLiteral("panscan")).toDouble(), 1.0);
         QCOMPARE(engine->mpvProperty(QStringLiteral("speed")).toDouble(), 1.5);
-        // Another item starts from the settings
+        // Another item starts from the settings, applied once its intros are listed
         QVERIFY(controller.playItem(QStringLiteral("d5ed5d4e2e5447b58e9f2b6f7bd5c96a"), 0));
         QCOMPARE(controller.aspectMode(), QStringLiteral("normal"));
         QCOMPARE(engine->mpvProperty(QStringLiteral("panscan")).toDouble(), 0.0);
-        QCOMPARE(engine->mpvProperty(QStringLiteral("speed")).toDouble(), 1.0);
+        QTRY_COMPARE(engine->mpvProperty(QStringLiteral("speed")).toDouble(), 1.0);
     }
 
     void directPlayShowsTheAudioTrackMpvPlaysAndTheFactsItReports()

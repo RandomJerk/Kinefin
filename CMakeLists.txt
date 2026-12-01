@@ -72,6 +72,8 @@ add_library(kinefin_core STATIC
     src/api/JellyfinSocketClient.h
     src/api/DeviceProfile.cpp
     src/api/DeviceProfile.h
+    src/api/DisplayName.cpp
+    src/api/DisplayName.h
     src/api/MediaSourceSelection.cpp
     src/api/MediaSourceSelection.h
     src/api/PlaybackReport.cpp
@@ -116,6 +118,10 @@ add_library(kinefin_core STATIC
     src/models/PlayQueue.h
     src/models/PlaylistEntriesModel.cpp
     src/models/PlaylistEntriesModel.h
+    src/models/PlaylistSharingModel.cpp
+    src/models/PlaylistSharingModel.h
+    src/models/BulkItemActions.cpp
+    src/models/BulkItemActions.h
     src/models/PlaylistsController.cpp
     src/models/PlaylistsController.h
     src/models/CardRoles.cpp
@@ -204,6 +210,8 @@ target_link_libraries(kinefin_core PUBLIC Qt6::Core Qt6::Gui Qt6::DBus Qt6::Netw
 target_link_libraries(kinefin_core PRIVATE Qt6Keychain::Qt6Keychain KF6::ColorScheme)
 
 add_library(kinefin_player STATIC
+    src/player/BandwidthTest.cpp
+    src/player/BandwidthTest.h
     src/player/BitrateFallback.cpp
     src/player/BitrateFallback.h
     src/player/ClipExporter.cpp
@@ -212,6 +220,8 @@ add_library(kinefin_player STATIC
     src/player/HdrPolicy.h
     src/player/MpvConfValidator.cpp
     src/player/MpvConfValidator.h
+    src/player/PlaybackChain.cpp
+    src/player/PlaybackChain.h
     src/player/PlaybackEngine.cpp
     src/player/PlaybackEngine.h
     src/player/GroupPlayback.h
@@ -221,6 +231,8 @@ add_library(kinefin_player STATIC
     src/player/PlayerSettings.h
     src/player/SeriesPreferences.cpp
     src/player/SeriesPreferences.h
+    src/player/ThemeMediaController.cpp
+    src/player/ThemeMediaController.h
     src/player/Trickplay.cpp
     src/player/Trickplay.h
     src/syncplay/SyncPlayController.cpp
@@ -316,7 +328,7 @@ qt_add_resources(kinefin_cast "cast_roots"
 target_link_libraries(kinefin_player PUBLIC kinefin_cast)
 
 # The QML module lives in a static library of its own so that the UI tests can import it like the application does
-foreach(page Main PageMetrics PlayerPage OsdButton OsdBox OsdMetrics MiniPlayer PictureInPictureWindow PlaybackInfoOverlay ShellHeader ShellNavigation ShellSidebar AboutDialog ShortcutsDialog DialogTitleBar RemoteSessionsDialog SyncPlayDialog MediaInfoDialog CastDialog CastTargetRow HomePage LibraryTile LibraryPage ResumeItemsPage PersonPage PersonSeriesEpisodesPage MediaCard CardMenu CardRow EpisodeRow ItemDetailsPage SearchPopup QueueDialog FilterDialog FilterChips GenreRailsView GenreRailsPage LibraryContent ItemListRow ItemRowGrid LoginPage UserPickerPage UserTile MessageBox ServersPage SettingsPage SettingRow UserPreferencesForm UserPreferencesSaveBar FavoritesPage FavoriteCard FavoritesBanners FavoritesSectionPage TopShadow MediaListRow PlaylistsPage PlaylistPage PlaylistDialogs AddToPlaylistDialog AddToCollectionDialog CollectionDialogs EditMetadataDialog IdentifyDialog EditImagesPage RemoteImagesPage ImageTypes EditSubtitlesDialog PageToolbar CornerStrip PageBackButton FadeInOnShow PageTitle PlainToolTip PopupPlacement ChoiceBox AutoScroll DownloadsPage DownloadRulesPage DownloadAllDialog RuleDialog SubtitleSearchDialog SavedFiltersDialog UploadSubtitleDialog PlainMenuItem)
+foreach(page Main PageMetrics PlayerPage OsdButton OsdBox OsdMetrics MiniPlayer PictureInPictureWindow PlaybackInfoOverlay ShellHeader ShellNavigation ShellSidebar AboutDialog ShortcutsDialog DialogTitleBar RemoteSessionsDialog SyncPlayDialog MediaInfoDialog CastDialog CastTargetRow HomePage LibraryTile LibraryActions LibraryMenu LibraryPage ResumeItemsPage PersonPage PersonSeriesEpisodesPage MediaCard CardMenu CardRow EpisodeRow ItemDetailsPage SearchPopup QueueDialog FilterDialog FilterChips GenreRailsView GenreRailsPage LibraryContent ItemListRow ItemRowGrid SelectionBar LoginPage ForgotPasswordDialog UserPickerPage UserTile MessageBox ServersPage SettingsPage ProfileSettings QuickConnectSettings SettingRow UserPreferencesForm UserPreferencesSaveBar FavoritesPage FavoriteCard FavoritesBanners FavoritesSectionPage TopShadow MediaListRow PlaylistsPage PlaylistPage PlaylistDialogs PlaylistShareDialog AddToPlaylistDialog AddToCollectionDialog CollectionDialogs EditMetadataDialog RefreshMetadataDialog IdentifyDialog EditImagesPage RemoteImagesPage ImageTypes EditSubtitlesDialog PageToolbar CornerStrip PageBackButton FadeInOnShow PageTitle PlainToolTip PopupPlacement ChoiceBox AutoScroll DownloadsPage DownloadRulesPage DownloadAllDialog RuleDialog SubtitleSearchDialog SavedFiltersDialog UploadSubtitleDialog PlainMenuItem)
     set_source_files_properties(src/qml/${page}.qml PROPERTIES QT_RESOURCE_ALIAS ${page}.qml)
 endforeach()
 # The images the pages draw themselves, beside the QML files they belong to
@@ -344,6 +356,7 @@ qt_add_qml_module(kinefin_ui
         src/qml/PlaylistsPage.qml
         src/qml/PlaylistPage.qml
         src/qml/PlaylistDialogs.qml
+        src/qml/PlaylistShareDialog.qml
         src/qml/AddToPlaylistDialog.qml
         src/qml/PageToolbar.qml
         src/qml/CornerStrip.qml
@@ -368,13 +381,17 @@ qt_add_qml_module(kinefin_ui
         src/qml/CastTargetRow.qml
         src/qml/HomePage.qml
         src/qml/LibraryTile.qml
+        src/qml/LibraryActions.qml
+        src/qml/LibraryMenu.qml
         src/qml/LibraryPage.qml
+        src/qml/SelectionBar.qml
         src/qml/ResumeItemsPage.qml
         src/qml/PersonPage.qml
         src/qml/PersonSeriesEpisodesPage.qml
         src/qml/AddToCollectionDialog.qml
         src/qml/CollectionDialogs.qml
         src/qml/EditMetadataDialog.qml
+        src/qml/RefreshMetadataDialog.qml
         src/qml/IdentifyDialog.qml
         src/qml/EditImagesPage.qml
         src/qml/RemoteImagesPage.qml
@@ -404,11 +421,14 @@ qt_add_qml_module(kinefin_ui
         src/qml/ItemListRow.qml
         src/qml/ItemRowGrid.qml
         src/qml/LoginPage.qml
+        src/qml/ForgotPasswordDialog.qml
         src/qml/UserPickerPage.qml
         src/qml/UserTile.qml
         src/qml/MessageBox.qml
         src/qml/ServersPage.qml
         src/qml/SettingsPage.qml
+        src/qml/ProfileSettings.qml
+        src/qml/QuickConnectSettings.qml
         src/qml/SettingRow.qml
         src/qml/UserPreferencesForm.qml
         src/qml/UserPreferencesSaveBar.qml
@@ -449,6 +469,8 @@ qt_add_qml_module(kinefin_ui
         src/app/RemoteCommands.cpp
         src/app/RemoteCommands.h
         src/app/SpatialQml.h
+        src/app/ThemeVideoItem.cpp
+        src/app/ThemeVideoItem.h
         src/app/WindowStatesQml.h
 )
 target_include_directories(kinefin_ui PUBLIC src/app)
@@ -593,6 +615,8 @@ if(BUILD_TESTING)
     kinefin_add_test(trickplay LIBS kinefin_player Qt6::Test)
     kinefin_add_test(playback_engine SOURCE_DIR LIBS kinefin_player Qt6::Test)
     kinefin_add_test(bitrate_fallback LIBS kinefin_player Qt6::Test)
+    kinefin_add_test(bandwidth_test LIBS kinefin_player Qt6::Test)
+    kinefin_add_test(playback_chain LIBS kinefin_player Qt6::Test)
     kinefin_add_test(series_preferences LIBS kinefin_player Qt6::Test)
     kinefin_add_test(player_controller SOURCE_DIR LIBS kinefin_player kinefin_core Qt6::Test Qt6::Network OpenSSL::Crypto)
     kinefin_add_test(syncplay_controller SOURCE_DIR LIBS kinefin_player kinefin_core Qt6::Test Qt6::Network)
@@ -654,6 +678,8 @@ if(BUILD_TESTING)
 
     kinefin_add_test(filter_options_model SOURCE_DIR LIBS kinefin_core Qt6::Test Qt6::Network)
     kinefin_add_test(playlists SOURCE_DIR LIBS kinefin_core Qt6::Test Qt6::Network)
+    kinefin_add_test(playlist_sharing_model SOURCE_DIR LIBS kinefin_core Qt6::Test Qt6::Network)
+    kinefin_add_test(bulk_item_actions SOURCE_DIR LIBS kinefin_core Qt6::Test Qt6::Network)
     kinefin_add_test(play_queue SOURCE_DIR LIBS kinefin_core Qt6::Test Qt6::Network)
     kinefin_add_test(browse_state_store LIBS kinefin_core Qt6::Test)
     kinefin_add_test(download_store LIBS kinefin_core Qt6::Test)

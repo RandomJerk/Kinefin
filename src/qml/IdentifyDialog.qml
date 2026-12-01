@@ -5,15 +5,30 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-// Identify: search the metadata providers of a movie or a series and apply one match
+// Identify: search the metadata providers of a movie, a series, a collection or a person by name, year or provider ID, and apply one match
 Kirigami.Dialog {
     id: dialog
     objectName: "identifyDialog"
 
     required property ConnectionController connection
-    required property ItemDetailsModel details
+    required property string itemId
+    // Movie, Series, BoxSet or Person
+    required property string itemType
+    required property string itemName
+    property int itemYear: 0
     // The window shows the notifications
     required property var shell
+
+    // A match was applied: the caller reads the item again
+    signal matchApplied()
+
+    // A collection or a person has no year to search by
+    readonly property bool hasYear: itemType === "Movie" || itemType === "Series"
+    // The rows of the provider box, each {text, value} with the provider's key as the value, from the server's editor choices once they arrive; the provider row shows only when there are some
+    property var providerRows: []
+    // An answer for this item is awaited: one still on its way from an earlier opening serves this one too
+    property bool providersWanted: false
+    readonly property string providerId: providerRows.length > 0 ? providerIdField.text.trim() : ""
 
     property var results: []
     property bool searching: false
@@ -49,7 +64,10 @@ Kirigami.Dialog {
         searching = true;
         problem = "";
         results = [];
-        if (!connection.remoteSearch(details.itemId, details.type, nameField.text, yearField.value)) {
+        const ids = {};
+        if (providerId.length > 0 && providerBox.currentIndex >= 0)
+            ids[providerBox.currentValue] = providerId;
+        if (!connection.remoteSearch(itemId, itemType, nameField.text, hasYear ? yearField.value : 0, ids)) {
             searching = false;
             problemType = Kirigami.MessageType.Error;
             problem = i18n("The search could not be started: wait for the previous one or check the connection");
@@ -66,13 +84,36 @@ Kirigami.Dialog {
     function applyResult(index) {
         if (searching || index < 0 || index >= results.length)
             return;
-        if (!connection.applyRemoteSearch(details.itemId, results[index]))
+        if (!connection.applyRemoteSearch(itemId, results[index]))
             shell.showPassiveNotification(i18n("The match could not be applied: wait for the previous change or check the connection"));
     }
 
+    // What a provider's id names, when it is not the kind of item being identified
+    function kindName(type) {
+        switch (type) {
+        case "Movie":
+            return i18nc("@item kind of item a provider id names", "Movie");
+        case "Series":
+            return i18nc("@item kind of item a provider id names", "Series");
+        case "Season":
+            return i18nc("@item kind of item a provider id names", "Season");
+        case "Episode":
+            return i18nc("@item kind of item a provider id names", "Episode");
+        case "BoxSet":
+            return i18nc("@item kind of item a provider id names", "Collection");
+        case "Person":
+            return i18nc("@item kind of item a provider id names", "Person");
+        }
+        return "";
+    }
+
     onOpened: {
-        nameField.text = details.name;
-        yearField.value = details.year;
+        nameField.text = itemName;
+        yearField.value = hasYear ? itemYear : 0;
+        providerIdField.text = "";
+        providerRows = [];
+        providersWanted = true;
+        connection.fetchMetadataEditor(itemId);
         search();
     }
 
@@ -88,7 +129,29 @@ Kirigami.Dialog {
             if (results.length > 0)
                 list.forceActiveFocus(Qt.PopupFocusReason);
             dialog.problemType = Kirigami.MessageType.Information;
-            dialog.problem = results.length === 0 ? i18n("No matches: try another name or year") : "";
+            const byId = dialog.providerRows.length > 0;
+            if (results.length > 0)
+                dialog.problem = "";
+            else if (dialog.hasYear)
+                dialog.problem = byId ? i18n("No matches: try another name, year or provider ID") : i18n("No matches: try another name or year");
+            else
+                dialog.problem = byId ? i18n("No matches: try another name or provider ID") : i18n("No matches: try another name");
+        }
+        function onMetadataEditorReady(itemId, ratings, providers) {
+            if (!dialog.providersWanted || !dialog.sameItem(itemId))
+                return;
+            dialog.providersWanted = false;
+            dialog.providerRows = providers.map(provider => {
+                const kind = provider.type !== dialog.itemType ? dialog.kindName(provider.type) : "";
+                return {
+                    text: kind.length > 0 ? i18nc("@item:inlistbox %1 provider name, %2 kind of item it identifies", "%1 (%2)", provider.name, kind) : provider.name,
+                    value: provider.key
+                };
+            });
+        }
+        function onMetadataEditorFailed(itemId, status) {
+            if (dialog.sameItem(itemId))
+                dialog.providersWanted = false;
         }
         function onRemoteSearchFailed(itemId, status) {
             if (!dialog.sameItem(itemId))
@@ -100,7 +163,7 @@ Kirigami.Dialog {
         function onRemoteSearchApplied(itemId) {
             if (!dialog.sameItem(itemId))
                 return;
-            dialog.details.reload();
+            dialog.matchApplied();
             dialog.close();
             dialog.shell.showPassiveNotification(i18n("Metadata updated from the selected match"));
         }
@@ -111,8 +174,8 @@ Kirigami.Dialog {
         }
     }
 
-    function sameItem(itemId) {
-        return itemId.toLowerCase().replace(/-/g, "") === dialog.details.itemId.toLowerCase().replace(/-/g, "");
+    function sameItem(otherId) {
+        return otherId.toLowerCase().replace(/-/g, "") === dialog.itemId.toLowerCase().replace(/-/g, "");
     }
 
     // The search on top, the matches in the room that is left
@@ -142,6 +205,7 @@ Kirigami.Dialog {
                     Controls.Label {
                         Layout.row: 0
                         Layout.column: 1
+                        visible: dialog.hasYear
                         text: i18nc("@label:spinbox", "Year:")
                     }
                     Controls.TextField {
@@ -159,6 +223,7 @@ Kirigami.Dialog {
                         objectName: "identifyYear"
                         Layout.row: 1
                         Layout.column: 1
+                        visible: dialog.hasYear
                         from: 0
                         to: 9999
                         Accessible.name: i18n("Year")
@@ -169,8 +234,46 @@ Kirigami.Dialog {
                         Layout.column: 2
                         text: i18nc("@action:button", "Search")
                         icon.name: "edit-find"
-                        enabled: !dialog.searching && nameField.text.trim().length > 0
+                        enabled: !dialog.searching && (nameField.text.trim().length > 0 || dialog.providerId.length > 0)
                         onClicked: dialog.search()
+                    }
+                    Controls.Label {
+                        Layout.row: 2
+                        Layout.column: 0
+                        Layout.columnSpan: 3
+                        // Apart from the fields above, as each label stands over its own field
+                        Layout.topMargin: Kirigami.Units.largeSpacing
+                        visible: dialog.providerRows.length > 0
+                        text: i18nc("@label:textbox", "Provider ID:")
+                    }
+                    RowLayout {
+                        objectName: "identifyProviderRow"
+                        Layout.row: 3
+                        Layout.column: 0
+                        Layout.columnSpan: 3
+                        Layout.fillWidth: true
+                        visible: dialog.providerRows.length > 0
+                        spacing: Kirigami.Units.largeSpacing
+
+                        ChoiceBox {
+                            id: providerBox
+                            objectName: "identifyProvider"
+                            // A long provider name never squeezes the id field out
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 10
+                            model: dialog.providerRows
+                            textRole: "text"
+                            valueRole: "value"
+                            choicePrefix: "identifyProvider_"
+                            Accessible.name: i18n("Provider")
+                        }
+                        Controls.TextField {
+                            id: providerIdField
+                            objectName: "identifyProviderId"
+                            Layout.fillWidth: true
+                            maximumLength: 128
+                            Accessible.name: i18n("Provider ID")
+                            onAccepted: dialog.search()
+                        }
                     }
                 }
 
@@ -262,7 +365,7 @@ Kirigami.Dialog {
                                     visible: resultPoster.status !== Image.Ready
                                     width: Kirigami.Units.iconSizes.large
                                     height: width
-                                    source: "video-x-generic"
+                                    source: dialog.itemType === "Person" ? "user-identity" : "video-x-generic"
                                     opacity: 0.7
                                 }
                             }

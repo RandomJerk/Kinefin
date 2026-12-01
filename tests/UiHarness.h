@@ -17,6 +17,7 @@
 #include "integration/RemoteInputServer.h"
 #include "models/SearchModel.h"
 #include "player/PlayerController.h"
+#include "player/ThemeMediaController.h"
 #include "settings/ClientSettings.h"
 #include "syncplay/SyncPlayController.h"
 
@@ -249,6 +250,7 @@ struct Ui {
                      QStringLiteral("0.0.1"), &store),
           groupPlayer(controller.playbackClient(), *controller.queue(), settings, QString()),
           syncPlay(controller.playbackClient(), *controller.socket(), groupPlayer),
+          themeMedia(controller.playbackClient(), settings, {QStringLiteral("ao=null")}),
           origin(std::make_shared<Kinefin::ImageOrigin>()),
           imageFactory(origin, root + QStringLiteral("/images"))
     {
@@ -289,6 +291,7 @@ struct Ui {
             {{QStringLiteral("connection"), QVariant::fromValue(&controller)},
              {QStringLiteral("settings"), QVariant::fromValue(&settings)},
              {QStringLiteral("syncPlay"), QVariant::fromValue(&syncPlay)},
+             {QStringLiteral("themeMedia"), QVariant::fromValue(&themeMedia)},
              {QStringLiteral("startupWindowMode"), QStringLiteral("windowed")}});
         engine.loadFromModule(QStringLiteral("org.kde.kinefin"), QStringLiteral("Main"));
         if (engine.rootObjects().isEmpty())
@@ -693,13 +696,23 @@ struct Ui {
         }
         return false;
     }
-    // The labels (anything with a `text` but a button) that show `needle` in a text format other than plain text, as descriptions; `found` counts the labels that show it at all
+    // MessageBox and the Kirigami box it builds carry a text that a label inside them draws, and that label is a candidate of its own
+    static bool isMessageBoxFrame(const QQuickItem *item)
+    {
+        for (const QMetaObject *type = item->metaObject(); type; type = type->superClass()) {
+            const QByteArrayView name(type->className());
+            if (name.startsWith("MessageBox_QMLTYPE") || name.startsWith("InlineMessage_QMLTYPE"))
+                return true;
+        }
+        return false;
+    }
+    // The labels (anything with a `text` but a button or a message box frame) that show `needle` in a text format other than plain text, as descriptions; `found` counts the labels that show it at all
     QStringList notPlainText(const QString &needle, int *found = nullptr) const
     {
         QStringList problems;
         int count = 0;
         for (QQuickItem *candidate : itemsWithText(needle, false)) {
-            if (candidate->inherits("QQuickAbstractButton"))
+            if (candidate->inherits("QQuickAbstractButton") || isMessageBoxFrame(candidate))
                 continue;
             ++count;
             if (!candidate->property("textFormat").isValid()
@@ -1201,6 +1214,8 @@ struct Ui {
     // The group's own player, never shown (the shell's `player` is a stub where a test needs one): the controller only needs one to hand items to
     Kinefin::PlayerController groupPlayer;
     Kinefin::SyncPlayController syncPlay;
+    // The theme songs play on an mpv handle of their own, with no audio output
+    Kinefin::ThemeMediaController themeMedia;
     std::shared_ptr<Kinefin::ImageOrigin> origin;
     Kinefin::ImageNetworkFactory imageFactory;
     QQmlApplicationEngine engine;
@@ -1275,6 +1290,12 @@ inline QQuickItem *openSettings(Ui &ui)
             return nullptr;
     }
     return ui.item(QStringLiteral("settingsPage"));
+}
+
+// Waits until the settings page is in place and enabled: Kirigami keeps a page that slides in disabled, so a control on it reads as disabled whatever its fields hold
+inline bool settingsPageSettled(const Ui &ui, const QQuickItem *page)
+{
+    return qWaitForScaled([&] { return ui.columnSettled() && page->isEnabled(); });
 }
 
 // Opens Settings, selects the User entry and waits until the configuration is loaded; the form, or null when it did not come up
@@ -2524,8 +2545,14 @@ class QuickPlayStub : public QObject {
         streamCalls.push_back({id, resumeTicks, audio, subtitle, sourceId});
         return false;
     }
+    Q_INVOKABLE bool playSequence(const QStringList &ids)
+    {
+        sequenceCalls.push_back(ids);
+        return false;
+    }
     QList<Call> calls;
     QList<StreamCall> streamCalls;
+    QList<QStringList> sequenceCalls;
 };
 
 // What the player page reads and calls, without mpv (the video item takes only the real controller and stays empty): the calls are recorded by name and argument
@@ -2566,6 +2593,10 @@ class PlayerStub : public QObject {
     Q_PROPERTY(int queueCount MEMBER queueCount NOTIFY changed)
     Q_PROPERTY(bool hasNext MEMBER hasNext NOTIFY changed)
     Q_PROPERTY(bool hasPrevious MEMBER hasPrevious NOTIFY changed)
+    Q_PROPERTY(int partNumber MEMBER partNumber NOTIFY changed)
+    Q_PROPERTY(int partCount MEMBER partCount NOTIFY changed)
+    Q_PROPERTY(int introNumber MEMBER introNumber NOTIFY changed)
+    Q_PROPERTY(int introCount MEMBER introCount NOTIFY changed)
     Q_PROPERTY(QVariantList audioTracks MEMBER audioTracks NOTIFY changed)
     Q_PROPERTY(QVariantList subtitleTracks MEMBER subtitleTracks NOTIFY changed)
     Q_PROPERTY(QVariantList externalSubtitles MEMBER externalSubtitles NOTIFY changed)
@@ -2649,6 +2680,15 @@ class PlayerStub : public QObject {
     {
         record(QStringLiteral("playItemWithStreams"),
                sourceId.isEmpty() ? id : id + QLatin1Char(' ') + sourceId);
+        if (playRefused)
+            return false;
+        active = true;
+        Q_EMIT changed();
+        return true;
+    }
+    Q_INVOKABLE bool playSequence(const QStringList &ids)
+    {
+        record(QStringLiteral("playSequence"), ids.join(QLatin1Char(' ')));
         if (playRefused)
             return false;
         active = true;
@@ -2932,6 +2972,10 @@ class PlayerStub : public QObject {
     int queueCount = 0;
     bool hasNext = false;
     bool hasPrevious = false;
+    int partNumber = 0;
+    int partCount = 0;
+    int introNumber = 0;
+    int introCount = 0;
     QVariantList audioTracks;
     QVariantList subtitleTracks;
     QVariantList externalSubtitles;
@@ -3002,6 +3046,7 @@ class PlayerStub : public QObject {
     // An item that played here closed once watched: Main.qml hands it to the downloads
     void watchedHere(const QString &itemId, bool local);
     void qualityChangeFailed();
+    void nextPartFailed();
     void clipMarkChanged(const QString &text);
     void subtitleExtracting();
     void subtitleFileAdded(const QString &title, const QUrl &copy);

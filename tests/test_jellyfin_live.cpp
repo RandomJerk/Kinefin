@@ -12,6 +12,7 @@
 #include "player/PlaybackReporter.h"
 #include "player/PlaybackSession.h"
 #include "player/PlayerController.h"
+#include "player/ThemeMediaController.h"
 #include "settings/ClientSettings.h"
 
 #include <QDateTime>
@@ -37,7 +38,7 @@
 #include <QWebSocketProtocol>
 #include <QtTest>
 
-// Opt-in live checks against a real Jellyfin server: the websocket live steps and the reporting live checks. Every slot SKIPs unless the environment provides the server, so `ctest` under check.sh runs this file as a plain skip everywhere else. Bring: KINEFIN_LIVE_BASE_URL (e.g. http://192.168.1.10:8096), KINEFIN_LIVE_USER, KINEFIN_LIVE_PASSWORD. The sessionsRoleVisibility slot additionally takes, when an admin account may be used for the comparison: KINEFIN_LIVE_ADMIN_USER/PASSWORD. The movieVersionsLive slot additionally takes KINEFIN_LIVE_VERSIONS_ITEM: the id of a movie with at least two versions, visible to the live user. The adminImageUploadAndDelete slot, which writes as an administrator, runs only with KINEFIN_LIVE_ACCOUNT_WRITES=1. The access token never leaves the process: prints carry names, ids, routes, statuses and raw frames only, and every login uses its own throw-away device id
+// Opt-in live checks against a real Jellyfin server: the websocket live steps and the reporting live checks. Every slot SKIPs unless the environment provides the server, so `ctest` under check.sh runs this file as a plain skip everywhere else. Bring: KINEFIN_LIVE_BASE_URL (e.g. http://192.168.1.10:8096), KINEFIN_LIVE_USER, KINEFIN_LIVE_PASSWORD. The sessionsRoleVisibility and sessionAdditionalUsersLive slots additionally take, when an admin account may be used: KINEFIN_LIVE_ADMIN_USER/PASSWORD. The movieVersionsLive slot additionally takes KINEFIN_LIVE_VERSIONS_ITEM: the id of a movie with at least two versions, visible to the live user. The multiPartMovieLive slot takes KINEFIN_LIVE_PARTS_ITEM: the id of a movie in two or more parts. The subtitleDeliveryProbe slot also checks subtitle fonts with KINEFIN_LIVE_FONTS_ITEM: the id of a video with an ASS or SSA subtitle and fonts attached. The themeMediaLive slot takes KINEFIN_LIVE_THEME_ITEM: the id of an item with theme songs, or of a season or episode of a series with some. The adminImageUploadAndDelete slot, which writes as an administrator, and the userImageUploadAndDeleteLive slot, which sets and removes the live user's picture, run only with KINEFIN_LIVE_ACCOUNT_WRITES=1. The access token never leaves the process: prints carry names, ids, routes, statuses and raw frames only, and every login uses its own throw-away device id
 class TestJellyfinLive : public QObject {
     Q_OBJECT
 
@@ -136,14 +137,20 @@ class TestJellyfinLive : public QObject {
     // Endpoint-matrix round, PlaybackInfo defaults (~30 s): the body without a bitrate ceiling vs an explicit low one vs no DeviceProfile at all — the TranscodingUrl bitrate the server picks is the fact
     void playbackInfoDefaultsProbe();
 
-    // Embedded text subtitles in a transcode (~20 s): a movie MKV with embedded SubRip streams, PlaybackInfo with Kinefin's device profile under a cap that forces a transcode; how the server delivers each embedded text stream (method, URL shape, query) and what the client's parser keeps are the facts
+    // Embedded text subtitles in a transcode (~20 s): a movie MKV with embedded SubRip streams, PlaybackInfo with Kinefin's device profile under a cap that forces a transcode; how the server delivers each embedded text stream (method, URL shape, query) and what the client's parser keeps are the facts. With KINEFIN_LIVE_FONTS_ITEM, the fonts of that item's transcode are kept and the first one downloads as a font
     void subtitleDeliveryProbe();
 
-    // Playlist editing (~10 s): a private playlist of three movies, the first entry moved to newIndex 2 and the order read back (what newIndex means), the owner's CanDelete on GET /Items/{id}, then the delete through the client. The playlist is removed even when a check fails
+    // Playlist editing (~10 s): a private playlist of three movies, the first entry moved to newIndex 2 and the order read back (what newIndex means), the playlist opened to every user and closed again with `IsPublic` alone while its name and entries stay, the owner's CanDelete on GET /Items/{id}, then the delete through the client. The playlist is removed even when a check fails
     void playlistEdits();
 
     // Image upload (~10 s, needs KINEFIN_LIVE_ACCOUNT_WRITES=1 and an administrator: KINEFIN_LIVE_ADMIN_USER/PASSWORD when set, else the live user): an empty private playlist gets a 1x1 PNG as its Primary image through the client's base64 upload, the image list shows it with the server's size for it, the delete takes it away again, and the playlist is removed even when a check fails
     void adminImageUploadAndDelete();
+
+    // The account routes that change nothing (~5 s): `GET /QuickConnect/Enabled` answers a bare boolean without credentials and the client reads the same value; `POST /QuickConnect/Authorize` of a code no device shows answers 404 (401 while Quick Connect is off) and leaves the session alone; `POST /Users/ForgotPassword` for a name no user has answers PinCode, and `POST /Users/ForgotPassword/Pin` of a PIN no user has answers 404
+    void accountRoutesLive();
+
+    // The picture of the live user (~5 s, needs KINEFIN_LIVE_ACCOUNT_WRITES=1, and skips when the user has a picture already): a 1x1 PNG goes up through the client's base64 upload, the session check that follows brings a new avatar tag and `/UserImage` serves it, then the delete takes it away again (also when a check fails)
+    void userImageUploadAndDeleteLive();
 
     // The SyncPlay protocol (~90 s): two sessions of the user, each with its own socket, through New, List, Join (without a socket, then with one but no media control), SetNewQueue, Ping, Ready, Pause, Seek, a Ready off position, Unpause, Buffering, IgnoreWait, NextItem twice, a socket drop and reopen, the error updates and an item the user cannot see; every frame and status printed (the output pairs group ids with the user's name: keep it out of shared logs). Both sessions leave even when a check fails
     void syncPlayProtocol();
@@ -153,6 +160,18 @@ class TestJellyfinLive : public QObject {
 
     // The versions of a movie (~10 s, needs KINEFIN_LIVE_VERSIONS_ITEM and a server with version-aware progress, 12.4): the item reply lists its versions with its own file among them, PlaybackInfo with a MediaSourceId returns exactly that version and NoCompatibleStream for an unknown one, a position reported for another version is that version's resume point and moves it first in the primary's sources, and /Download answers each source's size. The reports move the version's position and LastPlayedDate; the position is restored at the end, the LastPlayedDate stays at the time of the check
     void movieVersionsLive();
+
+    // A movie in parts (~5 s, needs KINEFIN_LIVE_PARTS_ITEM, the id of a movie kept in two or more files): the player's own item request, which asks for no PartCount field, carries the count; AdditionalParts lists every other part; and each part's PlaybackInfo offers a source
+    void multiPartMovieLive();
+
+    // Theme songs (~10 s, needs KINEFIN_LIVE_THEME_ITEM): ThemeMedia lists the songs with their owner, and the static audio stream, asked without a PlaybackInfo, still plays in the theme player (ao=null) 5 s after it opened
+    void themeMediaLive();
+
+    // The bandwidth test's routes (~5 s): `/System/Endpoint` answers booleans for IsLocal and IsInNetwork, and `/Playback/BitrateTest` of 500 kB delivers at least that many bytes to the client's counting download
+    void bitrateTestLive();
+
+    // Also Watching (~5 s, needs KINEFIN_LIVE_ADMIN_USER/PASSWORD): the administrator adds the live user to its own session, finds them in its AdditionalUsers and takes them off again; a request of the same device without a user is reported (the server's source says it clears the list); the live user adding the administrator to their own session gets 403
+    void sessionAdditionalUsersLive();
 
   private:
     int deviceSequence = 0;
@@ -2593,6 +2612,31 @@ void TestJellyfinLive::subtitleDeliveryProbe()
             << bytes.size() << "arrow lines" << bytes.count("-->");
     QCOMPARE(failed.size(), 0);
     QVERIFY(bytes.contains("-->"));
+
+    // A video with an ASS or SSA subtitle and fonts attached (KINEFIN_LIVE_FONTS_ITEM): the parser keeps the fonts of its transcode, and the first one arrives as a font file
+    if (const QString fontsItem = qEnvironmentVariable("KINEFIN_LIVE_FONTS_ITEM");
+        !fontsItem.isEmpty()) {
+        QSignalSpy styled(&client, &Kinefin::JellyfinClient::playbackInfoReady);
+        QVERIFY(client.requestPlaybackInfo(fontsItem, qint64(0), Kinefin::buildDeviceProfile({}),
+                                           2'000'000));
+        QVERIFY(styled.wait(30000));
+        const auto styledSource = styled.first().first().value<Kinefin::PlaybackSource>();
+        qInfo() << LIVE_FACT << "fonts item: transcode"
+                << (styledSource.method == Kinefin::PlaybackSource::Method::Transcode)
+                << "font attachments kept" << styledSource.fontAttachments.size();
+        QVERIFY(!styledSource.fontAttachments.isEmpty());
+        QSignalSpy font(&client, &Kinefin::JellyfinClient::attachmentDownloaded);
+        QSignalSpy fontFailed(&client, &Kinefin::JellyfinClient::attachmentFailed);
+        QElapsedTimer fontFetch;
+        fontFetch.start();
+        QVERIFY(client.downloadAttachment(styledSource.fontAttachments.constFirst().url));
+        QTRY_VERIFY_WITH_TIMEOUT(!font.isEmpty() || !fontFailed.isEmpty(), 70000);
+        QCOMPARE(fontFailed.size(), 0);
+        const QByteArray fontBytes = font.first().at(1).toByteArray();
+        qInfo() << LIVE_FACT << "first font attachment" << fontBytes.size() << "bytes in"
+                << fontFetch.elapsed() << "ms, kind" << Kinefin::fontFileKind(fontBytes);
+        QVERIFY(!Kinefin::fontFileKind(fontBytes).isEmpty());
+    }
     client.disconnectFromServer();
 }
 
@@ -2733,6 +2777,24 @@ void TestJellyfinLive::playlistEdits()
 
     const QString itemPath =
         QStringLiteral("/Items/") + playlist + QStringLiteral("?userId=") + client.userId();
+    // `IsPublic` alone opens the playlist and closes it again: the body has no Name and no Ids, which the server must leave as they are
+    QSignalSpy playlistRead(&client, &Kinefin::JellyfinClient::playlistReady);
+    int writes = 2;
+    for (const bool open : {true, false}) {
+        QVERIFY(client.setPlaylistPublic(playlist, open));
+        QVERIFY2(settled(++writes), "the IsPublic write failed");
+        playlistRead.clear();
+        QVERIFY(client.fetchPlaylist(playlist, 70100) && playlistRead.wait(15000));
+        qInfo() << LIVE_FACT << "POST /Playlists/{id} with IsPublic" << open
+                << "alone reads back OpenAccess" << playlistRead.constFirst().at(1).toBool();
+        QCOMPARE(playlistRead.constFirst().at(1).toBool(), open);
+        QVERIFY(readEntries(&items));
+        QCOMPARE(field(items, QStringLiteral("Id")),
+                 (QStringList{itemIds.at(1), itemIds.at(2), itemIds.at(0)}));
+        QCOMPARE(getJson(client, itemPath).value(QStringLiteral("Name")).toString(),
+                 QStringLiteral("Kinefin live check"));
+    }
+
     const QJsonObject item = getJson(client, itemPath);
     const QJsonValue canDelete = item.value(QStringLiteral("CanDelete"));
     qInfo() << LIVE_FACT << "GET /Items/{playlist} for its owner: Type"
@@ -2740,7 +2802,7 @@ void TestJellyfinLive::playlistEdits()
     QVERIFY2(canDelete.isBool() && canDelete.toBool(), "the owner's CanDelete is not true");
 
     QVERIFY(client.deletePlaylist(playlist));
-    QVERIFY2(settled(3), "the delete failed");
+    QVERIFY2(settled(++writes), "the delete failed");
     const int status = probeRaw(client, itemPath, nullptr, true);
     deleted = status != 200;
     qInfo() << LIVE_FACT << "GET /Items/{playlist} after the delete answers" << status;
@@ -2831,6 +2893,126 @@ void TestJellyfinLive::adminImageUploadAndDelete()
 
     QCOMPARE(deleteRequest(client, QStringLiteral("/Items/") + playlist), 204);
     deleted = true;
+    client.disconnectFromServer();
+}
+
+void TestJellyfinLive::accountRoutesLive()
+{
+    if (!m_live)
+        QSKIP("no KINEFIN_LIVE_* environment, skipping the live checks");
+    Kinefin::JellyfinClient client;
+    QVERIFY(authenticate(client));
+
+    QByteArray body;
+    QCOMPARE(probeRaw(client, QStringLiteral("/QuickConnect/Enabled"), &body, false), 200);
+    qInfo() << LIVE_FACT << "QuickConnect/Enabled raw:" << body;
+    const QByteArray word = body.trimmed();
+    QVERIFY2(word == "true" || word == "false", body.constData());
+    QSignalSpy enabled(&client, &Kinefin::JellyfinClient::quickConnectEnabledReady);
+    QVERIFY(client.fetchQuickConnectEnabled());
+    QVERIFY(enabled.wait(15000));
+    QCOMPARE(enabled.constFirst().constFirst().toBool(), word == "true");
+
+    // A code no device shows: 404 while Quick Connect is on, 401 while it is off, and the session lives on either way
+    QSignalSpy authorizeFailed(&client, &Kinefin::JellyfinClient::quickConnectAuthorizeFailed);
+    QSignalSpy expired(&client, &Kinefin::JellyfinClient::sessionExpired);
+    QVERIFY(client.authorizeQuickConnect(QStringLiteral("000000")));
+    QVERIFY(authorizeFailed.wait(15000));
+    const int status = authorizeFailed.constFirst().constFirst().toInt();
+    qInfo() << LIVE_FACT << "QuickConnect/Authorize of an unknown code answered" << status;
+    QCOMPARE(status, word == "true" ? 404 : 401);
+    QTest::qWait(2000);
+    QCOMPARE(expired.size(), 0);
+    QVERIFY(client.isAuthenticated());
+    client.disconnectFromServer();
+
+    // Forgot password for a name no user has answers like any other (the file is written only for a user, from the server's network), and a PIN no user has gets 404
+    Kinefin::JellyfinClient anonymous;
+    QVERIFY(anonymous.setDeviceIdentity(
+        QStringLiteral("Kinefin"), QStringLiteral("kinefin-live-reset-%1").arg(++deviceSequence),
+        QStringLiteral("0.0.1")));
+    QSignalSpy ready(&anonymous, &Kinefin::JellyfinClient::serverReady);
+    QVERIFY(anonymous.connectToServer(m_base));
+    anonymous.setAllowInsecureHttp(true);
+    QVERIFY(ready.wait(15000));
+    QSignalSpy started(&anonymous, &Kinefin::JellyfinClient::passwordResetStarted);
+    QSignalSpy pinFailed(&anonymous, &Kinefin::JellyfinClient::passwordResetPinFailed);
+    const QString nobody =
+        QStringLiteral("kinefin-live-nobody-%1").arg(QDateTime::currentMSecsSinceEpoch());
+    QVERIFY(anonymous.requestPasswordReset(nobody));
+    QVERIFY(started.wait(15000));
+    qInfo() << LIVE_FACT << "ForgotPassword for an unknown name answered the action"
+            << started.constFirst().at(0).toString() << "with an expiry"
+            << started.constFirst().at(2).toDateTime();
+    QCOMPARE(started.constFirst().at(0).toString(), QStringLiteral("PinCode"));
+    QVERIFY(anonymous.redeemPasswordResetPin(QStringLiteral("00-00-00-00")));
+    QVERIFY(pinFailed.wait(15000));
+    QCOMPARE(pinFailed.constFirst().constFirst().toInt(), 404);
+    anonymous.disconnectFromServer();
+}
+
+void TestJellyfinLive::userImageUploadAndDeleteLive()
+{
+    if (!m_live)
+        QSKIP("no KINEFIN_LIVE_* environment, skipping the live checks");
+    if (qEnvironmentVariable("KINEFIN_LIVE_ACCOUNT_WRITES") != QLatin1String("1"))
+        QSKIP(
+            "the picture upload writes to the server: it runs with KINEFIN_LIVE_ACCOUNT_WRITES=1");
+    Kinefin::JellyfinClient client;
+    QVERIFY(authenticate(client));
+    if (!client.userImageTag().isEmpty())
+        QSKIP("the live user has a picture, which this check would replace");
+    if (!client.isAdministrator() && !client.canEditProfile())
+        QSKIP("the live user may not change the profile");
+
+    QSignalSpy changed(&client, &Kinefin::JellyfinClient::userImageChanged);
+    QSignalSpy failed(&client, &Kinefin::JellyfinClient::userImageChangeFailed);
+    QSignalSpy refreshed(&client, &Kinefin::JellyfinClient::userProfileRefreshed);
+    bool uploaded = false;
+    bool deleted = false;
+    const auto cleanup = qScopeGuard([&] {
+        if (!uploaded || deleted)
+            return;
+        QSignalSpy removed(&client, &Kinefin::JellyfinClient::userImageChanged);
+        if (client.deleteUserImage())
+            qInfo() << LIVE_FACT << "cleanup DELETE of the live picture"
+                    << (removed.wait(15000) ? "answered 204" : "not confirmed");
+    });
+    const QByteArray png = QByteArray::fromBase64(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwG"
+        "A60e6kgAAAABJRU5ErkJggg==");
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("me.png"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly) && file.write(png) == png.size());
+    file.close();
+
+    QVERIFY(client.uploadUserImage(QUrl::fromLocalFile(path)));
+    QVERIFY(changed.wait(15000) || !failed.isEmpty());
+    if (!failed.isEmpty())
+        qInfo() << LIVE_FACT << "the picture upload failed with status"
+                << failed.constFirst().constFirst().toInt();
+    QVERIFY2(failed.isEmpty(), "the server did not take the base64 picture");
+    uploaded = true;
+    QVERIFY(refreshed.wait(15000));
+    const QString tag = client.userImageTag();
+    qInfo() << LIVE_FACT << "the picture upload gave the avatar tag" << tag;
+    QVERIFY(!tag.isEmpty());
+    QByteArray served;
+    QCOMPARE(probeRaw(client,
+                      QStringLiteral("/UserImage?userId=%1&tag=%2").arg(client.userId(), tag),
+                      &served, false),
+             200);
+    QVERIFY(!served.isEmpty());
+
+    changed.clear();
+    refreshed.clear();
+    QVERIFY(client.deleteUserImage());
+    QVERIFY(changed.wait(15000));
+    deleted = true;
+    QVERIFY(refreshed.wait(15000));
+    QVERIFY(client.userImageTag().isEmpty());
     client.disconnectFromServer();
 }
 
@@ -3307,8 +3489,15 @@ void TestJellyfinLive::movieVersionsLive()
         const QString id = source.value(QStringLiteral("Id")).toString();
         const qint64 size = source.value(QStringLiteral("Size")).toInteger(-1);
         const bool own = plainId(id) == plainId(itemId);
-        qInfo() << LIVE_FACT << "source" << id << "size" << size << "own file" << own;
+        // Split Versions is offered only for a Grouping source: the item's own file is Default, a version linked by Group Versions Grouping, one found by its file name Default
+        const QString type = source.value(QStringLiteral("Type")).toString();
+        qInfo() << LIVE_FACT << "source" << id << "size" << size << "own file" << own << "type"
+                << type;
+        QVERIFY2(type == QLatin1String("Default") || type == QLatin1String("Grouping"),
+                 "a MediaSources entry has a Type other than Default or Grouping");
         if (own) {
+            QVERIFY2(type == QLatin1String("Default"),
+                     "the item's own file is not of Type Default");
             listsOwnFile = true;
             ownSize = size;
         } else if (versionId.isEmpty()) {
@@ -3423,6 +3612,179 @@ void TestJellyfinLive::movieVersionsLive()
         QVERIFY2(total == size, "a Download total size differs from the source's Size");
     }
     client.disconnectFromServer();
+}
+
+void TestJellyfinLive::multiPartMovieLive()
+{
+    if (!m_live)
+        QSKIP("no KINEFIN_LIVE_* environment, skipping the live checks");
+    const QString itemId = qEnvironmentVariable("KINEFIN_LIVE_PARTS_ITEM");
+    if (itemId.isEmpty())
+        QSKIP("no KINEFIN_LIVE_PARTS_ITEM, skipping the multi-part check");
+    QVERIFY2(Kinefin::isValidJellyfinId(itemId), "KINEFIN_LIVE_PARTS_ITEM is not an item id");
+    Kinefin::JellyfinClient client;
+    QVERIFY(authenticate(client));
+    QSignalSpy item(&client, &Kinefin::JellyfinClient::playbackItemReady);
+    QVERIFY(client.fetchPlaybackItem(itemId));
+    QVERIFY(item.wait(15000));
+    const int partCount =
+        item.constFirst().at(1).value<QJsonObject>().value(QStringLiteral("PartCount")).toInt();
+    qInfo() << LIVE_FACT << "PartCount without a fields entry:" << partCount;
+    QVERIFY2(partCount > 1, "the player's item reply carries no PartCount above 1");
+    QSignalSpy parts(&client, &Kinefin::JellyfinClient::additionalPartsReady);
+    QVERIFY(client.fetchAdditionalParts(itemId, 4097));
+    QVERIFY(parts.wait(15000));
+    const QJsonArray items = parts.constFirst().constFirst().value<QJsonArray>();
+    qInfo() << LIVE_FACT << "AdditionalParts lists" << items.size() << "parts";
+    QCOMPARE(items.size(), partCount - 1);
+    const QJsonObject profile = Kinefin::buildDeviceProfile({});
+    for (const QJsonValue &value : items) {
+        const QString partId = value.toObject().value(QStringLiteral("Id")).toString();
+        QVERIFY(Kinefin::isValidJellyfinId(partId));
+        QVERIFY(plainId(partId) != plainId(itemId));
+        const QJsonObject body{{QStringLiteral("UserId"), client.userId()},
+                               {QStringLiteral("StartTimeTicks"), 0},
+                               {QStringLiteral("MaxStreamingBitrate"),
+                                Kinefin::JellyfinClient::DefaultMaxStreamingBitrate},
+                               {QStringLiteral("DeviceProfile"), profile}};
+        QByteArray answer;
+        const int status =
+            postJson(client, QStringLiteral("/Items/") + partId + QStringLiteral("/PlaybackInfo"),
+                     body, &answer);
+        const QJsonArray sources = QJsonDocument::fromJson(answer)
+                                       .object()
+                                       .value(QStringLiteral("MediaSources"))
+                                       .toArray();
+        qInfo() << LIVE_FACT << "part" << partId << "PlaybackInfo" << status << "sources"
+                << sources.size();
+        QCOMPARE(status, 200);
+        QVERIFY(!sources.isEmpty());
+    }
+    client.disconnectFromServer();
+}
+
+void TestJellyfinLive::themeMediaLive()
+{
+    if (!m_live)
+        QSKIP("no KINEFIN_LIVE_* environment, skipping the live checks");
+    const QString itemId = qEnvironmentVariable("KINEFIN_LIVE_THEME_ITEM");
+    if (itemId.isEmpty())
+        QSKIP("no KINEFIN_LIVE_THEME_ITEM, skipping the theme songs check");
+    QVERIFY2(Kinefin::isValidJellyfinId(itemId), "KINEFIN_LIVE_THEME_ITEM is not an item id");
+    Kinefin::JellyfinClient client;
+    QVERIFY(authenticate(client));
+    QSignalSpy themes(&client, &Kinefin::JellyfinClient::themeMediaReady);
+    QVERIFY(client.fetchThemeMedia(itemId, Kinefin::ThemeMediaController::Channel));
+    QVERIFY(themes.wait(15000));
+    const auto media = themes.constFirst().at(1).value<Kinefin::ThemeMedia>();
+    qInfo() << LIVE_FACT << "ThemeMedia lists" << media.songIds.size() << "songs of"
+            << media.songOwnerId << "and" << media.videoIds.size() << "videos of"
+            << media.videoOwnerId;
+    QVERIFY2(!media.songIds.isEmpty(), "the item has no theme songs, nor has any parent");
+    QVERIFY(Kinefin::isValidJellyfinId(media.songOwnerId));
+    QTemporaryDir home;
+    QVERIFY(home.isValid());
+    Kinefin::ClientSettings settings(home.filePath(QStringLiteral("kinefin.conf")));
+    settings.setValue(QStringLiteral("library"), QStringLiteral("themeSongs"), true);
+    Kinefin::ThemeMediaController theme(client, settings, {QStringLiteral("ao=null")});
+    QObject page;
+    // Any kind with themes does: the controller reads it only to skip the others
+    theme.show(itemId, QStringLiteral("Movie"), &page);
+    QTRY_VERIFY_WITH_TIMEOUT(theme.playing(), 15000);
+    QTest::qWait(5000);
+    qInfo() << LIVE_FACT
+            << "the static audio stream still plays 5 s after it opened:" << theme.playing();
+    QVERIFY2(theme.playing(), "the theme song's static audio stream ended or failed within 5 s");
+    theme.stop();
+    client.disconnectFromServer();
+}
+
+void TestJellyfinLive::bitrateTestLive()
+{
+    if (!m_live)
+        QSKIP("no KINEFIN_LIVE_* environment, skipping the live checks");
+    Kinefin::JellyfinClient client;
+    QVERIFY(authenticate(client));
+    QSignalSpy endpoint(&client, &Kinefin::JellyfinClient::endpointInfoReady);
+    QVERIFY(client.fetchEndpointInfo());
+    QVERIFY(endpoint.wait(15000));
+    qInfo() << LIVE_FACT << "System/Endpoint IsLocal" << endpoint.constFirst().at(0).toBool()
+            << "IsInNetwork" << endpoint.constFirst().at(1).toBool();
+    QSignalSpy measured(&client, &Kinefin::JellyfinClient::downloadMeasured);
+    QSignalSpy failed(&client, &Kinefin::JellyfinClient::downloadMeasureFailed);
+    QVERIFY(client.measureDownload(500'000));
+    QTRY_VERIFY_WITH_TIMEOUT(!measured.isEmpty() || !failed.isEmpty(), 15000);
+    QCOMPARE(failed.size(), 0);
+    const qint64 bytes = measured.constFirst().at(0).toLongLong();
+    qInfo() << LIVE_FACT << "Playback/BitrateTest of 500000 bytes delivered" << bytes << "in"
+            << measured.constFirst().at(1).toLongLong() << "ms";
+    QVERIFY(bytes >= 500'000);
+    client.disconnectFromServer();
+}
+
+void TestJellyfinLive::sessionAdditionalUsersLive()
+{
+    if (!m_live)
+        QSKIP("no KINEFIN_LIVE_* environment, skipping the live checks");
+    if (!m_adminLive)
+        QSKIP("no KINEFIN_LIVE_ADMIN_* environment: only an administrator adds another user to a "
+              "session");
+    Kinefin::JellyfinClient userClient;
+    QVERIFY(authenticate(userClient));
+    Kinefin::JellyfinClient adminClient;
+    QVERIFY(authenticateAs(adminClient, m_adminUser, m_adminPassword));
+    const auto ownSession = [this](Kinefin::JellyfinClient &client) {
+        for (const QJsonValue &value : getDocument(client, QStringLiteral("/Sessions")).array()) {
+            const QJsonObject session = value.toObject();
+            if (session.value(QStringLiteral("DeviceId")).toString() == client.deviceId())
+                return session;
+        }
+        return QJsonObject();
+    };
+    const auto watches = [](const QJsonObject &session, const QString &userId) {
+        const QJsonArray users = session.value(QStringLiteral("AdditionalUsers")).toArray();
+        return std::any_of(users.begin(), users.end(), [&userId](const QJsonValue &user) {
+            return user.toObject()
+                       .value(QStringLiteral("UserId"))
+                       .toString()
+                       .compare(userId, Qt::CaseInsensitive)
+                   == 0;
+        });
+    };
+    const QString adminSession = ownSession(adminClient).value(QStringLiteral("Id")).toString();
+    QVERIFY2(!adminSession.isEmpty(), "the administrator's own session is not in /Sessions");
+    QSignalSpy changed(&adminClient, &Kinefin::JellyfinClient::sessionUserChanged);
+    QSignalSpy refused(&adminClient, &Kinefin::JellyfinClient::sessionUserChangeFailed);
+    QVERIFY(adminClient.setSessionUser(adminSession, userClient.userId(), true));
+    QTRY_VERIFY_WITH_TIMEOUT(!changed.isEmpty() || !refused.isEmpty(), 10000);
+    QCOMPARE(refused.size(), 0);
+    QVERIFY2(watches(ownSession(adminClient), userClient.userId()),
+             "the added user is not in the session's AdditionalUsers");
+
+    // A request of the same device without a user: whether the list survives it is a fact to record, not to assert
+    QSignalSpy publicUsers(&adminClient, &Kinefin::JellyfinClient::publicUsersReady);
+    QSignalSpy publicFailed(&adminClient, &Kinefin::JellyfinClient::publicUsersFailed);
+    QVERIFY(adminClient.fetchPublicUsers());
+    QTRY_VERIFY_WITH_TIMEOUT(!publicUsers.isEmpty() || !publicFailed.isEmpty(), 10000);
+    qInfo() << LIVE_FACT << "AdditionalUsers after a request without a user from the same device:"
+            << (watches(ownSession(adminClient), userClient.userId()) ? "kept" : "cleared");
+
+    QVERIFY(adminClient.setSessionUser(adminSession, userClient.userId(), false));
+    QTRY_VERIFY_WITH_TIMEOUT(changed.size() + refused.size() >= 2, 10000);
+    QCOMPARE(refused.size(), 0);
+    QVERIFY(!watches(ownSession(adminClient), userClient.userId()));
+
+    // Someone who is not an administrator may not add another user, even to their own session
+    const QString userSession = ownSession(userClient).value(QStringLiteral("Id")).toString();
+    QVERIFY2(!userSession.isEmpty(), "the live user's own session is not in /Sessions");
+    QSignalSpy userRefused(&userClient, &Kinefin::JellyfinClient::sessionUserChangeFailed);
+    QVERIFY(userClient.setSessionUser(userSession, adminClient.userId(), true));
+    QVERIFY(userRefused.wait(10000));
+    qInfo() << LIVE_FACT << "a user adding the administrator to their own session:"
+            << userRefused.constFirst().at(3).toInt();
+    QCOMPARE(userRefused.constFirst().at(3).toInt(), 403);
+    userClient.disconnectFromServer();
+    adminClient.disconnectFromServer();
 }
 
 QTEST_MAIN(TestJellyfinLive)

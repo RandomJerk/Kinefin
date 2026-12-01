@@ -20,8 +20,16 @@ const QString kSessionId = QStringLiteral("11111111222233334444555566667777");
 const QString kIdleSessionId = QStringLiteral("88888888999900001111222233334444");
 const QString kMovieId = QStringLiteral("f0e1d2c3b4a5968778695a4b3c2d1e0f");
 
+const QString kSignedInUserId = QStringLiteral("d5ed5d4e2e5447b58e9f2b6f7bd5c96a");
+const QString kViewerId = QStringLiteral("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1");
+const QString kEditorId = QStringLiteral("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2");
+
 struct Fixture {
-    Fixture() { ok = server.listen() && login(client, server); }
+    explicit Fixture(bool administrator = true)
+    {
+        server.administrator = administrator;
+        ok = server.listen() && login(client, server);
+    }
 
     QVariant row(int index, int role) const { return model.data(model.index(index, 0), role); }
     QVariant target(int index, int role) const
@@ -50,6 +58,25 @@ QJsonObject sessionEntry(const QString &id, const QString &deviceId, const QStri
         {QStringLiteral("UserName"), QString(QStringLiteral("user ") + deviceId)},
         {QStringLiteral("SupportsRemoteControl"), remoteControl},
         {QStringLiteral("PlayableMediaTypes"), media}};
+}
+
+// A session's AdditionalUsers entry
+QJsonObject watcher(const QString &id, const QString &name)
+{
+    return QJsonObject{{QStringLiteral("UserId"), id}, {QStringLiteral("UserName"), name}};
+}
+
+// The `id`s of a list of {id, name, checked}, with a "*" after a checked one
+QStringList choiceIds(const QVariantList &choices)
+{
+    QStringList ids;
+    for (const QVariant &choice : choices) {
+        const QVariantMap entry = choice.toMap();
+        ids << entry.value(QStringLiteral("id")).toString()
+                   + (entry.value(QStringLiteral("checked")).toBool() ? QStringLiteral("*")
+                                                                      : QString());
+    }
+    return ids;
 }
 } // namespace
 
@@ -120,9 +147,180 @@ class TestRemoteSessionsModel : public QObject {
         QVERIFY(!f.model.control(QStringLiteral("wrong-id"), QStringLiteral("Pause")));
         QVERIFY(!f.model.control(kSessionId, QStringLiteral("Seek")));
         QVERIFY(!f.model.control(kSessionId, QStringLiteral("Unpause")));
-        QVERIFY(!f.client.sendSessionPlaystate(kSessionId, QStringLiteral("NextTrack")));
+        QVERIFY(!f.model.control(kSessionId, QStringLiteral("PlayPause")));
+        QVERIFY(!f.client.sendSessionPlaystate(kSessionId, QStringLiteral("PlayPause")));
         QVERIFY(!f.client.sendSessionPlaystate(QStringLiteral("../bad"), QStringLiteral("Pause")));
         QCOMPARE(f.server.remoteCommandRoutes.size(), 0);
+    }
+
+    void readsWhatASessionPlaysAndTheCommandsItLists()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        // Only the commands the dialog can send, in the session's order: MoveUp, DisplayContent and TakeScreenshot are left out
+        QCOMPARE(f.row(0, RemoteSessionsModel::CommandsRole).toStringList(),
+                 (QStringList{QStringLiteral("VolumeUp"), QStringLiteral("VolumeDown"),
+                              QStringLiteral("Mute"), QStringLiteral("Unmute"),
+                              QStringLiteral("SetAudioStreamIndex"),
+                              QStringLiteral("SetSubtitleStreamIndex"),
+                              QStringLiteral("DisplayMessage")}));
+        QCOMPARE(f.row(0, RemoteSessionsModel::PositionTicksRole).toLongLong(), 3'200'000'000LL);
+        QCOMPARE(f.row(0, RemoteSessionsModel::RuntimeTicksRole).toLongLong(), 10'800'000'000LL);
+        QVERIFY(f.row(0, RemoteSessionsModel::CanSeekRole).toBool());
+        QVERIFY(!f.row(0, RemoteSessionsModel::MutedRole).toBool());
+        QCOMPARE(f.row(0, RemoteSessionsModel::AudioIndexRole).toInt(), 1);
+        QCOMPARE(f.row(0, RemoteSessionsModel::SubtitleIndexRole).toInt(), -1);
+        const QVariantList audio = f.row(0, RemoteSessionsModel::AudioTracksRole).toList();
+        QCOMPARE(audio.size(), 2);
+        QCOMPARE(audio.at(1).toMap().value(QStringLiteral("index")).toInt(), 2);
+        // Markup stays text: the view shows it as plain text
+        QCOMPARE(audio.at(1).toMap().value(QStringLiteral("label")).toString(),
+                 QStringLiteral("<b>Commentary</b> - AC3 - 5.1"));
+        const QVariantList subtitles = f.row(0, RemoteSessionsModel::SubtitleTracksRole).toList();
+        QCOMPARE(subtitles.size(), 2);
+        QCOMPARE(subtitles.at(0).toMap().value(QStringLiteral("index")).toInt(), 3);
+        // An idle session has no position, no tracks and no commands
+        QVERIFY(f.row(1, RemoteSessionsModel::CommandsRole).toStringList().isEmpty());
+        QCOMPARE(f.row(1, RemoteSessionsModel::RuntimeTicksRole).toLongLong(), 0);
+        QVERIFY(!f.row(1, RemoteSessionsModel::CanSeekRole).toBool());
+        QVERIFY(f.row(1, RemoteSessionsModel::AudioTracksRole).toList().isEmpty());
+    }
+
+    void boundsTheTracksAndThePositionOfAnAnswer()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        QJsonArray streams;
+        streams.append(QJsonObject{{QStringLiteral("Type"), QStringLiteral("Audio")},
+                                   {QStringLiteral("Index"), 1025}});
+        streams.append(QJsonObject{{QStringLiteral("Type"), QStringLiteral("Audio")},
+                                   {QStringLiteral("Index"), 1.5}});
+        streams.append(QJsonObject{{QStringLiteral("Type"), QStringLiteral("Subtitle")},
+                                   {QStringLiteral("Index"), QStringLiteral("3")}});
+        streams.append(QJsonObject{
+            {QStringLiteral("Type"), QStringLiteral("Audio")},
+            {QStringLiteral("Index"), 4},
+            {QStringLiteral("DisplayTitle"),
+             QString(QStringLiteral("line\nbreak ") + QString(200, QLatin1Char('x')))}});
+        for (int i = 0; i < RemoteSessionsModel::MaxTracks + 5; ++i)
+            streams.append(QJsonObject{{QStringLiteral("Type"), QStringLiteral("Subtitle")},
+                                       {QStringLiteral("Index"), 10 + i}});
+        const QJsonObject session{{QStringLiteral("Id"), kSessionId},
+                                  {QStringLiteral("SupportsMediaControl"), true},
+                                  {QStringLiteral("NowPlayingItem"),
+                                   QJsonObject{{QStringLiteral("Name"), QStringLiteral("Title")},
+                                               {QStringLiteral("Id"), kMovieId},
+                                               {QStringLiteral("RunTimeTicks"), 6'000'000'000LL},
+                                               {QStringLiteral("MediaStreams"), streams}}},
+                                  {QStringLiteral("PlayState"),
+                                   QJsonObject{{QStringLiteral("PositionTicks"), 9'000'000'000LL},
+                                               {QStringLiteral("CanSeek"), true},
+                                               {QStringLiteral("AudioStreamIndex"), 7},
+                                               {QStringLiteral("SubtitleStreamIndex"), 12}}}};
+        f.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                       QJsonDocument(QJsonArray{session}).toJson());
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        // A position past the end stops at the runtime
+        QCOMPARE(f.row(0, RemoteSessionsModel::PositionTicksRole).toLongLong(), 6'000'000'000LL);
+        // Only the integral indexes within bounds, one line of at most MaxTrackLabelChars
+        const QVariantList audio = f.row(0, RemoteSessionsModel::AudioTracksRole).toList();
+        QCOMPARE(audio.size(), 1);
+        const QString label = audio.at(0).toMap().value(QStringLiteral("label")).toString();
+        QCOMPARE(label.size(), RemoteSessionsModel::MaxTrackLabelChars);
+        QVERIFY(label.startsWith(QStringLiteral("line break x")));
+        QCOMPARE(f.row(0, RemoteSessionsModel::SubtitleTracksRole).toList().size(),
+                 RemoteSessionsModel::MaxTracks);
+        // A track the session does not list is no current track
+        QCOMPARE(f.row(0, RemoteSessionsModel::AudioIndexRole).toInt(), -1);
+        QCOMPARE(f.row(0, RemoteSessionsModel::SubtitleIndexRole).toInt(), 12);
+    }
+
+    void sendsOnlyTheCommandsAndTracksTheSessionLists()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        // Not listed by the session, not a command of the dialog, or an idle session
+        QVERIFY(!f.model.command(kSessionId, QStringLiteral("ToggleFullscreen")));
+        QVERIFY(!f.model.command(kSessionId, QStringLiteral("DisplayContent")));
+        QVERIFY(!f.model.command(kSessionId, QStringLiteral("DisplayMessage")));
+        QVERIFY(!f.model.command(kIdleSessionId, QStringLiteral("VolumeUp")));
+        QVERIFY(!f.model.command(QStringLiteral("wrong-id"), QStringLiteral("VolumeUp")));
+        // A track the session does not have, an audio index for the subtitles, no subtitles for the audio
+        QVERIFY(!f.model.command(kSessionId, QStringLiteral("SetAudioStreamIndex"), 7));
+        QVERIFY(!f.model.command(kSessionId, QStringLiteral("SetSubtitleStreamIndex"), 1));
+        QVERIFY(!f.model.command(kSessionId, QStringLiteral("SetAudioStreamIndex"), -1));
+        QCOMPARE(f.server.sessionCommandRoutes.size(), 0);
+
+        QVERIFY(f.model.command(kSessionId, QStringLiteral("SetAudioStreamIndex"), 2));
+        QVERIFY(f.model.commandPending());
+        QVERIFY(!f.model.command(kSessionId, QStringLiteral("VolumeUp")));
+        QTRY_VERIFY(!f.model.commandPending());
+        QCOMPARE(f.server.sessionCommandRoutes.size(), 1);
+        QCOMPARE(f.server.sessionCommandRoutes.constFirst(),
+                 QByteArrayLiteral("/jellyfin/Sessions/11111111222233334444555566667777/Command"));
+        QCOMPARE(QJsonDocument::fromJson(f.server.sessionCommandBodies.constFirst()).object(),
+                 (QJsonObject{{QStringLiteral("Name"), QStringLiteral("SetAudioStreamIndex")},
+                              {QStringLiteral("Arguments"),
+                               QJsonObject{{QStringLiteral("Index"), QStringLiteral("2")}}}}));
+        // A success reads the sessions again
+        QTRY_COMPARE(f.server.listingRoutes.value(QStringLiteral("Sessions")).size(), 2);
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+
+        // Subtitles off, then a failure that stays visible
+        QVERIFY(f.model.command(kSessionId, QStringLiteral("SetSubtitleStreamIndex"), -1));
+        QTRY_VERIFY(!f.model.commandPending());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        f.server.sessionCommandStatus = 403;
+        QVERIFY(f.model.command(kSessionId, QStringLiteral("Mute")));
+        QTRY_VERIFY(!f.model.commandPending());
+        QVERIFY(f.model.commandFailed());
+        QCOMPARE(f.server.sessionCommandRoutes.size(), 3);
+    }
+
+    void seeksAndSkipsOnlyAPlayingSessionThatTakesThem()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        const qint64 runtime = 10'800'000'000LL;
+        QVERIFY(!f.model.seek(kSessionId, -1));
+        QVERIFY(!f.model.seek(kSessionId, runtime + 1));
+        QVERIFY(!f.model.seek(kIdleSessionId, 0));
+        QCOMPARE(f.server.remoteCommandRoutes.size(), 0);
+
+        QVERIFY(f.model.seek(kSessionId, runtime));
+        QTRY_VERIFY(!f.model.commandPending());
+        QCOMPARE(f.server.remoteCommandRoutes.constFirst(),
+                 QByteArrayLiteral("/jellyfin/Sessions/11111111222233334444555566667777"
+                                   "/Playing/Seek?seekPositionTicks=10800000000"));
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        QVERIFY(f.model.control(kSessionId, QStringLiteral("NextTrack")));
+        QTRY_VERIFY(!f.model.commandPending());
+        QVERIFY(f.server.remoteCommandRoutes.at(1).endsWith("/Playing/NextTrack"));
+        QVERIFY(!f.model.commandFailed());
+
+        // A session that cannot seek gets no Seek
+        QJsonArray sessions =
+            QJsonDocument::fromJson(fixture(QStringLiteral("sessions_list"))).array();
+        QJsonObject first = sessions.at(0).toObject();
+        QJsonObject playState = first.value(QStringLiteral("PlayState")).toObject();
+        playState.insert(QStringLiteral("CanSeek"), false);
+        first.insert(QStringLiteral("PlayState"), playState);
+        sessions.replace(0, first);
+        f.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                       QJsonDocument(sessions).toJson());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        f.model.reload();
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        QVERIFY(!f.row(0, RemoteSessionsModel::CanSeekRole).toBool());
+        QVERIFY(!f.model.seek(kSessionId, 0));
+        QCOMPARE(f.server.remoteCommandRoutes.size(), 2);
     }
 
     void sendsAuthenticatedCommandsAndRefreshesAfterSuccess()
@@ -330,6 +528,196 @@ class TestRemoteSessionsModel : public QObject {
         QFETCH(QString, device);
         QFETCH(QString, kind);
         QCOMPARE(RemoteSessionsModel::deviceKind(client, device), kind);
+    }
+
+    void aMessageGoesToThePreparedSessionEvenAfterClose()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        QSignalSpy sent(&f.model, &RemoteSessionsModel::messageSent);
+        QSignalSpy failed(&f.model, &RemoteSessionsModel::messageFailed);
+        // Nothing goes before a session is chosen, and only one that lists DisplayMessage is
+        QVERIFY(!f.model.sendMessage(QStringLiteral("Hi")));
+        QVERIFY(!f.model.prepareMessage(kIdleSessionId));
+        QVERIFY(!f.model.prepareMessage(QStringLiteral("wrong-id")));
+        QVERIFY(f.model.prepareMessage(kSessionId));
+        QCOMPARE(f.model.messageTargetName(), QStringLiteral("Kinefin test"));
+
+        // Remote Sessions gives way to the message dialog: the target stays, one message goes at a time
+        f.model.close();
+        QVERIFY(f.model.sendMessage(QStringLiteral("Hi")));
+        QVERIFY(!f.model.sendMessage(QStringLiteral("Again")));
+        QTRY_COMPARE(sent.size(), 1);
+        QCOMPARE(sent.constFirst().at(0).toString(), QStringLiteral("Kinefin test"));
+        QCOMPARE(f.server.sessionMessageRoutes.size(), 1);
+        QVERIFY(f.server.sessionMessageRoutes.constFirst().endsWith(
+            "/Sessions/11111111222233334444555566667777/Message"));
+        // The answer ends the target; choosing one needs the dialog open
+        QVERIFY(f.model.messageTargetName().isEmpty());
+        QVERIFY(!f.model.sendMessage(QStringLiteral("Again")));
+        QVERIFY(!f.model.prepareMessage(kSessionId));
+
+        // A refusal of the server is a failure that names the device
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        f.server.sessionMessageStatus = 403;
+        QVERIFY(f.model.prepareMessage(kSessionId));
+        QVERIFY(f.model.sendMessage(QStringLiteral("Hi")));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().at(0).toString(), QStringLiteral("Kinefin test"));
+        QCOMPARE(sent.size(), 1);
+
+        // The end of the session forgets the target
+        QVERIFY(f.model.prepareMessage(kSessionId));
+        f.client.forgetSession();
+        QVERIFY(f.model.messageTargetName().isEmpty());
+        QVERIFY(!f.model.sendMessage(QStringLiteral("Hi")));
+        QCOMPARE(f.server.sessionMessageRoutes.size(), 2);
+    }
+
+    void thisDevicesSessionIsKeptOnlyForWhoWatchesAlong()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        QJsonObject own = sessionEntry(QStringLiteral("c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"),
+                                       f.client.deviceId(), kSignedInUserId);
+        own.insert(QStringLiteral("AdditionalUsers"),
+                   QJsonArray{watcher(kViewerId, QStringLiteral("Viewer\nOne")),
+                              watcher(QStringLiteral("../bad"), QStringLiteral("Bad")),
+                              watcher(kEditorId, QString())});
+        QJsonObject other = sessionEntry(kSessionId, QStringLiteral("tv"), kViewerId);
+        other.insert(QStringLiteral("AdditionalUsers"),
+                     QJsonArray{watcher(kEditorId, QStringLiteral("<b>Editor</b> Two"))});
+        f.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                       QJsonDocument(QJsonArray{own, other}).toJson());
+        QSignalSpy ownChanges(&f.model, &RemoteSessionsModel::ownSessionChanged);
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        // The own session is no row, but who watches along on it is kept: a valid id with a name, on one line
+        QCOMPARE(f.model.count(), 1);
+        QCOMPARE(f.model.ownSessionId(), QStringLiteral("c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"));
+        QCOMPARE(
+            f.model.ownAdditionalUsers(),
+            (QVariantList{QVariantMap{{QStringLiteral("id"), kViewerId},
+                                      {QStringLiteral("name"), QStringLiteral("Viewer One")}}}));
+        QCOMPARE(ownChanges.size(), 1);
+        // A row's list keeps its markup as text: the view shows it as plain text
+        const QVariantList rowUsers = f.row(0, RemoteSessionsModel::AdditionalUsersRole).toList();
+        QCOMPARE(rowUsers.size(), 1);
+        QCOMPARE(rowUsers.at(0).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("<b>Editor</b> Two"));
+        QVERIFY(f.row(0, RemoteSessionsModel::WatchableRole).toBool());
+        // A failed refresh forgets it, like the rows
+        f.server.listingRawBody.insert(QStringLiteral("Sessions"), QByteArrayLiteral("{}"));
+        f.model.reload();
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Failed);
+        QVERIFY(f.model.ownSessionId().isEmpty());
+        QVERIFY(f.model.ownAdditionalUsers().isEmpty());
+    }
+
+    void anAdministratorChoosesAmongTheUsersOfTheServer()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        QJsonObject own = sessionEntry(QStringLiteral("c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"),
+                                       f.client.deviceId(), kSignedInUserId);
+        own.insert(QStringLiteral("AdditionalUsers"),
+                   QJsonArray{watcher(kEditorId, QStringLiteral("Editor Two"))});
+        QJsonArray sessions =
+            QJsonDocument::fromJson(fixture(QStringLiteral("sessions_list"))).array();
+        sessions.append(own);
+        f.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                       QJsonDocument(sessions).toJson());
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.serverUsers().size(), 3);
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        QCOMPARE(f.server.usersListRoutes.size(), 1);
+        QVERIFY(f.server.usersListRoutes.constFirst().contains("isDisabled=false"));
+        // Every user but the session's own, checked when they watch along
+        QCOMPARE(choiceIds(f.model.watchChoices(kSessionId)), (QStringList{kViewerId, kEditorId}));
+        QCOMPARE(choiceIds(f.model.watchChoices(f.model.ownSessionId())),
+                 (QStringList{kViewerId, kEditorId + QStringLiteral("*")}));
+        QVERIFY(f.model.watchChoices(QStringLiteral("wrong-id")).isEmpty());
+
+        // Only an offered user, added when unchecked and taken off when checked
+        QVERIFY(!f.model.setSessionUser(kSessionId, kSignedInUserId, true));
+        QVERIFY(!f.model.setSessionUser(kSessionId, kViewerId, false));
+        QVERIFY(!f.model.setSessionUser(f.model.ownSessionId(), kEditorId, true));
+        QVERIFY(f.model.setSessionUser(kSessionId, kViewerId, true));
+        QVERIFY(f.model.commandPending());
+        QVERIFY(!f.model.setSessionUser(f.model.ownSessionId(), kEditorId, false));
+        QTRY_VERIFY(!f.model.commandPending());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        QVERIFY(f.model.setSessionUser(f.model.ownSessionId(), kEditorId, false));
+        QTRY_VERIFY(!f.model.commandPending());
+        QCOMPARE(
+            f.server.sessionUserRequests,
+            (QList<QByteArray>{
+                QByteArrayLiteral("POST /jellyfin/Sessions/11111111222233334444555566667777/User/"
+                                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"),
+                QByteArrayLiteral("DELETE /jellyfin/Sessions/c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1/"
+                                  "User/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2")}));
+        QVERIFY(!f.model.commandFailed());
+        QCOMPARE(f.model.failedUserChangeStatus(), -1);
+
+        // A refusal says what the server answered, until the next command
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        f.server.sessionUserStatus = 403;
+        QVERIFY(f.model.setSessionUser(kSessionId, kEditorId, true));
+        QTRY_VERIFY(!f.model.commandPending());
+        QVERIFY(f.model.commandFailed());
+        QCOMPARE(f.model.failedUserChangeStatus(), 403);
+        QVERIFY(f.model.control(kSessionId, QStringLiteral("Stop")));
+        QCOMPARE(f.model.failedUserChangeStatus(), -1);
+
+        // Closing forgets the users, and a list that fails to load says so
+        QTRY_VERIFY(!f.model.commandPending());
+        f.model.close();
+        QVERIFY(f.model.serverUsers().isEmpty());
+        f.server.usersListStatus = 500;
+        QVERIFY(f.model.open());
+        QTRY_VERIFY(f.model.usersFailed());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        QVERIFY(f.model.watchChoices(kSessionId).isEmpty());
+    }
+
+    void anyoneElseCanOnlyAddThemselvesToAnotherUsersSession()
+    {
+        Fixture f(false);
+        QVERIFY(f.ok);
+        QVERIFY(!f.client.isAdministrator());
+        const QString theirs = QStringLiteral("a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2");
+        f.server.listingRawBody.insert(
+            QStringLiteral("Sessions"),
+            QJsonDocument(
+                QJsonArray{sessionEntry(theirs, QStringLiteral("tv"), kViewerId),
+                           sessionEntry(kSessionId, QStringLiteral("phone"), kSignedInUserId),
+                           sessionEntry(kIdleSessionId, QStringLiteral("kiosk"), QString())})
+                .toJson());
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        // No users are read for someone who is not an administrator
+        QTest::qWait(50);
+        QVERIFY(f.server.usersListRoutes.isEmpty());
+        QVERIFY(f.model.serverUsers().isEmpty());
+        // Themselves on another user's session; nothing on their own or on one without a user
+        QVERIFY(f.row(0, RemoteSessionsModel::WatchableRole).toBool());
+        QVERIFY(!f.row(1, RemoteSessionsModel::WatchableRole).toBool());
+        QVERIFY(!f.row(2, RemoteSessionsModel::WatchableRole).toBool());
+        const QVariantList choices = f.model.watchChoices(theirs);
+        QCOMPARE(choiceIds(choices), QStringList{kSignedInUserId});
+        QCOMPARE(choices.at(0).toMap().value(QStringLiteral("name")).toString(),
+                 f.client.userName());
+        QVERIFY(f.model.watchChoices(kSessionId).isEmpty());
+        QVERIFY(f.model.watchChoices(kIdleSessionId).isEmpty());
+        QVERIFY(!f.model.setSessionUser(theirs, kEditorId, true));
+        QVERIFY(f.model.setSessionUser(theirs, kSignedInUserId, true));
+        QTRY_COMPARE(f.server.sessionUserRequests.size(), 1);
+        QVERIFY(f.server.sessionUserRequests.constFirst().startsWith("POST "));
+        QVERIFY(f.server.sessionUserRequests.constFirst().endsWith(
+            QByteArray("/User/" + kSignedInUserId.toLatin1())));
     }
 
     void expiredAuthenticationClearsTheSessionList()

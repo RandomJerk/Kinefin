@@ -861,6 +861,52 @@ class TestUiPlayer : public UiTestCase {
             false));
     }
 
+    // A movie in parts says which one plays in place of the second line, and a part that could not be listed is announced
+    void playerSubtitleLineNamesThePartOfAMovie()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QVERIFY(openPlayer(ui, stub));
+        QQuickItem *subtitle = ui.item(QStringLiteral("playerSubtitle"));
+        QVERIFY(subtitle);
+        QCOMPARE(subtitle->property("text").toString(), stub.subtitle);
+        stub.partNumber = 2;
+        stub.partCount = 2;
+        Q_EMIT stub.changed();
+        QTRY_COMPARE(subtitle->property("text").toString(), QStringLiteral("Part 2 of 2"));
+        Q_EMIT stub.nextPartFailed();
+        QTRY_VERIFY(
+            ui.showsText(QStringLiteral("The next part of this movie could not be loaded"), false));
+    }
+
+    // While an intro plays the second line says so, with its place when there are several
+    void playerSubtitleLineNamesTheIntro()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QVERIFY(openPlayer(ui, stub));
+        QQuickItem *subtitle = ui.item(QStringLiteral("playerSubtitle"));
+        QVERIFY(subtitle);
+        stub.introNumber = 1;
+        stub.introCount = 1;
+        Q_EMIT stub.changed();
+        QTRY_COMPARE(subtitle->property("text").toString(), QStringLiteral("Intro"));
+        stub.introNumber = 2;
+        stub.introCount = 3;
+        Q_EMIT stub.changed();
+        QTRY_COMPARE(subtitle->property("text").toString(), QStringLiteral("Intro 2 of 3"));
+        // The feature after them shows its own line again
+        stub.introNumber = 0;
+        Q_EMIT stub.changed();
+        QTRY_COMPARE(subtitle->property("text").toString(), stub.subtitle);
+    }
+
     // A lowered stream that did not open offers Try Again beside Close Player; another error offers Close Player alone
     void theErrorOverlayOffersTryAgainForAFailedFallback()
     {
