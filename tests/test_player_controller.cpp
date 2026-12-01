@@ -1218,6 +1218,8 @@ class TestPlayerController : public QObject {
         chain.server.generatedEpisodeTotal = 5;
         chain.server.trickplayMetadataBody =
             toBody(episodeObject(episodeId(5), QStringLiteral("Episode 5"), 1, 5));
+        // The item's own source never comes, so no stream that fails to open ends the playback before its series is listed: the refusal below is its only answer
+        chain.server.holdPlaybackInfo = true;
         QVERIFY(chain.controller.playItem(episodeId(5), 0));
         QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
         QTRY_VERIFY(chain.controller.hasPrevious());
