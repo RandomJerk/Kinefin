@@ -3948,7 +3948,15 @@ inline QQuickItem *openScrollingLibrary(Ui &ui)
     QQuickItem *grid = nullptr;
     const bool ready = qWaitForScaled([&] {
         grid = ui.item(QStringLiteral("libraryGrid"));
-        return ui.stackDepth() == 2 && grid && grid->property("count").toInt() > 20
+        // The asynchronous loader of the grid fades it in from transparent once it is loaded (status 1, Loader.Ready), which on a slow machine comes after the first cards: a middle click passes over a view under a transparent ancestor
+        const QQuickItem *loader = grid ? grid->parentItem() : nullptr;
+        if (!loader || loader->property("status").toInt() != 1)
+            return false;
+        for (const QQuickItem *item = grid; item; item = item->parentItem()) {
+            if (!qFuzzyCompare(item->opacity(), 1.0))
+                return false;
+        }
+        return ui.stackDepth() == 2 && grid->property("count").toInt() > 20
                && grid->property("contentHeight").toReal() > grid->height() * 2;
     });
     return ready ? grid : nullptr;
