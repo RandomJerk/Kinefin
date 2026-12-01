@@ -267,7 +267,7 @@ Progress, watched marks and favorites that change on the server, because you pla
 
 Below the rows, under **Libraries**, is one tile per library. A tile of a movie or TV library opens its tab with that library selected, and a collections tile opens a library page.
 
-A right click on a tile, a press held on a touch screen, the Menu key or Shift+F10 open the tile's menu, which acts on that library:
+The overflow button in the corner of a tile, a right click, a press held on a touch screen, the Menu key or Shift+F10 open the tile's menu, which acts on that library:
 
 | Entry                 | Shown                                                     |
 | --------------------- | --------------------------------------------------------- |

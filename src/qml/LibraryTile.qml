@@ -58,7 +58,8 @@ Kirigami.AbstractCard {
 
     // The library name is server text: the tooltip shows it as plain text
     PlainToolTip {
-        visible: (tile.hovered || tile.visualFocus) && image.status === Image.Ready
+        // Not over the menu button, which shows its own
+        visible: ((tile.hovered && !menuButton.hovered) || tile.visualFocus) && image.status === Image.Ready
         text: tile.library.name
     }
 
@@ -125,6 +126,46 @@ Kirigami.AbstractCard {
                 border.width: 1
                 border.color: Qt.alpha(Kirigami.Theme.textColor, 0.3)
                 Accessible.ignored: true
+            }
+
+            // The same button as the media cards', in the image's corner: the pointer way to the menu the right click and the Menu key open
+            Controls.ToolButton {
+                id: menuButton
+                objectName: "libraryTileMenuButton"
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: Kirigami.Units.smallSpacing
+                width: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing * 2
+                height: width
+                focusPolicy: Qt.NoFocus
+                padding: 0
+                leftPadding: 0
+                rightPadding: 0
+                topPadding: 0
+                bottomPadding: 0
+                // Only where the menu has entries: the same rule as LibraryActions.hasEntries, which leaves the Playlists tile of a user who is not an administrator without a menu
+                visible: tile.library.browsable && (tile.library.collectionType !== "playlists" || (tile.Window.window?.connection?.currentUserIsAdministrator ?? false))
+                display: Controls.AbstractButton.IconOnly
+                // The image can be any colour: a plate of the window colour keeps the dots readable
+                background: Rectangle {
+                    radius: Kirigami.Units.cornerRadius
+                    color: Qt.alpha(Kirigami.Theme.backgroundColor, menuButton.pressed ? 1 : (menuButton.hovered ? 0.95 : 0.75))
+                }
+                // As in MediaCard: the glyph is the content, since the desktop style paints a button's own icon off centre at this size
+                contentItem: Item {
+                    Kirigami.Icon {
+                        x: Math.round((parent.width - width) / 2)
+                        y: Math.round((parent.height - height) / 2)
+                        width: Kirigami.Units.iconSizes.small
+                        height: Kirigami.Units.iconSizes.small
+                        source: "overflow-menu"
+                    }
+                }
+                Accessible.name: i18n("More Actions for %1", tile.library.name)
+                Controls.ToolTip.text: i18n("More Actions")
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                onClicked: tile.Window.window?.openLibraryMenuFrom?.(menuButton, tile.library)
             }
         }
 
