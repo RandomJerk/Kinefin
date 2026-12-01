@@ -43,6 +43,11 @@ class PlayerSettings final : public QObject {
     void setHdrTarget(std::optional<int> peak);
     // While held, `apply()` leaves the speed alone: a watching-together group plays at 1.0 whatever the settings say
     void setSpeedHeld(bool held) { m_speedHeld = held; }
+    // The limits of the player's volume: 100, and 200 with `audio.volume_boost` on; the limit in force is also mpv's `volume-max`
+    static constexpr int NormalVolumeMax = 100;
+    static constexpr int BoostedVolumeMax = 200;
+    // The limit the `audio.volume_boost` setting gives the local player's volume
+    [[nodiscard]] int volumeMax() const;
     // A passthrough codec is selected for the device type: night mode decodes it instead
     [[nodiscard]] bool passthroughConfigured() const;
     // The subtitle properties of the settings, in the order they are set: the clip exporter shows the same
@@ -69,6 +74,8 @@ class PlayerSettings final : public QObject {
     void applyAudio();
     // `audio-spdif` and the audio filter chain: the night filter before the AC-3 re-encoder. mpv.conf's `af` and `audio-spdif` lines are re-applied after it
     void applyAudioChain();
+    // `volume-max` alone
+    void applyVolumeMax();
     // The passthrough codecs of the device type, in mpv's order
     [[nodiscard]] QStringList passthroughCodecs() const;
     void applyVideo();

@@ -44,6 +44,12 @@ Item {
     // The height and the margins of the bars of the pages
     implicitHeight: Math.max(rightCluster.implicitHeight + Kirigami.Units.smallSpacing * 2, Kirigami.Units.gridUnit * 2.5)
 
+    // Whether the server has Quick Connect on is asked when the session starts, so that the menu's entry is there at its first opening, and again each time the menu opens
+    onSignedInChanged: {
+        if (signedIn)
+            connection.checkQuickConnect();
+    }
+
     // A gamepad's Start opens the main menu where its button stands
     function openMainMenu() {
         mainMenu.open();
@@ -198,6 +204,16 @@ Item {
         })
     }
 
+    Kirigami.Action {
+        id: quickConnectAction
+        objectName: "quickConnectAction"
+
+        text: i18nc("@action:inmenu", "Quick Connect…")
+        icon.name: "smartphone"
+        visible: root.signedIn && root.connection.quickConnectAvailable
+        onTriggered: root.runChoice(() => quickConnectDialog.open())
+    }
+
     // The sidebar's Remote entry and the drawer's row trigger this one; the SyncPlay entries follow the visibility of the next and open its dialog through openSyncPlay()
     Kirigami.Action {
         id: remoteSessionsAction
@@ -301,6 +317,11 @@ Item {
         // Over the drawer a click outside closes the menu only, and no row or page under it takes the click
         modal: root.drawerMenuRow !== null
         dim: false
+        // Asked again when the menu opens, as the server may have changed its setting since the sign-in (see onSignedInChanged): the entry follows the answer
+        onAboutToShow: {
+            if (root.signedIn)
+                root.connection.checkQuickConnect();
+        }
         onClosed: {
             const runner = root.drawerMenuRunner;
             const choice = root.drawerMenuChoice;
@@ -338,8 +359,13 @@ Item {
             visible: adminDashboardAction.visible
             action: adminDashboardAction
         }
+        QQC2.MenuItem {
+            objectName: "menuQuickConnectItem"
+            visible: quickConnectAction.visible
+            action: quickConnectAction
+        }
         QQC2.MenuSeparator {
-            visible: adminDashboardAction.visible
+            visible: adminDashboardAction.visible || quickConnectAction.visible
         }
 
         QQC2.MenuItem {
@@ -366,6 +392,15 @@ Item {
         objectName: "aboutDialog"
 
         displayVersion: root.shell.displayVersion ?? ""
+    }
+
+    QuickConnectDialog {
+        id: quickConnectDialog
+        objectName: "quickConnectDialog"
+
+        connection: root.connection
+        user: root.currentUser
+        maximumWidth: Math.min(Kirigami.Units.gridUnit * 34, root.shell.width - Kirigami.Units.largeSpacing * 2)
     }
 
     RemoteSessionsDialog {
@@ -444,12 +479,18 @@ Item {
         }
     }
 
-    // A session that ended takes the message dialog with it, as it does Remote Sessions
     Connections {
         target: root.connection
+        // A session that ended takes the message and Quick Connect dialogs with it, as it does Remote Sessions
         function onStateChanged() {
-            if (root.connection.state !== ConnectionController.Authenticated)
+            if (root.connection.state !== ConnectionController.Authenticated) {
                 sendMessageDialog.close();
+                quickConnectDialog.close();
+            }
+        }
+        // Said here and not by the dialog, so that it shows whatever the state of the dialog. The user name is server text: a notification shows it as plain text
+        function onQuickConnectAuthorized() {
+            root.shell.showPassiveNotification(i18n("The device is signed in as %1", root.shell.plainNotificationText(root.connection.currentUserName)));
         }
     }
 

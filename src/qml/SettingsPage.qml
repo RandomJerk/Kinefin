@@ -25,6 +25,15 @@ Kirigami.Page {
     readonly property real miniPlayerClearance: saveBar.visible ? saveBar.height : 0
     // The server can deny downloads to this user: the entry and its settings disappear with the permission
     readonly property bool downloadsAvailable: signedIn && connection.downloads.canDownload
+    // The warning of a volume above 100% shows while the setting is on, as soon as it changes
+    property bool volumeBoost: settings.value("audio", "volume_boost") === true
+    Connections {
+        target: page.settings
+        function onValueChanged(section, key) {
+            if (section === "audio" && key === "volume_boost")
+                page.volumeBoost = page.settings.value("audio", "volume_boost") === true;
+        }
+    }
     // What the profile's mpv.conf holds (`path`, `exists`, `applied`, `problems`), read again when the mpv Configuration entry shows and on Check Again
     property var mpvConfReport: ({ path: "", exists: false, applied: 0, problems: [] })
     // The first few problems, one line each, in plain words
@@ -65,8 +74,7 @@ Kirigami.Page {
     ].concat(downloadsAvailable ? [{ section: "downloads", title: i18n("Downloads"), icon: "folder-download-symbolic" }] : []).concat([
         { section: "other", title: i18n("mpv Configuration"), icon: "preferences-other" }
     ])
-    // The account entries, as jellyfin-web's user settings have them: Profile only for a user the server lets change it, Quick Connect only while the server has it on
-    readonly property var accountEntries: signedIn ? [{ section: "user", title: i18n("User"), icon: "preferences-desktop-user" }].concat(connection.currentUserCanEditProfile ? [{ section: "profile", title: i18n("Profile"), icon: "user-identity" }] : []).concat(connection.quickConnectAvailable ? [{ section: "quickconnect", title: i18n("Quick Connect"), icon: "smartphone" }] : []) : []
+    readonly property var accountEntries: signedIn ? [{ section: "user", title: i18n("User"), icon: "preferences-desktop-user" }] : []
     readonly property var entries: deviceEntries.concat(accountEntries)
     property string activeSection: "main"
     // The User form holds dozens of rows and takes a moment to build: it starts a few frames after the entry is chosen, so the list, the heading and the spinner show the choice first (built asynchronously instead, it crashed in the tests, cause not found)
@@ -74,8 +82,6 @@ Kirigami.Page {
     onActiveSectionChanged: {
         if (activeSection === "other")
             refreshMpvConf();
-        if (activeSection === "quickconnect")
-            connection.checkQuickConnect();
         userFormReady = false;
         if (activeSection === "user")
             userFormDelay.restart();
@@ -83,8 +89,6 @@ Kirigami.Page {
     Component.onCompleted: {
         if (activeSection === "user")
             userFormDelay.restart();
-        if (signedIn)
-            connection.checkQuickConnect();
     }
     Timer {
         id: userFormDelay
@@ -178,11 +182,7 @@ Kirigami.Page {
         if (narrow)
             Qt.callLater(focusPrimary);
     }
-    onSignedInChanged: {
-        if (signedIn)
-            connection.checkQuickConnect();
-    }
-    // The entry showing went: the session ended, the server withdrew a permission or turned Quick Connect off
+    // The entry showing went: the session ended
     onEntriesChanged: {
         if (!entries.some(entry => entry.section === activeSection)) {
             activeSection = "main";
@@ -393,6 +393,16 @@ Kirigami.Page {
                                         }
                                     }
                                 }
+                                // Under the card that holds the switch (Output, the first of Audio), so the switch stays under the pointer when the box shows
+                                MessageBox {
+                                    // One name for the one box that can show: every group's card has its own
+                                    objectName: group.index === 0 ? "volumeBoostWarning" : ""
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: Kirigami.Units.largeSpacing
+                                    visible: page.activeSection === "audio" && group.index === 0 && page.volumeBoost
+                                    type: Kirigami.MessageType.Warning
+                                    text: i18n("A volume above 100% amplifies the sound beyond the source: it can distort, and it can be loud enough to harm your hearing or your speakers")
+                                }
                             }
                         }
                         FormCard.FormHeader {
@@ -483,24 +493,6 @@ Kirigami.Page {
                                 text: page.twinText
                                 description: i18n("Stored on your Jellyfin server")
                                 onClicked: page.selectSection("user")
-                            }
-                        }
-                        // Built anew each time the entry opens, so no password typed earlier stays
-                        Loader {
-                            Layout.fillWidth: true
-                            active: page.signedIn && page.activeSection === "profile"
-                            visible: active
-                            sourceComponent: ProfileSettings {
-                                connection: page.connection
-                            }
-                        }
-                        // Built anew each time the entry opens, so a code typed earlier is gone
-                        Loader {
-                            Layout.fillWidth: true
-                            active: page.signedIn && page.activeSection === "quickconnect"
-                            visible: active
-                            sourceComponent: QuickConnectSettings {
-                                connection: page.connection
                             }
                         }
                     }

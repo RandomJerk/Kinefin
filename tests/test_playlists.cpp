@@ -113,6 +113,27 @@ QString dashed(const QString &id)
            + QLatin1Char('-') + id.mid(16, 4) + QLatin1Char('-') + id.mid(20);
 }
 
+// The reply of `GET /Playlists/{id}` past the 1 MiB response cap, which an add answers by reading the entries page by page: the entries themselves come from the fake's store
+QByteArray readPastTheCap()
+{
+    return QJsonDocument(QJsonObject{{QStringLiteral("OpenAccess"), false},
+                                     {QStringLiteral("Shares"), QJsonArray()},
+                                     {QStringLiteral("ItemIds"), QJsonArray()},
+                                     {QStringLiteral("Pad"), QString(1'100'000, QLatin1Char('x'))}})
+        .toJson(QJsonDocument::Compact);
+}
+
+// The pages of entries the fake served (`GET /Playlists/{id}/Items`), in arrival order
+QList<QUrlQuery> entryPages(const FakeJellyfin &server)
+{
+    QList<QUrlQuery> pages;
+    for (const auto &request : server.playlistRequests) {
+        if (request.method == "GET" && request.route.contains("/Items?"))
+            pages.append(FakeJellyfin::capturedListingQuery(request.route));
+    }
+    return pages;
+}
+
 struct Fixture {
     Fixture() { ok = server.listen() && login(client, server); }
     // `count` movies named "M<n>" in the fake's catalogue; their ids
@@ -1327,6 +1348,293 @@ class TestPlaylists : public QObject {
         QCOMPARE(readsOf(f.server), 2);
         QCOMPARE(writesOf(f.server), 1);
         QCOMPARE(f.server.playlistItemIds(playlist), ids);
+        QVERIFY(!playlists.writing());
+    }
+
+    // A playlist whose one read passes the response cap is read page by page for the ids (500 to a page, no image, user data or field, on the channel of the add), then the add goes on as if the one read had answered: an item the playlist holds, as a copy or in another spelling, is left out, and the rest goes in one write
+    void aPlaylistTooLargeForOneReadIsScannedPageByPage()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QStringList ids = f.movies(1203);
+        // 1200 entries, in pages of 500, 500 and 200: the first item twice, the second one gone, the 601st in its dashed spelling
+        QStringList held = ids.first(1200);
+        held.replace(1, ids.at(0));
+        held.replace(600, dashed(ids.at(600)));
+        const QString playlist = f.server.seedPlaylist(QStringLiteral("Long"), held);
+        f.server.playlistRawBody = readPastTheCap();
+        PlaylistsController playlists(&f.client);
+        QSignalSpy added(&playlists, &PlaylistsController::added);
+        QSignalSpy already(&playlists, &PlaylistsController::alreadyInPlaylist);
+        QSignalSpy failed(&playlists, &PlaylistsController::addFailed);
+        QSignalSpy tooLarge(&playlists, &PlaylistsController::addTooLarge);
+        QSignalSpy refused(&f.client, &Kinefin::JellyfinClient::listingFailed);
+        QSignalSpy entries(&f.client, &Kinefin::JellyfinClient::playlistEntriesReady);
+        QVERIFY(playlists.add(playlist, {ids.at(0), ids.at(1), ids.at(600), ids.at(1199),
+                                         ids.at(1200), ids.at(1201)}));
+        QVERIFY(playlists.writing());
+        QTRY_COMPARE(added.size(), 1);
+        QCOMPARE(added.constFirst().at(0).toString(), playlist);
+        QCOMPARE(added.constFirst().at(1).toInt(), 3);
+        QCOMPARE(already.size() + failed.size() + tooLarge.size(), 0);
+        QVERIFY(!playlists.writing());
+        QCOMPARE(f.server.playlistItemIds(playlist),
+                 (held + QStringList{ids.at(1), ids.at(1200), ids.at(1201)}));
+        // The one read failed as too large, with the status of its headers, and the pages came on the same channel
+        QCOMPARE(refused.size(), 1);
+        QCOMPARE(refused.constFirst().at(0).toString(), QStringLiteral("Playlist"));
+        QCOMPARE(refused.constFirst().at(1).toInt(), 200);
+        QCOMPARE(refused.constFirst().at(2).toString(), QString(Kinefin::PlaylistTooLargeReason));
+        QCOMPARE(refused.constFirst().at(3).toInt(), PlaylistsController::CheckChannel);
+        QCOMPARE(entries.size(), 3);
+        for (const QList<QVariant> &page : entries) {
+            QCOMPARE(page.at(1).toInt(), 1200);
+            QCOMPARE(page.at(2).toInt(), PlaylistsController::CheckChannel);
+        }
+        const QList<QUrlQuery> pages = entryPages(f.server);
+        QCOMPARE(pages.size(), 3);
+        for (qsizetype i = 0; i < pages.size(); ++i) {
+            const QUrlQuery &page = pages.at(i);
+            QCOMPARE(page.queryItemValue(QStringLiteral("startIndex")).toInt(),
+                     int(i) * Kinefin::MaxPlaylistIdPageSize);
+            QCOMPARE(page.queryItemValue(QStringLiteral("limit")).toInt(),
+                     Kinefin::MaxPlaylistIdPageSize);
+            QCOMPARE(page.queryItemValue(QStringLiteral("enableImages")), QStringLiteral("false"));
+            QCOMPARE(page.queryItemValue(QStringLiteral("enableUserData")),
+                     QStringLiteral("false"));
+            QVERIFY(!page.hasQueryItem(QStringLiteral("fields")));
+        }
+        // The read, its three pages, the write
+        QCOMPARE(readsOf(f.server), 4);
+        QCOMPARE(writeSizes(f.server), QList<qsizetype>{3});
+        const auto &write = f.server.playlistRequests.constLast();
+        QCOMPARE(FakeJellyfin::capturedListingQuery(write.route)
+                     .queryItemValue(QStringLiteral("ids"), QUrl::FullyDecoded),
+                 QStringList({ids.at(1), ids.at(1200), ids.at(1201)}).join(QLatin1Char(',')));
+
+        // Items the scan finds, whatever the spelling, send nothing
+        QVERIFY(playlists.add(playlist, {ids.at(1199), dashed(ids.at(600)), ids.at(0)}));
+        QTRY_COMPARE(already.size(), 1);
+        QCOMPARE(added.size() + failed.size() + tooLarge.size(), 1);
+        QCOMPARE(writesOf(f.server), 1);
+        QVERIFY(!playlists.writing());
+    }
+
+    // An add of a library goes on after the scan as after the one read: the videos the playlist holds are left out as the library is listed
+    void aLibraryAddAfterAScanLeavesOutTheVideosThePlaylistHolds()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        f.server.generatedItemTotal = 250;
+        const QStringList videos = generatedIds(250);
+        // 1200 entries: two of the library's videos on the first page, then movies that are not in it
+        const QStringList others = f.movies(1198);
+        const QString playlist = f.server.seedPlaylist(
+            QStringLiteral("Long"), QStringList{videos.at(3), videos.at(0)} + others);
+        f.server.playlistRawBody = readPastTheCap();
+        PlaylistsController playlists(&f.client);
+        QSignalSpy done(&playlists, &PlaylistsController::libraryAdded);
+        QSignalSpy failed(&playlists, &PlaylistsController::addFailed);
+        QSignalSpy tooLarge(&playlists, &PlaylistsController::addTooLarge);
+        QVERIFY(playlists.addLibrary(playlist, libraryId()));
+        QTRY_COMPARE(done.size(), 1);
+        QCOMPARE(done.constFirst().at(0).toString(), playlist);
+        QCOMPARE(done.constFirst().at(1).toInt(), 248);
+        QCOMPARE(done.constFirst().at(2).toInt(), 250);
+        QVERIFY(!done.constFirst().at(3).toBool());
+        QCOMPARE(failed.size() + tooLarge.size(), 0);
+        QVERIFY(!playlists.writing());
+        QStringList expected = QStringList{videos.at(3), videos.at(0)} + others;
+        for (int row = 0; row < videos.size(); ++row) {
+            if (row != 0 && row != 3)
+                expected.append(videos.at(row));
+        }
+        QCOMPARE(f.server.playlistItemIds(playlist), expected);
+        QCOMPARE(entryPages(f.server).size(), 3);
+        QCOMPARE(libraryPages(f.server).size(), 3);
+        QCOMPARE(readsOf(f.server), 4);
+        QCOMPARE(writeSizes(f.server), (QList<qsizetype>{Kinefin::MaxPlaylistWriteIds,
+                                                         Kinefin::MaxPlaylistWriteIds, 48}));
+    }
+
+    // A playlist the server counts past MaxScanEntries is too large for the check: the count of its first page ends the add, for items and for a library alike, with nothing written, and the next add goes through once the count is back under the bound
+    void aPlaylistPastTheScanBoundIsTooLargeForTheCheck()
+    {
+        for (const bool library : {false, true}) {
+            Fixture f;
+            QVERIFY(f.ok);
+            const QStringList ids = f.movies(3);
+            const QString playlist = f.server.seedPlaylist(QStringLiteral("Evening"), {ids.at(0)});
+            f.server.playlistRawBody = readPastTheCap();
+            f.server.playlistPagesTotal = PlaylistsController::MaxScanEntries + 1;
+            PlaylistsController playlists(&f.client);
+            QSignalSpy added(&playlists, &PlaylistsController::added);
+            QSignalSpy already(&playlists, &PlaylistsController::alreadyInPlaylist);
+            QSignalSpy done(&playlists, &PlaylistsController::libraryAdded);
+            QSignalSpy failed(&playlists, &PlaylistsController::addFailed);
+            QSignalSpy busy(&playlists, &PlaylistsController::addBusy);
+            QSignalSpy tooLarge(&playlists, &PlaylistsController::addTooLarge);
+            QSignalSpy writingChanges(&playlists, &PlaylistsController::writingChanged);
+            QVERIFY(library ? playlists.addLibrary(playlist, libraryId())
+                            : playlists.add(playlist, {ids.at(1)}));
+            QTRY_COMPARE(tooLarge.size(), 1);
+            QCOMPARE(tooLarge.constFirst().at(0).toString(), playlist);
+            QCOMPARE(tooLarge.constFirst().at(1).toBool(), library);
+            QCOMPARE(added.size() + already.size() + done.size() + failed.size() + busy.size(), 0);
+            QVERIFY(!playlists.writing());
+            QCOMPARE(writingChanges.size(), 2);
+            QTest::qWait(100);
+            QCOMPARE(writesOf(f.server), 0);
+            // Only the first page was read: the count alone ends it, and the library is never listed
+            QCOMPARE(entryPages(f.server).size(), 1);
+            QVERIFY(libraryPages(f.server).isEmpty());
+            QCOMPARE(f.server.playlistItemIds(playlist), QStringList{ids.at(0)});
+            QCOMPARE(tooLarge.size(), 1);
+
+            f.server.playlistPagesTotal = 0;
+            QVERIFY(playlists.add(playlist, {ids.at(1)}));
+            QTRY_COMPARE(added.size(), 1);
+            QCOMPARE(f.server.playlistItemIds(playlist), (QStringList{ids.at(0), ids.at(1)}));
+            QCOMPARE(tooLarge.size(), 1);
+        }
+    }
+
+    // The count and the pages must agree: a page with no entry before the count is reached fails the add as any failed read does (not as too large), and so does a count that is exactly the bound, where the entries the server holds run out first
+    void anEmptyPageBeforeTheCountFailsTheScan()
+    {
+        struct Row {
+            int stored;
+            int total;
+            int pages;
+        };
+        const Row rows[] = {{600, 1000, 3}, {1, PlaylistsController::MaxScanEntries, 2}};
+        for (const bool library : {false, true}) {
+            for (const Row &row : rows) {
+                Fixture f;
+                QVERIFY(f.ok);
+                const QStringList ids = f.movies(row.stored + 1);
+                const QString playlist =
+                    f.server.seedPlaylist(QStringLiteral("Evening"), ids.first(row.stored));
+                f.server.playlistRawBody = readPastTheCap();
+                f.server.playlistPagesTotal = row.total;
+                PlaylistsController playlists(&f.client);
+                QSignalSpy added(&playlists, &PlaylistsController::added);
+                QSignalSpy already(&playlists, &PlaylistsController::alreadyInPlaylist);
+                QSignalSpy done(&playlists, &PlaylistsController::libraryAdded);
+                QSignalSpy failed(&playlists, &PlaylistsController::addFailed);
+                QSignalSpy tooLarge(&playlists, &PlaylistsController::addTooLarge);
+                QVERIFY(library ? playlists.addLibrary(playlist, libraryId())
+                                : playlists.add(playlist, {ids.at(row.stored)}));
+                QTRY_COMPARE(failed.size(), 1);
+                QCOMPARE(failed.constFirst().at(0).toString(), playlist);
+                QVERIFY(!failed.constFirst().at(1).toBool());
+                QCOMPARE(failed.constFirst().at(2).toBool(), library);
+                QCOMPARE(added.size() + already.size() + done.size() + tooLarge.size(), 0);
+                QVERIFY(!playlists.writing());
+                QCOMPARE(entryPages(f.server).size(), row.pages);
+                QVERIFY(libraryPages(f.server).isEmpty());
+                QTest::qWait(100);
+                QCOMPARE(writesOf(f.server), 0);
+                QCOMPARE(f.server.playlistItemIds(playlist), ids.first(row.stored));
+            }
+        }
+    }
+
+    // A page of the scan that fails, the first or a later one, fails the add like a failed read does: forbidden on a 403, nothing written, and the next add goes through; a 401 is the end of the session and answers nothing
+    void aFailedPageOfTheScanFailsTheAdd()
+    {
+        const QList<std::pair<int, bool>> failures{{403, true}, {404, false}, {500, false}};
+        for (const bool later : {false, true}) {
+            for (const auto &failure : failures) {
+                Fixture f;
+                QVERIFY(f.ok);
+                const QStringList ids = f.movies(601);
+                const QString playlist =
+                    f.server.seedPlaylist(QStringLiteral("Evening"), ids.first(600));
+                f.server.playlistRawBody = readPastTheCap();
+                PlaylistsController playlists(&f.client);
+                QSignalSpy added(&playlists, &PlaylistsController::added);
+                QSignalSpy failed(&playlists, &PlaylistsController::addFailed);
+                QSignalSpy tooLarge(&playlists, &PlaylistsController::addTooLarge);
+                // The first page answers and the second one fails, or the first one fails
+                QMetaObject::Connection fail;
+                if (later) {
+                    fail = QObject::connect(
+                        &f.client, &Kinefin::JellyfinClient::playlistEntriesReady, &f.client,
+                        [&f, status = failure.first](const QJsonArray &, int, int) {
+                            f.server.playlistPageStatus = status;
+                        });
+                } else {
+                    f.server.playlistPageStatus = failure.first;
+                }
+                QVERIFY(playlists.add(playlist, {ids.at(600)}));
+                QTRY_COMPARE(failed.size(), 1);
+                QCOMPARE(failed.constFirst().at(0).toString(), playlist);
+                QCOMPARE(failed.constFirst().at(1).toBool(), failure.second);
+                QVERIFY(!failed.constFirst().at(2).toBool());
+                QCOMPARE(added.size() + tooLarge.size(), 0);
+                QVERIFY(!playlists.writing());
+                QCOMPARE(entryPages(f.server).size(), later ? 2 : 1);
+                QTest::qWait(100);
+                QCOMPARE(writesOf(f.server), 0);
+                QCOMPARE(f.server.playlistItemIds(playlist), ids.first(600));
+                // The next add goes through once the server answers again
+                QObject::disconnect(fail);
+                f.server.playlistPageStatus = 0;
+                QVERIFY(playlists.add(playlist, {ids.at(600)}));
+                QTRY_COMPARE(added.size(), 1);
+                QCOMPARE(f.server.playlistItemIds(playlist), ids);
+            }
+        }
+        Fixture f;
+        QVERIFY(f.ok);
+        const QStringList ids = f.movies(2);
+        const QString playlist = f.server.seedPlaylist(QStringLiteral("Evening"), {ids.at(0)});
+        f.server.playlistRawBody = readPastTheCap();
+        f.server.playlistPageStatus = 401;
+        PlaylistsController playlists(&f.client);
+        QSignalSpy added(&playlists, &PlaylistsController::added);
+        QSignalSpy already(&playlists, &PlaylistsController::alreadyInPlaylist);
+        QSignalSpy failed(&playlists, &PlaylistsController::addFailed);
+        QSignalSpy tooLarge(&playlists, &PlaylistsController::addTooLarge);
+        QSignalSpy expired(&f.client, &Kinefin::JellyfinClient::sessionExpired);
+        QVERIFY(playlists.add(playlist, {ids.at(1)}));
+        QTRY_COMPARE(expired.size(), 1);
+        QVERIFY(!playlists.writing());
+        QTest::qWait(100);
+        QCOMPARE(added.size() + already.size() + failed.size() + tooLarge.size(), 0);
+        QCOMPARE(writesOf(f.server), 0);
+    }
+
+    // The end of the session while a page of the scan is on its way drops the add with no outcome, and the late page changes nothing; an add is refused while the scan runs
+    void theSessionEndClearsAScanOnItsWay()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QStringList ids = f.movies(601);
+        const QString playlist = f.server.seedPlaylist(QStringLiteral("Evening"), ids.first(600));
+        f.server.playlistRawBody = readPastTheCap();
+        PlaylistsController playlists(&f.client);
+        QSignalSpy added(&playlists, &PlaylistsController::added);
+        QSignalSpy already(&playlists, &PlaylistsController::alreadyInPlaylist);
+        QSignalSpy failed(&playlists, &PlaylistsController::addFailed);
+        QSignalSpy tooLarge(&playlists, &PlaylistsController::addTooLarge);
+        f.server.holdPlaylistEntries = true;
+        QVERIFY(playlists.add(playlist, {ids.at(600)}));
+        QTRY_COMPARE(f.server.heldPlaylistEntriesCount(), 1);
+        // The one read is answered, and its first page is held in its turn
+        f.server.releasePlaylistEntries();
+        QTRY_COMPARE(f.server.heldPlaylistEntriesCount(), 1);
+        QVERIFY(playlists.writing());
+        QVERIFY(!playlists.add(playlist, {ids.at(600)}));
+        QVERIFY(!playlists.addLibrary(playlist, libraryId()));
+        f.client.disconnectFromServer();
+        QVERIFY(!playlists.writing());
+        f.server.holdPlaylistEntries = false;
+        f.server.releasePlaylistEntries();
+        QTest::qWait(150);
+        QCOMPARE(added.size() + already.size() + failed.size() + tooLarge.size(), 0);
+        QCOMPARE(writesOf(f.server), 0);
         QVERIFY(!playlists.writing());
     }
 

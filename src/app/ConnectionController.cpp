@@ -554,10 +554,21 @@ ConnectionController::ConnectionController(const QString &profileId, const QStri
             &ConnectionController::passwordResetPinRedeemed);
     connect(&m_client, &JellyfinClient::passwordResetPinFailed, this,
             &ConnectionController::passwordResetPinFailed);
-    // The account first, so the form that handles the signal sees whether a current password is asked now
+    // The account first, so a handler of passwordChanged sees whether the user has a password now: the session ends right after
     connect(&m_client, &JellyfinClient::passwordChanged, this, [this] {
         refreshCurrentUserIsAdministrator();
+        const QString userId = m_client.userId();
         Q_EMIT passwordChanged();
+        // Out of the reply's handler: leaving the session can wait for the last playback reports, which must not run inside a network reply
+        QMetaObject::invokeMethod(
+            this,
+            [this, userId, serverId = m_client.serverId()] {
+                // The session may have ended meanwhile: only the one that changed the password is signed out
+                if (m_state == Authenticated && m_client.userId() == userId && !userId.isEmpty()
+                    && m_client.serverId() == serverId)
+                    signOutAfterPasswordChange(userId);
+            },
+            Qt::QueuedConnection);
     });
     connect(&m_client, &JellyfinClient::passwordChangeFailed, this,
             &ConnectionController::passwordChangeFailed);
@@ -663,7 +674,8 @@ void ConnectionController::startProbeCheck(const QString &key, const QList<QUrl>
     request.setTransferTimeout(4000);
     QNetworkReply *reply = m_probeNetwork.get(request);
     m_probeReplies.insert(key, reply);
-    // The transfer timeout counts only silence: a body past the size of a real answer, or a probe past its deadline, is cut off, so a server at the typed address cannot stream into memory or hold the probe
+    // The transfer timeout counts only silence: a body past the size of a real answer, or a probe past its deadline, is cut off, so a server at the typed address cannot stream into memory or hold the probe; the read buffer is held one byte past the limit, so a stalled event loop cannot let the HTTP thread buffer more before the abort runs
+    reply->setReadBufferSize(kProbeBodyLimit + 1);
     connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64) {
         if (received > kProbeBodyLimit)
             reply->abort();
@@ -816,7 +828,7 @@ bool ConnectionController::workOffline()
     setError({});
     m_serverUrl = entry->url;
     Q_EMIT serverUrlChanged();
-    m_offlineUserName = entry->username;
+    m_offlineUserName = displayName(entry->username);
     m_downloads.setOfflineOwner(entry->serverId, entry->userId);
     setState(Offline);
     return true;
@@ -903,8 +915,7 @@ void ConnectionController::restoreUser(const QString &userId)
 
 void ConnectionController::askPasswordOf(const QString &userId)
 {
-    const auto user = savedUser(userId);
-    setLoginUserName(user ? user->username : QString());
+    setSavedLoginUser(userId);
     setState(NeedsLogin);
 }
 
@@ -1131,6 +1142,18 @@ void ConnectionController::signOutUser(const QString &userId)
     landAfterSessionEnded();
 }
 
+void ConnectionController::signOutAfterPasswordChange(const QString &userId)
+{
+    const QString serverId = m_client.serverId();
+    // The token goes and is revoked, but the saved queue stays, as switchUser() keeps it: the user did not choose to sign out
+    m_sync.forgetToken(serverId, userId);
+    leaveSession(true);
+    if (savedUser(userId))
+        askPasswordOf(userId);
+    else
+        landAfterSessionEnded();
+}
+
 void ConnectionController::landAfterSessionEnded()
 {
     if (m_sync.restorableUsers().isEmpty()) {
@@ -1213,6 +1236,23 @@ void ConnectionController::loadPublicUsers()
     m_client.fetchPublicUsers();
 }
 
+void ConnectionController::usePublicUser(const QString &userId)
+{
+    for (const QVariant &entry : std::as_const(m_publicUsers)) {
+        const QVariantMap user = entry.toMap();
+        if (user.value(QStringLiteral("id")).toString() == userId) {
+            setLoginUserName(user.value(QStringLiteral("loginName")).toString(),
+                             user.value(QStringLiteral("name")).toString(), true);
+            return;
+        }
+    }
+}
+
+void ConnectionController::useOtherLoginUser()
+{
+    setLoginUserName({});
+}
+
 bool ConnectionController::openAdminDashboard() const
 {
     const auto link = adminDashboardUrl(m_serverUrl);
@@ -1289,8 +1329,7 @@ void ConnectionController::onSessionExpired(const QString &userId)
     Q_EMIT librariesChanged();
     refreshServers();
     // The sync has dropped that user's token and kept the record: the sign-in starts with its name. The client stays on the probed server, so signing in again needs no new address
-    const auto user = savedUser(userId);
-    setLoginUserName(user ? user->username : QString());
+    setSavedLoginUser(userId);
     setError(i18n("Your session has expired. Sign in again"));
     setState(NeedsLogin);
 }
@@ -2164,16 +2203,29 @@ void ConnectionController::refreshServers()
     refreshOfflineAvailable();
 }
 
+QStringList ConnectionController::savedUserLabels(const QList<ServerCredential> &saved)
+{
+    QStringList names;
+    QStringList ids;
+    for (const ServerCredential &entry : saved) {
+        names.append(entry.username);
+        ids.append(entry.userId);
+    }
+    return distinctDisplayNames(names, ids);
+}
+
 void ConnectionController::refreshUsers()
 {
     QVariantList users;
     const QList<ServerCredential> saved = m_sync.restorableUsers();
-    for (auto it = saved.crbegin(); it != saved.crend(); ++it) {
-        users.append(QVariantMap{{QStringLiteral("id"), it->userId},
-                                 {QStringLiteral("name"), displayName(it->username)},
-                                 {QStringLiteral("imageUrl"), avatarUrl(it->userId, it->imageTag)},
-                                 {QStringLiteral("remembered"), it->remembered},
-                                 {QStringLiteral("askPassword"), it->askPassword}});
+    const QStringList labels = savedUserLabels(saved);
+    for (qsizetype i = saved.size() - 1; i >= 0; --i) {
+        const ServerCredential &it = saved.at(i);
+        users.append(QVariantMap{{QStringLiteral("id"), it.userId},
+                                 {QStringLiteral("name"), labels.at(i)},
+                                 {QStringLiteral("imageUrl"), avatarUrl(it.userId, it.imageTag)},
+                                 {QStringLiteral("remembered"), it.remembered},
+                                 {QStringLiteral("askPassword"), it.askPassword}});
     }
     if (users != m_users) {
         m_users = users;
@@ -2185,6 +2237,9 @@ void ConnectionController::refreshUsers()
 void ConnectionController::refreshPublicUsers()
 {
     QVariantList users;
+    QList<PublicUser> listed;
+    QStringList names;
+    QStringList ids;
     for (const PublicUser &user : std::as_const(m_publicSource)) {
         const bool saved =
             std::any_of(m_users.cbegin(), m_users.cend(), [&](const QVariant &entry) {
@@ -2193,10 +2248,17 @@ void ConnectionController::refreshPublicUsers()
             });
         if (saved)
             continue;
+        listed.append(user);
+        names.append(user.name);
+        ids.append(user.id);
+    }
+    const QStringList labels = distinctDisplayNames(names, ids);
+    for (qsizetype i = 0; i < listed.size(); ++i) {
+        const PublicUser &user = listed.at(i);
         const QUrl avatar = avatarUrl(user.id, user.imageTag);
-        // `name` is shown, `loginName` is what the sign-in form takes: the account's own spelling
+        // `name` is shown, `loginName` is what the sign-in takes through usePublicUser(): the account's own spelling
         users.append(QVariantMap{{QStringLiteral("id"), user.id},
-                                 {QStringLiteral("name"), displayName(user.name)},
+                                 {QStringLiteral("name"), labels.at(i)},
                                  {QStringLiteral("loginName"), user.name},
                                  {QStringLiteral("imageUrl"), avatar}});
     }
@@ -2239,11 +2301,28 @@ void ConnectionController::refreshCurrentUserIsAdministrator()
     }
 }
 
-void ConnectionController::setLoginUserName(const QString &name)
+void ConnectionController::setLoginUserName(const QString &name, const QString &label, bool fixed)
 {
-    if (m_loginUserName == name)
+    const QString shown = label.isEmpty() ? displayName(name) : label;
+    // Nothing to send without a name, so the page keeps its field
+    const bool known = fixed && !name.isEmpty();
+    if (m_loginUserName == name && m_loginDisplayName == shown && m_loginNameFixed == known)
         return;
     m_loginUserName = name;
+    m_loginDisplayName = shown;
+    m_loginNameFixed = known;
     Q_EMIT loginUserNameChanged();
+}
+
+void ConnectionController::setSavedLoginUser(const QString &userId)
+{
+    const QList<ServerCredential> saved = m_sync.restorableUsers();
+    for (qsizetype i = 0; i < saved.size(); ++i) {
+        if (saved.at(i).userId == userId) {
+            setLoginUserName(saved.at(i).username, savedUserLabels(saved).at(i), true);
+            return;
+        }
+    }
+    setLoginUserName({});
 }
 } // namespace Kinefin

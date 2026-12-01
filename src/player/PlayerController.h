@@ -125,6 +125,8 @@ class PlayerController final : public QObject {
     Q_PROPERTY(bool canSeek READ canSeek NOTIFY changed)
     Q_PROPERTY(double rate READ rate NOTIFY changed)
     Q_PROPERTY(int volume READ volume NOTIFY changed)
+    // The highest level `volume` takes: 100, or 200 with `audio.volume_boost` on and playing here (a cast keeps the device's 0 to 100)
+    Q_PROPERTY(int maxVolume READ maxVolume NOTIFY changed)
     Q_PROPERTY(bool muted READ muted NOTIFY changed)
     Q_PROPERTY(double audioDelay READ audioDelay NOTIFY changed)
     Q_PROPERTY(double subtitleDelay READ subtitleDelay NOTIFY changed)
@@ -241,6 +243,10 @@ class PlayerController final : public QObject {
     bool canSeek() const { return m_casting ? m_cast->canSeek() : m_engine.canSeek(); }
     double rate() const { return m_casting ? 1.0 : m_engine.playbackRate(); }
     int volume() const { return m_casting ? std::max(0, m_cast->volume()) : m_volume; }
+    int maxVolume() const
+    {
+        return m_casting ? PlayerSettings::NormalVolumeMax : m_mpvSettings.volumeMax();
+    }
     bool muted() const { return m_casting ? m_cast->muted() : m_muted; }
     double audioDelay() const { return m_audioDelay; }
     double subtitleDelay() const { return m_subtitleDelay; }
@@ -774,6 +780,8 @@ class PlayerController final : public QObject {
     void clearCurrent();
     void updatePlaylist();
     void persistQueueCursor();
+    // A part that failed to open before any file loaded: the saved queue's cursor falls back to the movie's start
+    void forgetFailedPart();
     void displayTileFrame(const QImage &tile, const TrickplayFrame &frame);
 
     JellyfinClient &m_client;
@@ -869,6 +877,8 @@ class PlayerController final : public QObject {
     bool m_rateDecided = false;
     bool m_trackChosen = false;
     bool m_fileLoaded = false;
+    // The part that plays failed to open before any file loaded
+    bool m_partFailed = false;
     bool m_seriesApplied = false;
     std::optional<TrickplayFrame> m_requestedFrame;
     QImage m_lastTile;

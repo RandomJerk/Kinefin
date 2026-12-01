@@ -15,6 +15,7 @@
 
 #include <MpvController>
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -47,6 +48,13 @@ QString date(qint64 ms)
 qint64 now()
 {
     return QDateTime::currentMSecsSinceEpoch();
+}
+
+// The tail a member gets where its name looks like another one's (members have no user id): the last four characters of the SHA-256 of the raw name
+QString hashTail(const QString &name)
+{
+    return QString::fromLatin1(
+        QCryptographicHash::hash(name.toUtf8(), QCryptographicHash::Sha256).toHex().right(4));
 }
 
 QString envelope(const QString &type, const QJsonObject &data)
@@ -524,6 +532,48 @@ class TestSyncPlayController : public QObject {
                           QJsonObject{{QStringLiteral("State"), QStringLiteral("Waiting")},
                                       {QStringLiteral("Reason"), QStringLiteral("Buffer")}}));
         QTRY_VERIFY(group.syncPlay.waiting());
+    }
+
+    // The members are kept as the server spells them (a left member is found by it) and shown through displayName(): a name with a control character is kept, and two that look alike get a tail in the list only, never in memberJoined and memberLeft
+    void membersThatLookAlikeShowATailAndAControlCharacterIsKept()
+    {
+        Group group;
+        QVERIFY(group.ok);
+        QVERIFY(group.joined());
+        QSignalSpy joined(&group.syncPlay, &SyncPlayController::memberJoined);
+        QSignalSpy left(&group.syncPlay, &SyncPlayController::memberLeft);
+        const QString alice = QStringLiteral("alice");
+        const QString anna = QStringLiteral("Anna");
+        const QString loud = QStringLiteral("ANNA");
+        const QString control = QStringLiteral("Bo\nb");
+        const QString annaLabel = QStringLiteral("Anna (%1)").arg(hashTail(anna));
+        const QString loudLabel = QStringLiteral("ANNA (%1)").arg(hashTail(loud));
+        QVERIFY(annaLabel != loudLabel);
+
+        group.push(update(QStringLiteral("UserJoined"), anna));
+        QTRY_COMPARE(joined.size(), 1);
+        QCOMPARE(joined.last().first().toString(), anna);
+        QCOMPARE(group.syncPlay.participants(), (QStringList{alice, anna}));
+        group.push(update(QStringLiteral("UserJoined"), loud));
+        QTRY_COMPARE(joined.size(), 2);
+        QCOMPARE(joined.last().first().toString(), loud);
+        QCOMPARE(group.syncPlay.participants(), (QStringList{alice, annaLabel, loudLabel}));
+
+        group.push(update(QStringLiteral("UserJoined"), control));
+        QTRY_COMPARE(joined.size(), 3);
+        QCOMPARE(joined.last().first().toString(), QStringLiteral("Bo b"));
+        QCOMPARE(group.syncPlay.participants(),
+                 (QStringList{alice, annaLabel, loudLabel, QStringLiteral("Bo b")}));
+
+        // The one that left is found by the spelling the server used, and the other keeps no tail once it stands alone
+        group.push(update(QStringLiteral("UserLeft"), control));
+        QTRY_COMPARE(left.size(), 1);
+        QCOMPARE(left.last().first().toString(), QStringLiteral("Bo b"));
+        QCOMPARE(group.syncPlay.participants(), (QStringList{alice, annaLabel, loudLabel}));
+        group.push(update(QStringLiteral("UserLeft"), loud));
+        QTRY_COMPARE(left.size(), 2);
+        QCOMPARE(left.last().first().toString(), loud);
+        QCOMPARE(group.syncPlay.participants(), (QStringList{alice, anna}));
     }
 
     void refusalsWhileJoining_data()

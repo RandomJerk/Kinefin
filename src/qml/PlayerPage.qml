@@ -1733,7 +1733,7 @@ Kirigami.Page {
                     orientation: Qt.Horizontal
                     focusPolicy: Qt.NoFocus
                     from: 0
-                    to: 100
+                    to: page.player.maxVolume
                     // The level moves by five; the style would draw a tick mark at every step
                     stepSize: 5
                     Kirigami.StyleHints.tickMarkStepSize: -1
@@ -1757,7 +1757,7 @@ Kirigami.Page {
                     id: widestVolume
                     visible: false
                     font: volumeLevel.font
-                    text: i18nc("@label volume level", "%1%", 100)
+                    text: i18nc("@label volume level", "%1%", page.player.maxVolume)
                 }
             }
             // Above the slider for the wheel only: presses go through to it

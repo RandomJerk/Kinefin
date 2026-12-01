@@ -25,6 +25,8 @@ Kirigami.Dialog {
     property bool busy: false
     readonly property bool finished: step === "contact" || step === "network" || step === "done"
     readonly property bool expiresKnown: !!expires && !isNaN(expires.getTime())
+    // The name as the sign-in page shows it when it is the known account's, which tells two users of the same name apart; `userName` is what the server was asked
+    readonly property string shownUserName: connection.loginNameFixed && userName === connection.loginUserName ? connection.loginDisplayName : userName
 
     // The reset of one user is done: the page signs in with the PIN, which is that user's password now
     signal signInRequested(string name, string pin)
@@ -183,7 +185,7 @@ Kirigami.Dialog {
                 visible: dialog.step === "pin"
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: i18n("If %1 has an account on this server, the PIN is in this file on the server computer:", dialog.userName)
+                text: i18n("If %1 has an account on this server, the PIN is in this file on the server computer:", dialog.shownUserName)
             }
             Kirigami.SelectableLabel {
                 objectName: "forgotPasswordPinFile"
@@ -231,7 +233,7 @@ Kirigami.Dialog {
                     case "network":
                         return i18n("Try again from a device on the same network as the server");
                     case "done":
-                        return dialog.resetUsers.length === 1 ? i18n("The password of %1 is now the PIN. Sign in with it, then choose a new password in Settings, Profile, if the server allows it", dialog.resetUsers[0]) : i18n("The password of these users is now the PIN: %1. Sign in with it, then choose a new password in Settings, Profile, if the server allows it", dialog.resetUsers.join(", "));
+                        return dialog.resetUsers.length === 1 ? i18n("The password of %1 is now the PIN. Sign in with it, then choose a new password with Change Password… in the menu of your tile, if the server allows it", dialog.resetUsers[0]) : i18n("The password of these users is now the PIN: %1. Sign in with it, then choose a new password with Change Password… in the menu of your tile, if the server allows it", dialog.resetUsers.join(", "));
                     }
                     return "";
                 }

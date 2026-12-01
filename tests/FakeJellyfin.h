@@ -751,6 +751,12 @@ class FakeJellyfin {
     qsizetype heldPlaylistCount() const { return m_heldPlaylistWrites.size(); }
     // Not 0: every read of a known playlist (`GET /Playlists/{id}` and its entries `GET /Playlists/{id}/Items`) answers with this status
     int playlistEntriesStatus = 0;
+    // Not 0: the paged entries read of a known playlist (`GET /Playlists/{id}/Items`) answers with this status, the read of the playlist itself is not touched
+    int playlistPageStatus = 0;
+    // Not 0: the `TotalRecordCount` of the paged entries read, in place of the number of entries the store holds (a count past the bound an add reads, or one the server does not keep)
+    int playlistPagesTotal = 0;
+    // Not negative: the read of the playlist itself (`GET /Playlists/{id}`) sends its headers and this many bytes of its body, then goes silent with the connection open (a stalled read)
+    qint64 playlistReadStallAfter = -1;
     // Reads of a known playlist (the playlist and its entries) are answered on releasePlaylistEntries()
     bool holdPlaylistEntries = false;
     // When not empty, the body of the 200 `GET /Playlists/{id}` answers for a playlist the user may view
@@ -1478,7 +1484,12 @@ class FakeJellyfin {
                 playlistRawBody.isEmpty()
                     ? QJsonDocument(answerObject).toJson(QJsonDocument::Compact)
                     : playlistRawBody;
-            if (holdPlaylistEntries)
+            if (playlistReadStallAfter >= 0)
+                socket->write(QByteArray(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                    + QByteArray::number(answer.size()) + "\r\n\r\n"
+                    + answer.left(playlistReadStallAfter)));
+            else if (holdPlaylistEntries)
                 m_heldPlaylistEntries.append({socket, 200, answer});
             else
                 respond(socket, 200, answer);
@@ -1515,8 +1526,10 @@ class FakeJellyfin {
         }
         if (rest.size() == 2 && rest.at(1) == "Items") {
             if (read) {
-                if (playlistEntriesStatus != 0) {
-                    respond(socket, playlistEntriesStatus, {});
+                if (playlistEntriesStatus != 0 || playlistPageStatus != 0) {
+                    respond(socket,
+                            playlistEntriesStatus != 0 ? playlistEntriesStatus : playlistPageStatus,
+                            {});
                     return true;
                 }
                 const int start = query.queryItemValue(QStringLiteral("startIndex")).toInt();
@@ -1526,10 +1539,12 @@ class FakeJellyfin {
                      ++row)
                     items.append(playlistEntryJson(playlist->entries.at(row)));
                 const QByteArray page =
-                    QJsonDocument(QJsonObject{{QStringLiteral("Items"), items},
-                                              {QStringLiteral("StartIndex"), start},
-                                              {QStringLiteral("TotalRecordCount"),
-                                               int(playlist->entries.size())}})
+                    QJsonDocument(
+                        QJsonObject{{QStringLiteral("Items"), items},
+                                    {QStringLiteral("StartIndex"), start},
+                                    {QStringLiteral("TotalRecordCount"),
+                                     playlistPagesTotal != 0 ? playlistPagesTotal
+                                                             : int(playlist->entries.size())}})
                         .toJson(QJsonDocument::Compact);
                 if (holdPlaylistEntries)
                     m_heldPlaylistEntries.append({socket, 200, page});

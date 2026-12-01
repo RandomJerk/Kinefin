@@ -1098,7 +1098,6 @@ class TestUiNavigation : public UiTestCase {
             const QString name = item->objectName();
             if (!item->isVisible() || !item->isEnabled() || !item->activeFocusOnTab()
                 || !(name == QLatin1String("librarySelector")
-                     || name == QLatin1String("librarySearchField")
                      || name == QLatin1String("clearFiltersButton")
                      || name == QLatin1String("returnToTopButton")
                      || name.startsWith(QLatin1String("filterChipRemove_"))
@@ -1107,6 +1106,36 @@ class TestUiNavigation : public UiTestCase {
             QVERIFY2(reached.contains(item),
                      qPrintable(name + QLatin1String(" not reached, reached: ")
                                 + names.join(QLatin1Char(' '))));
+        }
+    }
+
+    void theTypeTabsHaveNoSearchFieldOfTheirOwnAtAnyWidth_data()
+    {
+        QTest::addColumn<QString>("state");
+        QTest::newRow("Movies") << QStringLiteral("library");
+        QTest::newRow("Shows") << QStringLiteral("tvTab");
+    }
+
+    // The search is the popup of the shell at every width (Ctrl+F, the Search entry of the rail, the Search row of the drawer): a Compact window has no field of the tab under its toolbar any more
+    void theTypeTabsHaveNoSearchFieldOfTheirOwnAtAnyWidth()
+    {
+        QFETCH(QString, state);
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, state));
+        for (const int width : {440, 1000, 1600}) {
+            QVERIFY2(ui.opensWindowOfWidth(width), qPrintable(QString::number(width)));
+            QTRY_VERIFY2(ui.layoutProblems().isEmpty(),
+                         qPrintable(ui.layoutProblems().join(QLatin1Char('\n'))));
+            QQuickItem *page = ui.item(QStringLiteral("libraryPage"));
+            QVERIFY2(page, qPrintable(QString::number(width)));
+            QVERIFY2(ui.item(QStringLiteral("librarySearchField")) == nullptr,
+                     qPrintable(QString::number(width)));
+            for (const QQuickItem *item : allItems(page))
+                QVERIFY2(!item->property("placeholderText")
+                              .toString()
+                              .startsWith(QStringLiteral("Search in")),
+                         qPrintable(Ui::describe(item)));
         }
     }
 
@@ -1215,6 +1244,32 @@ class TestUiNavigation : public UiTestCase {
             QVERIFY2(inPopupItem(item),
                      qPrintable(namesOf({const_cast<QQuickItem *>(item)}).join(QLatin1Char(' '))));
         // The page behind stayed where it was
+        QVERIFY(dialog->property("opened").toBool());
+    }
+
+    // The Quick Connect dialog of the main menu takes the keys with its code field, and a pad stays inside it
+    void padStaysInsideTheQuickConnectDialog()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        QObject *action = ui.shellAction(QStringLiteral("quickConnectAction"));
+        QVERIFY(action);
+        QTRY_VERIFY(action->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(action, "trigger"));
+        QObject *dialog = ui.popup(QStringLiteral("quickConnectDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QQuickItem *field = ui.item(QStringLiteral("quickConnectCodeField"));
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        Kinefin::RemoteInputServer input(QString(), QStringLiteral("test"));
+        input.setWindow(ui.window);
+        const QList<QQuickItem *> reached = padReach(ui, input);
+        QVERIFY(reached.contains(field));
+        for (const QQuickItem *item : reached)
+            QVERIFY2(inPopupItem(item),
+                     qPrintable(namesOf({const_cast<QQuickItem *>(item)}).join(QLatin1Char(' '))));
         QVERIFY(dialog->property("opened").toBool());
     }
 

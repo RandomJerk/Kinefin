@@ -78,6 +78,28 @@ QStringList choiceIds(const QVariantList &choices)
     }
     return ids;
 }
+
+// The `name`s of a list of {id, name, checked}
+QStringList choiceNames(const QVariantList &choices)
+{
+    QStringList names;
+    for (const QVariant &choice : choices)
+        names << choice.toMap().value(QStringLiteral("name")).toString();
+    return names;
+}
+
+// A session entry shown under another user name
+QJsonObject withUserName(QJsonObject entry, const QString &name)
+{
+    entry.insert(QStringLiteral("UserName"), name);
+    return entry;
+}
+
+// A {id, name} of a list of users as the model keeps it
+QVariantMap shownUser(const QString &id, const QString &name)
+{
+    return QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("name"), name}};
+}
 } // namespace
 
 class TestRemoteSessionsModel : public QObject {
@@ -852,6 +874,159 @@ class TestRemoteSessionsModel : public QObject {
         f.targets.reload();
         QTRY_COMPARE(f.targets.status(), SessionTargetsModel::Idle);
         QCOMPARE(f.targets.count(), 0);
+    }
+
+    // Users who show alike once case is set aside each get the last four characters of their user id (lower case), the same user on two devices gets the same label, a name that is alone stays as it is, and every name follows the rule of the user names: a control character is a space, a character that hides text is U+FFFD
+    void sessionUsersThatLookAlikeGetTheEndOfTheirId()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QString other = QStringLiteral("c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3");
+        const QString third = QStringLiteral("d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4");
+        const auto entry = [](int n, const QString &userId, const QString &name) {
+            return withUserName(sessionEntry(QStringLiteral("%1").arg(n, 32, 16, QLatin1Char('0')),
+                                             QStringLiteral("device-%1").arg(n), userId),
+                                name);
+        };
+        const QJsonObject anna = entry(1, kViewerId, QStringLiteral("Anna"));
+        const QJsonObject annaAgain = entry(3, kViewerId, QStringLiteral("Anna"));
+        f.server.listingRawBody.insert(
+            QStringLiteral("Sessions"),
+            QJsonDocument(QJsonArray{anna, entry(2, kEditorId, QStringLiteral("ANNA")), annaAgain,
+                                     entry(4, kSignedInUserId, QStringLiteral("Bob")),
+                                     entry(5, other, QStringLiteral("Bo\nb")),
+                                     entry(6, third, QStringLiteral("Cleo\u2060"))})
+                .toJson(QJsonDocument::Compact));
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        const QStringList expected{QStringLiteral("Anna (aaa1)"), QStringLiteral("ANNA (bbb2)"),
+                                   QStringLiteral("Anna (aaa1)"), QStringLiteral("Bob"),
+                                   QStringLiteral("Bo b"),        QStringLiteral("Cleo\ufffd")};
+        QCOMPARE(f.model.count(), int(expected.size()));
+        for (int row = 0; row < expected.size(); ++row)
+            QCOMPARE(f.row(row, RemoteSessionsModel::UserNameRole).toString(), expected.at(row));
+
+        // The sessions of the other users go: the two of one user that are left show no end of an id
+        f.server.listingRawBody.insert(
+            QStringLiteral("Sessions"),
+            QJsonDocument(QJsonArray{anna, annaAgain}).toJson(QJsonDocument::Compact));
+        f.model.reload();
+        QTRY_COMPARE(f.model.count(), 2);
+        QTRY_COMPARE(f.row(0, RemoteSessionsModel::UserNameRole).toString(),
+                     QStringLiteral("Anna"));
+        QCOMPARE(f.row(1, RemoteSessionsModel::UserNameRole).toString(), QStringLiteral("Anna"));
+    }
+
+    // The users who watch along are told apart within the list of one session, and only there: a lone "Anna" in the list of another session stays as it is
+    void usersWatchingAlongThatLookAlikeGetTheEndOfTheirId()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QString other = QStringLiteral("c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3");
+        QJsonObject own = sessionEntry(QStringLiteral("c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1"),
+                                       f.client.deviceId(), kSignedInUserId);
+        own.insert(QStringLiteral("AdditionalUsers"),
+                   QJsonArray{watcher(kViewerId, QStringLiteral("Anna")),
+                              watcher(kEditorId, QStringLiteral("ANNA")),
+                              watcher(other, QStringLiteral("Bob"))});
+        QJsonObject theirs = sessionEntry(kSessionId, QStringLiteral("tv"), other);
+        theirs.insert(QStringLiteral("AdditionalUsers"),
+                      QJsonArray{watcher(kViewerId, QStringLiteral("Anna")),
+                                 watcher(kEditorId, QStringLiteral("Bo\nb"))});
+        f.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                       QJsonDocument(QJsonArray{own, theirs}).toJson());
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        QCOMPARE(f.model.count(), 1);
+        QCOMPARE(f.model.ownAdditionalUsers(),
+                 (QVariantList{shownUser(kViewerId, QStringLiteral("Anna (aaa1)")),
+                               shownUser(kEditorId, QStringLiteral("ANNA (bbb2)")),
+                               shownUser(other, QStringLiteral("Bob"))}));
+        QCOMPARE(f.row(0, RemoteSessionsModel::AdditionalUsersRole).toList(),
+                 (QVariantList{shownUser(kViewerId, QStringLiteral("Anna")),
+                               shownUser(kEditorId, QStringLiteral("Bo b"))}));
+    }
+
+    // The names of the users an administrator may add are told apart among the users offered for that session: the session's own user is no choice, so a look-alike of that user takes no end of an id; the ids, their order and the checked ones are those of the users
+    void theUsersOfTheServerThatLookAlikeAreToldApartInTheChoices()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QString other = QStringLiteral("c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3");
+        const QString ownId = QStringLiteral("c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1");
+        const QString viewerSession = QStringLiteral("a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2");
+        QJsonObject own = sessionEntry(ownId, f.client.deviceId(), kSignedInUserId);
+        own.insert(QStringLiteral("AdditionalUsers"),
+                   QJsonArray{watcher(kEditorId, QStringLiteral("ANNA"))});
+        f.server.listingRawBody.insert(
+            QStringLiteral("Sessions"),
+            QJsonDocument(
+                QJsonArray{sessionEntry(kSessionId, QStringLiteral("tv"), kSignedInUserId),
+                           sessionEntry(viewerSession, QStringLiteral("kiosk"), kViewerId), own})
+                .toJson());
+        const auto user = [](const QString &id, const QString &name) {
+            return QJsonObject{{QStringLiteral("Id"), id}, {QStringLiteral("Name"), name}};
+        };
+        f.server.usersListRawBody =
+            QJsonDocument(QJsonArray{user(kViewerId, QStringLiteral("Anna")),
+                                     user(kEditorId, QStringLiteral("ANNA")),
+                                     user(other, QStringLiteral("Bob")),
+                                     user(kSignedInUserId, QStringLiteral("Carol"))})
+                .toJson(QJsonDocument::Compact);
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.serverUsers().size(), 4);
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        // The list of the server itself keeps the names as they are
+        QCOMPARE(f.model.serverUsers().at(0).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Anna"));
+
+        const QStringList shown{QStringLiteral("Anna (aaa1)"), QStringLiteral("ANNA (bbb2)"),
+                                QStringLiteral("Bob")};
+        const QVariantList choices = f.model.watchChoices(kSessionId);
+        QCOMPARE(choiceIds(choices), (QStringList{kViewerId, kEditorId, other}));
+        QCOMPARE(choiceNames(choices), shown);
+        const QVariantList ownChoices = f.model.watchChoices(ownId);
+        QCOMPARE(choiceIds(ownChoices),
+                 (QStringList{kViewerId, kEditorId + QStringLiteral("*"), other}));
+        QCOMPARE(choiceNames(ownChoices), shown);
+        // The user of the kiosk is no choice for it: the other "Anna" is alone then
+        const QVariantList kiosk = f.model.watchChoices(viewerSession);
+        QCOMPARE(choiceIds(kiosk), (QStringList{kEditorId, other, kSignedInUserId}));
+        QCOMPARE(choiceNames(kiosk), (QStringList{QStringLiteral("ANNA"), QStringLiteral("Bob"),
+                                                  QStringLiteral("Carol")}));
+    }
+
+    // The same rule for the apps the Cast dialog lists: users who show alike get the end of their user id, the same user on two devices the same label, and a name that is alone or empty stays as it is
+    void castTargetUsersThatLookAlikeGetTheEndOfTheirId()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QString me = f.client.userId();
+        QCOMPARE(me, kSignedInUserId);
+        const QString someoneElse = QStringLiteral("0123456789abcdef0123456789abcdef");
+        const QString third = QStringLiteral("d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4");
+        const auto target = [](int n, const QString &userId, const QString &name) {
+            return withUserName(sessionEntry(QStringLiteral("%1").arg(n, 32, 16, QLatin1Char('0')),
+                                             QStringLiteral("device-%1").arg(n), userId),
+                                name);
+        };
+        f.server.listingRawBody.insert(
+            QStringLiteral("Sessions"),
+            QJsonDocument(QJsonArray{target(1, me, QStringLiteral("Anna")),
+                                     target(2, someoneElse, QStringLiteral("ANNA")),
+                                     target(3, me, QStringLiteral("Anna")),
+                                     target(4, third, QStringLiteral("Bob")),
+                                     target(5, QString(), QString())})
+                .toJson(QJsonDocument::Compact));
+        f.targets.reload();
+        QTRY_COMPARE(f.targets.status(), SessionTargetsModel::Ready);
+        const QStringList expected{QStringLiteral("Anna (c96a)"), QStringLiteral("ANNA (cdef)"),
+                                   QStringLiteral("Anna (c96a)"), QStringLiteral("Bob"), QString()};
+        QCOMPARE(f.targets.count(), int(expected.size()));
+        for (int row = 0; row < expected.size(); ++row)
+            QCOMPARE(f.target(row, SessionTargetsModel::UserNameRole).toString(), expected.at(row));
+        // The Remote Sessions model, closed, took nothing of this answer
+        QCOMPARE(f.model.count(), 0);
     }
 };
 

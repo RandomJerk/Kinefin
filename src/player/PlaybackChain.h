@@ -35,6 +35,12 @@ class PlaybackChain {
     void setFeatureStreams(const QString &sourceId, int audio, int subtitle);
     // The feature's other parts after it, in the order given, while it has none; false when none is added
     bool appendParts(const QStringList &ids);
+    // A chain that opens on a later part of a movie (a saved queue resumed there): the feature and that part, which plays; it is partial until setParts() has the list. False, with the chain unchanged, when an id is not valid or both are the same item
+    bool restorePart(const QString &featureId, const QString &partId);
+    // The parts of a partial chain, in the order given, the restored one among them: the chain is whole afterwards. The place of the restored part follows the list, the feature stays where it was; false, with the entries unchanged, when the list lacks the restored part or the chain is not partial
+    bool setParts(const QStringList &ids);
+    // The feature and the part a saved queue was resumed on are all it knows: the other parts are not listed yet, so it reports no part count or number
+    [[nodiscard]] bool partial() const { return m_partial; }
     // Whether advance() and back() have somewhere to go: back never leaves the feature for its intros
     [[nodiscard]] bool hasNext() const;
     [[nodiscard]] bool hasPrevious() const;
@@ -47,6 +53,7 @@ class PlaybackChain {
     // The entry of the playlist the chain stands for: the feature, or the first item of a sequence
     [[nodiscard]] QString featureId() const;
     [[nodiscard]] bool onFeature() const;
+    [[nodiscard]] bool onPart() const;
     [[nodiscard]] QStringList ids() const;
     // The place of the playing part among the feature and its parts, from 1, and how many there are; both 0 without parts, and the number 0 while an intro plays
     [[nodiscard]] int partNumber() const;
@@ -61,5 +68,6 @@ class PlaybackChain {
     QList<Entry> m_entries;
     int m_position = -1;
     int m_featureIndex = -1;
+    bool m_partial = false;
 };
 } // namespace Kinefin

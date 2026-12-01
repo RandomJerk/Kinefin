@@ -51,6 +51,10 @@ constexpr int MaxPlaylistNameChars = 128;
 constexpr int MaxPlaylistWriteIds = 100;
 constexpr int MaxPlaylistPageSize = 100;
 constexpr int MaxPlaylistShares = 256;
+// The largest page fetchPlaylistEntries asks for when it is told to read the ids only: the server still sends a whole item for each (about 400 bytes, 1.2 KB at most with a long name, inferred and not measured), so 500 stay near 200 KB, 600 KB at most, under the 1 MiB response cap
+constexpr int MaxPlaylistIdPageSize = 500;
+// The reason of the listingFailed("Playlist") that tells the reply of fetchPlaylist passed the 1 MiB response cap (a playlist of more than about 27,000 entries), with the HTTP status 200
+inline constexpr QLatin1StringView PlaylistTooLargeReason{"Playlist too large"};
 
 // The playlist name `name` stands for: trimmed, 1 to MaxPlaylistNameChars code points, at least one visible (non-space) character, valid UTF-16 with no control, format (bidi and zero-width), line or paragraph separator, surrogate, unassigned or noncharacter code point; empty when it does not qualify
 QString normalizedPlaylistName(const QString &name);
@@ -267,10 +271,10 @@ class JellyfinClient final : public QObject {
     void setRemoteSubtitleSaveTiming(int intervalMs, int attempts);
     static constexpr int RemoteSubtitleSavePollMs = 1000;
     static constexpr int RemoteSubtitleSaveAttempts = 10;
-    // The entries of one playlist (`GET /Playlists/{id}/Items`), paged: each item carries its `PlaylistItemId` (copies of one item share one), `playlistEntriesReady` carries the page and the `TotalRecordCount`. `startIndex` is 0 or more, `limit` 1 or more and is cut to MaxPlaylistPageSize. Same channel rules as fetchItems; failures arrive as listingFailed("PlaylistEntries")
-    bool fetchPlaylistEntries(const QString &playlistId, int startIndex, int limit,
-                              int channel = 0);
-    // One playlist in one request with no paging (`GET /Playlists/{id}`): whether every user may view it (`OpenAccess`), its shares as {userId, canEdit} (at most MaxPlaylistShares; one without a valid user id or a bool `CanEdit` is dropped) and the item ids of its entries in their order (copies of one item repeat its id; an invalid id is dropped; no count cap but the reply's 1 MiB, since the duplicate check of an add needs every id). A reply without a bool `OpenAccess` and the `Shares` and `ItemIds` arrays is invalid; a playlist the user may not view answers 404. Same channel rules as fetchItems; the outcome is playlistReady or listingFailed("Playlist")
+    // The entries of one playlist (`GET /Playlists/{id}/Items`), paged: each item carries its `PlaylistItemId` (copies of one item share one), `playlistEntriesReady` carries the page and the `TotalRecordCount`. `startIndex` is 0 or more, `limit` 1 or more and is cut to MaxPlaylistPageSize. With `idsOnly` the request leaves out the fields, images and user data of the items (only their ids matter to the caller) and `limit` is cut to MaxPlaylistIdPageSize. Same channel rules as fetchItems; failures arrive as listingFailed("PlaylistEntries")
+    bool fetchPlaylistEntries(const QString &playlistId, int startIndex, int limit, int channel = 0,
+                              bool idsOnly = false);
+    // One playlist in one request with no paging (`GET /Playlists/{id}`): whether every user may view it (`OpenAccess`), its shares as {userId, canEdit} (at most MaxPlaylistShares; one without a valid user id or a bool `CanEdit` is dropped) and the item ids of its entries in their order (copies of one item repeat its id; an invalid id is dropped; no count cap but the reply's 1 MiB, about 27,000 entries; a longer reply fails as listingFailed("Playlist") with the reason PlaylistTooLargeReason and the status 200, any other failure (a timeout included) with its own reason). A reply without a bool `OpenAccess` and the `Shares` and `ItemIds` arrays is invalid; a playlist the user may not view answers 404. Same channel rules as fetchItems; the outcome is playlistReady or listingFailed("Playlist")
     bool fetchPlaylist(const QString &playlistId, int channel = 0);
     // Who a playlist is shared with (`GET /Playlists/{id}/Users`), which the server answers to the playlist's owner only (403 to anyone else, inferred from its source): playlistUsersReady carries at most MaxPlaylistShares {userId, canEdit} (one without a valid user id or a bool `CanEdit` is dropped). Same channel rules as fetchItems; failures arrive as listingFailed("PlaylistUsers"), and a 401 re-checks the session with verifySession() instead of ending it
     bool fetchPlaylistUsers(const QString &playlistId, int channel = 0);

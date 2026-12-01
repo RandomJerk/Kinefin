@@ -70,6 +70,8 @@ class RemoteSessionsModel final : public QAbstractListModel {
     static QString deviceKind(const QString &client, const QString &device);
     // A session's text as a row shows it: one line of at most MaxTextChars, control, format and line-separator characters as spaces
     static QString plainLine(const QJsonValue &value);
+    // A user's name as a row shows it: cut to MaxTextChars and shown by displayName(), the one rule of every user name (device, client and title text keep plainLine)
+    static QString userLine(const QJsonValue &value);
 
     Q_INVOKABLE bool open();
     Q_INVOKABLE void reload();

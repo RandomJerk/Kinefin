@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: kinefin 0\n"
 "Report-Msgid-Bugs-To: https://github.com/the-beper/Kinefin/issues\n"
-"POT-Creation-Date: 2026-12-01 16:01+0000\n"
+"POT-Creation-Date: 2026-12-01 21:33+0000\n"
 "PO-Revision-Date: 2026-11-07 00:00+0000\n"
 "Last-Translator: the-beper\n"
 "Language-Team: English\n"
@@ -12,6 +12,13 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: src/api/DisplayName.cpp:68
+msgctxt ""
+"@item a user name followed by characters that tell the user from another one "
+"with the same name: %1 is the name, %2 the characters"
+msgid "%1 (%2)"
+msgstr "%1 (%2)"
 
 #: src/app/ConnectionController.cpp:83
 msgid ""
@@ -25,50 +32,50 @@ msgstr ""
 msgid "Could not save the session. You will have to sign in again next time"
 msgstr "Could not save the session. You will have to sign in again next time"
 
-#: src/app/ConnectionController.cpp:652
+#: src/app/ConnectionController.cpp:662
 msgid ""
 "Server not reachable: check the address, the port and the network connection"
 msgstr ""
 "Server not reachable: check the address, the port and the network connection"
 
-#: src/app/ConnectionController.cpp:697
+#: src/app/ConnectionController.cpp:708
 msgid "Jellyfin server reachable"
 msgstr "Jellyfin server reachable"
 
-#: src/app/ConnectionController.cpp:699
+#: src/app/ConnectionController.cpp:710
 msgid "Jellyfin server reachable at %1"
 msgstr "Jellyfin server reachable at %1"
 
-#: src/app/ConnectionController.cpp:723 src/app/ConnectionController.cpp:736
-#: src/app/ConnectionController.cpp:839
+#: src/app/ConnectionController.cpp:734 src/app/ConnectionController.cpp:747
+#: src/app/ConnectionController.cpp:850
 msgid "Enter a valid server address"
 msgstr "Enter a valid server address"
 
-#: src/app/ConnectionController.cpp:726
+#: src/app/ConnectionController.cpp:737
 msgid "Testing connection…"
 msgstr "Testing connection…"
 
-#: src/app/ConnectionController.cpp:835
+#: src/app/ConnectionController.cpp:846
 msgid "The device identity of this profile is invalid"
 msgstr "The device identity of this profile is invalid"
 
-#: src/app/ConnectionController.cpp:876
+#: src/app/ConnectionController.cpp:887
 msgid "Could not read the saved session. Sign in again"
 msgstr "Could not read the saved session. Sign in again"
 
-#: src/app/ConnectionController.cpp:942
+#: src/app/ConnectionController.cpp:952
 msgid "Enter a username"
 msgstr "Enter a username"
 
-#: src/app/ConnectionController.cpp:954
+#: src/app/ConnectionController.cpp:964
 msgid "Quick Connect is not available"
 msgstr "Quick Connect is not available"
 
-#: src/app/ConnectionController.cpp:1294
+#: src/app/ConnectionController.cpp:1332
 msgid "Your session has expired. Sign in again"
 msgstr "Your session has expired. Sign in again"
 
-#: src/app/ConnectionController.cpp:1309
+#: src/app/ConnectionController.cpp:1347
 msgid ""
 "Could not reach a Jellyfin server. Check the address and your network "
 "connection"
@@ -76,23 +83,23 @@ msgstr ""
 "Could not reach a Jellyfin server. Check the address and your network "
 "connection"
 
-#: src/app/ConnectionController.cpp:1313
+#: src/app/ConnectionController.cpp:1351
 msgid "Wrong username or password"
 msgstr "Wrong username or password"
 
-#: src/app/ConnectionController.cpp:1314
+#: src/app/ConnectionController.cpp:1352
 msgid "Signing in failed. Try again, or check the server"
 msgstr "Signing in failed. Try again, or check the server"
 
-#: src/app/ConnectionController.cpp:1319
+#: src/app/ConnectionController.cpp:1357
 msgid "Quick Connect is not available on this server"
 msgstr "Quick Connect is not available on this server"
 
-#: src/app/ConnectionController.cpp:1320
+#: src/app/ConnectionController.cpp:1358
 msgid "Quick Connect failed or expired. Start it again"
 msgstr "Quick Connect failed or expired. Start it again"
 
-#: src/app/ConnectionController.cpp:1327
+#: src/app/ConnectionController.cpp:1365
 msgid "Could not load the libraries. Try again"
 msgstr "Could not load the libraries. Try again"
 
@@ -261,58 +268,58 @@ msgstr "Cancelled"
 #: src/qml/ResumeItemsPage.qml:150 src/qml/ResumeItemsPage.qml:157
 #: src/qml/SearchPopup.qml:367 src/qml/SearchPopup.qml:374
 #: src/qml/GenreRailsView.qml:226 src/qml/GenreRailsView.qml:233
-#: src/qml/ItemRowGrid.qml:78 src/qml/ItemRowGrid.qml:85 src/qml/Main.qml:1147
+#: src/qml/ItemRowGrid.qml:78 src/qml/ItemRowGrid.qml:85 src/qml/Main.qml:1153
 #: src/qml/MediaListRow.qml:31 src/qml/FavoriteCard.qml:17
 #: src/qml/FavoriteCard.qml:26
 msgctxt "episode label and episode title"
 msgid "%1 — %2"
 msgstr "%1 — %2"
 
-#: src/player/PlayerController.cpp:443
+#: src/player/PlayerController.cpp:456
 msgid "The secondary subtitles could not be downloaded"
 msgstr "The secondary subtitles could not be downloaded"
 
-#: src/player/PlayerController.cpp:444
+#: src/player/PlayerController.cpp:457
 msgid "Could not download the subtitle."
 msgstr "Could not download the subtitle."
 
-#: src/player/PlayerController.cpp:637
+#: src/player/PlayerController.cpp:660
 msgid "The video could not be opened. Try again."
 msgstr "The video could not be opened. Try again."
 
-#: src/player/PlayerController.cpp:1822
+#: src/player/PlayerController.cpp:1857
 msgid "The downloaded file could not be opened."
 msgstr "The downloaded file could not be opened."
 
-#: src/player/PlayerController.cpp:1911 src/player/PlayerController.cpp:2443
+#: src/player/PlayerController.cpp:1974 src/player/PlayerController.cpp:2509
 msgid "The device is no longer available: search for it again from Cast."
 msgstr "The device is no longer available: search for it again from Cast."
 
-#: src/player/PlayerController.cpp:1921 src/player/PlayerController.cpp:1979
+#: src/player/PlayerController.cpp:1984 src/player/PlayerController.cpp:2042
 msgid "Unable to request playback from the server."
 msgstr "Unable to request playback from the server."
 
-#: src/player/PlayerController.cpp:2134
+#: src/player/PlayerController.cpp:2198
 msgctxt "@item:inmenu maximum bit rate in Mbit/s"
 msgid "%1 Mbps"
 msgstr "%1 Mbps"
 
-#: src/player/PlayerController.cpp:2136
+#: src/player/PlayerController.cpp:2200
 msgid "Automatic"
 msgstr "Automatic"
 
-#: src/player/PlayerController.cpp:2139
+#: src/player/PlayerController.cpp:2203
 msgctxt "@item:inmenu automatic quality lowered on a slow connection"
 msgid "Automatic (%1 Mbps)"
 msgstr "Automatic (%1 Mbps)"
 
-#: src/player/PlayerController.cpp:2194
+#: src/player/PlayerController.cpp:2258
 msgid ""
 "The selected quality could not be opened. Try again at the previous quality."
 msgstr ""
 "The selected quality could not be opened. Try again at the previous quality."
 
-#: src/player/PlayerController.cpp:2195
+#: src/player/PlayerController.cpp:2259
 msgid ""
 "The lower quality stream could not be opened. Try again at the previous "
 "quality."
@@ -320,15 +327,15 @@ msgstr ""
 "The lower quality stream could not be opened. Try again at the previous "
 "quality."
 
-#: src/player/PlayerController.cpp:2385
+#: src/player/PlayerController.cpp:2449
 msgid "External subtitle %1"
 msgstr "External subtitle %1"
 
-#: src/player/PlayerController.cpp:2395
+#: src/player/PlayerController.cpp:2459
 msgid "The selected media source could not be opened."
 msgstr "The selected media source could not be opened."
 
-#: src/player/PlayerController.cpp:2453
+#: src/player/PlayerController.cpp:2519
 msgid ""
 "The server's stream link would give the device your sign-in, so it was not "
 "sent."
@@ -336,21 +343,21 @@ msgstr ""
 "The server's stream link would give the device your sign-in, so it was not "
 "sent."
 
-#: src/player/PlayerController.cpp:2460
+#: src/player/PlayerController.cpp:2526
 msgctxt "@info %1 is a device name"
 msgid "%1 cannot play this kind of video: play it on this computer instead."
 msgstr "%1 cannot play this kind of video: play it on this computer instead."
 
-#: src/player/PlayerController.cpp:2484
+#: src/player/PlayerController.cpp:2550
 msgid "The playback session could not be opened."
 msgstr "The playback session could not be opened."
 
-#: src/player/PlayerController.cpp:2505 src/player/PlayerController.cpp:2604
+#: src/player/PlayerController.cpp:2571 src/player/PlayerController.cpp:2670
 msgctxt "@info %1 is a device name"
 msgid "%1 could not play this video: check that it can reach the server."
 msgstr "%1 could not play this video: check that it can reach the server."
 
-#: src/player/PlayerController.cpp:2609
+#: src/player/PlayerController.cpp:2675
 msgctxt "@info %1 is a device name"
 msgid ""
 "Kinefin could not verify that %1 is a Google Cast device, so nothing was "
@@ -359,7 +366,7 @@ msgstr ""
 "Kinefin could not verify that %1 is a Google Cast device, so nothing was "
 "sent to it: play on this computer or choose another device."
 
-#: src/player/PlayerController.cpp:2615
+#: src/player/PlayerController.cpp:2681
 msgctxt "@info %1 is a device name"
 msgid ""
 "%1 stopped responding: check that it is turned on and connected to this "
@@ -368,7 +375,7 @@ msgstr ""
 "%1 stopped responding: check that it is turned on and connected to this "
 "network."
 
-#: src/player/PlayerController.cpp:2620
+#: src/player/PlayerController.cpp:2686
 msgid ""
 "The server does not let other devices play its videos without a sign-in, so "
 "this video cannot be cast."
@@ -376,108 +383,108 @@ msgstr ""
 "The server does not let other devices play its videos without a sign-in, so "
 "this video cannot be cast."
 
-#: src/player/PlayerController.cpp:2737
+#: src/player/PlayerController.cpp:2803
 msgctxt "@item a chapter the server gives no name"
 msgid "Chapter %1"
 msgstr "Chapter %1"
 
-#: src/player/PlayerController.cpp:3677
+#: src/player/PlayerController.cpp:3747
 msgid "Audio track %1"
 msgstr "Audio track %1"
 
-#: src/player/PlayerController.cpp:3678
+#: src/player/PlayerController.cpp:3748
 msgid "Subtitle %1"
 msgstr "Subtitle %1"
 
-#: src/player/PlayerController.cpp:4122
+#: src/player/PlayerController.cpp:4192
 msgid "Clips cannot be saved from HDR video"
 msgstr "Clips cannot be saved from HDR video"
 
-#: src/player/PlayerController.cpp:4124
+#: src/player/PlayerController.cpp:4194
 msgid "The start of the clip is no longer buffered"
 msgstr "The start of the clip is no longer buffered"
 
-#: src/player/PlayerController.cpp:4136 src/player/PlayerController.cpp:4157
+#: src/player/PlayerController.cpp:4206 src/player/PlayerController.cpp:4227
 msgid "Set a start and an end"
 msgstr "Set a start and an end"
 
-#: src/player/PlayerController.cpp:4141 src/player/PlayerController.cpp:4189
+#: src/player/PlayerController.cpp:4211 src/player/PlayerController.cpp:4259
 msgid "A GIF lasts at most 15 seconds"
 msgstr "A GIF lasts at most 15 seconds"
 
-#: src/player/PlayerController.cpp:4142 src/player/PlayerController.cpp:4187
+#: src/player/PlayerController.cpp:4212 src/player/PlayerController.cpp:4257
 msgid "A video clip lasts at most 60 seconds"
 msgstr "A video clip lasts at most 60 seconds"
 
-#: src/player/PlayerController.cpp:4148 src/player/PlayerController.cpp:4178
+#: src/player/PlayerController.cpp:4218 src/player/PlayerController.cpp:4248
 msgid "No usable video encoder"
 msgstr "No usable video encoder"
 
-#: src/player/PlayerController.cpp:4159
+#: src/player/PlayerController.cpp:4229
 msgid "End at %1; set a start"
 msgstr "End at %1; set a start"
 
-#: src/player/PlayerController.cpp:4161
+#: src/player/PlayerController.cpp:4231
 msgid "Start at %1; set an end"
 msgstr "Start at %1; set an end"
 
-#: src/player/PlayerController.cpp:4163
+#: src/player/PlayerController.cpp:4233
 msgid "The end of the clip is before its start"
 msgstr "The end of the clip is before its start"
 
-#: src/player/PlayerController.cpp:4164
+#: src/player/PlayerController.cpp:4234
 msgid "%1 to %2 (%3 s)"
 msgstr "%1 to %2 (%3 s)"
 
-#: src/player/PlayerController.cpp:4199
+#: src/player/PlayerController.cpp:4269
 msgid "Clip start at %1"
 msgstr "Clip start at %1"
 
-#: src/player/PlayerController.cpp:4209
+#: src/player/PlayerController.cpp:4279
 msgid "Clip end at %1"
 msgstr "Clip end at %1"
 
-#: src/player/PlayerController.cpp:4250
+#: src/player/PlayerController.cpp:4320
 msgid "Mark a start and an end to loop the part"
 msgstr "Mark a start and an end to loop the part"
 
-#: src/player/PlayerController.cpp:4257
+#: src/player/PlayerController.cpp:4327
 msgid "Looping the marked part"
 msgstr "Looping the marked part"
 
-#: src/player/PlayerController.cpp:4257
+#: src/player/PlayerController.cpp:4327
 msgid "Loop off"
 msgstr "Loop off"
 
-#: src/player/PlayerController.cpp:4669
+#: src/player/PlayerController.cpp:4739
 msgid "Skip Intro"
 msgstr "Skip Intro"
 
-#: src/player/PlayerController.cpp:4670
+#: src/player/PlayerController.cpp:4740
 msgid "Skip Recap"
 msgstr "Skip Recap"
 
-#: src/player/PlayerController.cpp:4671
+#: src/player/PlayerController.cpp:4741
 msgid "Skip Outro"
 msgstr "Skip Outro"
 
-#: src/player/PlayerController.cpp:4914
+#: src/player/PlayerController.cpp:4984
 msgid "Nothing is playing to add a subtitle to"
 msgstr "Nothing is playing to add a subtitle to"
 
-#: src/player/PlayerController.cpp:4916
+#: src/player/PlayerController.cpp:4986
 msgid "A subtitle cannot be added while casting"
 msgstr "A subtitle cannot be added while casting"
 
-#: src/player/PlayerController.cpp:4919
+#: src/player/PlayerController.cpp:4989
 msgid "Wait until the video has started to add a subtitle"
 msgstr "Wait until the video has started to add a subtitle"
 
-#: src/player/PlayerController.cpp:4921
+#: src/player/PlayerController.cpp:4991
 msgid "Only a subtitle file on this computer can be added"
 msgstr "Only a subtitle file on this computer can be added"
 
-#: src/player/PlayerController.cpp:4925
+#: src/player/PlayerController.cpp:4995
 msgid ""
 "The file cannot be opened from here. Choose it with Add Subtitle File in the "
 "Subtitles menu"
@@ -485,25 +492,25 @@ msgstr ""
 "The file cannot be opened from here. Choose it with Add Subtitle File in the "
 "Subtitles menu"
 
-#: src/player/PlayerController.cpp:4932 src/qml/EditSubtitlesDialog.qml:107
+#: src/player/PlayerController.cpp:5002 src/qml/EditSubtitlesDialog.qml:107
 msgid "The file is not an srt, ass, ssa, or vtt subtitle"
 msgstr "The file is not an srt, ass, ssa, or vtt subtitle"
 
-#: src/player/PlayerController.cpp:4934
+#: src/player/PlayerController.cpp:5004
 msgid "No more subtitle files can be added to this item"
 msgstr "No more subtitle files can be added to this item"
 
-#: src/player/PlayerController.cpp:4941
+#: src/player/PlayerController.cpp:5011
 msgid "The subtitle must be a readable file of at most 2 MiB"
 msgstr "The subtitle must be a readable file of at most 2 MiB"
 
-#: src/player/PlayerController.cpp:4944 src/player/PlayerController.cpp:4951
+#: src/player/PlayerController.cpp:5014 src/player/PlayerController.cpp:5021
 msgid ""
 "The subtitle could not be added. Check the free disk space and try again"
 msgstr ""
 "The subtitle could not be added. Check the free disk space and try again"
 
-#: src/player/PlayerController.cpp:4955
+#: src/player/PlayerController.cpp:5025
 msgid "The file could not be read as a subtitle"
 msgstr "The file could not be read as a subtitle"
 
@@ -650,7 +657,7 @@ msgid "The Kinefin interface could not be loaded"
 msgstr "The Kinefin interface could not be loaded"
 
 #: src/main.cpp:648 src/main.cpp:650 src/qml/ItemDetailsPage.qml:444
-#: src/qml/ItemDetailsPage.qml:446 src/qml/Main.qml:1475 src/qml/Main.qml:1832
+#: src/qml/ItemDetailsPage.qml:446 src/qml/Main.qml:1481 src/qml/Main.qml:1838
 msgid "Show Downloads"
 msgstr "Show Downloads"
 
@@ -673,7 +680,7 @@ msgid "Force Full Screen Display"
 msgstr "Force Full Screen Display"
 
 #: src/settings/SettingDefinitions.cpp:93
-#: src/settings/SettingDefinitions.cpp:714
+#: src/settings/SettingDefinitions.cpp:726
 msgid "100%"
 msgstr "100%"
 
@@ -713,7 +720,7 @@ msgstr "Application"
 
 #: src/settings/SettingDefinitions.cpp:110
 #: src/settings/SettingDefinitions.cpp:203
-#: src/settings/SettingDefinitions.cpp:330
+#: src/settings/SettingDefinitions.cpp:342
 msgid "Auto"
 msgstr "Auto"
 
@@ -770,6 +777,7 @@ msgstr "Device Type"
 #: src/settings/SettingDefinitions.cpp:223
 #: src/settings/SettingDefinitions.cpp:234
 #: src/settings/SettingDefinitions.cpp:245
+#: src/settings/SettingDefinitions.cpp:257
 msgid "Output"
 msgstr "Output"
 
@@ -801,520 +809,524 @@ msgstr "Normalize"
 msgid "Night Mode"
 msgstr "Night Mode"
 
-#: src/settings/SettingDefinitions.cpp:255
+#: src/settings/SettingDefinitions.cpp:256
+msgid "Allow Volume Above 100%"
+msgstr "Allow Volume Above 100%"
+
+#: src/settings/SettingDefinitions.cpp:267
 msgid "AC3"
 msgstr "AC3"
 
-#: src/settings/SettingDefinitions.cpp:256
-#: src/settings/SettingDefinitions.cpp:267
-#: src/settings/SettingDefinitions.cpp:278
-#: src/settings/SettingDefinitions.cpp:289
-#: src/settings/SettingDefinitions.cpp:300
+#: src/settings/SettingDefinitions.cpp:268
+#: src/settings/SettingDefinitions.cpp:279
+#: src/settings/SettingDefinitions.cpp:290
+#: src/settings/SettingDefinitions.cpp:301
+#: src/settings/SettingDefinitions.cpp:312
 msgid "Passthrough"
 msgstr "Passthrough"
 
-#: src/settings/SettingDefinitions.cpp:266
+#: src/settings/SettingDefinitions.cpp:278
 msgid "DTS"
 msgstr "DTS"
 
-#: src/settings/SettingDefinitions.cpp:277
+#: src/settings/SettingDefinitions.cpp:289
 msgid "E-AC3"
 msgstr "E-AC3"
 
-#: src/settings/SettingDefinitions.cpp:288
+#: src/settings/SettingDefinitions.cpp:300
 msgid "DTS-HD"
 msgstr "DTS-HD"
 
-#: src/settings/SettingDefinitions.cpp:299
+#: src/settings/SettingDefinitions.cpp:311
 msgid "TrueHD"
 msgstr "TrueHD"
 
-#: src/settings/SettingDefinitions.cpp:305
+#: src/settings/SettingDefinitions.cpp:317
 msgid "Enabled"
 msgstr "Enabled"
 
-#: src/settings/SettingDefinitions.cpp:306
+#: src/settings/SettingDefinitions.cpp:318
 msgid "Copy"
 msgstr "Copy"
 
-#: src/settings/SettingDefinitions.cpp:307
+#: src/settings/SettingDefinitions.cpp:319
 msgid "Disabled"
 msgstr "Disabled"
 
-#: src/settings/SettingDefinitions.cpp:312
+#: src/settings/SettingDefinitions.cpp:324
 msgid "Hardware Decoding"
 msgstr "Hardware Decoding"
 
-#: src/settings/SettingDefinitions.cpp:313
-#: src/settings/SettingDefinitions.cpp:324
+#: src/settings/SettingDefinitions.cpp:325
 #: src/settings/SettingDefinitions.cpp:336
+#: src/settings/SettingDefinitions.cpp:348
 msgid "Decoding and Display"
 msgstr "Decoding and Display"
 
-#: src/settings/SettingDefinitions.cpp:323
+#: src/settings/SettingDefinitions.cpp:335
 msgid "Deinterlace"
 msgstr "Deinterlace"
 
-#: src/settings/SettingDefinitions.cpp:330 src/qml/ItemDetailsPage.qml:649
+#: src/settings/SettingDefinitions.cpp:342 src/qml/ItemDetailsPage.qml:649
 #: src/qml/PlayerPage.qml:2221
 msgid "Off"
 msgstr "Off"
 
-#: src/settings/SettingDefinitions.cpp:335
+#: src/settings/SettingDefinitions.cpp:347
 msgid "HDR Output"
 msgstr "HDR Output"
 
-#: src/settings/SettingDefinitions.cpp:341 src/qml/ItemDetailsPage.qml:1830
-#: src/qml/MediaInfoDialog.qml:75 src/qml/SettingsPage.qml:61
+#: src/settings/SettingDefinitions.cpp:353 src/qml/ItemDetailsPage.qml:1830
+#: src/qml/MediaInfoDialog.qml:75 src/qml/SettingsPage.qml:70
 msgid "Audio"
 msgstr "Audio"
 
-#: src/settings/SettingDefinitions.cpp:342
+#: src/settings/SettingDefinitions.cpp:354
 msgid "Display resample"
 msgstr "Display resample"
 
-#: src/settings/SettingDefinitions.cpp:343
+#: src/settings/SettingDefinitions.cpp:355
 msgid "Display, drop audio"
 msgstr "Display, drop audio"
 
-#: src/settings/SettingDefinitions.cpp:348
+#: src/settings/SettingDefinitions.cpp:360
 msgid "AV Sync Mode"
 msgstr "AV Sync Mode"
 
-#: src/settings/SettingDefinitions.cpp:349
-#: src/settings/SettingDefinitions.cpp:363
-#: src/settings/SettingDefinitions.cpp:392
+#: src/settings/SettingDefinitions.cpp:361
+#: src/settings/SettingDefinitions.cpp:375
 #: src/settings/SettingDefinitions.cpp:404
 #: src/settings/SettingDefinitions.cpp:416
+#: src/settings/SettingDefinitions.cpp:428
 msgid "Playback"
 msgstr "Playback"
 
-#: src/settings/SettingDefinitions.cpp:354
+#: src/settings/SettingDefinitions.cpp:366
 msgid "10 MB"
 msgstr "10 MB"
 
-#: src/settings/SettingDefinitions.cpp:355
+#: src/settings/SettingDefinitions.cpp:367
 msgid "75 MB"
 msgstr "75 MB"
 
-#: src/settings/SettingDefinitions.cpp:356
+#: src/settings/SettingDefinitions.cpp:368
 msgid "150 MB"
 msgstr "150 MB"
 
-#: src/settings/SettingDefinitions.cpp:357
+#: src/settings/SettingDefinitions.cpp:369
 msgid "500 MB"
 msgstr "500 MB"
 
-#: src/settings/SettingDefinitions.cpp:362
+#: src/settings/SettingDefinitions.cpp:374
 msgid "Cache Size"
 msgstr "Cache Size"
 
-#: src/settings/SettingDefinitions.cpp:391
+#: src/settings/SettingDefinitions.cpp:403
 msgid "Default Playback Speed"
 msgstr "Default Playback Speed"
 
-#: src/settings/SettingDefinitions.cpp:403
+#: src/settings/SettingDefinitions.cpp:415
 msgid "Skip Intros Automatically"
 msgstr "Skip Intros Automatically"
 
-#: src/settings/SettingDefinitions.cpp:415
+#: src/settings/SettingDefinitions.cpp:427
 msgid "Cinema Mode"
 msgstr "Cinema Mode"
 
-#: src/settings/SettingDefinitions.cpp:481
+#: src/settings/SettingDefinitions.cpp:493
 msgid "Prefer Transcode to H.265"
 msgstr "Prefer Transcode to H.265"
 
-#: src/settings/SettingDefinitions.cpp:482
-#: src/settings/SettingDefinitions.cpp:493
-#: src/settings/SettingDefinitions.cpp:504
-#: src/settings/SettingDefinitions.cpp:515
-#: src/settings/SettingDefinitions.cpp:526
-#: src/settings/SettingDefinitions.cpp:537
-#: src/settings/SettingDefinitions.cpp:548
-#: src/settings/SettingDefinitions.cpp:559
-#: src/settings/SettingDefinitions.cpp:570
+#: src/settings/SettingDefinitions.cpp:494
+#: src/settings/SettingDefinitions.cpp:505
+#: src/settings/SettingDefinitions.cpp:516
+#: src/settings/SettingDefinitions.cpp:527
+#: src/settings/SettingDefinitions.cpp:538
+#: src/settings/SettingDefinitions.cpp:549
+#: src/settings/SettingDefinitions.cpp:560
+#: src/settings/SettingDefinitions.cpp:571
 #: src/settings/SettingDefinitions.cpp:582
+#: src/settings/SettingDefinitions.cpp:594
 msgid "Transcoding"
 msgstr "Transcoding"
 
-#: src/settings/SettingDefinitions.cpp:492
+#: src/settings/SettingDefinitions.cpp:504
 msgid "Allow Transcode to HEVC"
 msgstr "Allow Transcode to HEVC"
 
-#: src/settings/SettingDefinitions.cpp:503
+#: src/settings/SettingDefinitions.cpp:515
 msgid "Force Transcode HEVC"
 msgstr "Force Transcode HEVC"
 
-#: src/settings/SettingDefinitions.cpp:514
+#: src/settings/SettingDefinitions.cpp:526
 msgid "Force Transcode 4K"
 msgstr "Force Transcode 4K"
 
-#: src/settings/SettingDefinitions.cpp:525
+#: src/settings/SettingDefinitions.cpp:537
 msgid "Force Transcode AV1"
 msgstr "Force Transcode AV1"
 
-#: src/settings/SettingDefinitions.cpp:536
+#: src/settings/SettingDefinitions.cpp:548
 msgid "Force Transcode HDR"
 msgstr "Force Transcode HDR"
 
-#: src/settings/SettingDefinitions.cpp:547
+#: src/settings/SettingDefinitions.cpp:559
 msgid "Force Transcode Hi10P"
 msgstr "Force Transcode Hi10P"
 
-#: src/settings/SettingDefinitions.cpp:558
+#: src/settings/SettingDefinitions.cpp:570
 msgid "Force Transcode Dolby Vision"
 msgstr "Force Transcode Dolby Vision"
 
-#: src/settings/SettingDefinitions.cpp:569
+#: src/settings/SettingDefinitions.cpp:581
 msgid "Always Force Transcode"
 msgstr "Always Force Transcode"
 
-#: src/settings/SettingDefinitions.cpp:581
+#: src/settings/SettingDefinitions.cpp:593
 msgid "Lower Quality on Slow Connections"
 msgstr "Lower Quality on Slow Connections"
 
-#: src/settings/SettingDefinitions.cpp:587
-#: src/settings/SettingDefinitions.cpp:605
-#: src/settings/SettingDefinitions.cpp:621
-#: src/settings/SettingDefinitions.cpp:639
-#: src/settings/SettingDefinitions.cpp:656
-#: src/settings/SettingDefinitions.cpp:674
-#: src/settings/SettingDefinitions.cpp:691
-#: src/settings/SettingDefinitions.cpp:709
-#: src/settings/SettingDefinitions.cpp:736 src/qml/ItemDetailsPage.qml:641
+#: src/settings/SettingDefinitions.cpp:599
+#: src/settings/SettingDefinitions.cpp:617
+#: src/settings/SettingDefinitions.cpp:633
+#: src/settings/SettingDefinitions.cpp:651
+#: src/settings/SettingDefinitions.cpp:668
+#: src/settings/SettingDefinitions.cpp:686
+#: src/settings/SettingDefinitions.cpp:703
+#: src/settings/SettingDefinitions.cpp:721
+#: src/settings/SettingDefinitions.cpp:748 src/qml/ItemDetailsPage.qml:641
 #: src/qml/ItemDetailsPage.qml:649 src/qml/MediaInfoDialog.qml:56
 msgid "Default"
 msgstr "Default"
 
-#: src/settings/SettingDefinitions.cpp:588
+#: src/settings/SettingDefinitions.cpp:600
 msgid "Serif"
 msgstr "Serif"
 
-#: src/settings/SettingDefinitions.cpp:589
+#: src/settings/SettingDefinitions.cpp:601
 msgid "Sans-Serif"
 msgstr "Sans-Serif"
 
-#: src/settings/SettingDefinitions.cpp:590
+#: src/settings/SettingDefinitions.cpp:602
 msgid "Script"
 msgstr "Script"
 
-#: src/settings/SettingDefinitions.cpp:591
+#: src/settings/SettingDefinitions.cpp:603
 msgid "Monospace"
 msgstr "Monospace"
 
-#: src/settings/SettingDefinitions.cpp:592
+#: src/settings/SettingDefinitions.cpp:604
 msgid "Display"
 msgstr "Display"
 
-#: src/settings/SettingDefinitions.cpp:593
+#: src/settings/SettingDefinitions.cpp:605
 msgid "Cursive"
 msgstr "Cursive"
 
-#: src/settings/SettingDefinitions.cpp:594
+#: src/settings/SettingDefinitions.cpp:606
 msgid "Fantasy"
 msgstr "Fantasy"
 
-#: src/settings/SettingDefinitions.cpp:599
+#: src/settings/SettingDefinitions.cpp:611
 msgid "Font"
 msgstr "Font"
 
-#: src/settings/SettingDefinitions.cpp:600
-#: src/settings/SettingDefinitions.cpp:616
-#: src/settings/SettingDefinitions.cpp:634
-#: src/settings/SettingDefinitions.cpp:651
+#: src/settings/SettingDefinitions.cpp:612
+#: src/settings/SettingDefinitions.cpp:628
+#: src/settings/SettingDefinitions.cpp:646
+#: src/settings/SettingDefinitions.cpp:663
 msgid "Text"
 msgstr "Text"
 
-#: src/settings/SettingDefinitions.cpp:615
-#: src/settings/SettingDefinitions.cpp:685 src/qml/MediaInfoDialog.qml:70
+#: src/settings/SettingDefinitions.cpp:627
+#: src/settings/SettingDefinitions.cpp:697 src/qml/MediaInfoDialog.qml:70
 msgid "Size"
 msgstr "Size"
 
-#: src/settings/SettingDefinitions.cpp:622
-#: src/settings/SettingDefinitions.cpp:657
-#: src/settings/SettingDefinitions.cpp:692
+#: src/settings/SettingDefinitions.cpp:634
+#: src/settings/SettingDefinitions.cpp:669
+#: src/settings/SettingDefinitions.cpp:704
 msgid "Black"
 msgstr "Black"
 
-#: src/settings/SettingDefinitions.cpp:623
-#: src/settings/SettingDefinitions.cpp:658
-#: src/settings/SettingDefinitions.cpp:693
+#: src/settings/SettingDefinitions.cpp:635
+#: src/settings/SettingDefinitions.cpp:670
+#: src/settings/SettingDefinitions.cpp:705
 msgid "White"
 msgstr "White"
 
-#: src/settings/SettingDefinitions.cpp:624
-#: src/settings/SettingDefinitions.cpp:659
-#: src/settings/SettingDefinitions.cpp:694
+#: src/settings/SettingDefinitions.cpp:636
+#: src/settings/SettingDefinitions.cpp:671
+#: src/settings/SettingDefinitions.cpp:706
 msgid "Light Grey"
 msgstr "Light Grey"
 
-#: src/settings/SettingDefinitions.cpp:625
-#: src/settings/SettingDefinitions.cpp:660
-#: src/settings/SettingDefinitions.cpp:695
+#: src/settings/SettingDefinitions.cpp:637
+#: src/settings/SettingDefinitions.cpp:672
+#: src/settings/SettingDefinitions.cpp:707
 msgid "Blended Light Grey"
 msgstr "Blended Light Grey"
 
-#: src/settings/SettingDefinitions.cpp:626
-#: src/settings/SettingDefinitions.cpp:661
-#: src/settings/SettingDefinitions.cpp:696
+#: src/settings/SettingDefinitions.cpp:638
+#: src/settings/SettingDefinitions.cpp:673
+#: src/settings/SettingDefinitions.cpp:708
 msgid "Yellow"
 msgstr "Yellow"
 
-#: src/settings/SettingDefinitions.cpp:627
-#: src/settings/SettingDefinitions.cpp:662
-#: src/settings/SettingDefinitions.cpp:697
+#: src/settings/SettingDefinitions.cpp:639
+#: src/settings/SettingDefinitions.cpp:674
+#: src/settings/SettingDefinitions.cpp:709
 msgid "Light Yellow"
 msgstr "Light Yellow"
 
-#: src/settings/SettingDefinitions.cpp:628
-#: src/settings/SettingDefinitions.cpp:663
-#: src/settings/SettingDefinitions.cpp:698
+#: src/settings/SettingDefinitions.cpp:640
+#: src/settings/SettingDefinitions.cpp:675
+#: src/settings/SettingDefinitions.cpp:710
 msgid "Blended Light Yellow"
 msgstr "Blended Light Yellow"
 
-#: src/settings/SettingDefinitions.cpp:633
-#: src/settings/SettingDefinitions.cpp:668
-#: src/settings/SettingDefinitions.cpp:703
+#: src/settings/SettingDefinitions.cpp:645
+#: src/settings/SettingDefinitions.cpp:680
+#: src/settings/SettingDefinitions.cpp:715
 msgid "Color"
 msgstr "Color"
 
-#: src/settings/SettingDefinitions.cpp:640
+#: src/settings/SettingDefinitions.cpp:652
 msgid "Left, Bottom"
 msgstr "Left, Bottom"
 
-#: src/settings/SettingDefinitions.cpp:641
+#: src/settings/SettingDefinitions.cpp:653
 msgid "Right, Bottom"
 msgstr "Right, Bottom"
 
-#: src/settings/SettingDefinitions.cpp:642
+#: src/settings/SettingDefinitions.cpp:654
 msgid "Center, Bottom"
 msgstr "Center, Bottom"
 
-#: src/settings/SettingDefinitions.cpp:643
+#: src/settings/SettingDefinitions.cpp:655
 msgid "Left, Top"
 msgstr "Left, Top"
 
-#: src/settings/SettingDefinitions.cpp:644
+#: src/settings/SettingDefinitions.cpp:656
 msgid "Right, Top"
 msgstr "Right, Top"
 
-#: src/settings/SettingDefinitions.cpp:645
+#: src/settings/SettingDefinitions.cpp:657
 msgid "Center, Top"
 msgstr "Center, Top"
 
-#: src/settings/SettingDefinitions.cpp:650
+#: src/settings/SettingDefinitions.cpp:662
 msgid "Placement"
 msgstr "Placement"
 
-#: src/settings/SettingDefinitions.cpp:669
-#: src/settings/SettingDefinitions.cpp:686
+#: src/settings/SettingDefinitions.cpp:681
+#: src/settings/SettingDefinitions.cpp:698
 msgid "Border"
 msgstr "Border"
 
-#: src/settings/SettingDefinitions.cpp:675
+#: src/settings/SettingDefinitions.cpp:687
 msgid "None"
 msgstr "None"
 
-#: src/settings/SettingDefinitions.cpp:676
+#: src/settings/SettingDefinitions.cpp:688
 msgid "Tiny"
 msgstr "Tiny"
 
-#: src/settings/SettingDefinitions.cpp:677
+#: src/settings/SettingDefinitions.cpp:689
 msgid "Small"
 msgstr "Small"
 
-#: src/settings/SettingDefinitions.cpp:678
+#: src/settings/SettingDefinitions.cpp:690
 msgid "Normal"
 msgstr "Normal"
 
-#: src/settings/SettingDefinitions.cpp:679
+#: src/settings/SettingDefinitions.cpp:691
 msgid "Large"
 msgstr "Large"
 
-#: src/settings/SettingDefinitions.cpp:680
+#: src/settings/SettingDefinitions.cpp:692
 msgid "Huge"
 msgstr "Huge"
 
-#: src/settings/SettingDefinitions.cpp:704
-#: src/settings/SettingDefinitions.cpp:720
+#: src/settings/SettingDefinitions.cpp:716
+#: src/settings/SettingDefinitions.cpp:732
 msgid "Background"
 msgstr "Background"
 
-#: src/settings/SettingDefinitions.cpp:710
+#: src/settings/SettingDefinitions.cpp:722
 msgid "0%"
 msgstr "0%"
 
-#: src/settings/SettingDefinitions.cpp:711
+#: src/settings/SettingDefinitions.cpp:723
 msgid "25%"
 msgstr "25%"
 
-#: src/settings/SettingDefinitions.cpp:712
+#: src/settings/SettingDefinitions.cpp:724
 msgid "50%"
 msgstr "50%"
 
-#: src/settings/SettingDefinitions.cpp:713
+#: src/settings/SettingDefinitions.cpp:725
 msgid "75%"
 msgstr "75%"
 
-#: src/settings/SettingDefinitions.cpp:719
+#: src/settings/SettingDefinitions.cpp:731
 msgid "Transparency"
 msgstr "Transparency"
 
-#: src/settings/SettingDefinitions.cpp:730
+#: src/settings/SettingDefinitions.cpp:742
 msgid "Scale Border and Shadow"
 msgstr "Scale Border and Shadow"
 
-#: src/settings/SettingDefinitions.cpp:731
-#: src/settings/SettingDefinitions.cpp:747
+#: src/settings/SettingDefinitions.cpp:743
+#: src/settings/SettingDefinitions.cpp:759
 msgid "ASS Subtitles"
 msgstr "ASS Subtitles"
 
-#: src/settings/SettingDefinitions.cpp:737
+#: src/settings/SettingDefinitions.cpp:749
 msgid "Yes"
 msgstr "Yes"
 
-#: src/settings/SettingDefinitions.cpp:738
+#: src/settings/SettingDefinitions.cpp:750
 msgid "No"
 msgstr "No"
 
-#: src/settings/SettingDefinitions.cpp:739
+#: src/settings/SettingDefinitions.cpp:751
 msgid "Force"
 msgstr "Force"
 
-#: src/settings/SettingDefinitions.cpp:740
+#: src/settings/SettingDefinitions.cpp:752
 msgid "Scale"
 msgstr "Scale"
 
-#: src/settings/SettingDefinitions.cpp:741
+#: src/settings/SettingDefinitions.cpp:753
 msgid "Strip"
 msgstr "Strip"
 
-#: src/settings/SettingDefinitions.cpp:746
+#: src/settings/SettingDefinitions.cpp:758
 msgid "Style Override"
 msgstr "Style Override"
 
-#: src/settings/SettingDefinitions.cpp:757
+#: src/settings/SettingDefinitions.cpp:769
 msgid "Manual MPV Configuration"
 msgstr "Manual MPV Configuration"
 
-#: src/settings/SettingDefinitions.cpp:769 src/qml/HomePage.qml:127
+#: src/settings/SettingDefinitions.cpp:781 src/qml/HomePage.qml:127
 msgid "Libraries"
 msgstr "Libraries"
 
-#: src/settings/SettingDefinitions.cpp:770
-#: src/settings/SettingDefinitions.cpp:781
+#: src/settings/SettingDefinitions.cpp:782
+#: src/settings/SettingDefinitions.cpp:793
 msgid "Show on Home"
 msgstr "Show on Home"
 
-#: src/settings/SettingDefinitions.cpp:780
-#: src/settings/SettingDefinitions.cpp:837
-#: src/settings/SettingDefinitions.cpp:881 src/qml/HomePage.qml:216
+#: src/settings/SettingDefinitions.cpp:792
+#: src/settings/SettingDefinitions.cpp:849
+#: src/settings/SettingDefinitions.cpp:893 src/qml/HomePage.qml:216
 #: src/qml/FavoritesPage.qml:57
 msgid "Favorites"
 msgstr "Favorites"
 
-#: src/settings/SettingDefinitions.cpp:791
+#: src/settings/SettingDefinitions.cpp:803
 msgid "Show New Badge on Recently Added Items"
 msgstr "Show New Badge on Recently Added Items"
 
-#: src/settings/SettingDefinitions.cpp:792
+#: src/settings/SettingDefinitions.cpp:804
 msgid "Cards"
 msgstr "Cards"
 
-#: src/settings/SettingDefinitions.cpp:803
+#: src/settings/SettingDefinitions.cpp:815
 msgid "Theme Songs"
 msgstr "Theme Songs"
 
-#: src/settings/SettingDefinitions.cpp:804
-#: src/settings/SettingDefinitions.cpp:815
+#: src/settings/SettingDefinitions.cpp:816
+#: src/settings/SettingDefinitions.cpp:827
 msgid "Details Pages"
 msgstr "Details Pages"
 
-#: src/settings/SettingDefinitions.cpp:814
+#: src/settings/SettingDefinitions.cpp:826
 msgid "Theme Videos"
 msgstr "Theme Videos"
 
-#: src/settings/SettingDefinitions.cpp:826
-#: src/settings/SettingDefinitions.cpp:870
+#: src/settings/SettingDefinitions.cpp:838
+#: src/settings/SettingDefinitions.cpp:882
 msgid "Suggestions"
 msgstr "Suggestions"
 
-#: src/settings/SettingDefinitions.cpp:827
-#: src/settings/SettingDefinitions.cpp:838
-#: src/settings/SettingDefinitions.cpp:849
-#: src/settings/SettingDefinitions.cpp:860
+#: src/settings/SettingDefinitions.cpp:839
+#: src/settings/SettingDefinitions.cpp:850
+#: src/settings/SettingDefinitions.cpp:861
+#: src/settings/SettingDefinitions.cpp:872
 msgid "Show Tabs in Movies"
 msgstr "Show Tabs in Movies"
 
-#: src/settings/SettingDefinitions.cpp:848
-#: src/settings/SettingDefinitions.cpp:892 src/qml/SearchPopup.qml:304
+#: src/settings/SettingDefinitions.cpp:860
+#: src/settings/SettingDefinitions.cpp:904 src/qml/SearchPopup.qml:304
 msgid "Collections"
 msgstr "Collections"
 
-#: src/settings/SettingDefinitions.cpp:859
-#: src/settings/SettingDefinitions.cpp:914 src/qml/EditMetadataDialog.qml:268
+#: src/settings/SettingDefinitions.cpp:871
+#: src/settings/SettingDefinitions.cpp:926 src/qml/EditMetadataDialog.qml:268
 #: src/qml/GenreRailsPage.qml:18
 msgid "Genres"
 msgstr "Genres"
 
-#: src/settings/SettingDefinitions.cpp:871
-#: src/settings/SettingDefinitions.cpp:882
-#: src/settings/SettingDefinitions.cpp:893
-#: src/settings/SettingDefinitions.cpp:904
-#: src/settings/SettingDefinitions.cpp:915
-#: src/settings/SettingDefinitions.cpp:926
-#: src/settings/SettingDefinitions.cpp:937
+#: src/settings/SettingDefinitions.cpp:883
+#: src/settings/SettingDefinitions.cpp:894
+#: src/settings/SettingDefinitions.cpp:905
+#: src/settings/SettingDefinitions.cpp:916
+#: src/settings/SettingDefinitions.cpp:927
+#: src/settings/SettingDefinitions.cpp:938
+#: src/settings/SettingDefinitions.cpp:949
 msgid "Show Tabs in Shows"
 msgstr "Show Tabs in Shows"
 
-#: src/settings/SettingDefinitions.cpp:903
+#: src/settings/SettingDefinitions.cpp:915
 msgid "Upcoming"
 msgstr "Upcoming"
 
-#: src/settings/SettingDefinitions.cpp:925
+#: src/settings/SettingDefinitions.cpp:937
 msgid "Networks"
 msgstr "Networks"
 
-#: src/settings/SettingDefinitions.cpp:936 src/qml/ItemDetailsPage.qml:1069
+#: src/settings/SettingDefinitions.cpp:948 src/qml/ItemDetailsPage.qml:1069
 #: src/qml/ItemDetailsPage.qml:2408 src/qml/SearchPopup.qml:302
 #: src/qml/RuleDialog.qml:109
 msgid "Episodes"
 msgstr "Episodes"
 
-#: src/settings/SettingDefinitions.cpp:955
+#: src/settings/SettingDefinitions.cpp:967
 msgid "1 download"
 msgstr "1 download"
 
-#: src/settings/SettingDefinitions.cpp:956
+#: src/settings/SettingDefinitions.cpp:968
 msgid "2 downloads"
 msgstr "2 downloads"
 
-#: src/settings/SettingDefinitions.cpp:957
+#: src/settings/SettingDefinitions.cpp:969
 msgid "3 downloads"
 msgstr "3 downloads"
 
-#: src/settings/SettingDefinitions.cpp:958
+#: src/settings/SettingDefinitions.cpp:970
 msgid "4 downloads"
 msgstr "4 downloads"
 
-#: src/settings/SettingDefinitions.cpp:963
+#: src/settings/SettingDefinitions.cpp:975
 msgid "Parallel Downloads"
 msgstr "Parallel Downloads"
 
-#: src/settings/SettingDefinitions.cpp:974
+#: src/settings/SettingDefinitions.cpp:986
 msgid "Write Kodi Metadata Files"
 msgstr "Write Kodi Metadata Files"
 
-#: src/settings/SettingDefinitions.cpp:985
+#: src/settings/SettingDefinitions.cpp:997
 msgid "Export When Download Completes"
 msgstr "Export When Download Completes"
 
-#: src/settings/SettingDefinitions.cpp:998
+#: src/settings/SettingDefinitions.cpp:1010
 msgid "Delete Watched Downloads"
 msgstr "Delete Watched Downloads"
 
-#: src/settings/SettingDefinitions.cpp:1010
+#: src/settings/SettingDefinitions.cpp:1022
 msgid "Show Downloads in Notifications"
 msgstr "Show Downloads in Notifications"
 
@@ -1326,8 +1338,8 @@ msgstr "Home"
 #: src/qml/ItemDetailsPage.qml:1129 src/qml/ItemDetailsPage.qml:1148
 #: src/qml/ItemDetailsPage.qml:2170 src/qml/ItemDetailsPage.qml:2226
 #: src/qml/ItemDetailsPage.qml:2378 src/qml/ItemDetailsPage.qml:2424
-#: src/qml/ItemDetailsPage.qml:2493 src/qml/LibraryPage.qml:776
-#: src/qml/LibraryPage.qml:798 src/qml/LibraryPage.qml:813
+#: src/qml/ItemDetailsPage.qml:2493 src/qml/LibraryPage.qml:725
+#: src/qml/LibraryPage.qml:747 src/qml/LibraryPage.qml:762
 #: src/qml/ResumeItemsPage.qml:52 src/qml/ResumeItemsPage.qml:66
 #: src/qml/PersonPage.qml:89 src/qml/PersonPage.qml:103
 #: src/qml/AddToCollectionDialog.qml:157 src/qml/EditImagesPage.qml:206
@@ -1370,7 +1382,7 @@ msgid "Recently Added in %1"
 msgstr "Recently Added in %1"
 
 #: src/qml/HomePage.qml:255 src/qml/GenreRailsView.qml:158
-#: src/qml/LoginPage.qml:251 src/qml/FavoritesPage.qml:272
+#: src/qml/LoginPage.qml:255 src/qml/FavoritesPage.qml:272
 msgid "Show All"
 msgstr "Show All"
 
@@ -1381,13 +1393,13 @@ msgstr "Show All in %1"
 #: src/qml/HomePage.qml:271 src/qml/ItemDetailsPage.qml:1120
 #: src/qml/ItemDetailsPage.qml:2161 src/qml/ItemDetailsPage.qml:2217
 #: src/qml/ItemDetailsPage.qml:2369 src/qml/ItemDetailsPage.qml:2415
-#: src/qml/LibraryPage.qml:905 src/qml/ResumeItemsPage.qml:122
+#: src/qml/LibraryPage.qml:851 src/qml/ResumeItemsPage.qml:122
 #: src/qml/PersonPage.qml:159 src/qml/EditImagesPage.qml:327
 #: src/qml/RemoteImagesPage.qml:372 src/qml/SearchPopup.qml:207
 #: src/qml/QueueDialog.qml:265 src/qml/QueueDialog.qml:274
 #: src/qml/FilterDialog.qml:630 src/qml/FilterDialog.qml:930
 #: src/qml/GenreRailsView.qml:76 src/qml/GenreRailsView.qml:175
-#: src/qml/LibraryContent.qml:402 src/qml/SettingsPage.qml:528
+#: src/qml/LibraryContent.qml:406 src/qml/SettingsPage.qml:519
 #: src/qml/UserPreferencesForm.qml:285 src/qml/UserPreferencesForm.qml:619
 msgid "Loading…"
 msgstr "Loading…"
@@ -1551,12 +1563,12 @@ msgstr "Copy Stream URL"
 msgid "Stream URL copied to the clipboard"
 msgstr "Stream URL copied to the clipboard"
 
-#: src/qml/ItemDetailsPage.qml:283 src/qml/LibraryPage.qml:651
+#: src/qml/ItemDetailsPage.qml:283 src/qml/LibraryPage.qml:641
 #: src/qml/LibraryMenu.qml:82 src/qml/SelectionBar.qml:121
 msgid "Refresh Metadata…"
 msgstr "Refresh Metadata…"
 
-#: src/qml/ItemDetailsPage.qml:291 src/qml/LibraryPage.qml:637
+#: src/qml/ItemDetailsPage.qml:291 src/qml/LibraryPage.qml:627
 #: src/qml/LibraryMenu.qml:66
 msgid "Edit Metadata…"
 msgstr "Edit Metadata…"
@@ -1565,7 +1577,7 @@ msgstr "Edit Metadata…"
 msgid "Identify…"
 msgstr "Identify…"
 
-#: src/qml/ItemDetailsPage.qml:309 src/qml/LibraryPage.qml:644
+#: src/qml/ItemDetailsPage.qml:309 src/qml/LibraryPage.qml:634
 #: src/qml/LibraryMenu.qml:74 src/qml/PersonPage.qml:25
 #: src/qml/PlaylistsPage.qml:76
 msgid "Edit Images…"
@@ -1587,7 +1599,7 @@ msgstr "Play Next"
 msgid "Add to Queue"
 msgstr "Add to Queue"
 
-#: src/qml/ItemDetailsPage.qml:358 src/qml/LibraryPage.qml:622
+#: src/qml/ItemDetailsPage.qml:358 src/qml/LibraryPage.qml:612
 #: src/qml/LibraryMenu.qml:54 src/qml/SelectionBar.qml:73
 #: src/qml/CardMenu.qml:146
 msgctxt "@action:inmenu"
@@ -1761,11 +1773,11 @@ msgstr ""
 "The item could not be deleted: check the connection to the server and try "
 "again"
 
-#: src/qml/ItemDetailsPage.qml:938 src/qml/Main.qml:1984
+#: src/qml/ItemDetailsPage.qml:938 src/qml/Main.qml:1990
 msgid "Metadata saved"
 msgstr "Metadata saved"
 
-#: src/qml/ItemDetailsPage.qml:942 src/qml/Main.qml:1988
+#: src/qml/ItemDetailsPage.qml:942 src/qml/Main.qml:1994
 msgid ""
 "The metadata could not be saved: check the connection to the server and try "
 "again"
@@ -1851,7 +1863,7 @@ msgstr ""
 "Could not update Favorites and watched status. Check the connection and try "
 "again"
 
-#: src/qml/ItemDetailsPage.qml:1144 src/qml/Main.qml:2494
+#: src/qml/ItemDetailsPage.qml:1144 src/qml/Main.qml:2505
 msgid "Could not update Favorites. Check the connection and try again"
 msgstr "Could not update Favorites. Check the connection and try again"
 
@@ -1884,7 +1896,7 @@ msgstr "Season"
 msgid "Rated %1"
 msgstr "Rated %1"
 
-#: src/qml/ItemDetailsPage.qml:1571 src/qml/LibraryPage.qml:458
+#: src/qml/ItemDetailsPage.qml:1571 src/qml/LibraryPage.qml:448
 msgid "Community Rating"
 msgstr "Community Rating"
 
@@ -1905,7 +1917,7 @@ msgid_plural "%1 seasons"
 msgstr[0] "%1 season"
 msgstr[1] "%1 seasons"
 
-#: src/qml/ItemDetailsPage.qml:1632 src/qml/LibraryPage.qml:665
+#: src/qml/ItemDetailsPage.qml:1632 src/qml/LibraryPage.qml:655
 #: src/qml/PersonPage.qml:185 src/qml/ItemListRow.qml:42
 #: src/qml/MediaCard.qml:65
 msgid "%1 episode"
@@ -1936,7 +1948,7 @@ msgid "Audio track"
 msgstr "Audio track"
 
 #: src/qml/ItemDetailsPage.qml:1877 src/qml/EditSubtitlesDialog.qml:162
-#: src/qml/MediaInfoDialog.qml:76 src/qml/SettingsPage.qml:63
+#: src/qml/MediaInfoDialog.qml:76 src/qml/SettingsPage.qml:72
 msgid "Subtitles"
 msgstr "Subtitles"
 
@@ -1950,7 +1962,7 @@ msgid_plural "%1 subtitles"
 msgstr[0] "%1 subtitle"
 msgstr[1] "%1 subtitles"
 
-#: src/qml/ItemDetailsPage.qml:2029 src/qml/LoginPage.qml:251
+#: src/qml/ItemDetailsPage.qml:2029 src/qml/LoginPage.qml:255
 msgid "Show Less"
 msgstr "Show Less"
 
@@ -2082,7 +2094,7 @@ msgid "Jellyfin Apps"
 msgstr "Jellyfin Apps"
 
 #: src/qml/CastDialog.qml:268 src/qml/RemoteSessionsDialog.qml:535
-#: src/qml/Main.qml:2036
+#: src/qml/Main.qml:2042
 msgid "Unknown device"
 msgstr "Unknown device"
 
@@ -2110,335 +2122,321 @@ msgstr ""
 "TVs and players that accept video over DLNA or Google Cast appear here when "
 "they are on this network."
 
-#: src/qml/LibraryPage.qml:68
+#: src/qml/LibraryPage.qml:67
 msgid "At most %1 item can be selected"
 msgid_plural "At most %1 items can be selected"
 msgstr[0] "At most %1 item can be selected"
 msgstr[1] "At most %1 items can be selected"
 
-#: src/qml/LibraryPage.qml:85 src/qml/SearchPopup.qml:298
+#: src/qml/LibraryPage.qml:84 src/qml/SearchPopup.qml:298
 msgid "Movies"
 msgstr "Movies"
 
-#: src/qml/LibraryPage.qml:85
+#: src/qml/LibraryPage.qml:84
 msgid "Shows"
 msgstr "Shows"
 
-#: src/qml/LibraryPage.qml:139
+#: src/qml/LibraryPage.qml:138
 msgctxt "@title:tab sub-tab of Movies and TV Shows"
 msgid "Suggestions"
 msgstr "Suggestions"
 
-#: src/qml/LibraryPage.qml:141
+#: src/qml/LibraryPage.qml:140
 msgctxt "@title:tab sub-tab of Movies and TV Shows"
 msgid "Favorites"
 msgstr "Favorites"
 
-#: src/qml/LibraryPage.qml:143
+#: src/qml/LibraryPage.qml:142
 msgctxt "@title:tab sub-tab of Movies and TV Shows"
 msgid "Collections"
 msgstr "Collections"
 
-#: src/qml/LibraryPage.qml:145
+#: src/qml/LibraryPage.qml:144
 msgctxt "@title:tab sub-tab of Movies and TV Shows"
 msgid "Genres"
 msgstr "Genres"
 
-#: src/qml/LibraryPage.qml:147
+#: src/qml/LibraryPage.qml:146
 msgctxt "@title:tab sub-tab of TV Shows"
 msgid "Upcoming"
 msgstr "Upcoming"
 
-#: src/qml/LibraryPage.qml:149
+#: src/qml/LibraryPage.qml:148
 msgctxt "@title:tab sub-tab of TV Shows"
 msgid "Networks"
 msgstr "Networks"
 
-#: src/qml/LibraryPage.qml:151
+#: src/qml/LibraryPage.qml:150
 msgctxt "@title:tab sub-tab of TV Shows"
 msgid "Episodes"
 msgstr "Episodes"
 
-#: src/qml/LibraryPage.qml:160
+#: src/qml/LibraryPage.qml:159
 msgid "No TV show is marked as a favorite yet"
 msgstr "No TV show is marked as a favorite yet"
 
-#: src/qml/LibraryPage.qml:160
+#: src/qml/LibraryPage.qml:159
 msgid "No movie is marked as a favorite yet"
 msgstr "No movie is marked as a favorite yet"
 
-#: src/qml/LibraryPage.qml:162
+#: src/qml/LibraryPage.qml:161
 msgid "There are no collections yet"
 msgstr "There are no collections yet"
 
-#: src/qml/LibraryPage.qml:164
+#: src/qml/LibraryPage.qml:163
 msgid "There are no episodes yet"
 msgstr "There are no episodes yet"
 
-#: src/qml/LibraryPage.qml:166
+#: src/qml/LibraryPage.qml:165
 msgid "This network has no series"
 msgstr "This network has no series"
 
-#: src/qml/LibraryPage.qml:170
+#: src/qml/LibraryPage.qml:169
 msgid "There are no movies yet"
 msgstr "There are no movies yet"
 
-#: src/qml/LibraryPage.qml:172
+#: src/qml/LibraryPage.qml:171
 msgid "There are no TV shows yet"
 msgstr "There are no TV shows yet"
 
-#: src/qml/LibraryPage.qml:174
+#: src/qml/LibraryPage.qml:173
 msgid "This library has no items yet"
 msgstr "This library has no items yet"
 
-#: src/qml/LibraryPage.qml:182
+#: src/qml/LibraryPage.qml:181
 msgid "No episode is about to air"
 msgstr "No episode is about to air"
 
-#: src/qml/LibraryPage.qml:184
+#: src/qml/LibraryPage.qml:183
 msgid "There are no networks"
 msgstr "There are no networks"
 
-#: src/qml/LibraryPage.qml:186
+#: src/qml/LibraryPage.qml:185
 msgid "There are no suggestions yet"
 msgstr "There are no suggestions yet"
 
-#: src/qml/LibraryPage.qml:253
+#: src/qml/LibraryPage.qml:252
 msgid "Return to Top"
 msgstr "Return to Top"
 
-#: src/qml/LibraryPage.qml:324
+#: src/qml/LibraryPage.qml:314
 msgid "All libraries"
 msgstr "All libraries"
 
-#: src/qml/LibraryPage.qml:333
+#: src/qml/LibraryPage.qml:323
 msgctxt "@label:listbox"
 msgid "Library"
 msgstr "Library"
 
-#: src/qml/LibraryPage.qml:347
+#: src/qml/LibraryPage.qml:337
 msgid "All Networks"
 msgstr "All Networks"
 
-#: src/qml/LibraryPage.qml:418 src/qml/PlaylistPage.qml:134
+#: src/qml/LibraryPage.qml:408 src/qml/PlaylistPage.qml:134
 msgctxt "@action:intoolbar"
 msgid "Shuffle"
 msgstr "Shuffle"
 
-#: src/qml/LibraryPage.qml:419
+#: src/qml/LibraryPage.qml:409
 msgctxt "@info:tooltip"
 msgid "Play random videos from this library"
 msgstr "Play random videos from this library"
 
-#: src/qml/LibraryPage.qml:419
+#: src/qml/LibraryPage.qml:409
 msgctxt "@info:tooltip"
 msgid "Play random episodes from every library"
 msgstr "Play random episodes from every library"
 
-#: src/qml/LibraryPage.qml:419
+#: src/qml/LibraryPage.qml:409
 msgctxt "@info:tooltip"
 msgid "Play random movies from every library"
 msgstr "Play random movies from every library"
 
-#: src/qml/LibraryPage.qml:427 src/qml/FavoritesSectionPage.qml:34
+#: src/qml/LibraryPage.qml:417 src/qml/FavoritesSectionPage.qml:34
 msgid "Filters…"
 msgstr "Filters…"
 
-#: src/qml/LibraryPage.qml:435
+#: src/qml/LibraryPage.qml:425
 msgid "Sort"
 msgstr "Sort"
 
-#: src/qml/LibraryPage.qml:443 src/qml/EditMetadataDialog.qml:172
+#: src/qml/LibraryPage.qml:433 src/qml/EditMetadataDialog.qml:172
 #: src/qml/IdentifyDialog.qml:218
 msgid "Name"
 msgstr "Name"
 
-#: src/qml/LibraryPage.qml:448
+#: src/qml/LibraryPage.qml:438
 msgid "Episode Order"
 msgstr "Episode Order"
 
-#: src/qml/LibraryPage.qml:453
+#: src/qml/LibraryPage.qml:443
 msgid "Random"
 msgstr "Random"
 
-#: src/qml/LibraryPage.qml:463
+#: src/qml/LibraryPage.qml:453
 msgid "Critic Rating"
 msgstr "Critic Rating"
 
-#: src/qml/LibraryPage.qml:468
+#: src/qml/LibraryPage.qml:458
 msgid "Date Added"
 msgstr "Date Added"
 
-#: src/qml/LibraryPage.qml:473
+#: src/qml/LibraryPage.qml:463
 msgid "Date Episode Added"
 msgstr "Date Episode Added"
 
-#: src/qml/LibraryPage.qml:478 src/qml/LibraryPage.qml:483
+#: src/qml/LibraryPage.qml:468 src/qml/LibraryPage.qml:473
 msgid "Date Played"
 msgstr "Date Played"
 
-#: src/qml/LibraryPage.qml:488
+#: src/qml/LibraryPage.qml:478
 msgid "Parental Rating"
 msgstr "Parental Rating"
 
-#: src/qml/LibraryPage.qml:493
+#: src/qml/LibraryPage.qml:483
 msgid "Play Count"
 msgstr "Play Count"
 
-#: src/qml/LibraryPage.qml:498
+#: src/qml/LibraryPage.qml:488
 msgid "Release Date"
 msgstr "Release Date"
 
-#: src/qml/LibraryPage.qml:503
+#: src/qml/LibraryPage.qml:493
 msgid "Runtime"
 msgstr "Runtime"
 
-#: src/qml/LibraryPage.qml:511
+#: src/qml/LibraryPage.qml:501
 msgid "Ascending Order"
 msgstr "Ascending Order"
 
-#: src/qml/LibraryPage.qml:518
+#: src/qml/LibraryPage.qml:508
 msgid "Descending Order"
 msgstr "Descending Order"
 
-#: src/qml/LibraryPage.qml:526
+#: src/qml/LibraryPage.qml:516
 msgid "Reshuffle"
 msgstr "Reshuffle"
 
-#: src/qml/LibraryPage.qml:534
+#: src/qml/LibraryPage.qml:524
 msgid "View Options"
 msgstr "View Options"
 
-#: src/qml/LibraryPage.qml:541
+#: src/qml/LibraryPage.qml:531
 msgid "Grid View"
 msgstr "Grid View"
 
-#: src/qml/LibraryPage.qml:547
+#: src/qml/LibraryPage.qml:537
 msgid "List View"
 msgstr "List View"
 
-#: src/qml/LibraryPage.qml:557
+#: src/qml/LibraryPage.qml:547
 msgctxt "@item:inmenu type of image shown on the cards"
 msgid "Poster"
 msgstr "Poster"
 
-#: src/qml/LibraryPage.qml:562
+#: src/qml/LibraryPage.qml:552
 msgctxt "@item:inmenu type of image shown on the cards"
 msgid "Banner"
 msgstr "Banner"
 
-#: src/qml/LibraryPage.qml:567
+#: src/qml/LibraryPage.qml:557
 msgctxt "@item:inmenu type of image shown on the cards"
 msgid "Disc"
 msgstr "Disc"
 
-#: src/qml/LibraryPage.qml:572
+#: src/qml/LibraryPage.qml:562
 msgctxt "@item:inmenu type of image shown on the cards"
 msgid "Logo"
 msgstr "Logo"
 
-#: src/qml/LibraryPage.qml:577
+#: src/qml/LibraryPage.qml:567
 msgctxt "@item:inmenu type of image shown on the cards"
 msgid "Thumbnail"
 msgstr "Thumbnail"
 
-#: src/qml/LibraryPage.qml:584
+#: src/qml/LibraryPage.qml:574
 msgid "Show Title"
 msgstr "Show Title"
 
-#: src/qml/LibraryPage.qml:590
+#: src/qml/LibraryPage.qml:580
 msgid "Show Year"
 msgstr "Show Year"
 
-#: src/qml/LibraryPage.qml:596
+#: src/qml/LibraryPage.qml:586
 msgid "Card Layout"
 msgstr "Card Layout"
 
-#: src/qml/LibraryPage.qml:603
+#: src/qml/LibraryPage.qml:593
 msgid "Browse by Genre"
 msgstr "Browse by Genre"
 
-#: src/qml/LibraryPage.qml:613 src/qml/LibraryMenu.qml:46
+#: src/qml/LibraryPage.qml:603 src/qml/LibraryMenu.qml:46
 msgctxt "@action:inmenu"
 msgid "Select Items"
 msgstr "Select Items"
 
-#: src/qml/LibraryPage.qml:631
+#: src/qml/LibraryPage.qml:621
 msgctxt "@action:inmenu submenu of the library menu"
 msgid "Edit"
 msgstr "Edit"
 
-#: src/qml/LibraryPage.qml:739
-msgctxt "@info:placeholder"
-msgid "Search in Movies"
-msgstr "Search in Movies"
+#: src/qml/LibraryPage.qml:721
+msgid "The filters are too long for the server: clear the filters"
+msgstr "The filters are too long for the server: clear the filters"
 
-#: src/qml/LibraryPage.qml:739
-msgctxt "@info:placeholder"
-msgid "Search in Shows"
-msgstr "Search in Shows"
-
-#: src/qml/LibraryPage.qml:772
-msgid ""
-"The filters and search are too long for the server: clear the filters or "
-"shorten the search"
-msgstr ""
-"The filters and search are too long for the server: clear the filters or "
-"shorten the search"
-
-#: src/qml/LibraryPage.qml:772
+#: src/qml/LibraryPage.qml:721
 msgid ""
 "Could not load this library: check the connection to the server and try again"
 msgstr ""
 "Could not load this library: check the connection to the server and try again"
 
-#: src/qml/LibraryPage.qml:783 src/qml/FilterChips.qml:93
-#: src/qml/LibraryContent.qml:431 src/qml/FavoritesPage.qml:223
+#: src/qml/LibraryPage.qml:732 src/qml/FilterChips.qml:93
+#: src/qml/LibraryContent.qml:435 src/qml/FavoritesPage.qml:223
 #: src/qml/FavoritesSectionPage.qml:191
 msgid "Clear Filters"
 msgstr "Clear Filters"
 
-#: src/qml/LibraryPage.qml:795 src/qml/ResumeItemsPage.qml:63
+#: src/qml/LibraryPage.qml:744 src/qml/ResumeItemsPage.qml:63
 #: src/qml/PersonPage.qml:100
 msgid "Some items could not be loaded"
 msgstr "Some items could not be loaded"
 
-#: src/qml/LibraryPage.qml:810
+#: src/qml/LibraryPage.qml:759
 msgid ""
 "Could not load this section: check the connection to the server and try again"
 msgstr ""
 "Could not load this section: check the connection to the server and try again"
 
-#: src/qml/LibraryPage.qml:915 src/qml/LibraryContent.qml:413
-#: src/qml/LibraryContent.qml:425
+#: src/qml/LibraryPage.qml:861 src/qml/LibraryContent.qml:417
+#: src/qml/LibraryContent.qml:429
 msgid "No items"
 msgstr "No items"
 
-#: src/qml/LibraryPage.qml:952
+#: src/qml/LibraryPage.qml:898
 msgid "Because you watched %1"
 msgstr "Because you watched %1"
 
-#: src/qml/LibraryPage.qml:954
+#: src/qml/LibraryPage.qml:900
 msgid "Because you liked %1"
 msgstr "Because you liked %1"
 
-#: src/qml/LibraryPage.qml:956
+#: src/qml/LibraryPage.qml:902
 msgid "Because you watched movies directed by %1"
 msgstr "Because you watched movies directed by %1"
 
-#: src/qml/LibraryPage.qml:958
+#: src/qml/LibraryPage.qml:904
 msgid "Because you watched movies with %1"
 msgstr "Because you watched movies with %1"
 
-#: src/qml/LibraryPage.qml:960
+#: src/qml/LibraryPage.qml:906
 msgid "Because you like movies directed by %1"
 msgstr "Because you like movies directed by %1"
 
-#: src/qml/LibraryPage.qml:962
+#: src/qml/LibraryPage.qml:908
 msgid "Because you like movies with %1"
 msgstr "Because you like movies with %1"
 
-#: src/qml/LibraryPage.qml:964
+#: src/qml/LibraryPage.qml:910
 msgid "Suggested for you"
 msgstr "Suggested for you"
 
@@ -2576,8 +2574,8 @@ msgstr "Remove from Collection"
 msgid "Remove this item from the collection? It stays in the library"
 msgstr "Remove this item from the collection? It stays in the library"
 
-#: src/qml/CollectionDialogs.qml:115 src/qml/UserPickerPage.qml:190
-#: src/qml/PlaylistPage.qml:192 src/qml/ProfileSettings.qml:177
+#: src/qml/CollectionDialogs.qml:115 src/qml/UserPickerPage.qml:225
+#: src/qml/PlaylistPage.qml:192 src/qml/ProfilePictureDialog.qml:152
 msgctxt "@action:button"
 msgid "Remove"
 msgstr "Remove"
@@ -2611,7 +2609,7 @@ msgid "Added to the collection"
 msgstr "Added to the collection"
 
 #: src/qml/CollectionDialogs.qml:150 src/qml/CollectionDialogs.qml:159
-#: src/qml/Main.qml:2451
+#: src/qml/Main.qml:2462
 msgid "The server did not allow changes to collections"
 msgstr "The server did not allow changes to collections"
 
@@ -2946,7 +2944,7 @@ msgstr ""
 msgid "Choose an Image"
 msgstr "Choose an Image"
 
-#: src/qml/EditImagesPage.qml:218 src/qml/ProfileSettings.qml:164
+#: src/qml/EditImagesPage.qml:218 src/qml/ProfilePictureDialog.qml:84
 msgid "Images (*.jpg *.jpeg *.png *.webp)"
 msgstr "Images (*.jpg *.jpeg *.png *.webp)"
 
@@ -3485,22 +3483,23 @@ msgctxt "@title:window"
 msgid "SyncPlay"
 msgstr "SyncPlay"
 
-#: src/qml/SyncPlayDialog.qml:42 src/qml/ShellHeader.qml:269
+#: src/qml/SyncPlayDialog.qml:42 src/qml/ShellHeader.qml:285
 msgctxt "@action:button"
 msgid "Stop Following"
 msgstr "Stop Following"
 
-#: src/qml/SyncPlayDialog.qml:42 src/qml/ShellHeader.qml:269
+#: src/qml/SyncPlayDialog.qml:42 src/qml/ShellHeader.qml:285
 msgctxt "@action:button"
 msgid "Follow Again"
 msgstr "Follow Again"
 
 #: src/qml/SyncPlayDialog.qml:51 src/qml/Main.qml:349
+#: src/qml/ProfilePictureDialog.qml:158
 msgctxt "@action:button"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/qml/SyncPlayDialog.qml:51 src/qml/ShellHeader.qml:276
+#: src/qml/SyncPlayDialog.qml:51 src/qml/ShellHeader.qml:292
 msgctxt "@action:button"
 msgid "Leave Group"
 msgstr "Leave Group"
@@ -3551,7 +3550,7 @@ msgid "Joining the group…"
 msgstr "Joining the group…"
 
 #: src/qml/SyncPlayDialog.qml:204 src/qml/SyncPlayDialog.qml:406
-#: src/qml/ShellHeader.qml:246 src/qml/ShellSidebar.qml:581
+#: src/qml/ShellHeader.qml:262 src/qml/ShellSidebar.qml:581
 msgid "Unnamed group"
 msgstr "Unnamed group"
 
@@ -3717,7 +3716,7 @@ msgstr "Bitrate"
 msgid "%1 Mbps"
 msgstr "%1 Mbps"
 
-#: src/qml/MediaInfoDialog.qml:74 src/qml/SettingsPage.qml:62
+#: src/qml/MediaInfoDialog.qml:74 src/qml/SettingsPage.qml:71
 msgid "Video"
 msgstr "Video"
 
@@ -3810,7 +3809,7 @@ msgstr "The queue is empty"
 msgid "Add a movie, an episode, a season, or a series with Add to Queue"
 msgstr "Add a movie, an episode, a season, or a series with Add to Queue"
 
-#: src/qml/DownloadsPage.qml:25 src/qml/SettingsPage.qml:65
+#: src/qml/DownloadsPage.qml:25 src/qml/SettingsPage.qml:74
 msgid "Downloads"
 msgstr "Downloads"
 
@@ -3819,7 +3818,7 @@ msgid "Download Settings"
 msgstr "Download Settings"
 
 #: src/qml/DownloadsPage.qml:60 src/qml/DownloadRulesPage.qml:21
-#: src/qml/RuleDialog.qml:30 src/qml/SettingsPage.qml:466
+#: src/qml/RuleDialog.qml:30 src/qml/SettingsPage.qml:475
 msgid "Automatic Downloads"
 msgstr "Automatic Downloads"
 
@@ -3887,7 +3886,7 @@ msgid "added %1"
 msgstr "added %1"
 
 #: src/qml/DownloadsPage.qml:266 src/qml/DownloadsPage.qml:271
-#: src/qml/Main.qml:2604 src/qml/Main.qml:2610
+#: src/qml/Main.qml:2615 src/qml/Main.qml:2621
 msgid "Delete Download"
 msgstr "Delete Download"
 
@@ -3895,7 +3894,7 @@ msgstr "Delete Download"
 msgid "Delete %1? The file stays on the server"
 msgstr "Delete %1? The file stays on the server"
 
-#: src/qml/DownloadsPage.qml:286 src/qml/Main.qml:2623
+#: src/qml/DownloadsPage.qml:286 src/qml/Main.qml:2634
 msgid "Delete this download? The file stays on the server"
 msgstr "Delete this download? The file stays on the server"
 
@@ -4210,7 +4209,7 @@ msgstr ""
 "No online subtitle provider is installed on the server. Ask the server "
 "administrator to install one"
 
-#: src/qml/SubtitleSearchDialog.qml:60 src/qml/Main.qml:1433
+#: src/qml/SubtitleSearchDialog.qml:60 src/qml/Main.qml:1439
 msgid "Could not reach the server. Check the connection and try again"
 msgstr "Could not reach the server. Check the connection and try again"
 
@@ -4473,7 +4472,7 @@ msgid "Filter categories"
 msgstr "Filter categories"
 
 #: src/qml/FilterDialog.qml:799 src/qml/PlayerPage.qml:988
-#: src/qml/PageBackButton.qml:12 src/qml/ShellHeader.qml:97
+#: src/qml/PageBackButton.qml:12 src/qml/ShellHeader.qml:103
 msgctxt "@action:button"
 msgid "Back"
 msgstr "Back"
@@ -4493,7 +4492,7 @@ msgctxt ""
 msgid "Remove the filter %1"
 msgstr "Remove the filter %1"
 
-#: src/qml/FilterChips.qml:85 src/qml/LibraryContent.qml:402
+#: src/qml/FilterChips.qml:85 src/qml/LibraryContent.qml:406
 msgid "Applying the saved filters…"
 msgstr "Applying the saved filters…"
 
@@ -4570,7 +4569,7 @@ msgstr "Delete %1"
 msgid "Saved filters deleted"
 msgstr "Saved filters deleted"
 
-#: src/qml/SavedFiltersDialog.qml:257 src/qml/Main.qml:2506
+#: src/qml/SavedFiltersDialog.qml:257 src/qml/Main.qml:2517
 msgctxt "@action:button"
 msgid "Undo"
 msgstr "Undo"
@@ -4645,15 +4644,15 @@ msgid ""
 msgstr ""
 "Could not load this genre: check the connection to the server and try again"
 
-#: src/qml/LibraryContent.qml:324 src/qml/LibraryContent.qml:330
+#: src/qml/LibraryContent.qml:328 src/qml/LibraryContent.qml:334
 #: src/qml/ItemListRow.qml:48 src/qml/ItemListRow.qml:55
 msgctxt "series name and episode label"
 msgid "%1 · %2"
 msgstr "%1 · %2"
 
-#: src/qml/LibraryContent.qml:426
-msgid "No item matches the search or the selected filters"
-msgstr "No item matches the search or the selected filters"
+#: src/qml/LibraryContent.qml:430
+msgid "No item matches the selected filters"
+msgstr "No item matches the selected filters"
 
 #: src/qml/SelectionBar.qml:51
 msgid "%1 item selected"
@@ -4821,52 +4820,64 @@ msgctxt "@title"
 msgid "Users on This Server"
 msgstr "Users on This Server"
 
-#: src/qml/LoginPage.qml:43 src/qml/LoginPage.qml:339
-#: src/qml/ForgotPasswordDialog.qml:93
+#: src/qml/LoginPage.qml:45 src/qml/LoginPage.qml:376
+#: src/qml/ForgotPasswordDialog.qml:95
 msgid "Sign In"
 msgstr "Sign In"
 
-#: src/qml/LoginPage.qml:228
+#: src/qml/LoginPage.qml:231
 msgctxt "@label %1 is a user name"
 msgid "Use %1"
 msgstr "Use %1"
 
-#: src/qml/LoginPage.qml:283 src/qml/ForgotPasswordDialog.qml:174
+#: src/qml/LoginPage.qml:296
+msgctxt "@label %1 is the user name of the account being signed in to"
+msgid "Signing in as %1"
+msgstr "Signing in as %1"
+
+#: src/qml/LoginPage.qml:304
+msgctxt ""
+"@action:button Replaces the fixed user name of the sign-in with a field to "
+"type another one"
+msgid "Use Another Username"
+msgstr "Use Another Username"
+
+#: src/qml/LoginPage.qml:320 src/qml/ForgotPasswordDialog.qml:176
 msgid "Username"
 msgstr "Username"
 
-#: src/qml/LoginPage.qml:293 src/qml/ForgotPasswordDialog.qml:167
+#: src/qml/LoginPage.qml:330 src/qml/ForgotPasswordDialog.qml:169
 msgid "Username:"
 msgstr "Username:"
 
-#: src/qml/LoginPage.qml:321
+#: src/qml/LoginPage.qml:358
 msgid "Password"
 msgstr "Password"
 
-#: src/qml/LoginPage.qml:331
+#: src/qml/LoginPage.qml:368
 msgid "Password:"
 msgstr "Password:"
 
-#: src/qml/LoginPage.qml:349
+#: src/qml/LoginPage.qml:386
 msgctxt "@action:button"
 msgid "Forgot Password…"
 msgstr "Forgot Password…"
 
-#: src/qml/LoginPage.qml:389
+#: src/qml/LoginPage.qml:426
 msgid "Use Quick Connect"
 msgstr "Use Quick Connect"
 
-#: src/qml/LoginPage.qml:397
+#: src/qml/LoginPage.qml:434
 msgctxt "@action:button Opens the list of the saved users of this server"
 msgid "Choose Another User"
 msgstr "Choose Another User"
 
-#: src/qml/LoginPage.qml:405 src/qml/UserPickerPage.qml:410
+#: src/qml/LoginPage.qml:442 src/qml/UserPickerPage.qml:450
 msgctxt "@action:button Goes back to the list of servers"
 msgid "Switch Server"
 msgstr "Switch Server"
 
-#: src/qml/LoginPage.qml:421
+#: src/qml/LoginPage.qml:458
 msgid ""
 "On a device that is already signed in, open Quick Connect in the Jellyfin "
 "settings and enter this code"
@@ -4874,25 +4885,25 @@ msgstr ""
 "On a device that is already signed in, open Quick Connect in the Jellyfin "
 "settings and enter this code"
 
-#: src/qml/LoginPage.qml:429
+#: src/qml/LoginPage.qml:466
 msgid "Quick Connect code %1"
 msgstr "Quick Connect code %1"
 
-#: src/qml/LoginPage.qml:438
+#: src/qml/LoginPage.qml:475
 msgid "Waiting for approval…"
 msgstr "Waiting for approval…"
 
-#: src/qml/LoginPage.qml:443 src/qml/PlayerPage.qml:768
+#: src/qml/LoginPage.qml:480 src/qml/PlayerPage.qml:768
 #: src/qml/ServersPage.qml:306
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/qml/LoginPage.qml:451 src/qml/UserPickerPage.qml:371
+#: src/qml/LoginPage.qml:488 src/qml/UserPickerPage.qml:411
 #: src/qml/ServersPage.qml:304
 msgid "Connecting…"
 msgstr "Connecting…"
 
-#: src/qml/ForgotPasswordDialog.qml:53 src/qml/ForgotPasswordDialog.qml:124
+#: src/qml/ForgotPasswordDialog.qml:55 src/qml/ForgotPasswordDialog.qml:126
 msgid ""
 "The server did not answer the request: check the connection to the server "
 "and try again"
@@ -4900,30 +4911,30 @@ msgstr ""
 "The server did not answer the request: check the connection to the server "
 "and try again"
 
-#: src/qml/ForgotPasswordDialog.qml:62 src/qml/ForgotPasswordDialog.qml:134
+#: src/qml/ForgotPasswordDialog.qml:64 src/qml/ForgotPasswordDialog.qml:136
 msgid "The password could not be reset: try again"
 msgstr "The password could not be reset: try again"
 
-#: src/qml/ForgotPasswordDialog.qml:72
+#: src/qml/ForgotPasswordDialog.qml:74
 msgctxt "@title:window"
 msgid "Forgot Password"
 msgstr "Forgot Password"
 
-#: src/qml/ForgotPasswordDialog.qml:79
+#: src/qml/ForgotPasswordDialog.qml:81
 msgctxt "@action:button"
 msgid "Request PIN"
 msgstr "Request PIN"
 
-#: src/qml/ForgotPasswordDialog.qml:86
+#: src/qml/ForgotPasswordDialog.qml:88
 msgctxt "@action:button"
 msgid "Reset Password"
 msgstr "Reset Password"
 
-#: src/qml/ForgotPasswordDialog.qml:134
+#: src/qml/ForgotPasswordDialog.qml:136
 msgid "The PIN is wrong or has expired"
 msgstr "The PIN is wrong or has expired"
 
-#: src/qml/ForgotPasswordDialog.qml:159
+#: src/qml/ForgotPasswordDialog.qml:161
 msgid ""
 "Kinefin asks the server for a reset PIN. The server writes it into a file on "
 "the server computer, and only when this device is on the same network as the "
@@ -4933,7 +4944,7 @@ msgstr ""
 "the server computer, and only when this device is on the same network as the "
 "server"
 
-#: src/qml/ForgotPasswordDialog.qml:186
+#: src/qml/ForgotPasswordDialog.qml:188
 msgid ""
 "If %1 has an account on this server, the PIN is in this file on the server "
 "computer:"
@@ -4941,73 +4952,91 @@ msgstr ""
 "If %1 has an account on this server, the PIN is in this file on the server "
 "computer:"
 
-#: src/qml/ForgotPasswordDialog.qml:201
+#: src/qml/ForgotPasswordDialog.qml:203
 msgid "The PIN is valid until %1"
 msgstr "The PIN is valid until %1"
 
-#: src/qml/ForgotPasswordDialog.qml:209
+#: src/qml/ForgotPasswordDialog.qml:211
 msgid "PIN:"
 msgstr "PIN:"
 
-#: src/qml/ForgotPasswordDialog.qml:216
+#: src/qml/ForgotPasswordDialog.qml:218
 msgid "PIN"
 msgstr "PIN"
 
-#: src/qml/ForgotPasswordDialog.qml:230
+#: src/qml/ForgotPasswordDialog.qml:232
 msgid "Ask the administrator of the server to reset your password"
 msgstr "Ask the administrator of the server to reset your password"
 
-#: src/qml/ForgotPasswordDialog.qml:232
+#: src/qml/ForgotPasswordDialog.qml:234
 msgid "Try again from a device on the same network as the server"
 msgstr "Try again from a device on the same network as the server"
 
-#: src/qml/ForgotPasswordDialog.qml:234
+#: src/qml/ForgotPasswordDialog.qml:236
 msgid ""
 "The password of %1 is now the PIN. Sign in with it, then choose a new "
-"password in Settings, Profile, if the server allows it"
+"password with Change Password… in the menu of your tile, if the server "
+"allows it"
 msgstr ""
 "The password of %1 is now the PIN. Sign in with it, then choose a new "
-"password in Settings, Profile, if the server allows it"
+"password with Change Password… in the menu of your tile, if the server "
+"allows it"
 
-#: src/qml/ForgotPasswordDialog.qml:234
+#: src/qml/ForgotPasswordDialog.qml:236
 msgid ""
 "The password of these users is now the PIN: %1. Sign in with it, then choose "
-"a new password in Settings, Profile, if the server allows it"
+"a new password with Change Password… in the menu of your tile, if the server "
+"allows it"
 msgstr ""
 "The password of these users is now the PIN: %1. Sign in with it, then choose "
-"a new password in Settings, Profile, if the server allows it"
+"a new password with Change Password… in the menu of your tile, if the server "
+"allows it"
 
 #: src/qml/UserPickerPage.qml:29
 msgctxt "@title"
 msgid "Who is watching?"
 msgstr "Who is watching?"
 
-#: src/qml/UserPickerPage.qml:109
+#: src/qml/UserPickerPage.qml:112
 msgctxt "@action:inmenu"
 msgid "Sign Out…"
 msgstr "Sign Out…"
 
-#: src/qml/UserPickerPage.qml:120
+#: src/qml/UserPickerPage.qml:124
+msgctxt "@action:inmenu"
+msgid "Change Password…"
+msgstr "Change Password…"
+
+#: src/qml/UserPickerPage.qml:124
+msgctxt "@action:inmenu"
+msgid "Set Password…"
+msgstr "Set Password…"
+
+#: src/qml/UserPickerPage.qml:131
 msgctxt "@action:inmenu"
 msgid "Ask for Password"
 msgstr "Ask for Password"
 
-#: src/qml/UserPickerPage.qml:137
+#: src/qml/UserPickerPage.qml:148
 msgctxt "@action:inmenu"
 msgid "Remove User…"
 msgstr "Remove User…"
 
-#: src/qml/UserPickerPage.qml:155
+#: src/qml/UserPickerPage.qml:178
+msgid "Password changed. Sign in with the new password"
+msgstr "Password changed. Sign in with the new password"
+
+#: src/qml/UserPickerPage.qml:190
 msgctxt "@title:window"
 msgid "Sign Out"
 msgstr "Sign Out"
 
-#: src/qml/UserPickerPage.qml:160
+#: src/qml/UserPickerPage.qml:195
 msgctxt "@action:button"
 msgid "Sign Out"
 msgstr "Sign Out"
 
-#: src/qml/UserPickerPage.qml:175
+#: src/qml/UserPickerPage.qml:210
 msgctxt "@info %1 is a user name"
 msgid ""
 "Sign out %1? Saved credentials and the local queue will be removed. The "
@@ -5016,12 +5045,12 @@ msgstr ""
 "Sign out %1? Saved credentials and the local queue will be removed. The "
 "server account stays unchanged."
 
-#: src/qml/UserPickerPage.qml:186
+#: src/qml/UserPickerPage.qml:221
 msgctxt "@title:window"
 msgid "Remove User"
 msgstr "Remove User"
 
-#: src/qml/UserPickerPage.qml:205
+#: src/qml/UserPickerPage.qml:240
 msgctxt "@info %1 is a user name"
 msgid ""
 "Remove %1 and the saved queue from this system? The account on the server is "
@@ -5030,27 +5059,37 @@ msgstr ""
 "Remove %1 and the saved queue from this system? The account on the server is "
 "not changed"
 
-#: src/qml/UserPickerPage.qml:330
+#: src/qml/UserPickerPage.qml:366
 msgctxt "@info under the name of the user of the session"
 msgid "Signed in"
 msgstr "Signed in"
 
-#: src/qml/UserPickerPage.qml:353
+#: src/qml/UserPickerPage.qml:393
 msgctxt "@action:button"
 msgid "Add User"
 msgstr "Add User"
 
-#: src/qml/UserTile.qml:25
+#: src/qml/UserTile.qml:27
 msgctxt "@info:tooltip"
 msgid "Asks for the password"
 msgstr "Asks for the password"
 
-#: src/qml/UserTile.qml:145 src/qml/PlayerPage.qml:1476
+#: src/qml/UserTile.qml:73
+msgctxt "@action:button"
+msgid "Change Picture…"
+msgstr "Change Picture…"
+
+#: src/qml/UserTile.qml:74
+msgctxt "@label %1 is a user name"
+msgid "Change Picture of %1"
+msgstr "Change Picture of %1"
+
+#: src/qml/UserTile.qml:178 src/qml/PlayerPage.qml:1476
 msgctxt "@action:button"
 msgid "More Actions"
 msgstr "More Actions"
 
-#: src/qml/UserTile.qml:147
+#: src/qml/UserTile.qml:180
 msgctxt "@label %1 is a user name"
 msgid "More Actions for %1"
 msgstr "More Actions for %1"
@@ -5076,32 +5115,32 @@ msgstr ""
 msgid "The video could not be shown in its own window"
 msgstr "The video could not be shown in its own window"
 
-#: src/qml/Main.qml:1091
+#: src/qml/Main.qml:1097
 msgctxt "@info %1 is a bit rate in Mbit/s"
 msgid "Slow connection: playing at a lower quality (%1 Mbps)"
 msgstr "Slow connection: playing at a lower quality (%1 Mbps)"
 
-#: src/qml/Main.qml:1094
+#: src/qml/Main.qml:1100
 msgid "No lower quality available. Playback continues at the current quality"
 msgstr "No lower quality available. Playback continues at the current quality"
 
-#: src/qml/Main.qml:1097
+#: src/qml/Main.qml:1103
 msgid "This quality is not available: playback goes on at the current one"
 msgstr "This quality is not available: playback goes on at the current one"
 
-#: src/qml/Main.qml:1100
+#: src/qml/Main.qml:1106
 msgid "The next part of this movie could not be loaded"
 msgstr "The next part of this movie could not be loaded"
 
-#: src/qml/Main.qml:1104
+#: src/qml/Main.qml:1110
 msgid "GIF saved: %1"
 msgstr "GIF saved: %1"
 
-#: src/qml/Main.qml:1104
+#: src/qml/Main.qml:1110
 msgid "Clip saved: %1"
 msgstr "Clip saved: %1"
 
-#: src/qml/Main.qml:1107
+#: src/qml/Main.qml:1113
 msgid ""
 "Another subtitle is still downloading: choose this one again once it has "
 "loaded"
@@ -5109,7 +5148,7 @@ msgstr ""
 "Another subtitle is still downloading: choose this one again once it has "
 "loaded"
 
-#: src/qml/Main.qml:1110
+#: src/qml/Main.qml:1116
 msgid ""
 "The server is extracting these subtitles from the video: the first time it "
 "can take a few minutes"
@@ -5117,16 +5156,16 @@ msgstr ""
 "The server is extracting these subtitles from the video: the first time it "
 "can take a few minutes"
 
-#: src/qml/Main.qml:1120 src/qml/Main.qml:1122
+#: src/qml/Main.qml:1126 src/qml/Main.qml:1128
 msgid "Subtitle added"
 msgstr "Subtitle added"
 
-#: src/qml/Main.qml:1120
+#: src/qml/Main.qml:1126
 msgctxt "@action:button"
 msgid "Upload to Server…"
 msgstr "Upload to Server…"
 
-#: src/qml/Main.qml:1128
+#: src/qml/Main.qml:1134
 msgid ""
 "The clip could not be saved: not enough free disk space. Free some space and "
 "try again"
@@ -5134,15 +5173,15 @@ msgstr ""
 "The clip could not be saved: not enough free disk space. Free some space and "
 "try again"
 
-#: src/qml/Main.qml:1128
+#: src/qml/Main.qml:1134
 msgid "The clip could not be saved. Try again"
 msgstr "The clip could not be saved. Try again"
 
-#: src/qml/Main.qml:1141
+#: src/qml/Main.qml:1147
 msgid "The downloaded file is not available: download the item again"
 msgstr "The downloaded file is not available: download the item again"
 
-#: src/qml/Main.qml:1150
+#: src/qml/Main.qml:1156
 msgid ""
 "The downloaded file could not be played: try again, or download the item "
 "again"
@@ -5150,15 +5189,15 @@ msgstr ""
 "The downloaded file could not be played: try again, or download the item "
 "again"
 
-#: src/qml/Main.qml:1236
+#: src/qml/Main.qml:1242
 msgid "Added to play next in the SyncPlay group"
 msgstr "Added to play next in the SyncPlay group"
 
-#: src/qml/Main.qml:1236
+#: src/qml/Main.qml:1242
 msgid "Added to the SyncPlay group’s queue"
 msgstr "Added to the SyncPlay group’s queue"
 
-#: src/qml/Main.qml:1238
+#: src/qml/Main.qml:1244
 msgid ""
 "Could not add this to the SyncPlay group’s queue. Check the connection and "
 "try again"
@@ -5166,7 +5205,7 @@ msgstr ""
 "Could not add this to the SyncPlay group’s queue. Check the connection and "
 "try again"
 
-#: src/qml/Main.qml:1427
+#: src/qml/Main.qml:1433
 msgid ""
 "The server does not allow downloads for this user: check the permissions of "
 "the account on the server or sign in again"
@@ -5174,48 +5213,48 @@ msgstr ""
 "The server does not allow downloads for this user: check the permissions of "
 "the account on the server or sign in again"
 
-#: src/qml/Main.qml:1429
+#: src/qml/Main.qml:1435
 msgid "The item is no longer on the server: refresh the page to update it"
 msgstr "The item is no longer on the server: refresh the page to update it"
 
-#: src/qml/Main.qml:1431
+#: src/qml/Main.qml:1437
 msgid "This item cannot be downloaded"
 msgstr "This item cannot be downloaded"
 
-#: src/qml/Main.qml:1435
+#: src/qml/Main.qml:1441
 msgid "The download could not be queued: try again"
 msgstr "The download could not be queued: try again"
 
-#: src/qml/Main.qml:1437
+#: src/qml/Main.qml:1443
 msgid "The download could not be started: try again"
 msgstr "The download could not be started: try again"
 
-#: src/qml/Main.qml:1465
+#: src/qml/Main.qml:1471
 msgctxt "@info %1 is a device name"
 msgid "Playback was stopped on %1"
 msgstr "Playback was stopped on %1"
 
-#: src/qml/Main.qml:1475
+#: src/qml/Main.qml:1481
 msgid "Download queued"
 msgstr "Download queued"
 
-#: src/qml/Main.qml:1478
+#: src/qml/Main.qml:1484
 msgid "Another export is still running. Try again when it ends"
 msgstr "Another export is still running. Try again when it ends"
 
-#: src/qml/Main.qml:1481
+#: src/qml/Main.qml:1487
 msgid "Exported to the chosen folder"
 msgstr "Exported to the chosen folder"
 
-#: src/qml/Main.qml:1481
+#: src/qml/Main.qml:1487
 msgid "Could not export the download. Choose another folder and try again"
 msgstr "Could not export the download. Choose another folder and try again"
 
-#: src/qml/Main.qml:1955
+#: src/qml/Main.qml:1961
 msgid "Could not read the library from the server: try again"
 msgstr "Could not read the library from the server: try again"
 
-#: src/qml/Main.qml:2009 src/qml/Main.qml:2045
+#: src/qml/Main.qml:2015 src/qml/Main.qml:2051
 msgctxt "@info %1 is a device name"
 msgid ""
 "Could not start playback on %1: check that the app is still open, then try "
@@ -5224,26 +5263,26 @@ msgstr ""
 "Could not start playback on %1: check that the app is still open, then try "
 "again"
 
-#: src/qml/Main.qml:2025
+#: src/qml/Main.qml:2031
 msgid "Could not start playback: try again"
 msgstr "Could not start playback: try again"
 
-#: src/qml/Main.qml:2025
+#: src/qml/Main.qml:2031
 msgctxt "@info %1 is a device name"
 msgid "Could not start playback on %1: open Cast again to search for it"
 msgstr "Could not start playback on %1: open Cast again to search for it"
 
-#: src/qml/Main.qml:2042
+#: src/qml/Main.qml:2048
 msgctxt "@info %1 is a device name"
 msgid "Playing on %1"
 msgstr "Playing on %1"
 
-#: src/qml/Main.qml:2042 src/qml/ShellHeader.qml:459
+#: src/qml/Main.qml:2048 src/qml/ShellHeader.qml:500
 msgctxt "@action:button"
 msgid "Show Remote Sessions"
 msgstr "Show Remote Sessions"
 
-#: src/qml/Main.qml:2190
+#: src/qml/Main.qml:2196
 msgid ""
 "The queue holds the first %1 item of the playlist: this entry is not among "
 "them"
@@ -5257,46 +5296,46 @@ msgstr[1] ""
 "The queue holds the first %1 items of the playlist: this entry is not among "
 "them"
 
-#: src/qml/Main.qml:2194
+#: src/qml/Main.qml:2200
 msgid "The queue now holds %1 random video"
 msgid_plural "The queue now holds %1 random videos"
 msgstr[0] "The queue now holds %1 random video"
 msgstr[1] "The queue now holds %1 random videos"
 
-#: src/qml/Main.qml:2195
+#: src/qml/Main.qml:2201
 msgid "Only the first %1 item went into the queue"
 msgid_plural "Only the first %1 items went into the queue"
 msgstr[0] "Only the first %1 item went into the queue"
 msgstr[1] "Only the first %1 items went into the queue"
 
-#: src/qml/Main.qml:2195
+#: src/qml/Main.qml:2201
 msgid "The queue now holds the playlist"
 msgstr "The queue now holds the playlist"
 
-#: src/qml/Main.qml:2197 src/qml/Main.qml:2316
+#: src/qml/Main.qml:2203 src/qml/Main.qml:2327
 msgctxt "@action:button takes the queue back"
 msgid "Undo"
 msgstr "Undo"
 
-#: src/qml/Main.qml:2254
+#: src/qml/Main.qml:2265
 msgctxt "@info %1 title the sending session gave its message, %2 message"
 msgid "Message from another session (%1): %2"
 msgstr "Message from another session (%1): %2"
 
-#: src/qml/Main.qml:2254
+#: src/qml/Main.qml:2265
 msgctxt "@info %1 message"
 msgid "Message from another session: %1"
 msgstr "Message from another session: %1"
 
-#: src/qml/Main.qml:2316
+#: src/qml/Main.qml:2327
 msgid "Another device replaced the queue"
 msgstr "Another device replaced the queue"
 
-#: src/qml/Main.qml:2453
+#: src/qml/Main.qml:2464
 msgid "The server did not allow a metadata refresh"
 msgstr "The server did not allow a metadata refresh"
 
-#: src/qml/Main.qml:2455
+#: src/qml/Main.qml:2466
 msgid ""
 "%1 item could not be changed: check the connection to the server and try "
 "again"
@@ -5310,51 +5349,51 @@ msgstr[1] ""
 "%1 items could not be changed: check the connection to the server and try "
 "again"
 
-#: src/qml/Main.qml:2460
+#: src/qml/Main.qml:2471
 msgid "Marked %1 item as watched"
 msgid_plural "Marked %1 items as watched"
 msgstr[0] "Marked %1 item as watched"
 msgstr[1] "Marked %1 items as watched"
 
-#: src/qml/Main.qml:2463
+#: src/qml/Main.qml:2474
 msgid "Marked %1 item as unwatched"
 msgid_plural "Marked %1 items as unwatched"
 msgstr[0] "Marked %1 item as unwatched"
 msgstr[1] "Marked %1 items as unwatched"
 
-#: src/qml/Main.qml:2466
+#: src/qml/Main.qml:2477
 msgid "Added %1 item to the favorites"
 msgid_plural "Added %1 items to the favorites"
 msgstr[0] "Added %1 item to the favorites"
 msgstr[1] "Added %1 items to the favorites"
 
-#: src/qml/Main.qml:2469
+#: src/qml/Main.qml:2480
 msgid "Removed %1 item from the favorites"
 msgid_plural "Removed %1 items from the favorites"
 msgstr[0] "Removed %1 item from the favorites"
 msgstr[1] "Removed %1 items from the favorites"
 
-#: src/qml/Main.qml:2472
+#: src/qml/Main.qml:2483
 msgid "Metadata refresh requested for %1 item"
 msgid_plural "Metadata refresh requested for %1 items"
 msgstr[0] "Metadata refresh requested for %1 item"
 msgstr[1] "Metadata refresh requested for %1 items"
 
-#: src/qml/Main.qml:2475
+#: src/qml/Main.qml:2486
 msgid "Added %1 item to the collection"
 msgid_plural "Added %1 items to the collection"
 msgstr[0] "Added %1 item to the collection"
 msgstr[1] "Added %1 items to the collection"
 
-#: src/qml/Main.qml:2485
+#: src/qml/Main.qml:2496
 msgid "Versions grouped"
 msgstr "Versions grouped"
 
-#: src/qml/Main.qml:2489
+#: src/qml/Main.qml:2500
 msgid "The server could not group these items as versions"
 msgstr "The server could not group these items as versions"
 
-#: src/qml/Main.qml:2491
+#: src/qml/Main.qml:2502
 msgid ""
 "The versions could not be grouped: check the connection to the server and "
 "try again"
@@ -5362,15 +5401,15 @@ msgstr ""
 "The versions could not be grouped: check the connection to the server and "
 "try again"
 
-#: src/qml/Main.qml:2498 src/qml/Main.qml:2511
+#: src/qml/Main.qml:2509 src/qml/Main.qml:2522
 msgid "Could not change the watched state. Check the connection and try again"
 msgstr "Could not change the watched state. Check the connection and try again"
 
-#: src/qml/Main.qml:2506
+#: src/qml/Main.qml:2517
 msgid "Marked as watched"
 msgstr "Marked as watched"
 
-#: src/qml/Main.qml:2524
+#: src/qml/Main.qml:2535
 msgid ""
 "Could not change the watched state: another change to this item is still "
 "being saved. Try again in a moment"
@@ -5378,21 +5417,21 @@ msgstr ""
 "Could not change the watched state: another change to this item is still "
 "being saved. Try again in a moment"
 
-#: src/qml/Main.qml:2539
+#: src/qml/Main.qml:2550
 msgid "The queue is full: some items were left out, remove some to add more"
 msgstr "The queue is full: some items were left out, remove some to add more"
 
-#: src/qml/Main.qml:2539
+#: src/qml/Main.qml:2550
 msgid "%1 item added to the queue"
 msgid_plural "%1 items added to the queue"
 msgstr[0] "%1 item added to the queue"
 msgstr[1] "%1 items added to the queue"
 
-#: src/qml/Main.qml:2542
+#: src/qml/Main.qml:2553
 msgid "There is nothing to play in this item"
 msgstr "There is nothing to play in this item"
 
-#: src/qml/Main.qml:2545
+#: src/qml/Main.qml:2556
 msgid ""
 "The queue could not be saved: check the free space and the permissions of "
 "the profile folder. It lasts until Kinefin closes"
@@ -5400,7 +5439,7 @@ msgstr ""
 "The queue could not be saved: check the free space and the permissions of "
 "the profile folder. It lasts until Kinefin closes"
 
-#: src/qml/Main.qml:2548
+#: src/qml/Main.qml:2559
 msgid ""
 "Could not add this to the queue: check the connection to the server and try "
 "again"
@@ -5501,7 +5540,7 @@ msgctxt "@info %1 is a user name"
 msgid "%1 joined the SyncPlay group"
 msgstr "%1 joined the SyncPlay group"
 
-#: src/qml/PlayerPage.qml:639 src/qml/ShellHeader.qml:497
+#: src/qml/PlayerPage.qml:639 src/qml/ShellHeader.qml:538
 msgid "Someone joined the SyncPlay group"
 msgstr "Someone joined the SyncPlay group"
 
@@ -5510,7 +5549,7 @@ msgctxt "@info %1 is a user name"
 msgid "%1 left the SyncPlay group"
 msgstr "%1 left the SyncPlay group"
 
-#: src/qml/PlayerPage.qml:643 src/qml/ShellHeader.qml:501
+#: src/qml/PlayerPage.qml:643 src/qml/ShellHeader.qml:542
 msgid "Someone left the SyncPlay group"
 msgstr "Someone left the SyncPlay group"
 
@@ -6080,7 +6119,7 @@ msgid "The playlist could not be read again"
 msgstr "The playlist could not be read again"
 
 #: src/qml/PlaylistPage.qml:253 src/qml/PlaylistDialogs.qml:174
-#: src/qml/PlaylistDialogs.qml:216
+#: src/qml/PlaylistDialogs.qml:219
 msgid "Missing permission to change this playlist"
 msgstr "Missing permission to change this playlist"
 
@@ -6277,7 +6316,13 @@ msgstr ""
 "The video could not be added to the playlist: wait for the changes on their "
 "way and try again"
 
-#: src/qml/PlaylistDialogs.qml:218
+#: src/qml/PlaylistDialogs.qml:215
+msgid ""
+"This playlist is too large to check for duplicates, so nothing was added"
+msgstr ""
+"This playlist is too large to check for duplicates, so nothing was added"
+
+#: src/qml/PlaylistDialogs.qml:221
 msgid ""
 "The library could not be added to the playlist: check the connection to the "
 "server and try again"
@@ -6285,7 +6330,7 @@ msgstr ""
 "The library could not be added to the playlist: check the connection to the "
 "server and try again"
 
-#: src/qml/PlaylistDialogs.qml:220
+#: src/qml/PlaylistDialogs.qml:223
 msgid ""
 "The selected items could not be added to the playlist: check the connection "
 "to the server and try again"
@@ -6293,7 +6338,7 @@ msgstr ""
 "The selected items could not be added to the playlist: check the connection "
 "to the server and try again"
 
-#: src/qml/PlaylistDialogs.qml:222
+#: src/qml/PlaylistDialogs.qml:225
 msgid ""
 "The video could not be added to the playlist: check the connection to the "
 "server and try again"
@@ -6718,97 +6763,106 @@ msgctxt "@action:button"
 msgid "Close Playback Info"
 msgstr "Close Playback Info"
 
-#: src/qml/ShellHeader.qml:127 src/qml/ShellSidebar.qml:614
+#: src/qml/ShellHeader.qml:133 src/qml/ShellSidebar.qml:614
 msgctxt "@action:button"
 msgid "Main Menu"
 msgstr "Main Menu"
 
-#: src/qml/ShellHeader.qml:147
+#: src/qml/ShellHeader.qml:153
 msgctxt "@action:inmenu"
 msgid "Settings"
 msgstr "Settings"
 
-#: src/qml/ShellHeader.qml:156
+#: src/qml/ShellHeader.qml:162
 msgctxt "@action:inmenu"
 msgid "Keyboard Shortcuts"
 msgstr "Keyboard Shortcuts"
 
-#: src/qml/ShellHeader.qml:165
+#: src/qml/ShellHeader.qml:171
 msgctxt "@action:inmenu"
 msgid "About Kinefin"
 msgstr "About Kinefin"
 
-#: src/qml/ShellHeader.qml:174
+#: src/qml/ShellHeader.qml:180
 msgctxt "@action:inmenu"
 msgid "Refresh"
 msgstr "Refresh"
 
-#: src/qml/ShellHeader.qml:192
+#: src/qml/ShellHeader.qml:198
 msgctxt "@action:inmenu"
 msgid "Admin Dashboard"
 msgstr "Admin Dashboard"
 
-#: src/qml/ShellHeader.qml:197
+#: src/qml/ShellHeader.qml:203
 msgid "The admin dashboard could not be opened: check the default browser"
 msgstr "The admin dashboard could not be opened: check the default browser"
 
-#: src/qml/ShellHeader.qml:206 src/qml/ShellSidebar.qml:568
+#: src/qml/ShellHeader.qml:211
+msgctxt "@action:inmenu"
+msgid "Quick Connect…"
+msgstr "Quick Connect…"
+
+#: src/qml/ShellHeader.qml:222 src/qml/ShellSidebar.qml:568
 msgctxt "@action:inmenu"
 msgid "Remote Sessions"
 msgstr "Remote Sessions"
 
-#: src/qml/ShellHeader.qml:216
+#: src/qml/ShellHeader.qml:232
 msgctxt ""
 "@action:inmenu Watching together with other users, the server's feature name"
 msgid "SyncPlay"
 msgstr "SyncPlay"
 
-#: src/qml/ShellHeader.qml:227
+#: src/qml/ShellHeader.qml:243
 msgctxt "@action:inmenu Leaves the offline downloads and shows the servers"
 msgid "Leave Offline"
 msgstr "Leave Offline"
 
-#: src/qml/ShellHeader.qml:264
+#: src/qml/ShellHeader.qml:280
 msgctxt "@item:inmenu more people in the group than the menu lists"
 msgid "and %1 more"
 msgid_plural "and %1 more"
 msgstr[0] "and %1 more"
 msgstr[1] "and %1 more"
 
-#: src/qml/ShellHeader.qml:283
+#: src/qml/ShellHeader.qml:299
 msgctxt "@action:inmenu"
 msgid "SyncPlay…"
 msgstr "SyncPlay…"
 
-#: src/qml/ShellHeader.qml:399 src/qml/ShellHeader.qml:462
+#: src/qml/ShellHeader.qml:434 src/qml/ShellHeader.qml:503
 msgid "The message could not be sent: refresh the devices and try again"
 msgstr "The message could not be sent: refresh the devices and try again"
 
-#: src/qml/ShellHeader.qml:402
+#: src/qml/ShellHeader.qml:437
 msgctxt "@title:window %1 device"
 msgid "Send Message to %1"
 msgstr "Send Message to %1"
 
-#: src/qml/ShellHeader.qml:413
+#: src/qml/ShellHeader.qml:448
 msgctxt "@action:button"
 msgid "Send"
 msgstr "Send"
 
-#: src/qml/ShellHeader.qml:432
+#: src/qml/ShellHeader.qml:467
 msgctxt "@label:textbox"
 msgid "Message:"
 msgstr "Message:"
 
-#: src/qml/ShellHeader.qml:440
+#: src/qml/ShellHeader.qml:475
 msgid "Message"
 msgstr "Message"
 
-#: src/qml/ShellHeader.qml:459
+#: src/qml/ShellHeader.qml:493
+msgid "The device is signed in as %1"
+msgstr "The device is signed in as %1"
+
+#: src/qml/ShellHeader.qml:500
 msgctxt "@info %1 device"
 msgid "Message sent to %1"
 msgstr "Message sent to %1"
 
-#: src/qml/ShellHeader.qml:504
+#: src/qml/ShellHeader.qml:545
 msgid ""
 "Out of step with the SyncPlay group. Playback catches up at the next pause "
 "or seek"
@@ -7478,42 +7532,46 @@ msgstr ""
 "while it is on"
 
 #: src/qml/SettingRow.qml:72
-msgid ""
-"Plays the intros the server offers before a video you start from the "
-"beginning. The server needs an intros plugin"
-msgstr ""
-"Plays the intros the server offers before a video you start from the "
-"beginning. The server needs an intros plugin"
+msgid "Raises the volume limit of the player to 200%"
+msgstr "Raises the volume limit of the player to 200%"
 
 #: src/qml/SettingRow.qml:74
 msgid ""
+"Plays the intros the server offers before a video you start from the "
+"beginning. The server needs an intros plugin"
+msgstr ""
+"Plays the intros the server offers before a video you start from the "
+"beginning. The server needs an intros plugin"
+
+#: src/qml/SettingRow.qml:76
+msgid ""
 "Measures the connection before playing from outside the server’s network, "
 "and lowers the quality when the stream keeps stalling"
 msgstr ""
 "Measures the connection before playing from outside the server’s network, "
 "and lowers the quality when the stream keeps stalling"
 
-#: src/qml/SettingRow.qml:76
+#: src/qml/SettingRow.qml:78
 msgid "Disabled until a persistent folder is granted on this system"
 msgstr "Disabled until a persistent folder is granted on this system"
 
-#: src/qml/SettingRow.qml:78
-msgid ""
-"Deletes a download when you close it in this player after 90 percent. "
-"Exported copies stay"
-msgstr ""
-"Deletes a download when you close it in this player after 90 percent. "
-"Exported copies stay"
-
 #: src/qml/SettingRow.qml:80
 msgid ""
+"Deletes a download when you close it in this player after 90 percent. "
+"Exported copies stay"
+msgstr ""
+"Deletes a download when you close it in this player after 90 percent. "
+"Exported copies stay"
+
+#: src/qml/SettingRow.qml:82
+msgid ""
 "Shows the progress in Plasma’s notifications and Task Manager, and notifies "
 "when the queue is done or a download fails"
 msgstr ""
 "Shows the progress in Plasma’s notifications and Task Manager, and notifies "
 "when the queue is done or a download fails"
 
-#: src/qml/SettingRow.qml:96
+#: src/qml/SettingRow.qml:98
 msgid "Takes effect the next time Kinefin starts"
 msgstr "Takes effect the next time Kinefin starts"
 
@@ -7521,15 +7579,15 @@ msgstr "Takes effect the next time Kinefin starts"
 msgid "Settings"
 msgstr "Settings"
 
-#: src/qml/SettingsPage.qml:34
+#: src/qml/SettingsPage.qml:43
 msgid "The file is too large, nothing of it is read"
 msgstr "The file is too large, nothing of it is read"
 
-#: src/qml/SettingsPage.qml:34
+#: src/qml/SettingsPage.qml:43
 msgid "The file cannot be read: it is not a regular file or cannot be opened"
 msgstr "The file cannot be read: it is not a regular file or cannot be opened"
 
-#: src/qml/SettingsPage.qml:37
+#: src/qml/SettingsPage.qml:46
 msgid ""
 "Line %1: profile sections are not supported, the lines from here on are "
 "ignored"
@@ -7537,73 +7595,65 @@ msgstr ""
 "Line %1: profile sections are not supported, the lines from here on are "
 "ignored"
 
-#: src/qml/SettingsPage.qml:39
+#: src/qml/SettingsPage.qml:48
 msgid "Line %1: the option %2 is not allowed"
 msgstr "Line %1: the option %2 is not allowed"
 
-#: src/qml/SettingsPage.qml:41
+#: src/qml/SettingsPage.qml:50
 msgid "Line %1: the line or the file is too long"
 msgstr "Line %1: the line or the file is too long"
 
-#: src/qml/SettingsPage.qml:43
+#: src/qml/SettingsPage.qml:52
 msgid "Line %1: mpv does not know the option %2"
 msgstr "Line %1: mpv does not know the option %2"
 
-#: src/qml/SettingsPage.qml:45
+#: src/qml/SettingsPage.qml:54
 msgid "Line %1: mpv does not accept the value of %2"
 msgstr "Line %1: mpv does not accept the value of %2"
 
-#: src/qml/SettingsPage.qml:47
+#: src/qml/SettingsPage.qml:56
 msgid "Line %1: this is not an option line"
 msgstr "Line %1: this is not an option line"
 
-#: src/qml/SettingsPage.qml:51
+#: src/qml/SettingsPage.qml:60
 msgid "and %1 more"
 msgid_plural "and %1 more"
 msgstr[0] "and %1 more"
 msgstr[1] "and %1 more"
 
-#: src/qml/SettingsPage.qml:52
+#: src/qml/SettingsPage.qml:61
 msgid "mpv.conf is not used"
 msgstr "mpv.conf is not used"
 
-#: src/qml/SettingsPage.qml:52
+#: src/qml/SettingsPage.qml:61
 msgid "These lines of mpv.conf are skipped, the others are valid"
 msgstr "These lines of mpv.conf are skipped, the others are valid"
 
-#: src/qml/SettingsPage.qml:60
+#: src/qml/SettingsPage.qml:69
 msgid "General"
 msgstr "General"
 
-#: src/qml/SettingsPage.qml:64
+#: src/qml/SettingsPage.qml:73
 msgid "Library"
 msgstr "Library"
 
-#: src/qml/SettingsPage.qml:66
+#: src/qml/SettingsPage.qml:75
 msgid "mpv Configuration"
 msgstr "mpv Configuration"
 
-#: src/qml/SettingsPage.qml:69
+#: src/qml/SettingsPage.qml:77
 msgid "User"
 msgstr "User"
 
-#: src/qml/SettingsPage.qml:69
-msgid "Profile"
-msgstr "Profile"
-
-#: src/qml/SettingsPage.qml:69
-msgid "Quick Connect"
-msgstr "Quick Connect"
-
-#: src/qml/SettingsPage.qml:110
+#: src/qml/SettingsPage.qml:114
 msgid "Audio language and tracks"
 msgstr "Audio language and tracks"
 
-#: src/qml/SettingsPage.qml:112
+#: src/qml/SettingsPage.qml:116
 msgid "Subtitle language and mode"
 msgstr "Subtitle language and mode"
 
-#: src/qml/SettingsPage.qml:114
+#: src/qml/SettingsPage.qml:118
 msgid "Libraries on Home and their order"
 msgstr "Libraries on Home and their order"
 
@@ -7628,22 +7678,30 @@ msgstr ""
 "Certificate errors are ignored: anyone on the network could read the "
 "password and the session"
 
-#: src/qml/SettingsPage.qml:400
+#: src/qml/SettingsPage.qml:375
+msgid ""
+"A volume above 100% amplifies the sound beyond the source: it can distort, "
+"and it can be loud enough to harm your hearing or your speakers"
+msgstr ""
+"A volume above 100% amplifies the sound beyond the source: it can distort, "
+"and it can be loud enough to harm your hearing or your speakers"
+
+#: src/qml/SettingsPage.qml:409
 msgctxt "@title:group"
 msgid "mpv.conf file"
 msgstr "mpv.conf file"
 
-#: src/qml/SettingsPage.qml:419
+#: src/qml/SettingsPage.qml:428
 msgid "There is no mpv.conf in the profile folder"
 msgstr "There is no mpv.conf in the profile folder"
 
-#: src/qml/SettingsPage.qml:419
+#: src/qml/SettingsPage.qml:428
 msgid "%1 line of mpv.conf is valid"
 msgid_plural "%1 lines of mpv.conf are valid"
 msgstr[0] "%1 line of mpv.conf is valid"
 msgstr[1] "%1 lines of mpv.conf are valid"
 
-#: src/qml/SettingsPage.qml:435
+#: src/qml/SettingsPage.qml:444
 msgid ""
 "Kinefin’s settings override this file and Manual MPV Configuration overrides "
 "both; added or changed lines apply at the next playback, removed ones after "
@@ -7653,172 +7711,214 @@ msgstr ""
 "both; added or changed lines apply at the next playback, removed ones after "
 "a restart"
 
-#: src/qml/SettingsPage.qml:441
+#: src/qml/SettingsPage.qml:450
 msgid "Check Again"
 msgstr "Check Again"
 
-#: src/qml/SettingsPage.qml:456
+#: src/qml/SettingsPage.qml:465
 msgctxt "@title:group"
 msgid "Automatic downloads"
 msgstr "Automatic downloads"
 
-#: src/qml/SettingsPage.qml:467
+#: src/qml/SettingsPage.qml:476
 msgid "No series tracked"
 msgstr "No series tracked"
 
-#: src/qml/SettingsPage.qml:467
+#: src/qml/SettingsPage.qml:476
 msgid "%1 series tracked"
 msgid_plural "%1 series tracked"
 msgstr[0] "%1 series tracked"
 msgstr[1] "%1 series tracked"
 
-#: src/qml/SettingsPage.qml:473
+#: src/qml/SettingsPage.qml:482
 msgctxt "@title:group"
 msgid "Jellyfin account"
 msgstr "Jellyfin account"
 
-#: src/qml/SettingsPage.qml:484
+#: src/qml/SettingsPage.qml:493
 msgid "Stored on your Jellyfin server"
 msgstr "Stored on your Jellyfin server"
 
-#: src/qml/ProfileSettings.qml:41
-msgid "Choose a JPEG, PNG or WebP image of at most 20 MiB"
-msgstr "Choose a JPEG, PNG or WebP image of at most 20 MiB"
+#: src/qml/QuickConnectDialog.qml:37
+msgid "Quick Connect is off on this server"
+msgstr "Quick Connect is off on this server"
 
-#: src/qml/ProfileSettings.qml:49 src/qml/ProfileSettings.qml:91
+#: src/qml/QuickConnectDialog.qml:40
+msgid "The server does not allow this"
+msgstr "The server does not allow this"
+
+#: src/qml/QuickConnectDialog.qml:43
+msgid "This code is unknown or has expired"
+msgstr "This code is unknown or has expired"
+
+#: src/qml/QuickConnectDialog.qml:46
+msgid "The code could not be authorized: it may have been used already"
+msgstr "The code could not be authorized: it may have been used already"
+
+#: src/qml/QuickConnectDialog.qml:49
+msgid ""
+"The code could not be authorized: check the connection to the server and try "
+"again"
+msgstr ""
+"The code could not be authorized: check the connection to the server and try "
+"again"
+
+#: src/qml/QuickConnectDialog.qml:56
+msgctxt "@title:window"
+msgid "Quick Connect"
+msgstr "Quick Connect"
+
+#: src/qml/QuickConnectDialog.qml:66
+msgctxt "@action:button Signs in the device that shows the Quick Connect code"
+msgid "Authorize"
+msgstr "Authorize"
+
+#: src/qml/QuickConnectDialog.qml:152
+msgid "Enter the code that the other device shows to sign it in as this user"
+msgstr "Enter the code that the other device shows to sign it in as this user"
+
+#: src/qml/QuickConnectDialog.qml:166
+msgctxt "@label:textbox"
+msgid "Code"
+msgstr "Code"
+
+#: src/qml/QuickConnectDialog.qml:167
+msgctxt "@info:placeholder"
+msgid "Enter code"
+msgstr "Enter code"
+
+#: src/qml/QuickConnectDialog.qml:177
+msgid "Authorizing…"
+msgstr "Authorizing…"
+
+#: src/qml/ProfilePictureDialog.qml:32
+msgid "Choose a JPEG, PNG, or WebP image of at most 20 MiB"
+msgstr "Choose a JPEG, PNG, or WebP image of at most 20 MiB"
+
+#: src/qml/ProfilePictureDialog.qml:41 src/qml/ProfilePictureDialog.qml:75
 msgid "The picture could not be removed"
 msgstr "The picture could not be removed"
 
-#: src/qml/ProfileSettings.qml:71
-msgid ""
-"The current password is wrong. Too many wrong attempts can disable the "
-"account"
-msgstr ""
-"The current password is wrong. Too many wrong attempts can disable the "
-"account"
+#: src/qml/ProfilePictureDialog.qml:44
+msgctxt "@title:window"
+msgid "Change Picture"
+msgstr "Change Picture"
 
-#: src/qml/ProfileSettings.qml:71
-msgid ""
-"The password could not be changed: check the connection to the server and "
-"try again"
-msgstr ""
-"The password could not be changed: check the connection to the server and "
-"try again"
-
-#: src/qml/ProfileSettings.qml:82
-msgid "Password changed. Other devices signed in as %1 have to sign in again"
-msgstr "Password changed. Other devices signed in as %1 have to sign in again"
-
-#: src/qml/ProfileSettings.qml:91
+#: src/qml/ProfilePictureDialog.qml:75
 msgid "The server did not accept the picture"
 msgstr "The server did not accept the picture"
 
-#: src/qml/ProfileSettings.qml:97
-msgctxt "@title:group"
-msgid "Picture"
-msgstr "Picture"
-
-#: src/qml/ProfileSettings.qml:134
-msgid "Choose Picture…"
-msgstr "Choose Picture…"
-
-#: src/qml/ProfileSettings.qml:144
-msgid "Remove Picture…"
-msgstr "Remove Picture…"
-
-#: src/qml/ProfileSettings.qml:163
+#: src/qml/ProfilePictureDialog.qml:83
 msgctxt "@title:window"
 msgid "Choose Picture"
 msgstr "Choose Picture"
 
-#: src/qml/ProfileSettings.qml:172
-msgctxt "@title:window"
-msgid "Remove Picture"
-msgstr "Remove Picture"
+#: src/qml/ProfilePictureDialog.qml:117
+msgid "Removing the picture…"
+msgstr "Removing the picture…"
 
-#: src/qml/ProfileSettings.qml:189
+#: src/qml/ProfilePictureDialog.qml:117
+msgid "Sending the picture…"
+msgstr "Sending the picture…"
+
+#: src/qml/ProfilePictureDialog.qml:125
+msgid "Choose Picture…"
+msgstr "Choose Picture…"
+
+#: src/qml/ProfilePictureDialog.qml:132
+msgid "Remove Picture…"
+msgstr "Remove Picture…"
+
+#: src/qml/ProfilePictureDialog.qml:148
+msgid "Remove your picture from the server? No Jellyfin app shows it any more"
+msgstr "Remove your picture from the server? No Jellyfin app shows it any more"
+
+#: src/qml/ChangePasswordDialog.qml:50
 msgid ""
-"Your picture is removed from the server and no Jellyfin app shows it any more"
+"The current password is wrong. Too many wrong attempts can disable the "
+"account"
 msgstr ""
-"Your picture is removed from the server and no Jellyfin app shows it any more"
+"The current password is wrong. Too many wrong attempts can disable the "
+"account"
 
-#: src/qml/ProfileSettings.qml:194
-msgctxt "@title:group"
-msgid "Password"
-msgstr "Password"
+#: src/qml/ChangePasswordDialog.qml:50
+msgid ""
+"The password could not be changed: check the connection to the server and "
+"try again"
+msgstr ""
+"The password could not be changed: check the connection to the server and "
+"try again"
 
-#: src/qml/ProfileSettings.qml:204
-msgid "Current Password"
-msgstr "Current Password"
-
-#: src/qml/ProfileSettings.qml:213
-msgid "New Password"
-msgstr "New Password"
-
-#: src/qml/ProfileSettings.qml:220
-msgid "Confirm New Password"
-msgstr "Confirm New Password"
-
-#: src/qml/ProfileSettings.qml:226
+#: src/qml/ChangePasswordDialog.qml:56
+msgctxt "@title:window"
 msgid "Change Password"
 msgstr "Change Password"
 
-#: src/qml/ProfileSettings.qml:239
+#: src/qml/ChangePasswordDialog.qml:56
+msgctxt "@title:window"
+msgid "Set Password"
+msgstr "Set Password"
+
+#: src/qml/ChangePasswordDialog.qml:66
+msgctxt "@action:button"
+msgid "Change Password"
+msgstr "Change Password"
+
+#: src/qml/ChangePasswordDialog.qml:66
+msgctxt "@action:button"
+msgid "Set Password"
+msgstr "Set Password"
+
+#: src/qml/ChangePasswordDialog.qml:116
+msgctxt "@label:textbox"
+msgid "Current password:"
+msgstr "Current password:"
+
+#: src/qml/ChangePasswordDialog.qml:124
+msgid "Current password"
+msgstr "Current password"
+
+#: src/qml/ChangePasswordDialog.qml:130
+msgctxt "@label:textbox"
+msgid "New password:"
+msgstr "New password:"
+
+#: src/qml/ChangePasswordDialog.qml:137
+msgid "New password"
+msgstr "New password"
+
+#: src/qml/ChangePasswordDialog.qml:143
+msgctxt "@label:textbox"
+msgid "Confirm new password:"
+msgstr "Confirm new password:"
+
+#: src/qml/ChangePasswordDialog.qml:150
+msgid "Confirm new password"
+msgstr "Confirm new password"
+
+#: src/qml/ChangePasswordDialog.qml:158
+msgid "Changing the password…"
+msgstr "Changing the password…"
+
+#: src/qml/ChangePasswordDialog.qml:166
 msgid "The new passwords do not match"
 msgstr "The new passwords do not match"
 
-#: src/qml/ProfileSettings.qml:239
+#: src/qml/ChangePasswordDialog.qml:166
 msgid "An administrator account needs a password"
 msgstr "An administrator account needs a password"
 
-#: src/qml/ProfileSettings.qml:239
+#: src/qml/ChangePasswordDialog.qml:166
 msgid "Leaving the new password empty removes the password"
 msgstr "Leaving the new password empty removes the password"
 
-#: src/qml/QuickConnectSettings.qml:37
-msgid "Quick Connect is off on this server"
-msgstr "Quick Connect is off on this server"
-
-#: src/qml/QuickConnectSettings.qml:40
-msgid "The server does not allow this"
-msgstr "The server does not allow this"
-
-#: src/qml/QuickConnectSettings.qml:43
-msgid "This code is unknown or has expired"
-msgstr "This code is unknown or has expired"
-
-#: src/qml/QuickConnectSettings.qml:46
-msgid "The code could not be authorized: it may have been used already"
-msgstr "The code could not be authorized: it may have been used already"
-
-#: src/qml/QuickConnectSettings.qml:49
+#: src/qml/ChangePasswordDialog.qml:181
 msgid ""
-"The code could not be authorized: check the connection to the server and try "
-"again"
+"After the change this device signs you out and asks for the new password. "
+"Other devices have to sign in again"
 msgstr ""
-"The code could not be authorized: check the connection to the server and try "
-"again"
-
-#: src/qml/QuickConnectSettings.qml:61
-msgid "The device is signed in as %1"
-msgstr "The device is signed in as %1"
-
-#: src/qml/QuickConnectSettings.qml:79
-msgid ""
-"Enter the code another device shows on its Quick Connect screen to sign that "
-"device in as %1"
-msgstr ""
-"Enter the code another device shows on its Quick Connect screen to sign that "
-"device in as %1"
-
-#: src/qml/QuickConnectSettings.qml:86
-msgid "Code"
-msgstr "Code"
-
-#: src/qml/QuickConnectSettings.qml:94
-msgctxt "@action:button Signs in the device that shows the Quick Connect code"
-msgid "Authorize"
-msgstr "Authorize"
+"After the change this device signs you out and asks for the new password. "
+"Other devices have to sign in again"
 
 #: src/qml/UserPreferencesForm.qml:43
 msgid "The server stores this in a form Kinefin cannot edit"

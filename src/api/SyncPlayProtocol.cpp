@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "api/SyncPlayProtocol.h"
 
+#include "api/DisplayName.h"
+
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QTimeZone>
@@ -52,8 +54,8 @@ std::optional<QString> guid(const QJsonValue &value, bool allowZero)
     return digits;
 }
 
-// Remote text for a plain-text label: at most MaxNameChars, not blank, valid UTF-16, no control, format (bidi marks and controls, zero-width, tags), private-use, unassigned, line or paragraph separator code point, and no run of more than MaxCombiningRun combining marks; empty when it does not qualify. The zero-width joiner and non-joiner are the exception, between two characters that show (Persian and Indic names, emoji sequences)
-QString displayName(const QJsonValue &value)
+// A group's name, remote text for a plain-text label: at most MaxNameChars, not blank, valid UTF-16, no control, format (bidi marks and controls, zero-width, tags), private-use, unassigned, line or paragraph separator code point, and no run of more than MaxCombiningRun combining marks; empty when it does not qualify. The zero-width joiner and non-joiner are the exception, between two characters that show (Persian and Indic names, emoji sequences)
+QString groupText(const QJsonValue &value)
 {
     if (!value.isString())
         return {};
@@ -102,6 +104,15 @@ QString displayName(const QJsonValue &value)
     if (endsWithJoiner)
         return {};
     return text;
+}
+
+// A user name as the server spells it, which identifies the member (a left member is found by it); shown through Kinefin::displayName, the rule of every user name, so only a name too long or with nothing visible is refused; empty then
+QString userName(const QJsonValue &value)
+{
+    if (!value.isString())
+        return {};
+    const QString text = value.toString();
+    return text.size() <= MaxNameChars && !Kinefin::displayName(text).isEmpty() ? text : QString();
 }
 
 bool letters(const QJsonValue &value)
@@ -298,15 +309,15 @@ std::optional<GroupInfo> parseGroupInfo(const QJsonValue &value)
     const auto lastUpdated = date(object.value(QStringLiteral("LastUpdatedAt")));
     if (!groupId || !state || !lastUpdated)
         return std::nullopt;
-    // The names are only shown: one that breaks a rule is left out, never the group (a dropped GroupJoined would leave the session in a group it never heard of)
+    // The names are only shown: one that cannot be shown is left out, never the group (a dropped GroupJoined would leave the session in a group it never heard of)
     GroupInfo group{
-        *groupId, displayName(object.value(QStringLiteral("GroupName"))), *state, {}, *lastUpdated};
+        *groupId, groupText(object.value(QStringLiteral("GroupName"))), *state, {}, *lastUpdated};
     for (const QJsonValue &participant : object.value(QStringLiteral("Participants")).toArray()) {
         if (group.participants.size() == MaxParticipants)
             break;
-        const QString userName = displayName(participant);
-        if (!userName.isEmpty())
-            group.participants.append(userName);
+        const QString name = userName(participant);
+        if (!name.isEmpty())
+            group.participants.append(name);
     }
     return group;
 }
@@ -361,7 +372,7 @@ std::optional<GroupUpdate> parseGroupUpdate(const QJsonValue &data)
         update.group = *group;
     } else if (type == QLatin1String("UserJoined") || type == QLatin1String("UserLeft")) {
         update.type = type == QLatin1String("UserJoined") ? Type::UserJoined : Type::UserLeft;
-        update.userName = displayName(payload);
+        update.userName = userName(payload);
     } else if (type == QLatin1String("GroupLeft")) {
         update.type = Type::GroupLeft;
     } else if (type == QLatin1String("StateUpdate")) {
@@ -524,7 +535,7 @@ bool isValidRequest(Route route, const QJsonObject &body)
     switch (route) {
     case Route::New:
         return hasExactly(body, {QStringLiteral("GroupName")})
-               && !displayName(body.value(QStringLiteral("GroupName"))).isEmpty();
+               && !groupText(body.value(QStringLiteral("GroupName"))).isEmpty();
     case Route::Join:
         return hasExactly(body, {QStringLiteral("GroupId")})
                && guid(body.value(QStringLiteral("GroupId")), false);

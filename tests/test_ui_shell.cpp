@@ -3,6 +3,33 @@
 // UI tests of the shell: the rail, the drawer, the main menu, the header, tabs, Back and Escape and the search popup
 #include "UiHarness.h"
 
+namespace {
+// The Quick Connect dialog open, reached as a user does: the main menu and its entry; null when it did not come up
+QObject *openQuickConnectFromTheMenu(Ui &ui)
+{
+    QObject *action = ui.shellAction(QStringLiteral("quickConnectAction"));
+    QObject *dialog = ui.popup(QStringLiteral("quickConnectDialog"));
+    if (!action || !dialog
+        || !qWaitForScaled([action] { return action->property("visible").toBool(); }))
+        return nullptr;
+    if (!ui.openMainMenuByClick())
+        return nullptr;
+    QQuickItem *entry = nullptr;
+    const auto findEntry = [&] {
+        for (QQuickItem *candidate : ui.menuItems(QStringLiteral("mainMenu"))) {
+            if (candidate->objectName() == QLatin1String("menuQuickConnectItem")
+                && candidate->isVisible())
+                entry = candidate;
+        }
+        return entry != nullptr;
+    };
+    if (!qWaitForScaled(findEntry) || !QMetaObject::invokeMethod(entry, "click"))
+        return nullptr;
+    return qWaitForScaled([dialog] { return dialog->property("opened").toBool(); }) ? dialog
+                                                                                    : nullptr;
+}
+} // namespace
+
 class TestUiShell : public UiTestCase {
     Q_OBJECT
 
@@ -801,10 +828,13 @@ class TestUiShell : public UiTestCase {
         QTRY_VERIFY(!ui.window->property("compactHeader").toBool());
         QObject *menu = ui.openMainMenuByClick();
         QVERIFY(menu);
+        // The server has Quick Connect on: its entry comes with the answer to the check of the sign-in or of this opening
+        QTRY_VERIFY(ui.shownMenuNames(QStringLiteral("mainMenu"))
+                        .contains(QStringLiteral("menuQuickConnectItem")));
         // The entries in the order of the contract, those the session and the mode show: a subsequence of the full list
         const QStringList contract =
-            QStringLiteral("leaveOfflineItem menuAdminItem menuRefreshItem menuSettingsItem "
-                           "menuShortcutsItem menuAboutItem")
+            QStringLiteral("leaveOfflineItem menuAdminItem menuQuickConnectItem menuRefreshItem "
+                           "menuSettingsItem menuShortcutsItem menuAboutItem")
                 .split(QLatin1Char(' '));
         const QStringList shown = ui.shownMenuNames(QStringLiteral("mainMenu"));
         qsizetype at = -1;
@@ -1983,6 +2013,232 @@ class TestUiShell : public UiTestCase {
         };
         QCOMPARE(shown(false), QStringLiteral("hidden"));
         QCOMPARE(shown(true), QStringLiteral("shown"));
+    }
+
+    void theQuickConnectEntryFollowsTheServerForEverySignedInUser_data()
+    {
+        QTest::addColumn<bool>("administrator");
+        QTest::newRow("administrator") << true;
+        QTest::newRow("ordinary user") << false;
+    }
+
+    // Quick Connect is an entry of the main menu for every signed-in user, an administrator or not, under the Admin Dashboard entry where there is one: the server is asked at the sign-in and each time the menu opens, and the entry follows the answer
+    void theQuickConnectEntryFollowsTheServerForEverySignedInUser()
+    {
+        QFETCH(bool, administrator);
+        Ui ui(m_home->path());
+        ui.server.administrator = administrator;
+        QVERIFY(ui.load());
+        QObject *action = ui.shellAction(QStringLiteral("quickConnectAction"));
+        QObject *entry = ui.popup(QStringLiteral("menuQuickConnectItem"));
+        QObject *menu = ui.popup(QStringLiteral("mainMenu"));
+        QVERIFY(action && entry && menu);
+        QCOMPARE(entry->property("action").value<QObject *>(), action);
+        QVERIFY(!action->property("visible").toBool());
+
+        QVERIFY(ui.signIn());
+        // The sign-in asked the server: the entry is there before the menu was ever opened
+        QTRY_VERIFY(action->property("visible").toBool());
+        QCOMPARE(action->property("text").toString(), QStringLiteral("Quick Connect…"));
+        QCOMPARE(
+            ui.shellAction(QStringLiteral("adminDashboardAction"))->property("visible").toBool(),
+            administrator);
+        int asked = ui.server.quickEnabledRequests;
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        // The opening asks again; the answer is decided once the server has counted the question
+        QTRY_VERIFY(ui.server.quickEnabledRequests > asked);
+        QTRY_VERIFY(entry->property("visible").toBool());
+        const QStringList names = ui.shownMenuNames(QStringLiteral("mainMenu"));
+        const qsizetype at = names.indexOf(QStringLiteral("menuQuickConnectItem"));
+        QVERIFY2(at >= 0, qPrintable(names.join(QLatin1Char(' '))));
+        QCOMPARE(names.value(at - 1), administrator ? QStringLiteral("menuAdminItem") : QString());
+        QCOMPARE(names.value(at + 1), QStringLiteral("menuRefreshItem"));
+
+        // Off on the server: the entry stays until the question that comes with the next opening, and goes with the answer
+        ui.server.disableQuickConnect = true;
+        QVERIFY(Ui::closeMenu(menu));
+        QVERIFY(action->property("visible").toBool());
+        asked = ui.server.quickEnabledRequests;
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(ui.server.quickEnabledRequests > asked);
+        QTRY_VERIFY(!action->property("visible").toBool());
+        QVERIFY(!entry->property("visible").toBool());
+        QVERIFY(!ui.shownMenuNames(QStringLiteral("mainMenu"))
+                     .contains(QStringLiteral("menuQuickConnectItem")));
+        QVERIFY(Ui::closeMenu(menu));
+
+        // On again: back with the answer of the next opening
+        ui.server.disableQuickConnect = false;
+        asked = ui.server.quickEnabledRequests;
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(ui.server.quickEnabledRequests > asked);
+        QTRY_VERIFY(action->property("visible").toBool());
+        QTRY_VERIFY(entry->property("visible").toBool());
+        QVERIFY(Ui::closeMenu(menu));
+    }
+
+    // Nobody who is not signed in has the entry, though the server has Quick Connect on and the sign-in page knows it: not the sign-in page, and not the users page of a session, where the shell has no session commands either
+    void theQuickConnectEntryIsAbsentWhereNobodyIsSignedIn()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.opensWindowOfWidth(1200));
+        QObject *action = ui.shellAction(QStringLiteral("quickConnectAction"));
+        QVERIFY(action);
+        const QStringList appEntries{QStringLiteral("menuSettingsItem"),
+                                     QStringLiteral("menuShortcutsItem"),
+                                     QStringLiteral("menuAboutItem")};
+
+        ui.controller.connectTo(address(ui.server));
+        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
+        // The page asks for its own button
+        QTRY_VERIFY(ui.controller.quickConnectAvailable());
+        QVERIFY(!action->property("visible").toBool());
+        QObject *menu = ui.openMainMenuByClick();
+        QVERIFY(menu);
+        QCOMPARE(ui.shownMenuNames(QStringLiteral("mainMenu")), appEntries);
+        QVERIFY(Ui::closeMenu(menu));
+
+        ui.controller.login(QStringLiteral("fixture-user"), QStringLiteral("fixture-password"));
+        QVERIFY(ui.reach(ConnectionController::Authenticated, QStringLiteral("homePage")));
+        QTRY_COMPARE(ui.savedUsers().size(), 1);
+        QTRY_VERIFY(action->property("visible").toBool());
+
+        // The users page of the session is no one's session: the answer stays yes and the entry goes
+        ui.clickCenter(ui.item(QStringLiteral("sidebarUserButton")));
+        QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("userPickerPage"));
+        QTRY_VERIFY(!ui.railShows());
+        QVERIFY(ui.controller.quickConnectAvailable());
+        QTRY_VERIFY(!action->property("visible").toBool());
+        menu = ui.openMainMenuByClick();
+        QVERIFY(menu);
+        QCOMPARE(ui.shownMenuNames(QStringLiteral("mainMenu")), appEntries);
+        QVERIFY(Ui::closeMenu(menu));
+
+        // Back to Home through the tile of the signed-in user: the entry comes back
+        QQuickItem *tile = nullptr;
+        QTRY_VERIFY((tile = ui.firstUserTile()) != nullptr);
+        ui.clickCenter(tile);
+        QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("homePage"));
+        QTRY_VERIFY(action->property("visible").toBool());
+    }
+
+    // A code typed in the Quick Connect dialog signs that device in as the user the text names (plain text) and closes the dialog, which the notification of the shell answers; an unknown code, a used one or Quick Connect off say so in the dialog, with the code kept, without ending the session
+    void quickConnectAuthorizesACodeAndReportsAnUnknownOne()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        ui.serveUsers(kHostileName);
+        ui.controller.connectTo(address(ui.server));
+        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
+        QVERIFY(ui.signInAs(kHostileName));
+        QObject *dialog = openQuickConnectFromTheMenu(ui);
+        QVERIFY(dialog);
+        QQuickItem *field = ui.item(QStringLiteral("quickConnectCodeField"));
+        QObject *authorize = ui.popup(QStringLiteral("quickConnectAuthorizeButton"));
+        QQuickItem *result = ui.item(QStringLiteral("quickConnectResult"));
+        QVERIFY(field && authorize && result);
+        QCOMPARE(dialog->property("title").toString(), QStringLiteral("Quick Connect"));
+        QTRY_VERIFY(field->hasActiveFocus());
+        QCOMPARE(field->property("placeholderText").toString(), QStringLiteral("Enter code"));
+        QCOMPARE(accessibleNameOf(field), QStringLiteral("Code"));
+        QVERIFY(!authorize->property("enabled").toBool());
+        QVERIFY(!result->isVisible());
+        QTRY_VERIFY(ui.item(QStringLiteral("quickConnectUserName"))
+                        ->property("text")
+                        .toString()
+                        .contains(kHostileName));
+        int found = 0;
+        const QStringList notPlain = ui.notPlainText(kHostileName, &found);
+        QVERIFY(found >= 1);
+        QVERIFY2(notPlain.isEmpty(), qPrintable(notPlain.join(QLatin1Char('\n'))));
+
+        // Five digits are not a code; the spaces between the groups do not count
+        field->setProperty("text", QStringLiteral("123 45"));
+        QTRY_VERIFY(!authorize->property("enabled").toBool());
+        field->setProperty("text", QStringLiteral("123 456"));
+        QTRY_VERIFY(authorize->property("enabled").toBool());
+
+        const auto refused = [&](int status, const QString &text) {
+            ui.server.quickConnectAuthorizeStatus = status;
+            field->setProperty("text", QStringLiteral("654321"));
+            if (!qWaitForScaled([&] { return authorize->property("enabled").toBool(); }, 5000)
+                || !QMetaObject::invokeMethod(authorize, "trigger"))
+                return false;
+            return qWaitForScaled(
+                       [&] {
+                           return result->isVisible()
+                                  && result->property("text").toString() == text;
+                       },
+                       5000)
+                   && field->property("text").toString() == QLatin1String("654321")
+                   && dialog->property("opened").toBool();
+        };
+        QVERIFY(refused(404, QStringLiteral("This code is unknown or has expired")));
+        QVERIFY(refused(
+            500,
+            QStringLiteral("The code could not be authorized: it may have been used already")));
+        QVERIFY(refused(403, QStringLiteral("The server does not allow this")));
+        // Off on the server it answers 401, which leaves the session alone once /Users/Me answers
+        ui.server.quickConnectAuthorizeStatus = 200;
+        ui.server.disableQuickConnect = true;
+        field->setProperty("text", QStringLiteral("111111"));
+        QTRY_VERIFY(authorize->property("enabled").toBool());
+        const int sessionChecks = ui.server.usersMeRequests;
+        QVERIFY(QMetaObject::invokeMethod(authorize, "trigger"));
+        QTRY_COMPARE(result->property("text").toString(),
+                     QStringLiteral("Quick Connect is off on this server"));
+        QTRY_VERIFY(ui.server.usersMeRequests > sessionChecks);
+        QTest::qWait(300);
+        QCOMPARE(ui.controller.state(), ConnectionController::Authenticated);
+        QVERIFY(dialog->property("opened").toBool());
+
+        // An authorized code closes the dialog, and the notification says whom the device is signed in as: the name as plain text, as a notification would read a tag as HTML
+        ui.server.disableQuickConnect = false;
+        field->setProperty("text", QStringLiteral("123 456"));
+        QTRY_VERIFY(authorize->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(authorize, "trigger"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(ui.server.quickConnectAuthorizeRoutes.constLast().endsWith("?code=123456"));
+        QTRY_VERIFY(ui.showsText(
+            QStringLiteral("The device is signed in as %1b>x%1/b>").arg(QChar(0x2039))));
+        QCOMPARE(ui.controller.state(), ConnectionController::Authenticated);
+
+        // The dialog opens empty again: no code and no answer of the last time
+        QVERIFY(QMetaObject::invokeMethod(ui.shellAction(QStringLiteral("quickConnectAction")),
+                                          "trigger"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(field->property("text").toString().isEmpty());
+        QVERIFY(!result->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+    }
+
+    // The session that ends takes the Quick Connect dialog with it and what was typed in it; the next session finds it empty
+    void theQuickConnectDialogClosesWhenTheSessionEnds()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QObject *dialog = openQuickConnectFromTheMenu(ui);
+        QVERIFY(dialog);
+        QQuickItem *field = ui.item(QStringLiteral("quickConnectCodeField"));
+        QVERIFY(field);
+        field->setProperty("text", QStringLiteral("123456"));
+        QObject *action = ui.shellAction(QStringLiteral("quickConnectAction"));
+        QVERIFY(action);
+
+        ui.controller.signOut();
+        QTRY_VERIFY(ui.controller.state() != ConnectionController::Authenticated);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(field->property("text").toString().isEmpty());
+        QVERIFY(!action->property("visible").toBool());
+
+        QVERIFY(ui.signIn());
+        QVERIFY(openQuickConnectFromTheMenu(ui) == dialog);
+        QVERIFY(field->property("text").toString().isEmpty());
+        QVERIFY(!ui.item(QStringLiteral("quickConnectResult"))->isVisible());
     }
 
     void theMainMenuRefreshReloadsTheFavoritesPage()

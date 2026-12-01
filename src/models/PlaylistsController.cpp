@@ -55,12 +55,21 @@ PlaylistsController::PlaylistsController(JellyfinClient *client, QObject *parent
                 setStatus(Ready);
             });
     connect(m_client, &JellyfinClient::listingFailed, this,
-            [this](const QString &, int httpStatus, const QString &, int channel) {
+            [this](const QString &, int httpStatus, const QString &reason, int channel) {
                 if (channel == Channel && m_status == Loading) {
                     setStatus(Failed);
-                } else if (channel == CheckChannel && m_add && (m_add->listing || m_add->reading)) {
-                    failAdd(httpStatus);
+                } else if (channel == CheckChannel && m_add
+                           && (m_add->listing || m_add->reading || m_add->scanning)) {
+                    if (m_add->reading && reason == PlaylistTooLargeReason)
+                        scanPlaylist();
+                    else
+                        failAdd(httpStatus);
                 }
+            });
+    connect(m_client, &JellyfinClient::playlistEntriesReady, this,
+            [this](const QJsonArray &items, int total, int channel) {
+                if (channel == CheckChannel && m_add && m_add->scanning)
+                    onScanPage(items, total);
             });
     connect(m_client, &JellyfinClient::playlistReady, this,
             [this](const QString &playlistId, bool, const QVariantList &,
@@ -320,19 +329,60 @@ bool PlaylistsController::readPlaylist()
 
 void PlaylistsController::onPlaylistRead(const QStringList &entries)
 {
-    QSet<QString> present;
     for (const QString &id : entries)
-        present.insert(idKey(id));
+        m_add->present.insert(idKey(id));
     m_add->reading = false;
+    continueAdd();
+}
+
+void PlaylistsController::scanPlaylist()
+{
+    m_add->reading = false;
+    m_add->scanning = true;
+    if (!requestScanPage())
+        failAdd(0);
+}
+
+bool PlaylistsController::requestScanPage()
+{
+    // Only the ids are read: the reply of a page stays far under the response cap
+    return m_client->fetchPlaylistEntries(m_add->playlistId, m_add->scanned, MaxPlaylistIdPageSize,
+                                          CheckChannel, true);
+}
+
+void PlaylistsController::onScanPage(const QJsonArray &items, int total)
+{
+    Add &add = *m_add;
+    ++add.scanPages;
+    add.scanned += int(items.size());
+    // The count of the server bounds the read, and so does what it sends: nothing is kept past the bound
+    if (total > MaxScanEntries || add.scanned > MaxScanEntries || add.scanPages > MaxScanPages)
+        return failAdd(0, true);
+    for (const QJsonValue &item : items) {
+        const QString id = item.toObject().value(QLatin1String("Id")).toString();
+        if (isValidJellyfinId(id))
+            add.present.insert(idKey(id));
+    }
+    if (add.scanned >= total) {
+        add.scanning = false;
+        return continueAdd();
+    }
+    // A page with no entry before the count is reached: the server contradicts itself
+    if (items.isEmpty() || !requestScanPage())
+        failAdd(0);
+}
+
+void PlaylistsController::continueAdd()
+{
     // The videos of a library the playlist holds are left out as the library is listed, so that the cap counts the others
     if (!m_add->libraryId.isEmpty()) {
-        m_add->present = std::move(present);
         m_add->listing = true;
         if (!requestLibraryPage())
             failAdd(0);
         return;
     }
-    m_add->itemIds.removeIf([&present](const QString &id) { return present.contains(idKey(id)); });
+    m_add->itemIds.removeIf(
+        [this](const QString &id) { return m_add->present.contains(idKey(id)); });
     if (m_add->itemIds.isEmpty())
         return succeedAdd();
     sendAddWrite();
@@ -377,10 +427,13 @@ void PlaylistsController::succeedAdd()
         Q_EMIT alreadyInPlaylist(add.playlistId);
 }
 
-void PlaylistsController::failAdd(int httpStatus)
+void PlaylistsController::failAdd(int httpStatus, bool tooLarge)
 {
     const Add add = finishAdd();
-    Q_EMIT addFailed(add.playlistId, httpStatus == 403, !add.libraryId.isEmpty());
+    if (tooLarge)
+        Q_EMIT addTooLarge(add.playlistId, !add.libraryId.isEmpty());
+    else
+        Q_EMIT addFailed(add.playlistId, httpStatus == 403, !add.libraryId.isEmpty());
 }
 
 void PlaylistsController::refuseAdd()

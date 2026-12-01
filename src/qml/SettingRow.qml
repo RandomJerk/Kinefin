@@ -68,6 +68,8 @@ Loader {
                     return i18n("Writes a .nfo and a poster next to each exported file");
                 case "night_mode":
                     return i18n("Quiet dialogue louder and loud scenes quieter. Audio passthrough is off while it is on");
+                case "volume_boost":
+                    return i18n("Raises the volume limit of the player to 200%");
                 case "cinema_mode":
                     return i18n("Plays the intros the server offers before a video you start from the beginning. The server needs an intros plugin");
                 case "adaptive_bitrate":

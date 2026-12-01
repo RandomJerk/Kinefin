@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "syncplay/SyncPlayController.h"
 
+#include "api/DisplayName.h"
 #include "api/JellyfinClient.h"
 #include "api/JellyfinSocketClient.h"
 #include "player/PlayerController.h"
@@ -156,6 +157,11 @@ void SyncPlayController::setTestTimings(int joinTimeoutMs, int firstSamplesMs, i
 qint64 SyncPlayController::serverNowMs() const
 {
     return m_clock.serverNowMs().value_or(0);
+}
+
+QStringList SyncPlayController::participants() const
+{
+    return distinctDisplayNames(m_group.participants);
 }
 
 bool SyncPlayController::createGroup(const QString &name)
@@ -341,10 +347,10 @@ void SyncPlayController::onGroupUpdate(const SyncPlay::GroupUpdate &update)
             if (!update.userName.isEmpty() && !m_group.participants.contains(update.userName)
                 && m_group.participants.size() < SyncPlay::MaxParticipants)
                 m_group.participants.append(update.userName);
-            Q_EMIT memberJoined(update.userName);
+            Q_EMIT memberJoined(displayName(update.userName));
         } else {
             m_group.participants.removeOne(update.userName);
-            Q_EMIT memberLeft(update.userName);
+            Q_EMIT memberLeft(displayName(update.userName));
         }
         Q_EMIT groupChanged();
         return;

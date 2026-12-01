@@ -14,6 +14,8 @@
 #include <QSslKey>
 #include <QSslServer>
 #include <QSslSocket>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -55,6 +57,50 @@ QStringList urlStrings(const QList<QUrl> &urls)
         result.append(url.toString());
     return result;
 }
+
+// A loopback HTTP server that answers every request with a JSON object of exactly `size` bytes (an `Id` and padding) and closes the connection: the probe's size limit meets a body that ends, which the endless stream of the fake server cannot give
+class FixedBodyServer {
+  public:
+    explicit FixedBodyServer(qsizetype size) : m_response(responseOf(size))
+    {
+        QObject::connect(&m_server, &QTcpServer::newConnection, &m_server, [this] {
+            while (QTcpSocket *socket = m_server.nextPendingConnection()) {
+                QObject::connect(
+                    socket, &QTcpSocket::readyRead, socket,
+                    [this, socket, request = QByteArray(), answered = false]() mutable {
+                        request += socket->readAll();
+                        if (answered || !request.contains("\r\n\r\n"))
+                            return;
+                        answered = true;
+                        ++requests;
+                        socket->write(m_response);
+                        socket->disconnectFromHost();
+                    });
+                QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            }
+        });
+    }
+
+    bool listen() { return m_server.listen(QHostAddress::LocalHost, 0); }
+    QString url() const { return QStringLiteral("http://127.0.0.1:%1").arg(m_server.serverPort()); }
+
+    int requests = 0;
+
+  private:
+    static QByteArray responseOf(qsizetype size)
+    {
+        const QByteArray head =
+            QByteArrayLiteral("{\"Id\":\"9c076c52ba5340d59f6baf5b57cf0a5e\",\"Pad\":\"");
+        const QByteArray tail = QByteArrayLiteral("\"}");
+        const QByteArray body = head + QByteArray(size - head.size() - tail.size(), 'x') + tail;
+        return QByteArrayLiteral("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                 "Connection: close\r\nContent-Length: ")
+               + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+    }
+
+    QTcpServer m_server;
+    QByteArray m_response;
+};
 
 const QString kCertificateError = QStringLiteral(
     "The server's certificate is not valid: check the certificate, the address and the port, or "
@@ -168,6 +214,7 @@ const QString kAnna = QStringLiteral("a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1");
 const QString kBen = QStringLiteral("b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3b3");
 const QString kCleo = QStringLiteral("c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5");
 const QString kDan = QStringLiteral("d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7");
+const QString kErin = QStringLiteral("e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9e9");
 const QString kAvatarTag = QStringLiteral("0123456789abcdef0123456789abcdef");
 
 QString tokenKeyOf(const QString &userId)
@@ -190,6 +237,23 @@ QVariantMap userEntry(const ConnectionController &controller, const QString &use
             return entry.toMap();
     }
     return {};
+}
+
+// The `publicUsers` entry of one user, empty when it is not listed
+QVariantMap publicEntry(const ConnectionController &controller, const QString &userId)
+{
+    for (const QVariant &entry : controller.publicUsers()) {
+        if (entry.toMap().value(QStringLiteral("id")).toString() == userId)
+            return entry.toMap();
+    }
+    return {};
+}
+
+// Whether the sign-in names nobody: no login name, no shown name and nothing fixed
+bool loginIsClear(const ConnectionController &controller)
+{
+    return controller.loginUserName().isEmpty() && controller.loginDisplayName().isEmpty()
+           && !controller.loginNameFixed();
 }
 
 // The user listed first is the most recently used one
@@ -628,6 +692,21 @@ class TestConnectionController : public QObject {
         QCOMPARE(server.publicInfoRequests, 1);
         // Stopped a little past the limit, nowhere near the 100 MB announced
         QVERIFY(server.publicInfoStreamed < 256 * 1024);
+    }
+
+    // The limit is on the size of the body: one of exactly 32 KiB is a real answer, one byte more is refused, and neither is asked for again
+    void aProbeAnswerAtTheSizeLimitIsAcceptedAndOneByteMoreIsRefused()
+    {
+        for (const bool overTheLimit : {false, true}) {
+            FixedBodyServer server(32768 + (overTheLimit ? 1 : 0));
+            QVERIFY(server.listen());
+            auto controller = makeController();
+            QSignalSpy tested(controller.get(), &Kinefin::ConnectionController::serverTested);
+            controller->testServer(server.url());
+            QTRY_COMPARE_WITH_TIMEOUT(tested.size(), 1, 5000);
+            QCOMPARE(tested.constFirst().at(1).toBool(), !overTheLimit);
+            QCOMPARE(server.requests, 1);
+        }
     }
 
     // A server that drips a byte now and then never goes silent for the transfer timeout, so the probe has a deadline of its own
@@ -3008,6 +3087,8 @@ class TestConnectionController : public QObject {
         controller->chooseUser(kAnna);
         QTRY_COMPARE(controller->state(), ConnectionController::NeedsLogin);
         QCOMPARE(controller->loginUserName(), QStringLiteral("Anna"));
+        QCOMPARE(controller->loginDisplayName(), QStringLiteral("Anna"));
+        QVERIFY(controller->loginNameFixed());
         QVERIFY(!controller->errorText().isEmpty());
         QVERIFY(!controller->errorText().contains(QStringLiteral("Anna")));
         QVERIFY(controller->libraries().isEmpty());
@@ -3022,6 +3103,7 @@ class TestConnectionController : public QObject {
         controller->login(QStringLiteral("Anna"), QStringLiteral("fixture-password"));
         QTRY_VERIFY(controller->state() == ConnectionController::Authenticated);
         QVERIFY(controller->loginUserName().isEmpty());
+        QVERIFY(loginIsClear(*controller));
     }
 
     void walletReadFailureAsksPassword()
@@ -3474,6 +3556,241 @@ class TestConnectionController : public QObject {
         QVERIFY(controller->publicUsers().isEmpty());
     }
 
+    // The sign-in of a saved user is a known account: its name is fixed, as the server spells it and as the picker shows it, until the user asks for another one or the page is left
+    void theSignInOfASavedUserHasAFixedName()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        addTwoUsers(server);
+        QVERIFY(saveBothUsers(server));
+        auto controller = makeController();
+        QSignalSpy changed(controller.get(), &ConnectionController::loginUserNameChanged);
+        controller->start();
+        QTRY_COMPARE(controller->state(), ConnectionController::ChoosingUser);
+        QVERIFY(loginIsClear(*controller));
+        QCOMPARE(changed.size(), 0);
+
+        controller->setUserAskPassword(kBen, true);
+        controller->chooseUser(kBen);
+        QCOMPARE(controller->state(), ConnectionController::NeedsLogin);
+        QCOMPARE(controller->loginUserName(), QStringLiteral("Ben"));
+        QCOMPARE(controller->loginDisplayName(), QStringLiteral("Ben"));
+        QVERIFY(controller->loginNameFixed());
+        QCOMPARE(changed.size(), 1);
+
+        // Another user typed in: all three go at once, and asking again changes nothing
+        controller->useOtherLoginUser();
+        QVERIFY(loginIsClear(*controller));
+        QCOMPARE(changed.size(), 2);
+        controller->useOtherLoginUser();
+        QCOMPARE(changed.size(), 2);
+
+        // A wrong password keeps the page as it is
+        controller->chooseUser(kBen);
+        QVERIFY(controller->loginNameFixed());
+        server.denyLogin = true;
+        controller->login(controller->loginUserName(), QStringLiteral("wrong"));
+        QTRY_COMPARE(controller->state(), ConnectionController::NeedsLogin);
+        QVERIFY(!controller->errorText().isEmpty());
+        QCOMPARE(controller->loginUserName(), QStringLiteral("Ben"));
+        QVERIFY(controller->loginNameFixed());
+        server.denyLogin = false;
+
+        // The picker and the page of a new user start with no name
+        controller->chooseAnotherUser();
+        QCOMPARE(controller->state(), ConnectionController::ChoosingUser);
+        QVERIFY(loginIsClear(*controller));
+        controller->chooseUser(kBen);
+        QVERIFY(controller->loginNameFixed());
+        controller->addUser();
+        QCOMPARE(controller->state(), ConnectionController::NeedsLogin);
+        QVERIFY(loginIsClear(*controller));
+
+        // So does a new connection, even to the server it is on
+        controller->chooseAnotherUser();
+        controller->chooseUser(kBen);
+        QVERIFY(controller->loginNameFixed());
+        controller->connectTo(address(server));
+        QCOMPARE(controller->state(), ConnectionController::Connecting);
+        QVERIFY(loginIsClear(*controller));
+        QTRY_COMPARE(controller->state(), ConnectionController::ChoosingUser);
+
+        // So does leaving the server
+        controller->chooseUser(kBen);
+        QVERIFY(controller->loginNameFixed());
+        controller->cancel();
+        QCOMPARE(controller->state(), ConnectionController::Idle);
+        QVERIFY(loginIsClear(*controller));
+        controller->start();
+        QTRY_COMPARE(controller->state(), ConnectionController::ChoosingUser);
+
+        // Signing in ends it
+        controller->chooseUser(kBen);
+        QVERIFY(controller->loginNameFixed());
+        controller->login(controller->loginUserName(), QStringLiteral("fixture-password"));
+        QTRY_VERIFY(controller->state() == ConnectionController::Authenticated);
+        QVERIFY(loginIsClear(*controller));
+    }
+
+    // A session that expires while it is open (a 401 to any request, here the password change) lands on the sign-in of that user, whose name is fixed too, and signing in ends it
+    void anExpiredSessionFixesTheNameOfItsUser()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        addTwoUsers(server);
+        auto controller = makeController();
+        controller->connectTo(address(server));
+        QVERIFY(waitForState(*controller, ConnectionController::NeedsLogin));
+        QVERIFY(signInUser(*controller, QStringLiteral("Anna"), 1));
+        QVERIFY(loginIsClear(*controller));
+        server.passwordChangeStatus = 401;
+        QVERIFY(controller->changePassword(QStringLiteral("old"), QStringLiteral("new")));
+        QTRY_COMPARE(controller->state(), ConnectionController::NeedsLogin);
+        QVERIFY(!controller->errorText().isEmpty());
+        QCOMPARE(controller->loginUserName(), QStringLiteral("Anna"));
+        QCOMPARE(controller->loginDisplayName(), QStringLiteral("Anna"));
+        QVERIFY(controller->loginNameFixed());
+        controller->login(controller->loginUserName(), QStringLiteral("fixture-password"));
+        QTRY_VERIFY(controller->state() == ConnectionController::Authenticated);
+        QVERIFY(loginIsClear(*controller));
+    }
+
+    // A saved user with no name has nothing to send back: its sign-in is not a known account, and the page keeps its field
+    void aSavedUserWithoutANameDoesNotFixTheSignIn()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        addTwoUsers(server);
+        {
+            auto first = makeController();
+            first->connectTo(address(server));
+            QVERIFY(waitForState(*first, ConnectionController::NeedsLogin));
+            QVERIFY(signInUser(*first, QStringLiteral("Anna"), 1));
+        }
+        QList<Kinefin::ServerCredential> records = Kinefin::loadServerCredentials(kProfile);
+        QCOMPARE(records.size(), 1);
+        records[0].username.clear();
+        records[0].remembered = false;
+        QVERIFY(Kinefin::saveServerCredentials(kProfile, records));
+        auto controller = makeController();
+        controller->start();
+        QTRY_COMPARE(controller->state(), ConnectionController::NeedsLogin);
+        QCOMPARE(controller->users().size(), 1);
+        QVERIFY(loginIsClear(*controller));
+    }
+
+    // Two saved users that look alike in the picker (a character that draws nothing, or only the case) get the end of their ids, the page of a signed-out one shows the same label, and a name that is alone shows as it is
+    void savedUsersThatLookAlikeAreToldApartByTheirIds()
+    {
+        const QString softHyphen = QString(QChar(0x00ad));
+        const QString hyphenated = QStringLiteral("An") + softHyphen + QStringLiteral("na");
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.users = {{kAnna, "annatoken", QStringLiteral("Anna"), {}, false},
+                        {kBen, "bentoken", hyphenated, {}, false},
+                        {kCleo, "cleotoken", QStringLiteral("anna"), {}, false},
+                        {kDan, "dantoken", QStringLiteral("Dan"), {}, false}};
+        auto controller = makeController();
+        const auto shown = [&controller](const QString &userId) {
+            return userEntry(*controller, userId).value(QStringLiteral("name")).toString();
+        };
+        controller->connectTo(address(server));
+        QVERIFY(waitForState(*controller, ConnectionController::NeedsLogin));
+        QVERIFY(signInUser(*controller, QStringLiteral("Anna"), 1));
+        QCOMPARE(shown(kAnna), QStringLiteral("Anna"));
+        controller->addUser();
+        QVERIFY(signInUser(*controller, hyphenated, 2));
+        QCOMPARE(shown(kAnna), QStringLiteral("Anna (a1a1)"));
+        QCOMPARE(shown(kBen), QStringLiteral("An") + softHyphen + QStringLiteral("na (b3b3)"));
+        controller->addUser();
+        QVERIFY(signInUser(*controller, QStringLiteral("anna"), 3));
+        controller->addUser();
+        QVERIFY(signInUser(*controller, QStringLiteral("Dan"), 4));
+        QCOMPARE(shown(kAnna), QStringLiteral("Anna (a1a1)"));
+        QCOMPARE(shown(kBen), QStringLiteral("An") + softHyphen + QStringLiteral("na (b3b3)"));
+        QCOMPARE(shown(kCleo), QStringLiteral("anna (c5c5)"));
+        QCOMPARE(shown(kDan), QStringLiteral("Dan"));
+
+        // The page of a signed-out user holds the raw name to send and the label of the picker to show
+        controller->signOutUser(kBen);
+        controller->switchUser();
+        QCOMPARE(controller->state(), ConnectionController::ChoosingUser);
+        controller->chooseUser(kBen);
+        QCOMPARE(controller->state(), ConnectionController::NeedsLogin);
+        QCOMPARE(controller->loginUserName(), hyphenated);
+        QCOMPARE(controller->loginDisplayName(), shown(kBen));
+        QVERIFY(controller->loginNameFixed());
+
+        // The tail follows the list: with the last look-alike gone, the name shows as it is
+        controller->removeUser(kBen);
+        QCOMPARE(controller->state(), ConnectionController::ChoosingUser);
+        QCOMPARE(shown(kAnna), QStringLiteral("Anna (a1a1)"));
+        controller->removeUser(kCleo);
+        QCOMPARE(shown(kAnna), QStringLiteral("Anna"));
+    }
+
+    // The tiles of the server's users are told apart the same way, among themselves, and a tile makes the sign-in of its account: the name sent is the account's own spelling, the one shown is the tile's, and a connection to a server ends it
+    void publicTilesThatLookAlikeAreToldApartAndAChosenOneFixesTheSignIn()
+    {
+        const QString softHyphen = QString(QChar(0x00ad));
+        const QString hyphenated = QStringLiteral("Cle") + softHyphen + QStringLiteral("o");
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.users = {{kAnna, "annatoken", QStringLiteral("Anna"), {}, false},
+                        {kBen, "bentoken", QStringLiteral("anna"), {}, false},
+                        {kCleo, "cleotoken", hyphenated, {}, false},
+                        {kDan, "dantoken", QStringLiteral("Cleo"), {}, false},
+                        {kErin, "erintoken", QStringLiteral("Erin"), {}, false}};
+        auto controller = makeController();
+        controller->connectTo(address(server));
+        QVERIFY(waitForState(*controller, ConnectionController::NeedsLogin));
+        controller->loadPublicUsers();
+        QTRY_COMPARE(controller->publicUsers().size(), 5);
+        const auto shown = [&controller](const QString &userId) {
+            return publicEntry(*controller, userId).value(QStringLiteral("name")).toString();
+        };
+        QCOMPARE(shown(kAnna), QStringLiteral("Anna (a1a1)"));
+        QCOMPARE(shown(kBen), QStringLiteral("anna (b3b3)"));
+        QCOMPARE(shown(kCleo), QStringLiteral("Cle") + softHyphen + QStringLiteral("o (c5c5)"));
+        QCOMPARE(shown(kDan), QStringLiteral("Cleo (d7d7)"));
+        QCOMPARE(shown(kErin), QStringLiteral("Erin"));
+        // What the sign-in sends stays the account's own spelling, with no tail
+        QCOMPARE(publicEntry(*controller, kCleo).value(QStringLiteral("loginName")).toString(),
+                 hyphenated);
+        QVERIFY(loginIsClear(*controller));
+
+        controller->usePublicUser(kCleo);
+        QCOMPARE(controller->loginUserName(), hyphenated);
+        QCOMPARE(controller->loginDisplayName(), shown(kCleo));
+        QVERIFY(controller->loginNameFixed());
+        // A tile that is not listed changes nothing
+        controller->usePublicUser(QStringLiteral("00000000000000000000000000000000"));
+        QCOMPARE(controller->loginUserName(), hyphenated);
+        QVERIFY(controller->loginNameFixed());
+        controller->useOtherLoginUser();
+        QVERIFY(loginIsClear(*controller));
+
+        // Another server, or the same one again, drops the tile's account and the list
+        controller->usePublicUser(kAnna);
+        QVERIFY(controller->loginNameFixed());
+        controller->connectTo(address(server));
+        QCOMPARE(controller->state(), ConnectionController::Connecting);
+        QVERIFY(loginIsClear(*controller));
+        QVERIFY(waitForState(*controller, ConnectionController::NeedsLogin));
+        QVERIFY(controller->publicUsers().isEmpty());
+
+        // Signing in as a tile ends it
+        controller->loadPublicUsers();
+        QTRY_COMPARE(controller->publicUsers().size(), 5);
+        controller->usePublicUser(kErin);
+        QCOMPARE(controller->loginUserName(), QStringLiteral("Erin"));
+        QCOMPARE(controller->loginDisplayName(), QStringLiteral("Erin"));
+        QVERIFY(controller->loginNameFixed());
+        controller->login(controller->loginUserName(), QStringLiteral("fixture-password"));
+        QTRY_VERIFY(controller->state() == ConnectionController::Authenticated);
+        QVERIFY(loginIsClear(*controller));
+    }
+
     void currentUserIdFollowsTheSession()
     {
         FakeJellyfin server;
@@ -3645,7 +3962,7 @@ class TestConnectionController : public QObject {
         QCOMPARE(created.size(), 1);
     }
 
-    // The account of the signed-in user follows the session: its name and rights come with the sign-in, a password set or cleared is known before passwordChanged arrives, and a sign-out takes them away
+    // The account of the signed-in user follows the session: its name and rights come with the sign-in, a password set or cleared is known before passwordChanged arrives, and the sign-out that follows a change takes them away
     void currentUserAccountFollowsTheSessionAndThePassword()
     {
         FakeJellyfin server;
@@ -3669,34 +3986,162 @@ class TestConnectionController : public QObject {
         QVERIFY(controller->currentUserCanEditProfile());
         QVERIFY(!controller->currentUserHasPassword());
         QCOMPARE(events, QStringList{QStringLiteral("account")});
+        // The record is saved once the token is stored: the sign-out after the change keeps it
+        QTRY_COMPARE(controller->users().size(), 1);
 
-        // A user without a password sets one: the account is announced before the outcome, and already has it
+        // A user without a password sets one: the account is announced before the outcome, and already has it; the session ends right after, and the account goes with it
+        events.clear();
         QVERIFY(controller->changePassword(QString(), QStringLiteral("new-secret")));
-        QTRY_COMPARE(events.size(), 3);
-        QCOMPARE(events.mid(1),
-                 (QStringList{QStringLiteral("account"), QStringLiteral("passwordChanged:true")}));
-        QVERIFY(controller->currentUserHasPassword());
+        QTRY_COMPARE(controller->state(), ConnectionController::NeedsLogin);
+        QCOMPARE(events,
+                 (QStringList{QStringLiteral("account"), QStringLiteral("passwordChanged:true"),
+                              QStringLiteral("account")}));
         QCOMPARE(server.passwordChanges.size(), 1);
-
-        // A user who is no administrator may clear it
-        QVERIFY(controller->changePassword(QStringLiteral("new-secret"), QString()));
-        QTRY_COMPARE(events.size(), 5);
-        QCOMPARE(events.mid(3),
-                 (QStringList{QStringLiteral("account"), QStringLiteral("passwordChanged:false")}));
-        QVERIFY(!controller->currentUserHasPassword());
-        QCOMPARE(server.passwordChanges.size(), 2);
-
-        controller->signOut();
         QVERIFY(controller->currentUserName().isEmpty());
         QVERIFY(!controller->currentUserCanEditProfile());
         QVERIFY(controller->currentUserHasPassword());
-        QCOMPARE(events.size(), 6);
+
+        // The new password signs the same user in, with the name the sign-in page holds
+        QCOMPARE(controller->loginUserName(), QStringLiteral("demo"));
+        events.clear();
+        controller->login(controller->loginUserName(), QStringLiteral("new-secret"));
+        QTRY_VERIFY(controller->state() == ConnectionController::Authenticated);
+        QCOMPARE(events, QStringList{QStringLiteral("account")});
+        QCOMPARE(controller->currentUserName(), QStringLiteral("demo"));
+        QVERIFY(controller->currentUserHasPassword());
+
+        // A user who is no administrator may clear it
+        events.clear();
+        QVERIFY(controller->changePassword(QStringLiteral("new-secret"), QString()));
+        QTRY_COMPARE(controller->state(), ConnectionController::NeedsLogin);
+        QCOMPARE(events,
+                 (QStringList{QStringLiteral("account"), QStringLiteral("passwordChanged:false"),
+                              QStringLiteral("account")}));
+        QCOMPARE(server.passwordChanges.size(), 2);
+        QVERIFY(controller->currentUserName().isEmpty());
+        QVERIFY(!controller->currentUserCanEditProfile());
+        QVERIFY(controller->currentUserHasPassword());
 
         // An administrator may edit the profile whatever the policy flag says
         server.administrator = true;
         server.canEditProfile = false;
         QVERIFY(signInFixtureUser(*controller, server));
         QVERIFY(controller->currentUserCanEditProfile());
+    }
+
+    // A confirmed password change signs the user out of this device, as the server does for the others: the token is forgotten and revoked, the record and the saved queue stay, and the sign-in page asks for the new password with the name filled in
+    void aChangedPasswordSignsTheUserOutOfThisDevice()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        addTwoUsers(server);
+        auto controller = makeController();
+        QVERIFY(signInAndQueueTheMovie(*controller, server, QStringLiteral("Anna"), kAnna));
+        QTRY_COMPARE(controller->users().size(), 1);
+        QTRY_VERIFY(gStore->tokens.contains(tokenKeyOf(kAnna)));
+        QCOMPARE(controller->queue()->count(), 1);
+        QSignalSpy changed(controller.get(), &ConnectionController::passwordChanged);
+        QSignalSpy failed(controller.get(), &ConnectionController::passwordChangeFailed);
+        QSignalSpy forgotten(controller.get(), &ConnectionController::storedUserForgotten);
+
+        QVERIFY(controller->changePassword(QStringLiteral("old"), QStringLiteral("new")));
+        QTRY_COMPARE(controller->state(), ConnectionController::NeedsLogin);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(server.passwordChanges.size(), 1);
+        // The session is over, with no message: the user did not lose it, they changed the password
+        QVERIFY(controller->currentUserId().isEmpty());
+        QVERIFY(controller->libraries().isEmpty());
+        QCOMPARE(controller->queue()->count(), 0);
+        QVERIFY(controller->errorText().isEmpty());
+        // The page is Anna's, with the name the server spells it
+        QCOMPARE(controller->loginUserName(), QStringLiteral("Anna"));
+        QCOMPARE(controller->loginDisplayName(), QStringLiteral("Anna"));
+        QVERIFY(controller->loginNameFixed());
+        // The record stays and the token does not
+        QCOMPARE(controller->users().size(), 1);
+        QVERIFY(!userEntry(*controller, kAnna).value(QStringLiteral("remembered")).toBool());
+        QTRY_VERIFY(!gStore->tokens.contains(tokenKeyOf(kAnna)));
+        QCOMPARE(Kinefin::loadServerCredentials(kProfile).size(), 1);
+        // The token is revoked on the server, once and as the user's own
+        QTRY_COMPARE(server.logoutAuthorizations.size(), 1);
+        QVERIFY(server.logoutAuthorizations.constFirst().contains("Token=\"annatoken\""));
+        // The saved queue stays, which a sign-out the user chose does not do, and the player is told to forget nothing
+        QVERIFY(QFileInfo::exists(queueFile(kAnna)));
+        QCOMPARE(forgotten.size(), 0);
+
+        // The new password signs the same user in, and the queue comes back
+        controller->login(controller->loginUserName(), QStringLiteral("new"));
+        QTRY_VERIFY(controller->state() == ConnectionController::Authenticated);
+        QCOMPARE(controller->currentUserId(), kAnna);
+        QVERIFY(loginIsClear(*controller));
+        QTRY_COMPARE(controller->queue()->count(), 1);
+    }
+
+    // A change the server refuses signs nobody out: a wrong current password (403) and a server error (500) leave the session and its token, and a 401 is the token itself, so the session ends the way an expired one does, with its message and no Logout to send
+    void aPasswordChangeThatFailsDoesNotSignTheUserOut()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        addTwoUsers(server);
+        auto controller = makeController();
+        controller->connectTo(address(server));
+        QVERIFY(waitForState(*controller, ConnectionController::NeedsLogin));
+        QVERIFY(signInUser(*controller, QStringLiteral("Anna"), 1));
+        QTRY_VERIFY(gStore->tokens.contains(tokenKeyOf(kAnna)));
+        QSignalSpy changed(controller.get(), &ConnectionController::passwordChanged);
+        QSignalSpy failed(controller.get(), &ConnectionController::passwordChangeFailed);
+
+        for (const int status : {403, 500}) {
+            server.passwordChangeStatus = status;
+            failed.clear();
+            QVERIFY(controller->changePassword(QStringLiteral("wrong"), QStringLiteral("new")));
+            QTRY_COMPARE(failed.size(), 1);
+            QCOMPARE(failed.constFirst().constFirst().toInt(), status);
+            QCOMPARE(controller->state(), ConnectionController::Authenticated);
+            QCOMPARE(controller->currentUserId(), kAnna);
+            QVERIFY(gStore->tokens.contains(tokenKeyOf(kAnna)));
+            QVERIFY(loginIsClear(*controller));
+        }
+        QTest::qWait(100);
+        QCOMPARE(changed.size(), 0);
+        QCOMPARE(server.passwordChanges.size(), 2);
+        QVERIFY(server.logoutAuthorizations.isEmpty());
+        QVERIFY(controller->errorText().isEmpty());
+        QTRY_COMPARE(controller->libraries().size(), 3);
+
+        server.passwordChangeStatus = 401;
+        failed.clear();
+        QVERIFY(controller->changePassword(QStringLiteral("old"), QStringLiteral("new")));
+        QTRY_COMPARE(controller->state(), ConnectionController::NeedsLogin);
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().constFirst().toInt(), 401);
+        QCOMPARE(changed.size(), 0);
+        // The expiry says so, which the sign-out after a change does not, and asks for Anna's password
+        QVERIFY(!controller->errorText().isEmpty());
+        QCOMPARE(controller->loginUserName(), QStringLiteral("Anna"));
+        QVERIFY(controller->loginNameFixed());
+        QCOMPARE(controller->users().size(), 1);
+        QTRY_VERIFY(!gStore->tokens.contains(tokenKeyOf(kAnna)));
+        // The token is already dead on the server: nothing is revoked
+        QTest::qWait(100);
+        QVERIFY(server.logoutAuthorizations.isEmpty());
+    }
+
+    // A session whose record could not be saved has no sign-in page of its own to return to: after the change it lands where a sign-out does, and the token is still revoked
+    void aChangedPasswordOfAnUnsavedSessionLandsOnTheServers()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        gStore->failWrites = true;
+        auto controller = makeController();
+        QVERIFY(signInFixtureUser(*controller, server));
+        QVERIFY(!controller->hasSavedUsers());
+        QVERIFY(controller->changePassword(QStringLiteral("old"), QStringLiteral("new")));
+        QTRY_COMPARE(controller->state(), ConnectionController::Idle);
+        QVERIFY(controller->servers().isEmpty());
+        QVERIFY(loginIsClear(*controller));
+        QTRY_COMPARE(server.logoutAuthorizations.size(), 1);
     }
 
     // A refresh of several items goes through the batch, and is refused for a number that names no mode and for a user who is no administrator

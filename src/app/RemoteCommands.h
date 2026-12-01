@@ -28,11 +28,13 @@ class RemoteCommands : public QObject {
     void handlePlay(const RemotePlayRequest &request);
 
   Q_SIGNALS:
-    // A keycode of the remote-control socket: "up", "down", "left", "right", "select", "back", "home", "playpause", "play", "pause", "stop", "next", "previous", "fastforward", "rewind", "volumeup", "volumedown", "togglemute", "togglefullscreen"
+    // A keycode of the remote-control socket: "up", "down", "left", "right", "select", "back", "home", "playpause", "play", "pause", "stop", "next", "previous", "fastforward", "rewind", "togglemute", "togglefullscreen"
     void keycodeRequested(const QString &keycode);
     void seekRequested(qint64 ticks);
     // 0 to 100
     void volumeRequested(int level);
+    // VolumeUp (1) and VolumeDown (-1): a step of the player's volume that stays within the 0 to 100 of the other session, so it does not travel as a keycode, which the player's own limit would govern
+    void volumeStepRequested(int steps);
     void muteRequested(bool muted);
     // The server's stream index of the media source; -1 turns subtitles off
     void audioStreamRequested(int index);

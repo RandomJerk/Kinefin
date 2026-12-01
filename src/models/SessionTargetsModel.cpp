@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "SessionTargetsModel.h"
 
+#include "api/DisplayName.h"
 #include "models/ItemSummary.h"
 #include "models/RemoteSessionsModel.h"
 
@@ -75,6 +76,7 @@ void SessionTargetsModel::onSessionsReady(const QJsonArray &sessions, int channe
     const QString ownDevice = m_client ? m_client->deviceId() : QString();
     const QString ownUser = m_client ? m_client->userId() : QString();
     std::vector<Target> rows;
+    QStringList userIds;
     QSet<QString> ids;
     for (const QJsonValue &value : sessions) {
         if (int(rows.size()) >= MaxTargets)
@@ -95,12 +97,20 @@ void SessionTargetsModel::onSessionsReady(const QJsonArray &sessions, int channe
         target.id = id;
         target.device = RemoteSessionsModel::plainLine(session.value(QStringLiteral("DeviceName")));
         target.client = RemoteSessionsModel::plainLine(session.value(QStringLiteral("Client")));
-        target.user = RemoteSessionsModel::plainLine(session.value(QStringLiteral("UserName")));
+        target.user = RemoteSessionsModel::userLine(session.value(QStringLiteral("UserName")));
         target.kind = RemoteSessionsModel::deviceKind(target.client, target.device);
         const QString userId = session.value(QStringLiteral("UserId")).toString();
         target.otherUser = !userId.isEmpty() && !sameItemId(userId, ownUser);
         rows.push_back(std::move(target));
+        userIds.append(userId);
     }
+    // Users that show the same name each get the end of their id
+    QStringList userNames;
+    for (const Target &row : rows)
+        userNames.append(row.user);
+    const QStringList labels = distinctDisplayNames(userNames, userIds);
+    for (size_t i = 0; i < rows.size(); ++i)
+        rows[i].user = labels.at(qsizetype(i));
     setRows(std::move(rows));
     setStatus(Ready);
 }

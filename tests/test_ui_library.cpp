@@ -46,8 +46,7 @@ class TestUiLibrary : public UiTestCase {
         QVERIFY(ui.clickTab(QStringLiteral("Movies")));
         QTRY_VERIFY(shownItem(ui, QStringLiteral("libraryLoading")) != nullptr);
         QVERIFY(!ui.item(QStringLiteral("libraryGrid")));
-        // One library of the type in a wide window: the row of the tab's search field and library selector is not built
-        QVERIFY(!ui.item(QStringLiteral("librarySearchField")));
+        // One library of the type: the library selector is not built
         QVERIFY(!ui.item(QStringLiteral("librarySelector")));
         // A position restored before the view comes is what the tab keeps if it is left meanwhile
         QQuickItem *page = ui.item(QStringLiteral("libraryPage"));
@@ -100,6 +99,76 @@ class TestUiLibrary : public UiTestCase {
         QTRY_VERIFY(grid->property("count").toInt() > 0);
         QVERIFY(outside->hasActiveFocus());
         QVERIFY(!grid->hasActiveFocus());
+    }
+
+    // The grid and the list are built asynchronously, and the cards they have made so far show while the rest is still coming: the view stays transparent until its Loader has loaded it and then fades in, so that no card shows at once and vanishes. Every frame is looked at, from the click on the library tile and through two changes of the view mode (each one loads a new view)
+    void theLibraryViewIsTransparentWhileItLoadsAndFadesInOnceLoaded()
+    {
+        Ui ui(m_home->path());
+        ui.server.generatedItemTotal = 120;
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QTRY_VERIFY(ui.item(QStringLiteral("libraryCard_") + kMovies) != nullptr);
+        // The grid or the list of the page, whichever the page has now (its parent is the Loader)
+        const auto currentView = [&ui]() -> QQuickItem * {
+            for (QQuickItem *candidate : allItems(ui.window->contentItem())) {
+                const QString name = candidate->objectName();
+                if (name == QLatin1String("libraryGrid") || name == QLatin1String("libraryList"))
+                    return candidate;
+            }
+            return nullptr;
+        };
+        const auto shownCards = [](QQuickItem *view) {
+            int shown = 0;
+            for (const QQuickItem *candidate : allItems(view)) {
+                const QString name = candidate->objectName();
+                if (candidate->isVisible()
+                    && (name.startsWith(QLatin1String("mediaCard_"))
+                        || name.startsWith(QLatin1String("listRow_"))))
+                    ++shown;
+            }
+            return shown;
+        };
+        QStringList seen;
+        const QMetaObject::Connection frames =
+            QObject::connect(ui.window, &QQuickWindow::frameSwapped, ui.window, [&] {
+                QQuickItem *view = currentView();
+                const QQuickItem *loader = view ? view->parentItem() : nullptr;
+                // Loader.Ready is 1
+                if (!loader || loader->property("status").toInt() == 1)
+                    return;
+                const int cards = shownCards(view);
+                if (cards > 0 && loader->opacity() > 0)
+                    seen.append(QStringLiteral("%1 cards show at opacity %2 while the loader has "
+                                               "status %3")
+                                    .arg(cards)
+                                    .arg(loader->opacity())
+                                    .arg(loader->property("status").toInt()));
+            });
+        const auto unwatch = qScopeGuard([&] { QObject::disconnect(frames); });
+        // Loaded, the view is whole: cards on show, and the fade is over
+        const auto wholeView = [&](const QString &name) {
+            QQuickItem *view = currentView();
+            const QQuickItem *loader = view ? view->parentItem() : nullptr;
+            return view && view->objectName() == name && loader
+                   && loader->property("status").toInt() == 1
+                   && qFuzzyCompare(loader->opacity(), 1.0) && shownCards(view) > 0;
+        };
+        QVERIFY(ui.openLibraryTile(kMovies));
+        QTRY_VERIFY(wholeView(QStringLiteral("libraryGrid")));
+        QVERIFY2(seen.isEmpty(), qPrintable(seen.join(QLatin1String(", "))));
+        // A view of the other kind takes the place of this one, and loads the same way
+        QVERIFY(triggerAction(ui, QStringLiteral("viewModeListAction")));
+        QTRY_VERIFY(wholeView(QStringLiteral("libraryList")));
+        QVERIFY2(seen.isEmpty(), qPrintable(seen.join(QLatin1String(", "))));
+        QVERIFY(triggerAction(ui, QStringLiteral("viewModeGridAction")));
+        QTRY_VERIFY(wholeView(QStringLiteral("libraryGrid")));
+        QVERIFY2(seen.isEmpty(), qPrintable(seen.join(QLatin1String(", "))));
+        // A reload keeps the view: the Loader is not loading, so nothing fades again
+        ui.controller.movies()->reload();
+        QTRY_COMPARE(ui.controller.movies()->status(), Kinefin::LibraryItemsModel::Ready);
+        QTRY_VERIFY(wholeView(QStringLiteral("libraryGrid")));
+        QVERIFY2(seen.isEmpty(), qPrintable(seen.join(QLatin1String(", "))));
     }
 
     void cardGridKeepsTheCardsOutOfTheScrollBar()
@@ -1798,28 +1867,30 @@ class TestUiLibrary : public UiTestCase {
         auto *movies = ui.controller.movies();
         QTRY_COMPARE(movies->filterOptions()->status(), Kinefin::FilterOptionsModel::Failed);
         QTRY_COMPARE(movies->status(), Kinefin::LibraryItemsModel::Ready);
-        const QString message = QStringLiteral("The filters and search are too long for the "
-                                               "server: clear the filters or shorten the search");
+        const QString message =
+            QStringLiteral("The filters are too long for the server: clear the filters");
         QVERIFY(!ui.showsText(message));
-        // The editor fills the query with tags; the longest search term then no longer fits
+        // The editor fills the query with tags and takes no more; a saved view that holds one tag more is restored as it is, and no longer fits
         const Kinefin::LibraryFilterState full = tagsFillingTheQuery(*movies);
         movies->setFilterState(full);
         QVERIFY(movies->filterState() == full);
         QTRY_COMPARE(movies->status(), Kinefin::LibraryItemsModel::Ready);
-        movies->setSearchDebounceInterval(0);
-        movies->setSearchTerm(QString(Kinefin::SearchModel::MaxTermLength, QChar(0x20ac)));
+        Kinefin::LibraryFilterState saved = full;
+        saved.tags.append(QString(125, QChar(0x00e9)) + QStringLiteral("999"));
+        QVERIFY(!movies->filtersFit(Kinefin::LibraryItemsModel::filtersToVariant(saved)));
+        movies->replaceFilters(Kinefin::LibraryItemsModel::filtersToVariant(saved));
+        QCOMPARE(movies->filterState().tags.size(), saved.tags.size());
         QTRY_COMPARE(movies->status(), Kinefin::LibraryItemsModel::Failed);
         QVERIFY(movies->queryTooLong());
         QTRY_VERIFY(ui.showsText(message));
         QObject *clear = ui.popup(QStringLiteral("libraryFailedClearFilters"));
         QVERIFY(clear);
         QTRY_VERIFY(clear->property("visible").toBool());
-        // Clear Filters takes the filters and leaves the search, which fits alone
+        // Clear Filters takes the filters, and the query fits again
         QVERIFY(triggerAction(ui, QStringLiteral("libraryFailedClearFilters")));
         QTRY_VERIFY(movies->filterState().isEmpty());
         QTRY_COMPARE(movies->status(), Kinefin::LibraryItemsModel::Ready);
         QVERIFY(!movies->queryTooLong());
-        QCOMPARE(movies->searchTerm().size(), int(Kinefin::SearchModel::MaxTermLength));
         QTRY_VERIFY(!ui.showsText(message));
         QTRY_VERIFY(!clear->property("visible").toBool());
     }
@@ -2014,7 +2085,7 @@ class TestUiLibrary : public UiTestCase {
             QVariantMap{{QStringLiteral("played"), QStringLiteral("Unplayed")}});
         QTRY_VERIFY(shownItem(ui, QStringLiteral("libraryFilteredEmpty")) != nullptr);
         QVERIFY(!ui.item(QStringLiteral("libraryEmpty"))->isVisible());
-        QVERIFY(ui.showsText(QStringLiteral("No item matches the search or the selected filters")));
+        QVERIFY(ui.showsText(QStringLiteral("No item matches the selected filters")));
         QQuickItem *clear = nullptr;
         QTRY_VERIFY((clear = [&]() -> QQuickItem * {
                         for (QQuickItem *candidate :
@@ -2031,33 +2102,6 @@ class TestUiLibrary : public UiTestCase {
         QTRY_VERIFY(!movies->filtered());
         QTRY_VERIFY(shownItem(ui, QStringLiteral("libraryEmpty")) != nullptr);
         QVERIFY(!ui.item(QStringLiteral("libraryFilteredEmpty"))->isVisible());
-    }
-
-    void anEmptyLocalSearchCanBeClearedFromThePlaceholder()
-    {
-        Ui ui(m_home->path());
-        ui.server.generatedItemTotal = 0;
-        QVERIFY(ui.load());
-        QVERIFY(buildState(ui, QStringLiteral("library")));
-        auto *movies = ui.controller.movies();
-        movies->setSearchTerm(QStringLiteral("no matching film"));
-        QTRY_VERIFY(shownItem(ui, QStringLiteral("libraryFilteredEmpty")) != nullptr);
-        QQuickItem *clear = nullptr;
-        QTRY_VERIFY((clear = [&]() -> QQuickItem * {
-                        for (QQuickItem *candidate :
-                             allItems(ui.item(QStringLiteral("libraryFilteredEmpty")))) {
-                            if (candidate->property("text").toString()
-                                    == QStringLiteral("Clear Filters")
-                                && candidate->isVisible() && candidate->isEnabled()
-                                && candidate->width() > 0)
-                                return candidate;
-                        }
-                        return nullptr;
-                    }())
-                    != nullptr);
-        QVERIFY(QMetaObject::invokeMethod(clear, "click"));
-        QTRY_COMPARE(movies->searchTerm(), QString());
-        QTRY_VERIFY(shownItem(ui, QStringLiteral("libraryEmpty")) != nullptr);
     }
 
     void aFailedFacetShowsRetryAndKeepsTheSelection()
@@ -2449,22 +2493,6 @@ class TestUiLibrary : public UiTestCase {
         // It is a list of the library page, not the global Favorites page
         QCOMPARE(ui.currentDetails()->objectName(), QStringLiteral("libraryPage"));
         QCOMPARE(ui.rootTab(), QStringLiteral("movies"));
-    }
-
-    void typingInTheHeaderSearchReturnsToTheMainSubtab()
-    {
-        Ui ui(m_home->path());
-        QVERIFY(ui.load());
-        QVERIFY(buildState(ui, QStringLiteral("library")));
-        QTRY_VERIFY(ui.layoutProblems().isEmpty());
-        auto *subtabs = ui.controller.subtabs();
-        QTRY_VERIFY(subtabButton(ui, QStringLiteral("favorites")) != nullptr);
-        QVERIFY(selectSubtab(ui, QStringLiteral("favorites")));
-        QTRY_COMPARE(subtabs->current(), QStringLiteral("favorites"));
-        // The header box writes the term of the tab's own list, which is the main one
-        ui.controller.movies()->setSearchTerm(QStringLiteral("abyss"));
-        QTRY_COMPARE(subtabs->current(), QStringLiteral("main"));
-        QTRY_VERIFY(ui.item(QStringLiteral("libraryGrid")) != nullptr);
     }
 
     void selectingANetworkOpensItsSeriesAndBackReturns()
@@ -3156,6 +3184,52 @@ class TestUiLibrary : public UiTestCase {
         QCOMPARE(ui.server.playlistItemIds(evening), videos);
     }
 
+    // A playlist whose one reply passes the response cap has its entries read page by page for the duplicate check; one with more entries than that read takes fails the add: the notification says why, and nothing is sent
+    void aLibraryIsNotAddedToAPlaylistTooLargeToCheck()
+    {
+        Ui ui(m_home->path());
+        ui.server.generatedItemTotal = 3;
+        const QString evening = ui.server.seedPlaylist(QStringLiteral("Evening"), {kMovieId});
+        FakeJellyfin::FakePlaylist *playlist = ui.server.playlistById(evening);
+        QVERIFY(playlist);
+        // The copies of one entry share its strings: 300,001 of them cost little
+        const FakeJellyfin::FakePlaylistEntry entry = playlist->entries.constFirst();
+        playlist->entries.reserve(Kinefin::PlaylistsController::MaxScanEntries + 1);
+        while (playlist->entries.size() <= Kinefin::PlaylistsController::MaxScanEntries)
+            playlist->entries.append(entry);
+        // The server's reply to the whole-playlist read is past the 1 MiB cap (the client stops at the cap and does not parse it)
+        ui.server.playlistRawBody = QByteArray(R"({"OpenAccess":false,"Shares":[],"ItemIds":[]})")
+                                    + QByteArray(2 * 1024 * 1024, ' ');
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("moviesTwoLibraries")));
+        QObject *add = nullptr;
+        QTRY_VERIFY((add = ui.currentDetails()->findChild<QObject *>(
+                         QStringLiteral("libraryAddToPlaylistAction")))
+                    != nullptr);
+        QTRY_VERIFY(add->property("visible").toBool());
+        QObject *picker = ui.popup(QStringLiteral("addToPlaylistDialog"));
+        QVERIFY(picker);
+        QVERIFY(QMetaObject::invokeMethod(add, "trigger"));
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(picker, "pick", Q_ARG(QVariant, evening)));
+        QTRY_VERIFY(ui.showsText(QStringLiteral(
+            "This playlist is too large to check for duplicates, so nothing was added")));
+        QTRY_VERIFY(!picker->property("visible").toBool());
+        QTRY_VERIFY(!ui.controller.playlists()->writing());
+        // The entries were read page by page, in pages of ids, and no write went out
+        const QByteArray pageSize =
+            QByteArray("limit=") + QByteArray::number(Kinefin::MaxPlaylistIdPageSize);
+        QVERIFY(std::any_of(ui.server.playlistRequests.cbegin(), ui.server.playlistRequests.cend(),
+                            [&pageSize](const auto &request) {
+                                return request.method == "GET" && request.route.contains("/Items?")
+                                       && request.route.contains(pageSize);
+                            }));
+        QVERIFY(std::none_of(ui.server.playlistRequests.cbegin(), ui.server.playlistRequests.cend(),
+                             [](const auto &request) { return request.method != "GET"; }));
+        QCOMPARE(ui.server.playlistById(evening)->entries.size(),
+                 qsizetype(Kinefin::PlaylistsController::MaxScanEntries) + 1);
+    }
+
     void selectorNamesArePlainText()
     {
         Ui ui(m_home->path());
@@ -3207,49 +3281,39 @@ class TestUiLibrary : public UiTestCase {
         QTRY_VERIFY(selector->width() < ui.window->width() / 2);
     }
 
-    void aWideTabHasNoSearchFieldAndACompactOneFiltersItsOwnList()
+    // Search is the popup's at every width: a tab has no field of its own (a Compact window had one under its toolbar), and what is typed in the popup never reaches the list of a tab
+    void noTabHasASearchFieldAtAnyWidth()
     {
         Ui ui(m_home->path());
         ui.server.generatedItemTotal = 40;
-        ui.controller.movies()->setSearchDebounceInterval(30);
-        ui.controller.shows()->setSearchDebounceInterval(30);
         QVERIFY(ui.load());
         QVERIFY(buildState(ui, QStringLiteral("library")));
-        // A wide window searches through the popup: the page has no field of its own
-        QVERIFY(!ui.item(QStringLiteral("headerSearchField")));
-        QVERIFY(!ui.item(QStringLiteral("librarySearchField")));
-        // A Compact window has no rail with the Search entry: the page carries the field of its list under its toolbar
+        const auto hasField = [&ui] {
+            return ui.item(QStringLiteral("librarySearchField")) != nullptr
+                   || ui.item(QStringLiteral("headerSearchField")) != nullptr;
+        };
+        QTRY_VERIFY(libraryViewBuilt(ui));
+        QVERIFY(!ui.window->property("compactHeader").toBool());
+        QVERIFY(!hasField());
+        // A Compact window has no rail with the Search entry, and the page still carries no field: one built for the new layout would come a moment after it
         QVERIFY(ui.opensWindowOfWidth(ui.window->property("compactLimit").toInt() - 40));
-        QQuickItem *field = nullptr;
-        QTRY_VERIFY((field = ui.item(QStringLiteral("librarySearchField"))) != nullptr
-                    && field->isVisible());
-        // The placeholder names the tab, never a library of the server
-        QCOMPARE(field->property("placeholderText").toString(), QStringLiteral("Search in Movies"));
-        field->forceActiveFocus(Qt::TabFocusReason);
-        QTRY_VERIFY(field->hasActiveFocus());
-        ui.type(QStringLiteral("ab"));
-        QTRY_COMPARE(ui.controller.movies()->searchTerm(), QStringLiteral("ab"));
-        // No popup, no global term, and the list itself carries the term
-        QVERIFY(!ui.searchPopupOpen());
-        QCOMPARE(ui.controller.search()->term(), QString());
-        QTRY_VERIFY(!ui.server.itemsRoutes.isEmpty()
-                    && ui.server.itemsRoutes.constLast().contains("searchTerm=ab"));
-        QTRY_COMPARE(ui.controller.movies()->status(), Kinefin::LibraryItemsModel::Ready);
-        // Each tab keeps its own term for the run: the field follows the tab
+        QTRY_VERIFY(ui.window->property("compactHeader").toBool());
+        QTRY_VERIFY(libraryViewBuilt(ui));
+        QTest::qWait(300);
+        QVERIFY(!hasField());
         QVERIFY(ui.clickTab(QStringLiteral("Shows")));
         QTRY_COMPARE(ui.rootTab(), QStringLiteral("tvshows"));
-        QTRY_VERIFY((field = ui.item(QStringLiteral("librarySearchField"))) != nullptr
-                    && field->property("placeholderText").toString()
-                           == QStringLiteral("Search in Shows"));
-        QCOMPARE(field->property("text").toString(), QString());
-        QVERIFY(ui.clickTab(QStringLiteral("Movies")));
-        QTRY_COMPARE(ui.rootTab(), QStringLiteral("movies"));
-        QTRY_VERIFY((field = ui.item(QStringLiteral("librarySearchField"))) != nullptr
-                    && field->property("text").toString() == QStringLiteral("ab"));
-        // Home has no such field
-        QVERIFY(ui.clickTab(QStringLiteral("Home")));
-        QTRY_COMPARE(ui.rootTab(), QStringLiteral("home"));
-        QTRY_VERIFY(!ui.item(QStringLiteral("librarySearchField")));
+        QTRY_VERIFY(ui.item(QStringLiteral("libraryPage")) != nullptr);
+        QTest::qWait(300);
+        QVERIFY(!hasField());
+        // Typing goes to the search popup and to no list
+        QVERIFY(ui.openSearchPopup() != nullptr);
+        ui.type(QStringLiteral("ab"));
+        QTRY_COMPARE(ui.controller.search()->term(), QStringLiteral("ab"));
+        QCOMPARE(ui.controller.movies()->searchTerm(), QString());
+        QCOMPARE(ui.controller.shows()->searchTerm(), QString());
+        QVERIFY(ui.closeSearchPopup());
+        QVERIFY(!hasField());
     }
 
     void browseStateSurvivesRestart()
@@ -3387,9 +3451,15 @@ class TestUiLibrary : public UiTestCase {
         QVERIFY(facetBar);
         const bool facetBarShows = facetBar->property("size").toReal() < 1;
         const QRectF facetBarRect = sceneRect(facetBar);
+        QQuickItem *facetList = ui.item(QStringLiteral("filterFacetList"));
+        QVERIFY(facetList);
         int entries = 0;
-        for (QQuickItem *row : ui.itemsStartingWith(QStringLiteral("filterFacet_"))) {
-            if (!row->isVisible() || row->width() <= 0)
+        // The rows the view has taken, as above: the entries are read through the view and not by their names, which a delegate still being built for the cache buffer carries too
+        for (int index = 0; index < facetList->property("count").toInt(); ++index) {
+            QQuickItem *row = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(facetList, "itemAtIndex",
+                                              Q_RETURN_ARG(QQuickItem *, row), Q_ARG(int, index)));
+            if (!row || !row->isVisible() || row->width() <= 0)
                 continue;
             ++entries;
             if (facetBarShows)

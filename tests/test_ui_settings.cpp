@@ -503,6 +503,11 @@ class TestUiSettings : public UiTestCase {
                 < user->mapToScene(QPointF(0, 0)).y());
         QCOMPARE(ui.item(QStringLiteral("settingsCategory_other"))->property("text").toString(),
                  QStringLiteral("mpv Configuration"));
+        // Quick Connect and the profile are no entries of Settings, though the server has the first on and lets the user change the second: the main menu and the users page have them
+        QTRY_VERIFY(ui.controller.quickConnectAvailable());
+        QVERIFY(ui.controller.currentUserCanEditProfile());
+        QVERIFY(ui.item(QStringLiteral("settingsCategory_quickconnect")) == nullptr);
+        QVERIFY(ui.item(QStringLiteral("settingsCategory_profile")) == nullptr);
         // The form is not alive until the entry is chosen
         QVERIFY(ui.item(QStringLiteral("userPreferencesForm")) == nullptr);
         ui.clickCenter(user);
@@ -512,405 +517,73 @@ class TestUiSettings : public UiTestCase {
         QCOMPARE(ui.stackDepth(), 2);
     }
 
-    // The Quick Connect entry comes after User while signed in to a server that has Quick Connect on, and goes, with the page back on General, when the server turns it off
-    void theQuickConnectEntryFollowsTheServer()
+    // Allow Volume Above 100% raises the limit of the player, and the Audio section warns for as long as the setting is on: as soon as it changes while the section shows, and only in that section
+    void theAudioSettingsWarnWhileTheVolumeLimitIsRaised()
     {
         Ui ui(m_home->path());
+        QVERIFY(
+            ui.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), false));
         QVERIFY(ui.load());
-        QVERIFY(buildState(ui, QStringLiteral("settings")));
-        QVERIFY(ui.item(QStringLiteral("settingsCategory_quickconnect")) == nullptr);
-        QVERIFY(ui.signIn());
-        // Opening Settings asks the server
-        const int asked = ui.server.quickEnabledRequests;
-        QQuickItem *page = openSettings(ui);
-        QVERIFY(page);
-        QTRY_VERIFY(ui.server.quickEnabledRequests > asked);
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_quickconnect")) != nullptr);
-        QQuickItem *entry = ui.item(QStringLiteral("settingsCategory_quickconnect"));
-        QCOMPARE(entry->property("text").toString(), QStringLiteral("Quick Connect"));
-        QVERIFY(ui.item(QStringLiteral("settingsCategory_user"))->mapToScene(QPointF(0, 0)).y()
-                < entry->mapToScene(QPointF(0, 0)).y());
-        QVERIFY(ui.item(QStringLiteral("quickConnectCodeField")) == nullptr);
-        ui.clickCenter(entry);
-        QTRY_VERIFY(ui.item(QStringLiteral("quickConnectCodeField")) != nullptr);
-        QCOMPARE(page->property("activeSection").toString(), QStringLiteral("quickconnect"));
-        QCOMPARE(ui.item(QStringLiteral("settingsContentHeading"))->property("text").toString(),
-                 QStringLiteral("Quick Connect"));
-        QTRY_VERIFY(ui.layoutProblems().isEmpty());
-        // Off on the server: the next check takes the entry away
-        ui.server.disableQuickConnect = true;
-        ui.controller.checkQuickConnect();
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_quickconnect")) == nullptr);
-        QTRY_COMPARE(page->property("activeSection").toString(), QStringLiteral("main"));
-        QTRY_VERIFY(ui.item(QStringLiteral("quickConnectCodeField")) == nullptr);
-        // On again: back with the next answer
-        ui.server.disableQuickConnect = false;
-        ui.controller.checkQuickConnect();
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_quickconnect")) != nullptr);
-    }
-
-    // A code typed in the Quick Connect entry signs that device in as the user the text names (plain text), the field clears after a success, and an unknown code, a used one or Quick Connect off say so without ending the session
-    void quickConnectAuthorizesACodeAndReportsAnUnknownOne()
-    {
-        Ui ui(m_home->path());
-        QVERIFY(ui.load());
-        ui.serveUsers(kHostileName);
-        ui.controller.connectTo(address(ui.server));
-        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
-        QVERIFY(ui.signInAs(kHostileName));
-        QQuickItem *page = openSettings(ui);
-        QVERIFY(page);
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_quickconnect")) != nullptr);
-        QVERIFY(QMetaObject::invokeMethod(page, "selectSection",
-                                          Q_ARG(QVariant, QStringLiteral("quickconnect"))));
-        QQuickItem *field = nullptr;
-        QTRY_VERIFY((field = ui.item(QStringLiteral("quickConnectCodeField"))) != nullptr);
-        QQuickItem *button = ui.item(QStringLiteral("quickConnectAuthorizeButton"));
-        QQuickItem *result = ui.item(QStringLiteral("quickConnectResult"));
-        QVERIFY(button && result);
-        QVERIFY(settingsPageSettled(ui, page));
-        QVERIFY(!button->isEnabled());
-        QVERIFY(!result->isVisible());
-        QTRY_VERIFY(ui.item(QStringLiteral("quickConnectExplanation"))
-                        ->property("text")
-                        .toString()
-                        .contains(kHostileName));
-        int found = 0;
-        QStringList notPlain = ui.notPlainText(kHostileName, &found);
-        QVERIFY(found >= 1);
-        QVERIFY2(notPlain.isEmpty(), qPrintable(notPlain.join(QLatin1Char('\n'))));
-        const int labelsBeforeResult = found;
-
-        // Five digits are not a code; the spaces between the groups do not count
-        field->setProperty("text", QStringLiteral("123 45"));
-        QTRY_VERIFY(!button->isEnabled());
-        field->setProperty("text", QStringLiteral("123 456"));
-        QTRY_VERIFY(button->isEnabled());
-        QVERIFY(QMetaObject::invokeMethod(button, "click"));
-        QTRY_VERIFY(result->isVisible());
-        QCOMPARE(result->property("text").toString(),
-                 QStringLiteral("The device is signed in as ") + kHostileName);
-        QVERIFY(ui.server.quickConnectAuthorizeRoutes.constLast().endsWith("?code=123456"));
-        QTRY_VERIFY(field->property("text").toString().isEmpty());
-        notPlain = ui.notPlainText(kHostileName, &found);
-        // The result box adds its own label with the name
-        QVERIFY(found > labelsBeforeResult);
-        QVERIFY2(notPlain.isEmpty(), qPrintable(notPlain.join(QLatin1Char('\n'))));
-
-        const auto refused = [&](int status, const QString &text) {
-            ui.server.quickConnectAuthorizeStatus = status;
-            field->setProperty("text", QStringLiteral("654321"));
-            if (!qWaitForScaled([&] { return button->isEnabled(); }, 5000)
-                || !QMetaObject::invokeMethod(button, "click"))
-                return false;
-            return qWaitForScaled([&] { return result->property("text").toString() == text; }, 5000)
-                   && field->property("text").toString() == QLatin1String("654321");
+        QVERIFY(buildState(ui, QStringLiteral("settingsSection")));
+        QQuickItem *page = ui.item(QStringLiteral("settingsPage"));
+        // The box lives in the card of its group, which the section builds again when it shows: it is looked up each time
+        const auto warning = [&ui] { return ui.item(QStringLiteral("volumeBoostWarning")); };
+        const auto warningShown = [&warning] {
+            const QQuickItem *box = warning();
+            return box && box->isVisible();
         };
-        QVERIFY(refused(404, QStringLiteral("This code is unknown or has expired")));
-        QVERIFY(refused(
-            500,
-            QStringLiteral("The code could not be authorized: it may have been used already")));
-        QVERIFY(refused(403, QStringLiteral("The server does not allow this")));
-        // Off on the server it answers 401, which leaves the session alone once /Users/Me answers
-        ui.server.quickConnectAuthorizeStatus = 200;
-        ui.server.disableQuickConnect = true;
-        field->setProperty("text", QStringLiteral("111111"));
-        QTRY_VERIFY(button->isEnabled());
-        const int sessionChecks = ui.server.usersMeRequests;
-        QVERIFY(QMetaObject::invokeMethod(button, "click"));
-        QTRY_COMPARE(result->property("text").toString(),
-                     QStringLiteral("Quick Connect is off on this server"));
-        QTRY_VERIFY(ui.server.usersMeRequests > sessionChecks);
-        QTest::qWait(300);
-        QCOMPARE(ui.controller.state(), ConnectionController::Authenticated);
-    }
+        QVERIFY(page && warning());
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Allow Volume Above 100%")));
+        QVERIFY(!warningShown());
+        QQuickItem *toggle = nullptr;
+        for (QQuickItem *candidate : allItems(page)) {
+            if (QString::fromLatin1(candidate->metaObject()->className())
+                    .contains(QLatin1String("FormSwitchDelegate"))
+                && candidate->property("text").toString()
+                       == QStringLiteral("Allow Volume Above 100%"))
+                toggle = candidate;
+        }
+        QVERIFY(toggle);
+        QCOMPARE(toggle->property("description").toString(),
+                 QStringLiteral("Raises the volume limit of the player to 200%"));
+        QVERIFY(!toggle->property("checked").toBool());
 
-    // The Profile entry shows, between User and Quick Connect, for an administrator or a user the server lets change the profile (EnableUserPreferenceAccess), and goes, with the page back on General, when the server withdraws it
-    void theProfileEntryFollowsThePermission()
-    {
-        Ui ui(m_home->path());
-        QVERIFY(ui.load());
-        ui.server.administrator = false;
-        ui.server.canEditProfile = false;
-        QVERIFY(ui.signIn());
-        QQuickItem *page = openSettings(ui);
-        QVERIFY(page);
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_quickconnect")) != nullptr);
-        QVERIFY(ui.item(QStringLiteral("settingsCategory_profile")) == nullptr);
-        QVERIFY(!ui.controller.currentUserCanEditProfile());
-        // Granted: the next re-check of the session brings the entry
-        ui.server.canEditProfile = true;
-        QVERIFY(ui.controller.playbackClient().verifySession());
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_profile")) != nullptr);
-        QQuickItem *profile = ui.item(QStringLiteral("settingsCategory_profile"));
-        QCOMPARE(profile->property("text").toString(), QStringLiteral("Profile"));
-        const auto top = [](const QQuickItem *item) { return item->mapToScene(QPointF(0, 0)).y(); };
-        QVERIFY(top(ui.item(QStringLiteral("settingsCategory_user"))) < top(profile));
-        QVERIFY(top(profile) < top(ui.item(QStringLiteral("settingsCategory_quickconnect"))));
-        ui.clickCenter(profile);
-        QTRY_VERIFY(ui.item(QStringLiteral("profileNewPassword")) != nullptr);
-        QCOMPARE(page->property("activeSection").toString(), QStringLiteral("profile"));
-        QTRY_VERIFY(ui.layoutProblems().isEmpty());
-        // Withdrawn while it shows
-        ui.server.canEditProfile = false;
-        QVERIFY(ui.controller.playbackClient().verifySession());
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_profile")) == nullptr);
+        QVERIFY(
+            ui.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), true));
+        QTRY_VERIFY(warningShown());
+        QCOMPARE(warning()->property("text").toString(),
+                 QStringLiteral("A volume above 100% amplifies the sound beyond the source: it can "
+                                "distort, and it can be loud enough to harm your hearing or your "
+                                "speakers"));
+        // The box belongs to the Audio section: another one has none, and Audio has it again on return
+        QVERIFY(QMetaObject::invokeMethod(page, "selectSection",
+                                          Q_ARG(QVariant, QStringLiteral("main"))));
         QTRY_COMPARE(page->property("activeSection").toString(), QStringLiteral("main"));
-        QTRY_VERIFY(ui.item(QStringLiteral("profileNewPassword")) == nullptr);
-        // An administrator has it without the flag
-        ui.server.administrator = true;
-        QVERIFY(ui.controller.playbackClient().verifySession());
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_profile")) != nullptr);
-    }
-
-    // The new password must be typed twice alike, an administrator's may not be empty, and a wrong current password says that wrong attempts can disable the account; the fields keep no password after an answer
-    void changePasswordChecksTheConfirmationAndReportsAWrongPassword()
-    {
-        Ui ui(m_home->path());
-        QVERIFY(ui.load());
-        QVERIFY(ui.signIn());
-        QQuickItem *page = openSettings(ui);
-        QVERIFY(page);
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_profile")) != nullptr);
-        QVERIFY(QMetaObject::invokeMethod(page, "selectSection",
-                                          Q_ARG(QVariant, QStringLiteral("profile"))));
-        QQuickItem *current = nullptr;
-        QTRY_VERIFY((current = ui.item(QStringLiteral("profileCurrentPassword"))) != nullptr);
-        QQuickItem *fresh = ui.item(QStringLiteral("profileNewPassword"));
-        QQuickItem *confirm = ui.item(QStringLiteral("profileConfirmPassword"));
-        QQuickItem *button = ui.item(QStringLiteral("profileChangePassword"));
-        QQuickItem *warning = ui.item(QStringLiteral("profilePasswordWarning"));
-        QQuickItem *result = ui.item(QStringLiteral("profilePasswordResult"));
-        QVERIFY(fresh && confirm && button && warning && result);
-        QVERIFY(settingsPageSettled(ui, page));
-        QVERIFY(current->isVisible());
-        QVERIFY(!button->isEnabled());
-        QVERIFY(!warning->isVisible());
-        // The fixture user is an administrator: no empty password
-        current->setProperty("text", QStringLiteral("old"));
-        QTRY_VERIFY(warning->isVisible());
-        QCOMPARE(warning->property("text").toString(),
-                 QStringLiteral("An administrator account needs a password"));
-        QVERIFY(!button->isEnabled());
-        fresh->setProperty("text", QStringLiteral("one"));
-        confirm->setProperty("text", QStringLiteral("two"));
-        QTRY_COMPARE(warning->property("text").toString(),
-                     QStringLiteral("The new passwords do not match"));
-        QVERIFY(warning->isVisible());
-        QVERIFY(!button->isEnabled());
-        confirm->setProperty("text", QStringLiteral("one"));
-        QTRY_VERIFY(!warning->isVisible());
-        QTRY_VERIFY(button->isEnabled());
-        ui.server.passwordChangeStatus = 403;
-        QVERIFY(QMetaObject::invokeMethod(button, "click"));
-        QTRY_VERIFY(result->isVisible());
-        QCOMPARE(result->property("text").toString(),
-                 QStringLiteral("The current password is wrong. Too many wrong attempts can "
-                                "disable the account"));
-        QCOMPARE(ui.server.passwordChanges.size(), 1);
-        const QJsonObject body =
-            QJsonDocument::fromJson(ui.server.passwordChanges.constFirst().second).object();
-        QCOMPARE(body.value(QStringLiteral("CurrentPw")).toString(), QStringLiteral("old"));
-        QCOMPARE(body.value(QStringLiteral("NewPw")).toString(), QStringLiteral("one"));
-        for (const QQuickItem *field : {current, fresh, confirm})
-            QVERIFY(field->property("text").toString().isEmpty());
-        QCOMPARE(ui.controller.state(), ConnectionController::Authenticated);
-        QVERIFY(!warning->isVisible());
-    }
-
-    // A user who is no administrator may leave the new password empty, which removes the password: the entry says so before the change is sent
-    void anEmptyNewPasswordWarnsThatItRemovesThePassword()
-    {
-        Ui ui(m_home->path());
-        ui.server.administrator = false;
-        QVERIFY(ui.load());
-        QVERIFY(ui.signIn());
-        QQuickItem *page = openSettings(ui);
-        QVERIFY(page);
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_profile")) != nullptr);
-        QVERIFY(QMetaObject::invokeMethod(page, "selectSection",
-                                          Q_ARG(QVariant, QStringLiteral("profile"))));
-        QQuickItem *current = nullptr;
-        QTRY_VERIFY((current = ui.item(QStringLiteral("profileCurrentPassword"))) != nullptr);
-        QQuickItem *fresh = ui.item(QStringLiteral("profileNewPassword"));
-        QQuickItem *button = ui.item(QStringLiteral("profileChangePassword"));
-        QQuickItem *warning = ui.item(QStringLiteral("profilePasswordWarning"));
-        QVERIFY(fresh && button && warning);
-        // Kirigami keeps a page that slides in disabled until it is in place
-        QTRY_VERIFY(ui.columnSettled() && page->isEnabled());
-        QVERIFY(!warning->isVisible());
-        current->setProperty("text", QStringLiteral("old"));
-        QTRY_VERIFY(warning->isVisible());
-        QCOMPARE(warning->property("text").toString(),
-                 QStringLiteral("Leaving the new password empty removes the password"));
-        QVERIFY(button->isEnabled());
-        fresh->setProperty("text", QStringLiteral("one"));
-        QTRY_VERIFY(!warning->isVisible());
-        QVERIFY(!button->isEnabled());
-        fresh->setProperty("text", QString());
-        QTRY_VERIFY(warning->isVisible());
-        QVERIFY(button->isEnabled());
-        QVERIFY(QMetaObject::invokeMethod(button, "click"));
-        QTRY_COMPARE(ui.server.passwordChanges.size(), 1);
-        const QJsonObject body =
-            QJsonDocument::fromJson(ui.server.passwordChanges.constFirst().second).object();
-        QCOMPARE(body.value(QStringLiteral("CurrentPw")).toString(), QStringLiteral("old"));
-        QCOMPARE(body.value(QStringLiteral("NewPw")).toString(), QString());
-        QTRY_VERIFY(!warning->isVisible());
-    }
-
-    // A change that went through says that the other devices sign in again and clears the fields; without a password on the server there is no Current Password to type until the change gives the user one, and the entry keeps nothing typed once it is left
-    void changingThePasswordClearsTheFields()
-    {
-        Ui ui(m_home->path());
-        QVERIFY(ui.load());
-        ui.server.hasPassword = false;
-        QVERIFY(ui.signIn());
-        QQuickItem *page = openSettings(ui);
-        QVERIFY(page);
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_profile")) != nullptr);
-        QVERIFY(QMetaObject::invokeMethod(page, "selectSection",
-                                          Q_ARG(QVariant, QStringLiteral("profile"))));
-        QQuickItem *fresh = nullptr;
-        QTRY_VERIFY((fresh = ui.item(QStringLiteral("profileNewPassword"))) != nullptr);
-        QQuickItem *confirm = ui.item(QStringLiteral("profileConfirmPassword"));
-        QQuickItem *button = ui.item(QStringLiteral("profileChangePassword"));
-        QQuickItem *result = ui.item(QStringLiteral("profilePasswordResult"));
-        QQuickItem *current = ui.item(QStringLiteral("profileCurrentPassword"));
-        QVERIFY(current);
-        QVERIFY(!current->isVisible());
-        fresh->setProperty("text", QStringLiteral("first one"));
-        confirm->setProperty("text", QStringLiteral("first one"));
-        QTRY_VERIFY(button->isEnabled());
-        QVERIFY(QMetaObject::invokeMethod(button, "click"));
-        QTRY_VERIFY(result->isVisible());
-        QCOMPARE(result->property("text").toString(),
-                 QStringLiteral(
-                     "Password changed. Other devices signed in as demo have to sign in again"));
-        QCOMPARE(QJsonDocument::fromJson(ui.server.passwordChanges.constLast().second)
-                     .object()
-                     .value(QStringLiteral("CurrentPw"))
-                     .toString(),
-                 QString());
-        QVERIFY(fresh->property("text").toString().isEmpty());
-        QVERIFY(confirm->property("text").toString().isEmpty());
-        QVERIFY(!button->isEnabled());
-        // The user has a password now, so the next change asks for it
-        QTRY_VERIFY(current->isVisible());
-        // Typed and left: nothing of it waits on return
-        fresh->setProperty("text", QStringLiteral("second"));
+        QTRY_VERIFY(!warningShown());
         QVERIFY(QMetaObject::invokeMethod(page, "selectSection",
                                           Q_ARG(QVariant, QStringLiteral("audio"))));
-        QTRY_VERIFY(ui.item(QStringLiteral("profileNewPassword")) == nullptr);
-        QVERIFY(QMetaObject::invokeMethod(page, "selectSection",
-                                          Q_ARG(QVariant, QStringLiteral("profile"))));
-        QTRY_VERIFY((fresh = ui.item(QStringLiteral("profileNewPassword"))) != nullptr);
-        QVERIFY(fresh->property("text").toString().isEmpty());
-        QVERIFY(!ui.item(QStringLiteral("profilePasswordResult"))->isVisible());
-    }
+        QTRY_COMPARE(page->property("activeSection").toString(), QStringLiteral("audio"));
+        QTRY_VERIFY(warningShown());
 
-    // A picture set in Settings, Profile reaches the preview there, the avatar of the rail and the tile of the user picker through the session check that follows the upload; a file that is no image, and an upload the server refuses, say so
-    void aNewPictureReachesTheRailAndThePicker()
-    {
-        Ui ui(m_home->path());
-        QVERIFY(ui.load());
-        QVERIFY(ui.signInAsUser(QStringLiteral("Bob")));
-        // The record of the user is written once the keyring has taken the token
-        QTRY_COMPARE(ui.savedUsers().size(), 1);
-        QQuickItem *page = openSettings(ui);
-        QVERIFY(page);
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_profile")) != nullptr);
-        QVERIFY(QMetaObject::invokeMethod(page, "selectSection",
-                                          Q_ARG(QVariant, QStringLiteral("profile"))));
-        QQuickItem *preview = nullptr;
-        QTRY_VERIFY((preview = ui.item(QStringLiteral("profileAvatar"))) != nullptr);
-        QQuickItem *profile = ui.item(QStringLiteral("profileSettings"));
-        QQuickItem *error = ui.item(QStringLiteral("profilePictureError"));
-        QVERIFY(profile && error);
-        QCOMPARE(preview->property("name").toString(), QStringLiteral("Bob"));
-        QVERIFY(preview->property("source").toUrl().isEmpty());
-        QVERIFY(!ui.item(QStringLiteral("profileRemovePicture"))->isVisible());
-        const QQuickItem *rail = ui.item(QStringLiteral("sidebarUserButtonAvatar"));
-        QVERIFY(rail);
-        QVERIFY(rail->property("source").toUrl().isEmpty());
-        QTemporaryDir dir;
-        QVERIFY(dir.isValid());
-        const auto write = [&](const QString &name, const QByteArray &bytes) {
-            QFile file(dir.filePath(name));
-            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size()
-                       ? QUrl::fromLocalFile(file.fileName())
-                       : QUrl();
-        };
-        // The file dialog cannot be driven offscreen: the page's own upload, with the file it would pick
-        const auto upload = [&](const QUrl &file) {
-            return QMetaObject::invokeMethod(profile, "uploadPicture",
-                                             Q_ARG(QVariant, QVariant::fromValue(file)));
-        };
-        QVERIFY(upload(write(QStringLiteral("notes.png"), QByteArray("not an image"))));
-        QTRY_VERIFY(error->isVisible());
-        QCOMPARE(error->property("text").toString(),
-                 QStringLiteral("Choose a JPEG, PNG or WebP image of at most 20 MiB"));
-        QVERIFY(ui.server.userImageWrites.isEmpty());
-        const QUrl picture = write(QStringLiteral("me.png"), kTinyPng);
-        ui.server.userImageWriteStatus = 500;
-        QVERIFY(upload(picture));
-        QTRY_COMPARE(error->property("text").toString(),
-                     QStringLiteral("The server did not accept the picture"));
-        QVERIFY(preview->property("source").toUrl().isEmpty());
-        ui.server.userImageWriteStatus = 204;
-        QVERIFY(upload(picture));
-        QTRY_VERIFY(!error->isVisible());
-        QTRY_VERIFY(!preview->property("source").toUrl().isEmpty());
-        QCOMPARE(ui.server.userImageUploadBodies.constLast(), kTinyPng);
-        QVERIFY(preview->property("source").toUrl().query().contains(QStringLiteral("tag=avatar")));
-        QTRY_VERIFY(!rail->property("source").toUrl().isEmpty());
-        QTRY_VERIFY(ui.item(QStringLiteral("profileRemovePicture"))->isVisible());
-        // The picker of the server shows it too
-        ui.controller.switchUser();
-        QVERIFY(ui.reach(ConnectionController::ChoosingUser, QStringLiteral("userPickerPage")));
-        QQuickItem *tile = nullptr;
-        QTRY_VERIFY((tile = ui.userTile(kBobId)) != nullptr);
-        QQuickItem *tileAvatar = Ui::itemIn(tile, QStringLiteral("userAvatar"));
-        QVERIFY(tileAvatar);
-        QTRY_VERIFY(!tileAvatar->property("source").toUrl().isEmpty());
-    }
-
-    // Remove Picture… asks first: closing the question keeps the picture, Remove takes it off the server and the preview shows the initials again
-    void removePictureAsksFirst()
-    {
-        Ui ui(m_home->path());
-        QVERIFY(ui.load());
-        QVERIFY(ui.signInAsUser(QStringLiteral("Alice")));
-        QTRY_COMPARE(ui.savedUsers().size(), 1);
-        QQuickItem *page = openSettings(ui);
-        QVERIFY(page);
-        QTRY_VERIFY(ui.item(QStringLiteral("settingsCategory_profile")) != nullptr);
-        QVERIFY(QMetaObject::invokeMethod(page, "selectSection",
-                                          Q_ARG(QVariant, QStringLiteral("profile"))));
-        QQuickItem *remove = nullptr;
-        QTRY_VERIFY((remove = ui.item(QStringLiteral("profileRemovePicture"))) != nullptr
-                    && remove->isVisible());
-        // Kirigami keeps a page that slides in disabled until it is in place
-        QTRY_VERIFY(ui.columnSettled() && page->isEnabled());
-        QQuickItem *preview = ui.item(QStringLiteral("profileAvatar"));
-        QTRY_VERIFY(!preview->property("source").toUrl().isEmpty());
-        QVERIFY(QMetaObject::invokeMethod(remove, "click"));
-        QObject *dialog = ui.popup(QStringLiteral("removePictureDialog"));
-        QVERIFY(dialog);
-        QTRY_VERIFY(dialog->property("opened").toBool());
-        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
-        QTRY_VERIFY(!dialog->property("visible").toBool());
-        QTest::qWait(100);
-        QVERIFY(ui.server.userImageWrites.isEmpty());
-        QVERIFY(QMetaObject::invokeMethod(remove, "click"));
-        QTRY_VERIFY(dialog->property("opened").toBool());
         QVERIFY(
-            QMetaObject::invokeMethod(ui.popup(QStringLiteral("confirmRemovePicture")), "trigger"));
-        QTRY_COMPARE(ui.server.userImageWrites.size(), 1);
-        QVERIFY(ui.server.userImageWrites.constFirst().startsWith("DELETE "));
-        QTRY_VERIFY(preview->property("source").toUrl().isEmpty());
-        QTRY_VERIFY(!remove->isVisible());
-        QVERIFY(!ui.item(QStringLiteral("profilePictureError"))->isVisible());
+            ui.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), false));
+        QTRY_VERIFY(!warningShown());
+    }
+
+    // A setting that is already on when Settings opens shows the box with the section, with no change to wait for
+    void theVolumeWarningShowsFromTheStartWhenTheSettingIsOn()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(
+            ui.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), true));
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("settingsSection")));
+        // Looked up each time: the card of the group that holds it is built again with the section
+        QTRY_VERIFY([&ui] {
+            const QQuickItem *box = ui.item(QStringLiteral("volumeBoostWarning"));
+            return box && box->isVisible();
+        }());
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Allow Volume Above 100%")));
     }
 
     void theMainMenuOffersNoUserPreferences()

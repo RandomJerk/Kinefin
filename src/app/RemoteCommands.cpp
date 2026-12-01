@@ -38,8 +38,6 @@ const QHash<QString, QString> &generalKeycodes()
         {QStringLiteral("Select"), QStringLiteral("select")},
         {QStringLiteral("Back"), QStringLiteral("back")},
         {QStringLiteral("GoHome"), QStringLiteral("home")},
-        {QStringLiteral("VolumeUp"), QStringLiteral("volumeup")},
-        {QStringLiteral("VolumeDown"), QStringLiteral("volumedown")},
         {QStringLiteral("ToggleMute"), QStringLiteral("togglemute")},
         {QStringLiteral("ToggleFullscreen"), QStringLiteral("togglefullscreen")}};
     return keycodes;
@@ -110,6 +108,8 @@ void RemoteCommands::handleGeneralCommand(const QString &name, const QVariantMap
     int value = 0;
     if (name == QLatin1String("Mute") || name == QLatin1String("Unmute")) {
         Q_EMIT muteRequested(name == QLatin1String("Mute"));
+    } else if (name == QLatin1String("VolumeUp") || name == QLatin1String("VolumeDown")) {
+        Q_EMIT volumeStepRequested(name == QLatin1String("VolumeUp") ? 1 : -1);
     } else if (name == QLatin1String("SetVolume")) {
         if (intArgument(arguments, QStringLiteral("Volume"), 0, 100, &value))
             Q_EMIT volumeRequested(value);

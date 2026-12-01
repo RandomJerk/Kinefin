@@ -5,7 +5,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-// The search of the libraries, in a popup near the top of the window: the field above the results in five groups (movies, series, episodes, collections, people). The shell opens it (Ctrl+F, the rail's Search entry, the Compact header's button); a title opens its details page and a person their page, above the page in front, and the popup closes. While a new term is searched the previous results stay, and a thin progress bar under the field shows only for a slow search
+// The search of the libraries, in a popup near the top of the window: the field above the results in five groups (movies, series, episodes, collections, people). The shell opens it (Ctrl+F, the rail's Search entry, the Search row of the Compact drawer); a title opens its details page and a person their page, above the page in front, and the popup closes. While a new term is searched the previous results stay, and a thin progress bar under the field shows only for a slow search
 Controls.Popup {
     id: popup
     objectName: "searchPopup"

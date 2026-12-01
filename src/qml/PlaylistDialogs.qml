@@ -211,6 +211,9 @@ Item {
             else
                 root.shell.showPassiveNotification(i18n("The video could not be added to the playlist: wait for the changes on their way and try again"));
         }
+        function onAddTooLarge(playlistId, library) {
+            root.shell.showPassiveNotification(i18n("This playlist is too large to check for duplicates, so nothing was added"));
+        }
         function onAddFailed(playlistId, forbidden, library) {
             if (forbidden)
                 root.shell.showPassiveNotification(i18n("Missing permission to change this playlist"));

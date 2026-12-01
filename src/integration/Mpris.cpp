@@ -178,7 +178,11 @@ class MprisPlayerAdaptor final : public QDBusAbstractAdaptor {
     bool shuffle() const { return m_player.shuffle(); }
     void setShuffle(bool on) { m_player.setShuffle(on); }
     QVariantMap metadata() const { return m_mpris->metadata(); }
-    double volume() const { return m_player.muted() ? 0.0 : m_player.volume() / 100.0; }
+    // MPRIS's scale ends at 1: a boosted level reads as 1
+    double volume() const
+    {
+        return m_player.muted() ? 0.0 : std::min(m_player.volume(), 100) / 100.0;
+    }
     void setVolume(double value)
     {
         if (!std::isfinite(value))
@@ -187,7 +191,7 @@ class MprisPlayerAdaptor final : public QDBusAbstractAdaptor {
         // Turning it up unmutes, as the player's own volume control does; a write that changes nothing reaches nothing (each change is a report to the server)
         if (level > 0 && m_player.muted())
             m_player.toggleMute();
-        if (level != m_player.volume())
+        if (level != std::min(m_player.volume(), 100))
             m_player.setVolume(level);
     }
     // While an item loads, the engine still holds the previous one's time

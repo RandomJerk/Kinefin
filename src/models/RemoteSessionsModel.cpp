@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "RemoteSessionsModel.h"
 
+#include "api/DisplayName.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSet>
@@ -21,6 +23,11 @@ QString RemoteSessionsModel::plainLine(const QJsonValue &value)
             character = QLatin1Char(' ');
     }
     return clean.simplified();
+}
+
+QString RemoteSessionsModel::userLine(const QJsonValue &value)
+{
+    return displayName(value.toString().left(MaxTextChars));
 }
 
 QString RemoteSessionsModel::deviceKind(const QString &client, const QString &device)
@@ -233,16 +240,24 @@ void RemoteSessionsModel::setOwnSession(const QString &id, const QString &userId
 
 QVariantList RemoteSessionsModel::readAdditionalUsers(const QJsonValue &value)
 {
-    QVariantList users;
+    QStringList ids;
+    QStringList names;
     for (const QJsonValue &entry : value.toArray()) {
-        if (users.size() >= MaxAdditionalUsers)
+        if (ids.size() >= MaxAdditionalUsers)
             break;
         const QJsonObject user = entry.toObject();
         const QString id = user.value(QStringLiteral("UserId")).toString();
-        const QString name = plainLine(user.value(QStringLiteral("UserName")));
-        if (isValidJellyfinId(id) && !name.isEmpty())
-            users.append(QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("name"), name}});
+        const QString name = userLine(user.value(QStringLiteral("UserName")));
+        if (isValidJellyfinId(id) && !name.isEmpty()) {
+            ids.append(id);
+            names.append(name);
+        }
     }
+    const QStringList labels = distinctDisplayNames(names, ids);
+    QVariantList users;
+    for (qsizetype i = 0; i < ids.size(); ++i)
+        users.append(
+            QVariantMap{{QStringLiteral("id"), ids.at(i)}, {QStringLiteral("name"), labels.at(i)}});
     return users;
 }
 
@@ -299,7 +314,7 @@ void RemoteSessionsModel::onSessionsReady(const QJsonArray &sessions, int channe
         session.id = id;
         session.device = plainLine(item.value(QStringLiteral("DeviceName")));
         session.client = plainLine(item.value(QStringLiteral("Client")));
-        session.user = plainLine(item.value(QStringLiteral("UserName")));
+        session.user = userLine(item.value(QStringLiteral("UserName")));
         session.kind = deviceKind(session.client, session.device);
         session.title = plainLine(now.value(QStringLiteral("Name")));
         session.playing =
@@ -326,6 +341,16 @@ void RemoteSessionsModel::onSessionsReady(const QJsonArray &sessions, int channe
                 || session.userId.compare(m_client->userId(), Qt::CaseInsensitive) != 0);
         rows.push_back(std::move(session));
     }
+    // Users that show the same name each get the end of their id
+    QStringList userNames;
+    QStringList userIds;
+    for (const Session &row : rows) {
+        userNames.append(row.user);
+        userIds.append(row.userId);
+    }
+    const QStringList labels = distinctDisplayNames(userNames, userIds);
+    for (size_t i = 0; i < rows.size(); ++i)
+        rows[i].user = labels.at(qsizetype(i));
     applySessions(std::move(rows));
     m_truncated = truncated;
     setOwnSession(ownId, ownUserId, ownUsers);
@@ -551,6 +576,19 @@ QVariantList RemoteSessionsModel::watchChoices(const QString &sessionId) const
         }
     } else if (!sameId(owner, m_client->userId()) && !m_client->userDisplayName().isEmpty()) {
         offer(m_client->userId(), m_client->userDisplayName());
+    }
+    // Users that show the same name each get the end of their id
+    QStringList ids;
+    QStringList names;
+    for (const QVariant &choice : std::as_const(choices)) {
+        ids.append(choice.toMap().value(QStringLiteral("id")).toString());
+        names.append(choice.toMap().value(QStringLiteral("name")).toString());
+    }
+    const QStringList labels = distinctDisplayNames(names, ids);
+    for (qsizetype i = 0; i < choices.size(); ++i) {
+        QVariantMap choice = choices.at(i).toMap();
+        choice.insert(QStringLiteral("name"), labels.at(i));
+        choices[i] = choice;
     }
     return choices;
 }

@@ -6,7 +6,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.components as Components
 
-// A square tile of a user: the round avatar (or the initial) with the name under it, a lock badge for a user that asks for the password, and the button of the tile's menu where the page offers one. The page owns the current tile and the keys: it sets `highlighted` and reacts to `pressed`, `clicked` and `menuRequested`
+// A square tile of a user: the round avatar (or the initial) with the name under it, a lock badge for a user that asks for the password, the button of the tile's menu where the page offers one and the pencil of the picture where it offers that. The page owns the current tile and the keys: it sets `highlighted` and reacts to `pressed`, `clicked`, `menuRequested` and `editPictureRequested`
 Controls.ItemDelegate {
     id: tile
 
@@ -15,6 +15,8 @@ Controls.ItemDelegate {
     property string imageUrl
     property bool locked: false
     property bool showMenu: false
+    // The pencil of the picture at the top corner, for the tile of the signed-in user when the server lets it change the picture
+    property bool showEditPicture: false
     // A line of small text under the name, and whether the tile keeps room for it when it is empty
     property string caption
     property bool captionShown: false
@@ -28,6 +30,18 @@ Controls.ItemDelegate {
 
     // The pointer's right click passes no button: the menu opens at the point
     signal menuRequested(real x, real y, Item button)
+    signal editPictureRequested
+    // The pencil has the keyboard and hands it back: Down or Escape to the tile, Tab onwards
+    signal pencilLeft
+    signal pencilTabbed
+
+    // The keyboard and a gamepad reach the pencil from the tile, which the page's list keeps as its one tab stop
+    function focusPencil(): bool {
+        if (!editPictureButton.visible)
+            return false;
+        editPictureButton.forceActiveFocus(Qt.TabFocusReason);
+        return true;
+    }
 
     width: size
     height: size
@@ -36,14 +50,50 @@ Controls.ItemDelegate {
     Accessible.name: accessibleLabel
     Accessible.description: [caption, locked ? lockedText : ""].filter(part => part.length > 0).join(" · ")
     Controls.ToolTip.text: lockedText
-    Controls.ToolTip.visible: hovered && locked && !menuButton.hovered && !nameLabel.truncated
+    Controls.ToolTip.visible: hovered && locked && !menuButton.hovered && !editPictureButton.hovered && !nameLabel.truncated
 
     // A name too long for its line shows whole here, with the lock's words when there is one; the name is server text
     PlainToolTip {
         text: tile.locked ? tile.name + " · " + tile.lockedText : tile.name
-        visible: tile.hovered && nameLabel.truncated && !menuButton.hovered
+        visible: tile.hovered && nameLabel.truncated && !menuButton.hovered && !editPictureButton.hovered
     }
     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+
+    Controls.ToolButton {
+        id: editPictureButton
+        objectName: "userEditPictureButton"
+
+        // In the column of the menu button, which ends at the tile's padding, and as far from the top as from the side
+        readonly property real sideInset: tile.mirrored ? tile.leftPadding : tile.rightPadding
+
+        anchors {
+            top: parent.top
+            right: parent.right
+            topMargin: editPictureButton.sideInset
+            rightMargin: editPictureButton.sideInset
+        }
+        width: Kirigami.Units.iconSizes.smallMedium
+        height: Kirigami.Units.iconSizes.smallMedium
+        focusPolicy: Qt.NoFocus
+        padding: 0
+        visible: tile.showEditPicture
+        display: Controls.AbstractButton.IconOnly
+        icon.name: "document-edit"
+        icon.width: Kirigami.Units.iconSizes.small
+        icon.height: Kirigami.Units.iconSizes.small
+        text: i18nc("@action:button", "Change Picture…")
+        Accessible.name: i18nc("@label %1 is a user name", "Change Picture of %1", tile.name)
+        Controls.ToolTip.text: text
+        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+        onClicked: tile.editPictureRequested()
+        Keys.onReturnPressed: tile.editPictureRequested()
+        Keys.onEnterPressed: tile.editPictureRequested()
+        Keys.onDownPressed: tile.pencilLeft()
+        Keys.onEscapePressed: tile.pencilLeft()
+        Keys.onBacktabPressed: tile.pencilLeft()
+        Keys.onTabPressed: tile.pencilTabbed()
+    }
 
     TapHandler {
         acceptedButtons: Qt.RightButton

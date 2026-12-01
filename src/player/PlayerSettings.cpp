@@ -28,16 +28,18 @@ QString mpvBool(bool enabled)
 PlayerSettings::PlayerSettings(ClientSettings &settings, PlaybackEngine &engine, QObject *parent)
     : QObject(parent), m_settings(settings), m_engine(engine)
 {
-    connect(&settings, &ClientSettings::valueChanged, this,
-            [this](const QString &section, const QString &key) {
-                // Night mode rebuilds only the audio chain and HDR output is read by the HDR path alone: a full apply would reset the speed the user chose while playing
-                if ((section == QLatin1String("audio") && key == QLatin1String("night_mode"))
-                    || (section == QLatin1String("video") && key == QLatin1String("hdr_output")))
-                    return;
-                if (section == QLatin1String("audio") || section == QLatin1String("video")
-                    || section == QLatin1String("subtitles") || section == QLatin1String("other"))
-                    apply();
-            });
+    connect(
+        &settings, &ClientSettings::valueChanged, this,
+        [this](const QString &section, const QString &key) {
+            // Night mode rebuilds only the audio chain, the volume boost sets only `volume-max` and HDR output is read by the HDR path alone: a full apply would reset the speed the user chose while playing
+            if ((section == QLatin1String("audio")
+                 && (key == QLatin1String("night_mode") || key == QLatin1String("volume_boost")))
+                || (section == QLatin1String("video") && key == QLatin1String("hdr_output")))
+                return;
+            if (section == QLatin1String("audio") || section == QLatin1String("video")
+                || section == QLatin1String("subtitles") || section == QLatin1String("other"))
+                apply();
+        });
     connect(&settings, &ClientSettings::valueChanged, this,
             [this](const QString &section, const QString &key) {
                 if (section != QLatin1String("audio") || key != QLatin1String("night_mode")
@@ -45,6 +47,14 @@ PlayerSettings::PlayerSettings(ClientSettings &settings, PlaybackEngine &engine,
                     return;
                 applyAudioChain();
                 applyOverrides({QStringLiteral("af"), QStringLiteral("audio-spdif")});
+            });
+    connect(&settings, &ClientSettings::valueChanged, this,
+            [this](const QString &section, const QString &key) {
+                if (section != QLatin1String("audio") || key != QLatin1String("volume_boost")
+                    || !m_engine.isInitialized())
+                    return;
+                applyVolumeMax();
+                applyOverrides({QStringLiteral("volume-max")});
             });
     // Only what the TLS options decide, as followRate() does for the rate: a full apply would reset what the user changed while playing
     const auto followTls = [this] {
@@ -201,10 +211,24 @@ void PlayerSettings::applyAudio()
     // Not a setting: a constant kept for parity with upstream's downmix
     m_engine.setMpvProperty(QStringLiteral("audio-swresample-o"),
                             QStringLiteral("surround_mix_level=1"));
+    applyVolumeMax();
     m_engine.setMpvProperty(QStringLiteral("audio-channels"), type == QLatin1String("spdif")
                                                                   ? QStringLiteral("2.0")
                                                                   : v("channels").toString());
     applyAudioChain();
+}
+
+int PlayerSettings::volumeMax() const
+{
+    return m_settings.value(QStringLiteral("audio"), QStringLiteral("volume_boost")).toBool()
+               ? BoostedVolumeMax
+               : NormalVolumeMax;
+}
+
+// The player's slider and keys stop at the same limit (PlayerController::maxVolume)
+void PlayerSettings::applyVolumeMax()
+{
+    m_engine.setMpvProperty(QStringLiteral("volume-max"), volumeMax());
 }
 
 QStringList PlayerSettings::passthroughCodecs() const

@@ -21,8 +21,7 @@ Kirigami.Page {
     property string tabType: ""
     // The libraries the tab can list (`id` and `name` of each): the selector shows from two
     readonly property var libraries: tabType === "movies" ? connection.movieLibraries : tabType === "tvshows" ? connection.showLibraries : []
-    // The modes of the window: Compact has no rail, and this page's own field filters the list there; Wide is where the toolbar shows its labels
-    readonly property bool compactShell: Window.window ? Window.window.compactHeader : false
+    // The mode of the window where the toolbar shows its labels
     readonly property bool wideShell: Window.window ? Window.window.wideHeader : true
 
     // The sub-tabs exist for the page of a tab only: `subtab` is the id of the one showing ("main" for the tile page)
@@ -266,16 +265,7 @@ Kirigami.Page {
             listContent.heldModel = listModel;
     }
 
-    // A sub-tab was chosen while a search is typed in the Compact field: the search is the main list's
-    Connections {
-        target: page.model
-        function onSearchTermChanged() {
-            if (page.hasSubtabs && page.subtab !== "main" && page.model.searchTerm.length > 0)
-                page.subtabs.select("main");
-        }
-    }
-
-    // Everything in the page body, in the order of the Tab stops: the toolbar row (library, sub-tabs first), the Compact search field, chips, then the list
+    // Everything in the page body, in the order of the Tab stops: the toolbar row (library, sub-tabs first), chips, then the list
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -715,48 +705,7 @@ Kirigami.Page {
             Accessible.ignored: true
         }
 
-        // A Compact window has no rail with the search entry of the global search: the tab's own field, which filters its list, sits under the toolbar, built only then
-        Loader {
-            id: searchRow
-
-            Layout.fillWidth: true
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 30
-            Layout.leftMargin: Kirigami.Units.largeSpacing
-            Layout.rightMargin: Kirigami.Units.largeSpacing
-            Layout.topMargin: Kirigami.Units.smallSpacing
-            Layout.bottomMargin: Kirigami.Units.smallSpacing
-            active: page.tabType !== "" && page.compactShell
-            visible: active
-
-            sourceComponent: Kirigami.SearchField {
-                id: tabSearch
-                objectName: "librarySearchField"
-
-                // The shell owns Ctrl+F: the field's own sequence would make it ambiguous
-                focusSequences: []
-                maximumLength: 128
-                autoAccept: false
-                placeholderText: page.tabType === "movies" ? i18nc("@info:placeholder", "Search in Movies") : i18nc("@info:placeholder", "Search in Shows")
-
-                // The field is the source of truth while it holds the focus, and follows the term of the list
-                onTextChanged: {
-                    if (text !== page.model.searchTerm)
-                        page.model.searchTerm = text;
-                }
-                Keys.onDownPressed: page.focusPrimary()
-                Component.onCompleted: text = page.model.searchTerm
-
-                Connections {
-                    target: page.model
-                    function onSearchTermChanged() {
-                        if (tabSearch.text !== page.model.searchTerm)
-                            tabSearch.text = page.model.searchTerm;
-                    }
-                }
-            }
-        }
-
-        // The filters of the list as chips with a remove button each, and Clear Filters for all of them (not the search, the sort or the library)
+        // The filters of the list as chips with a remove button each, and Clear Filters for all of them (not the sort or the library)
         FilterChips {
             dialog: filterDialog
             list: page.listModel
@@ -769,7 +718,7 @@ Kirigami.Page {
             visible: page.listModel !== null && page.listModel.status === LibraryItemsModel.Failed
             type: Kirigami.MessageType.Error
             readonly property bool tooLong: page.listModel !== null && page.listModel.queryTooLong
-            text: tooLong ? i18n("The filters and search are too long for the server: clear the filters or shorten the search") : i18n("Could not load this library: check the connection to the server and try again")
+            text: tooLong ? i18n("The filters are too long for the server: clear the filters") : i18n("Could not load this library: check the connection to the server and try again")
             actions: [
                 Kirigami.Action {
                     visible: !libraryFailedBox.tooLong
@@ -862,11 +811,8 @@ Kirigami.Page {
                     onSelectionCapped: page.showSelectionCap()
                     accessibleName: page.title
                     emptyText: page.emptyText
-                    canClear: filterDialog.chips.length > 0 || listContent.heldModel.searchTerm.length > 0 || listContent.heldModel.resolvingFacets
-                    onClearRequested: {
-                        listContent.heldModel.clearFilters();
-                        listContent.heldModel.searchTerm = "";
-                    }
+                    canClear: filterDialog.chips.length > 0 || listContent.heldModel.resolvingFacets
+                    onClearRequested: listContent.heldModel.clearFilters()
                     // A model of another list shows from its first item
                     onListModelChanged: {
                         if (ready)

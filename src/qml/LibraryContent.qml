@@ -156,9 +156,6 @@ Item {
         function onFiltersChanged() {
             Qt.callLater(content.scrollToStart);
         }
-        function onSearchTermChanged() {
-            Qt.callLater(content.scrollToStart);
-        }
     }
 
     Connections {
@@ -237,6 +234,13 @@ Item {
         asynchronous: true
         active: content.viewKept
         sourceComponent: content.listMode ? listComponent : gridComponent
+        // The view shows its first cards while it is still being built: it stays transparent until it is loaded, then fades in, so no card shows and then vanishes
+        onStatusChanged: {
+            if (status === Loader.Loading) {
+                viewFade.stop();
+                opacity = 0;
+            }
+        }
         // The grid or the list that takes the other's place fades in
         onLoaded: viewFade.restart()
     }
@@ -414,7 +418,7 @@ Item {
         explanation: content.emptyText
     }
 
-    // The filters or the search leave no item: the library is not empty
+    // The filters leave no item: the library is not empty
     Kirigami.PlaceholderMessage {
         FadeInOnShow {}
         objectName: "libraryFilteredEmpty"
@@ -423,7 +427,7 @@ Item {
         visible: content.empty && content.listModel.filtered
         icon.name: "view-filter"
         text: i18n("No items")
-        explanation: i18n("No item matches the search or the selected filters")
+        explanation: i18n("No item matches the selected filters")
         helpfulAction: Kirigami.Action {
             objectName: "libraryClearFiltersAction"
             // The placeholder shows its button for an enabled action

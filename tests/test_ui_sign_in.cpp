@@ -3,6 +3,76 @@
 // UI tests of the servers page, sign-in, the user picker, sign-out and the loss of the session
 #include "UiHarness.h"
 
+namespace {
+// A name as the server may spell it: an override control inside and a direction mark at the end; the pages show it by the display rule, the control as U+FFFD and the trailing mark dropped
+const QString kBidiName =
+    QStringLiteral("Eve") + QChar(0x202E) + QStringLiteral("live") + QChar(0x200F);
+const QString kBidiShown = QStringLiteral("Eve") + QChar(0xFFFD) + QStringLiteral("live");
+
+// The users page that the avatar of the rail opens in a session: the tile of the signed-in user, or null when the page did not come up
+QQuickItem *openSessionUsersPage(Ui &ui)
+{
+    ui.clickCenter(ui.item(QStringLiteral("sidebarUserButton")));
+    if (!qWaitForScaled([&ui] {
+            return ui.currentDetails()
+                   && ui.currentDetails()->objectName() == QLatin1String("userPickerPage");
+        }))
+        return nullptr;
+    QQuickItem *tile = nullptr;
+    const QString id = ui.controller.currentUserId();
+    if (!qWaitForScaled([&] { return (tile = ui.userTile(id)) != nullptr && tile->isVisible(); })
+        || !ui.pageMotionEnded())
+        return nullptr;
+    return tile;
+}
+
+// Chooses an entry of the menu of a tile through the button of the tile, as a user does
+bool chooseFromTileMenu(Ui &ui, QQuickItem *tile, const QString &entryName)
+{
+    QObject *menu = ui.popup(QStringLiteral("userMenu"));
+    QQuickItem *button = Ui::itemIn(tile, QStringLiteral("userMenuButton"));
+    if (!menu || !button)
+        return false;
+    ui.clickCenter(button);
+    if (!qWaitForScaled([menu] { return menu->property("opened").toBool(); }))
+        return false;
+    QQuickItem *entry = ui.item(entryName);
+    return entry && entry->isVisible() && QMetaObject::invokeMethod(entry, "click");
+}
+
+// A dialog of the users page once it is open, null when it did not come up
+QObject *openedDialog(const Ui &ui, const QString &name)
+{
+    QObject *dialog = ui.popup(name);
+    return dialog && qWaitForScaled([dialog] { return dialog->property("opened").toBool(); })
+               ? dialog
+               : nullptr;
+}
+
+// The sign-in page of a saved account that the server calls `name` (the second user of the table): it signed in, was set to ask for its password and was chosen on the picker; false when a step did not come up
+bool openSignInOfSavedAccount(Ui &ui, const QString &name)
+{
+    ui.serveUsers(name);
+    ui.controller.connectTo(address(ui.server));
+    if (!ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage"))
+        || !ui.signInAs(name) || !qWaitForScaled([&ui] { return ui.savedUsers().size() == 1; }))
+        return false;
+    ui.controller.switchUser();
+    if (!ui.reach(ConnectionController::ChoosingUser, QStringLiteral("userPickerPage")))
+        return false;
+    ui.controller.setUserAskPassword(kBobId, true);
+    QQuickItem *tile = nullptr;
+    if (!qWaitForScaled([&] {
+            tile = ui.userTile(kBobId);
+            const QQuickItem *lock = tile ? Ui::itemIn(tile, QStringLiteral("userLock")) : nullptr;
+            return lock && lock->isVisible();
+        }))
+        return false;
+    ui.clickCenter(tile);
+    return ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage"));
+}
+} // namespace
+
 class TestUiSignIn : public UiTestCase {
     Q_OBJECT
 
@@ -724,15 +794,17 @@ class TestUiSignIn : public UiTestCase {
         QVERIFY(ui.load());
         QVERIFY(ui.opensWindowOfWidth(1200));
         QVERIFY(buildState(ui, QStringLiteral("home")));
-        // In the session these are there
+        // In the session these are there, Quick Connect once the server has answered that it is on
         for (const char *name : {"refreshAction", "adminDashboardAction", "remoteSessionsAction"})
             QVERIFY2(ui.shellAction(QLatin1String(name))->property("visible").toBool(), name);
+        QTRY_VERIFY(
+            ui.shellAction(QStringLiteral("quickConnectAction"))->property("visible").toBool());
         ui.clickCenter(ui.item(QStringLiteral("sidebarUserButton")));
         QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("userPickerPage"));
         QTRY_VERIFY(!ui.railShows());
-        for (const char *name :
-             {"refreshAction", "adminDashboardAction", "remoteSessionsAction", "syncPlayAction"})
-            QVERIFY2(!ui.shellAction(QLatin1String(name))->property("visible").toBool(), name);
+        for (const char *name : {"refreshAction", "adminDashboardAction", "quickConnectAction",
+                                 "remoteSessionsAction", "syncPlayAction"})
+            QTRY_VERIFY2(!ui.shellAction(QLatin1String(name))->property("visible").toBool(), name);
         QQuickItem *button = ui.item(QStringLiteral("mainMenuButton"));
         QVERIFY(button);
         QTRY_VERIFY(button->isVisible());
@@ -1041,8 +1113,8 @@ class TestUiSignIn : public UiTestCase {
         QTRY_COMPARE(dialog->property("step").toString(), QStringLiteral("done"));
         QCOMPARE(ui.item(QStringLiteral("forgotPasswordResult"))->property("text").toString(),
                  QStringLiteral("The password of demo is now the PIN. Sign in with it, then "
-                                "choose a new password in Settings, Profile, if the server "
-                                "allows it"));
+                                "choose a new password with Change Password… in the menu of your "
+                                "tile, if the server allows it"));
         QQuickItem *signIn = nullptr;
         QTRY_VERIFY((signIn = footerButtonOf(ui, QStringLiteral("forgotPasswordDialog"),
                                              QStringLiteral("forgotPasswordSignIn")))
@@ -1135,8 +1207,9 @@ class TestUiSignIn : public UiTestCase {
         QVERIFY(!error->isVisible());
         QCOMPARE(ui.item(QStringLiteral("forgotPasswordResult"))->property("text").toString(),
                  QStringLiteral("The password of these users is now the PIN: demo, ") + kHostileName
-                     + QStringLiteral(". Sign in with it, then choose a new password in Settings, "
-                                      "Profile, if the server allows it"));
+                     + QStringLiteral(". Sign in with it, then choose a new password with Change "
+                                      "Password… in the menu of your tile, if the server allows "
+                                      "it"));
         int found = 0;
         const QStringList notPlain = ui.notPlainText(kHostileName, &found);
         QVERIFY(found >= 1);
@@ -1285,7 +1358,7 @@ class TestUiSignIn : public UiTestCase {
         QVERIFY(menu);
         ui.clickCenter(Ui::itemIn(tile, QStringLiteral("userMenuButton")));
         QTRY_VERIFY(menu->property("opened").toBool());
-        // The menu of the signed-in user has the three entries: the two icons stand in the column of the check box, and the three labels start at one edge
+        // The menu of the signed-in user has the five entries, the picture and the password among them (the server lets the fixture user change both): the four icons stand in the column of the check box, and the five labels start at one edge
         QQuickItem *ask = ui.item(QStringLiteral("userMenuAskPassword"));
         QVERIFY(ask);
         const QQuickItem *box = ask->property("indicator").value<QQuickItem *>();
@@ -1303,7 +1376,8 @@ class TestUiSignIn : public UiTestCase {
             return item->mapToScene(QPointF(0, 0)).x();
         };
         for (const QString &name :
-             {QStringLiteral("userMenuSignOut"), QStringLiteral("userMenuRemove")}) {
+             {QStringLiteral("userMenuSignOut"), QStringLiteral("userMenuChangePassword"),
+              QStringLiteral("userMenuRemove")}) {
             QQuickItem *entry = ui.item(name);
             QVERIFY(entry && entry->isVisible());
             const QQuickItem *icon = Ui::itemIn(entry, name + QStringLiteral("Icon"));
@@ -1465,6 +1539,12 @@ class TestUiSignIn : public UiTestCase {
         QQuickItem *username = ui.item(QStringLiteral("usernameField"));
         QVERIFY(username);
         QCOMPARE(username->property("text").toString(), QStringLiteral("Bob"));
+        // The name shows as fixed text and the field is out of the page
+        const QQuickItem *fixed = ui.item(QStringLiteral("usernameFixed"));
+        QVERIFY(fixed);
+        QTRY_VERIFY(fixed->isVisible());
+        QCOMPARE(fixed->property("text").toString(), QStringLiteral("Bob"));
+        QVERIFY(!username->isVisible());
         QTRY_VERIFY(ui.item(QStringLiteral("passwordField"))->hasActiveFocus());
         ui.type(QStringLiteral("pw"));
         QTest::keyClick(ui.window, Qt::Key_Return);
@@ -1533,6 +1613,187 @@ class TestUiSignIn : public UiTestCase {
         QTest::keyClick(ui.window, Qt::Key_Return);
         QTRY_COMPARE(ui.controller.state(), ConnectionController::Authenticated);
         QTRY_VERIFY(ui.item(QStringLiteral("homePage")) != nullptr);
+    }
+
+    // The sign-in of a saved account shows its name as fixed plain text, by the display rule, in place of the field, and sends the name as the server spells it; Sign In needs no typed name
+    void aSavedAccountSignsInUnderItsFixedName()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(openSignInOfSavedAccount(ui, kBidiName));
+        QCOMPARE(ui.controller.loginUserName(), kBidiName);
+        QCOMPARE(ui.controller.loginDisplayName(), kBidiShown);
+        QVERIFY(ui.controller.loginNameFixed());
+        QQuickItem *fixed = ui.item(QStringLiteral("usernameFixed"));
+        QQuickItem *field = ui.item(QStringLiteral("usernameField"));
+        QQuickItem *other = ui.item(QStringLiteral("otherUsernameButton"));
+        QQuickItem *above = ui.item(QStringLiteral("usernameAboveLabel"));
+        QVERIFY(fixed && field && other && above);
+        QTRY_VERIFY(fixed->isVisible());
+        QCOMPARE(fixed->property("text").toString(), kBidiShown);
+        QCOMPARE(fixed->property("textFormat").toInt(), int(Qt::PlainText));
+        QCOMPARE(accessibleNameOf(fixed), QStringLiteral("Signing in as ") + kBidiShown);
+        QCOMPARE(other->property("text").toString(), QStringLiteral("Use Another Username"));
+        QVERIFY(other->isVisible());
+        // The field is out of the page, with the account's own spelling in it, and so is its label above
+        QVERIFY(!field->isVisible());
+        QVERIFY(!above->isVisible());
+        QCOMPARE(field->property("text").toString(), kBidiName);
+        QVERIFY(!ui.showsText(kBidiName, false));
+        QTRY_VERIFY(ui.item(QStringLiteral("passwordField"))->hasActiveFocus());
+
+        const int logins = ui.server.successfulLogins;
+        ui.type(QStringLiteral("pw"));
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_COMPARE(ui.controller.state(), ConnectionController::Authenticated);
+        QCOMPARE(ui.server.successfulLogins, logins + 1);
+        const QJsonObject login = QJsonDocument::fromJson(ui.server.lastLoginBody).object();
+        QCOMPARE(login.value(QStringLiteral("Username")).toString(), kBidiName);
+        QCOMPARE(login.value(QStringLiteral("Pw")).toString(), QStringLiteral("pw"));
+    }
+
+    // A tile of the server's users fixes the name of its account the same way, as the server spells it, and Sign In sends that spelling; a fresh sign-in shows the field and no fixed name
+    void aPublicUserSignsInUnderItsFixedName()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        ui.serveUsers(kBidiName);
+        ui.controller.connectTo(address(ui.server));
+        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
+        QQuickItem *fixed = ui.item(QStringLiteral("usernameFixed"));
+        QQuickItem *field = ui.item(QStringLiteral("usernameField"));
+        QVERIFY(fixed && field);
+        QVERIFY(field->isVisible());
+        QVERIFY(!fixed->isVisible());
+        QVERIFY(!ui.item(QStringLiteral("otherUsernameButton"))->isVisible());
+        QVERIFY(!ui.controller.loginNameFixed());
+        QQuickItem *tile = nullptr;
+        QTRY_VERIFY((tile = ui.item(QStringLiteral("publicUser_") + kBobId)) != nullptr);
+        QCOMPARE(Ui::itemIn(tile, QStringLiteral("userName"))->property("text").toString(),
+                 kBidiShown);
+        QCOMPARE(accessibleNameOf(tile), QStringLiteral("Use ") + kBidiShown);
+        // The tile may move while the page lays out: the click repeats until the name is fixed
+        QTRY_VERIFY([&] {
+            if (!ui.controller.loginNameFixed())
+                ui.clickCenter(tile);
+            return ui.controller.loginNameFixed();
+        }());
+        QCOMPARE(ui.controller.loginUserName(), kBidiName);
+        QCOMPARE(ui.controller.loginDisplayName(), kBidiShown);
+        QTRY_VERIFY(fixed->isVisible());
+        QCOMPARE(fixed->property("text").toString(), kBidiShown);
+        QVERIFY(!field->isVisible());
+        QVERIFY(ui.item(QStringLiteral("otherUsernameButton"))->isVisible());
+        QTRY_VERIFY(ui.item(QStringLiteral("passwordField"))->hasActiveFocus());
+
+        ui.type(QStringLiteral("pw"));
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_COMPARE(ui.controller.state(), ConnectionController::Authenticated);
+        const QJsonObject login = QJsonDocument::fromJson(ui.server.lastLoginBody).object();
+        QCOMPARE(login.value(QStringLiteral("Username")).toString(), kBidiName);
+        QCOMPARE(login.value(QStringLiteral("Pw")).toString(), QStringLiteral("pw"));
+    }
+
+    // Use Another Username swaps the fixed name for the empty field with the keys in it; a tile of another user of the server fixes that user's name in its place
+    void useAnotherUsernameBringsTheEditableFieldBack()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(openSignInOfSavedAccount(ui, kBidiName));
+        QQuickItem *fixed = ui.item(QStringLiteral("usernameFixed"));
+        QQuickItem *field = ui.item(QStringLiteral("usernameField"));
+        QQuickItem *other = ui.item(QStringLiteral("otherUsernameButton"));
+        QVERIFY(fixed && field && other);
+        QTRY_VERIFY(fixed->isVisible());
+        QVERIFY(!field->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(other, "click"));
+        QTRY_VERIFY(field->isVisible());
+        QVERIFY(!fixed->isVisible());
+        QVERIFY(!other->isVisible());
+        QVERIFY(field->property("text").toString().isEmpty());
+        QTRY_VERIFY(field->hasActiveFocus());
+        QVERIFY(!ui.controller.loginNameFixed());
+        QVERIFY(ui.controller.loginUserName().isEmpty());
+
+        // Alice is a user of the server that is not saved: her tile fixes her name
+        QQuickItem *alice = nullptr;
+        QTRY_VERIFY((alice = ui.item(QStringLiteral("publicUser_") + kAliceId)) != nullptr);
+        QTRY_VERIFY([&] {
+            if (!ui.controller.loginNameFixed())
+                ui.clickCenter(alice);
+            return ui.controller.loginNameFixed();
+        }());
+        QTRY_VERIFY(fixed->isVisible());
+        QCOMPARE(fixed->property("text").toString(), QStringLiteral("Alice"));
+        QVERIFY(!field->isVisible());
+        QVERIFY(other->isVisible());
+        QTRY_VERIFY(ui.item(QStringLiteral("passwordField"))->hasActiveFocus());
+        ui.type(QStringLiteral("pw"));
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_COMPARE(ui.controller.state(), ConnectionController::Authenticated);
+        const QJsonObject login = QJsonDocument::fromJson(ui.server.lastLoginBody).object();
+        QCOMPARE(login.value(QStringLiteral("Username")).toString(), QStringLiteral("Alice"));
+    }
+
+    // Forgot Password… of a known account asks the server for the name as the server spells it and names the account as the page shows it; after the reset the page signs in under the spelling the server gave
+    void forgotPasswordOfAFixedNameAsksForTheServersSpelling()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        ui.server.forgotPasswordRawBody =
+            QJsonDocument(QJsonObject{{QStringLiteral("Action"), QStringLiteral("PinCode")},
+                                      {QStringLiteral("PinFile"), QStringLiteral("/srv/pin.json")},
+                                      {QStringLiteral("PinExpirationDate"),
+                                       QStringLiteral("2026-11-30T12:30:00.0000000Z")}})
+                .toJson(QJsonDocument::Compact);
+        ui.server.resetPinRawBody =
+            QJsonDocument(QJsonObject{{QStringLiteral("Success"), true},
+                                      {QStringLiteral("UsersReset"), QJsonArray{kBidiName}}})
+                .toJson(QJsonDocument::Compact);
+        QVERIFY(openSignInOfSavedAccount(ui, kBidiName));
+        QQuickItem *forgot = ui.item(QStringLiteral("forgotPasswordButton"));
+        QVERIFY(forgot && forgot->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(forgot, "click"));
+        QObject *dialog = openedDialog(ui, QStringLiteral("forgotPasswordDialog"));
+        QVERIFY(dialog);
+        QCOMPARE(ui.item(QStringLiteral("forgotPasswordUserField"))->property("text").toString(),
+                 kBidiName);
+        QObject *request = ui.popup(QStringLiteral("forgotPasswordRequestPin"));
+        QVERIFY(request);
+        QTRY_VERIFY(request->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(request, "trigger"));
+        QTRY_COMPARE(dialog->property("step").toString(), QStringLiteral("pin"));
+        QCOMPARE(ui.server.forgotPasswordBodies.size(), 1);
+        QCOMPARE(QJsonDocument::fromJson(ui.server.forgotPasswordBodies.constFirst())
+                     .object()
+                     .value(QStringLiteral("EnteredUsername"))
+                     .toString(),
+                 kBidiName);
+        QCOMPARE(ui.item(QStringLiteral("forgotPasswordPinFileText"))->property("text").toString(),
+                 QStringLiteral("If ") + kBidiShown
+                     + QStringLiteral(" has an account on this server, the PIN is in this file on "
+                                      "the server computer:"));
+
+        QQuickItem *pin = ui.item(QStringLiteral("forgotPasswordPinField"));
+        QObject *reset = ui.popup(QStringLiteral("forgotPasswordReset"));
+        QVERIFY(pin && reset);
+        pin->setProperty("text", QStringLiteral("1A-2B-3C-4D"));
+        QTRY_VERIFY(reset->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(reset, "trigger"));
+        QTRY_COMPARE(dialog->property("step").toString(), QStringLiteral("done"));
+        QCOMPARE(ui.item(QStringLiteral("forgotPasswordResult"))->property("text").toString(),
+                 QStringLiteral("The password of ") + kBidiShown
+                     + QStringLiteral(" is now the PIN. Sign in with it, then choose a new "
+                                      "password with Change Password… in the menu of your tile, "
+                                      "if the server allows it"));
+        QObject *signIn = ui.popup(QStringLiteral("forgotPasswordSignIn"));
+        QVERIFY(signIn);
+        QTRY_VERIFY(signIn->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(signIn, "trigger"));
+        QTRY_COMPARE(ui.controller.state(), ConnectionController::Authenticated);
+        const QJsonObject login = QJsonDocument::fromJson(ui.server.lastLoginBody).object();
+        QCOMPARE(login.value(QStringLiteral("Username")).toString(), kBidiName);
+        QCOMPARE(login.value(QStringLiteral("Pw")).toString(), QStringLiteral("1A-2B-3C-4D"));
     }
 
     // Many public users show two rows of tiles, so that the form stays in reach; Show All lists the rest and Show Less folds them again
@@ -1806,6 +2067,530 @@ class TestUiSignIn : public UiTestCase {
         // Choosing it asks for the password
         ui.clickCenter(tile);
         QTRY_COMPARE(ui.controller.state(), ConnectionController::NeedsLogin);
+    }
+
+    // The keyboard and a gamepad reach the pencil of the signed-in tile, which the list of tiles keeps out of the tab chain: Up or Tab from the tile, Return opens Change Picture, Down goes back to the tile and Tab on to Add User
+    void theKeyboardReachesThePencilOfTheSignedInTile()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.signInAsUser(QStringLiteral("Bob")));
+        QTRY_COMPARE(ui.savedUsers().size(), 1);
+        QQuickItem *tile = openSessionUsersPage(ui);
+        QVERIFY(tile);
+        QQuickItem *grid = ui.item(QStringLiteral("userPickerGrid"));
+        QQuickItem *pencil = Ui::itemIn(tile, QStringLiteral("userEditPictureButton"));
+        QQuickItem *addUser = ui.item(QStringLiteral("userAddButton"));
+        QVERIFY(grid && pencil && addUser);
+        QTRY_VERIFY(pencil->isVisible());
+        grid->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(grid->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Up);
+        QTRY_VERIFY(pencil->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Down);
+        QTRY_VERIFY(grid->hasActiveFocus());
+        // Escape and Shift+Tab leave the pencil for its tile too, and the arrows of the list move nothing while it has the keyboard
+        const int current = grid->property("currentIndex").toInt();
+        QTest::keyClick(ui.window, Qt::Key_Up);
+        QTRY_VERIFY(pencil->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Right);
+        QTest::keyClick(ui.window, Qt::Key_End);
+        QVERIFY(pencil->hasActiveFocus());
+        QCOMPARE(grid->property("currentIndex").toInt(), current);
+        QTest::keyClick(ui.window, Qt::Key_Escape);
+        QTRY_VERIFY(grid->hasActiveFocus());
+        QCOMPARE(ui.currentDetails()->objectName(), QStringLiteral("userPickerPage"));
+        QTest::keyClick(ui.window, Qt::Key_Up);
+        QTRY_VERIFY(pencil->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Backtab);
+        QTRY_VERIFY(grid->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Tab);
+        QTRY_VERIFY(pencil->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Tab);
+        QTRY_VERIFY(addUser->hasActiveFocus());
+        grid->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(grid->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Up);
+        QTRY_VERIFY(pencil->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QVERIFY(openedDialog(ui, QStringLiteral("profilePictureDialog")));
+    }
+
+    // The tile of the signed-in user on the users page of its session has the pencil of the picture, and the menu of the tile has Change Password…: for that user only, and only while the server lets it change its profile (an administrator always can); no other tile has them, nor has a picker nobody is signed in on
+    void thePictureAndThePasswordAreOfferedOnTheSignedInTileOnly()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.openPickerWithTwoUsers());
+        const auto pencil = [&ui](const QString &id) {
+            QQuickItem *tile = ui.userTile(id);
+            return tile ? Ui::itemIn(tile, QStringLiteral("userEditPictureButton")) : nullptr;
+        };
+        // The entries of the profile that the menu of a tile shows, opened through its button
+        const auto profileEntries = [&ui](const QString &id) -> QStringList {
+            QObject *menu = ui.popup(QStringLiteral("userMenu"));
+            QQuickItem *tile = ui.userTile(id);
+            QQuickItem *button =
+                tile ? Ui::itemIn(tile, QStringLiteral("userMenuButton")) : nullptr;
+            if (!menu || !button)
+                return {QStringLiteral("no menu")};
+            ui.clickCenter(button);
+            if (!qWaitForScaled([menu] { return menu->property("opened").toBool(); }))
+                return {QStringLiteral("the menu did not open")};
+            QStringList shown;
+            for (const QString &name : {QStringLiteral("userMenuChangePassword")}) {
+                const QQuickItem *entry = ui.item(name);
+                if (entry && entry->isVisible())
+                    shown << name;
+            }
+            Ui::closeMenu(menu);
+            return shown;
+        };
+        // The picture is changed from the pencil only: the menu has the password entry
+        const QStringList both{QStringLiteral("userMenuChangePassword")};
+        QVERIFY(!ui.item(QStringLiteral("userMenuChangePicture")));
+
+        // Nobody is signed in: no tile has the pencil, and the menu has neither entry
+        for (const QString &id : {kAliceId, kBobId}) {
+            QQuickItem *button = pencil(id);
+            QVERIFY(button);
+            QVERIFY(!button->isVisible());
+        }
+        QCOMPARE(profileEntries(kBobId), QStringList());
+
+        // Alice signs in and opens the users page: her tile has the pencil and Bob's has none
+        ui.clickCenter(ui.userTile(kAliceId));
+        QVERIFY(ui.reach(ConnectionController::Authenticated, QStringLiteral("homePage")));
+        QTRY_COMPARE(ui.tabButtons().size(), 6);
+        QTRY_VERIFY(!ui.tabSwitching());
+        ui.clickCenter(ui.item(QStringLiteral("sidebarUserButton")));
+        QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("userPickerPage"));
+        QTRY_VERIFY([&ui] {
+            const QQuickItem *grid = ui.item(QStringLiteral("userPickerGrid"));
+            return grid && grid->property("count").toInt() == 2;
+        }());
+        QTRY_VERIFY(pencil(kAliceId) && pencil(kAliceId)->isVisible());
+        QVERIFY(pencil(kBobId) && !pencil(kBobId)->isVisible());
+        QCOMPARE(accessibleNameOf(pencil(kAliceId)), QStringLiteral("Change Picture of Alice"));
+        QCOMPARE(profileEntries(kAliceId), both);
+        QCOMPARE(profileEntries(kBobId), QStringList());
+
+        // The pencil opens the dialog of the picture, the entry of the menu the one of the password
+        ui.clickCenter(pencil(kAliceId));
+        QObject *pictureDialog = openedDialog(ui, QStringLiteral("profilePictureDialog"));
+        QVERIFY(pictureDialog);
+        QCOMPARE(pictureDialog->property("title").toString(), QStringLiteral("Change Picture"));
+        QVERIFY(QMetaObject::invokeMethod(pictureDialog, "close"));
+        QTRY_VERIFY(!pictureDialog->property("visible").toBool());
+        QVERIFY(chooseFromTileMenu(ui, ui.userTile(kAliceId),
+                                   QStringLiteral("userMenuChangePassword")));
+        QObject *passwordDialog = openedDialog(ui, QStringLiteral("changePasswordDialog"));
+        QVERIFY(passwordDialog);
+        QCOMPARE(passwordDialog->property("title").toString(), QStringLiteral("Change Password"));
+        QVERIFY(QMetaObject::invokeMethod(passwordDialog, "close"));
+        QTRY_VERIFY(!passwordDialog->property("visible").toBool());
+
+        // The server withdraws the right and a check of the session brings it to the page: the pencil and the entries go; the flag brings them back, and an administrator has them without it
+        const auto setRights = [&ui](bool editProfile, bool administrator) {
+            ui.server.canEditProfile = editProfile;
+            ui.server.users[0].administrator = administrator;
+            return ui.controller.playbackClient().verifySession();
+        };
+        QVERIFY(setRights(false, false));
+        QTRY_VERIFY(!ui.controller.currentUserCanEditProfile());
+        QTRY_VERIFY(!pencil(kAliceId)->isVisible());
+        QCOMPARE(profileEntries(kAliceId), QStringList());
+        QVERIFY(setRights(true, false));
+        QTRY_VERIFY(pencil(kAliceId)->isVisible());
+        QCOMPARE(profileEntries(kAliceId), both);
+        QVERIFY(setRights(false, false));
+        QTRY_VERIFY(!pencil(kAliceId)->isVisible());
+        QVERIFY(setRights(false, true));
+        QTRY_VERIFY(pencil(kAliceId)->isVisible());
+        QCOMPARE(profileEntries(kAliceId), both);
+    }
+
+    // A picture set from the dialog of the pencil reaches the preview of the dialog, the tile of the users page, the avatar of the rail and the picker of the server through the session check that follows the upload; a file that is no image, and an upload the server refuses, say so in the dialog
+    void aNewPictureReachesTheTileTheRailAndThePicker()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.signInAsUser(QStringLiteral("Bob")));
+        // The record of the user is written once the keyring has taken the token
+        QTRY_COMPARE(ui.savedUsers().size(), 1);
+        QQuickItem *tile = openSessionUsersPage(ui);
+        QVERIFY(tile);
+        QQuickItem *pencil = Ui::itemIn(tile, QStringLiteral("userEditPictureButton"));
+        QVERIFY(pencil);
+        QTRY_VERIFY(pencil->isVisible());
+        ui.clickCenter(pencil);
+        QObject *dialog = openedDialog(ui, QStringLiteral("profilePictureDialog"));
+        QVERIFY(dialog);
+        QQuickItem *preview = ui.item(QStringLiteral("profileAvatar"));
+        QQuickItem *error = ui.item(QStringLiteral("profilePictureError"));
+        QQuickItem *remove = ui.item(QStringLiteral("profileRemovePicture"));
+        QQuickItem *choose = ui.item(QStringLiteral("profileChoosePicture"));
+        // The picker builds its tiles again when the record of the user changes: the tile's avatar is looked up each time
+        const auto tileAvatarSource = [&ui] {
+            QQuickItem *current = ui.userTile(kBobId);
+            const QQuickItem *avatar =
+                current ? Ui::itemIn(current, QStringLiteral("userAvatar")) : nullptr;
+            return avatar ? avatar->property("source").toUrl() : QUrl();
+        };
+        QVERIFY(preview && error && remove && choose);
+        QVERIFY(Ui::itemIn(tile, QStringLiteral("userAvatar")));
+        QCOMPARE(preview->property("name").toString(), QStringLiteral("Bob"));
+        QVERIFY(preview->property("source").toUrl().isEmpty());
+        QVERIFY(tileAvatarSource().isEmpty());
+        QVERIFY(choose->isVisible() && choose->isEnabled());
+        QVERIFY(!remove->isVisible());
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto write = [&](const QString &name, const QByteArray &bytes) {
+            QFile file(dir.filePath(name));
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size()
+                       ? QUrl::fromLocalFile(file.fileName())
+                       : QUrl();
+        };
+        // The file dialog cannot be driven offscreen: the dialog's own upload, with the file it would pick
+        const auto upload = [&](const QUrl &file) {
+            return QMetaObject::invokeMethod(dialog, "uploadPicture",
+                                             Q_ARG(QVariant, QVariant::fromValue(file)));
+        };
+        QVERIFY(upload(write(QStringLiteral("notes.png"), QByteArray("not an image"))));
+        QTRY_VERIFY(error->isVisible());
+        QCOMPARE(error->property("text").toString(),
+                 QStringLiteral("Choose a JPEG, PNG, or WebP image of at most 20 MiB"));
+        QVERIFY(ui.server.userImageWrites.isEmpty());
+        const QUrl picture = write(QStringLiteral("me.png"), kTinyPng);
+        ui.server.userImageWriteStatus = 500;
+        QVERIFY(upload(picture));
+        QTRY_COMPARE(error->property("text").toString(),
+                     QStringLiteral("The server did not accept the picture"));
+        QVERIFY(preview->property("source").toUrl().isEmpty());
+        ui.server.userImageWriteStatus = 204;
+        QVERIFY(upload(picture));
+        QTRY_VERIFY(!error->isVisible());
+        QTRY_VERIFY(!preview->property("source").toUrl().isEmpty());
+        QCOMPARE(ui.server.userImageUploadBodies.constLast(), kTinyPng);
+        QVERIFY(preview->property("source").toUrl().query().contains(QStringLiteral("tag=avatar")));
+        QTRY_VERIFY(!tileAvatarSource().isEmpty());
+        QTRY_VERIFY(remove->isVisible());
+
+        // Home brings the rail back, with the new picture
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        ui.clickCenter(ui.userTile(kBobId));
+        QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("homePage"));
+        const QQuickItem *rail = nullptr;
+        QTRY_VERIFY((rail = ui.item(QStringLiteral("sidebarUserButtonAvatar"))) != nullptr);
+        QTRY_VERIFY(!rail->property("source").toUrl().isEmpty());
+        // The picker of the server shows it too
+        ui.controller.switchUser();
+        QVERIFY(ui.reach(ConnectionController::ChoosingUser, QStringLiteral("userPickerPage")));
+        QQuickItem *pickerTile = nullptr;
+        QTRY_VERIFY((pickerTile = ui.userTile(kBobId)) != nullptr);
+        QQuickItem *pickerAvatar = Ui::itemIn(pickerTile, QStringLiteral("userAvatar"));
+        QVERIFY(pickerAvatar);
+        QTRY_VERIFY(!pickerAvatar->property("source").toUrl().isEmpty());
+    }
+
+    // Remove Picture… asks first, in the dialog itself: Cancel keeps the picture and sends nothing, Remove takes it off the server and the preview shows the initials again
+    void removePictureAsksFirstInTheDialog()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.signInAsUser(QStringLiteral("Alice")));
+        QTRY_COMPARE(ui.savedUsers().size(), 1);
+        QQuickItem *tile = openSessionUsersPage(ui);
+        QVERIFY(tile);
+        QQuickItem *pencil = Ui::itemIn(tile, QStringLiteral("userEditPictureButton"));
+        QVERIFY(pencil);
+        QTRY_VERIFY(pencil->isVisible());
+        ui.clickCenter(pencil);
+        QObject *dialog = openedDialog(ui, QStringLiteral("profilePictureDialog"));
+        QVERIFY(dialog);
+        QQuickItem *remove = ui.item(QStringLiteral("profileRemovePicture"));
+        QQuickItem *choose = ui.item(QStringLiteral("profileChoosePicture"));
+        QQuickItem *question = ui.item(QStringLiteral("profileRemoveConfirm"));
+        QQuickItem *preview = ui.item(QStringLiteral("profileAvatar"));
+        QObject *confirm = ui.popup(QStringLiteral("confirmRemovePicture"));
+        QObject *cancel = ui.popup(QStringLiteral("cancelRemovePicture"));
+        QVERIFY(remove && choose && question && preview && confirm && cancel);
+        // Alice has a picture
+        QTRY_VERIFY(remove->isVisible());
+        QTRY_VERIFY(!preview->property("source").toUrl().isEmpty());
+        QVERIFY(!question->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(remove, "click"));
+        QTRY_VERIFY(question->isVisible());
+        QCOMPARE(question->property("text").toString(),
+                 QStringLiteral("Remove your picture from the server? No Jellyfin app shows it any "
+                                "more"));
+        // The two buttons wait for the answer
+        QVERIFY(!remove->isEnabled());
+        QVERIFY(!choose->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(cancel, "trigger"));
+        QTRY_VERIFY(!question->isVisible());
+        QTRY_VERIFY(remove->isEnabled() && choose->isEnabled());
+        QTest::qWait(100);
+        QVERIFY(ui.server.userImageWrites.isEmpty());
+        QVERIFY(dialog->property("opened").toBool());
+        QVERIFY(!preview->property("source").toUrl().isEmpty());
+
+        QVERIFY(QMetaObject::invokeMethod(remove, "click"));
+        QTRY_VERIFY(question->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(confirm, "trigger"));
+        QTRY_COMPARE(ui.server.userImageWrites.size(), 1);
+        QVERIFY(ui.server.userImageWrites.constFirst().startsWith("DELETE "));
+        QTRY_VERIFY(preview->property("source").toUrl().isEmpty());
+        QTRY_VERIFY(!remove->isVisible());
+        QVERIFY(!question->isVisible());
+        QVERIFY(!ui.item(QStringLiteral("profilePictureError"))->isVisible());
+        QVERIFY(dialog->property("opened").toBool());
+    }
+
+    // The new password must be typed twice alike, an administrator's may not be empty, and a wrong current password says that wrong attempts can disable the account; the session and the dialog stay, and the fields keep no password after an answer, nor once the dialog is closed
+    void changePasswordChecksTheConfirmationAndReportsAWrongPassword()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QTRY_COMPARE(ui.savedUsers().size(), 1);
+        QQuickItem *tile = openSessionUsersPage(ui);
+        QVERIFY(tile);
+        QVERIFY(chooseFromTileMenu(ui, tile, QStringLiteral("userMenuChangePassword")));
+        QObject *dialog = openedDialog(ui, QStringLiteral("changePasswordDialog"));
+        QVERIFY(dialog);
+        QCOMPARE(dialog->property("title").toString(), QStringLiteral("Change Password"));
+        QQuickItem *current = ui.item(QStringLiteral("profileCurrentPassword"));
+        QQuickItem *fresh = ui.item(QStringLiteral("profileNewPassword"));
+        QQuickItem *confirm = ui.item(QStringLiteral("profileConfirmPassword"));
+        QObject *change = ui.popup(QStringLiteral("profileChangePassword"));
+        QQuickItem *warning = ui.item(QStringLiteral("profilePasswordWarning"));
+        QQuickItem *result = ui.item(QStringLiteral("profilePasswordResult"));
+        QQuickItem *note = ui.item(QStringLiteral("profilePasswordSignOut"));
+        QVERIFY(current && fresh && confirm && change && warning && result && note);
+        QTRY_VERIFY(current->hasActiveFocus());
+        QVERIFY(current->isVisible());
+        QCOMPARE(change->property("text").toString(), QStringLiteral("Change Password"));
+        QVERIFY(!change->property("enabled").toBool());
+        QVERIFY(!warning->isVisible());
+        QVERIFY(!result->isVisible());
+        // The dialog says beforehand what the change does on this device and on the others
+        QVERIFY(note->isVisible());
+        QCOMPARE(note->property("text").toString(),
+                 QStringLiteral("After the change this device signs you out and asks for the new "
+                                "password. Other devices have to sign in again"));
+        // The fixture user is an administrator: no empty password
+        current->setProperty("text", QStringLiteral("old"));
+        QTRY_VERIFY(warning->isVisible());
+        QCOMPARE(warning->property("text").toString(),
+                 QStringLiteral("An administrator account needs a password"));
+        QVERIFY(!change->property("enabled").toBool());
+        fresh->setProperty("text", QStringLiteral("one"));
+        confirm->setProperty("text", QStringLiteral("two"));
+        QTRY_COMPARE(warning->property("text").toString(),
+                     QStringLiteral("The new passwords do not match"));
+        QVERIFY(warning->isVisible());
+        QVERIFY(!change->property("enabled").toBool());
+        confirm->setProperty("text", QStringLiteral("one"));
+        QTRY_VERIFY(!warning->isVisible());
+        QTRY_VERIFY(change->property("enabled").toBool());
+        ui.server.passwordChangeStatus = 403;
+        QVERIFY(QMetaObject::invokeMethod(change, "trigger"));
+        QTRY_VERIFY(result->isVisible());
+        QCOMPARE(result->property("text").toString(),
+                 QStringLiteral("The current password is wrong. Too many wrong attempts can "
+                                "disable the account"));
+        QCOMPARE(ui.server.passwordChanges.size(), 1);
+        const QJsonObject body =
+            QJsonDocument::fromJson(ui.server.passwordChanges.constFirst().second).object();
+        QCOMPARE(body.value(QStringLiteral("CurrentPw")).toString(), QStringLiteral("old"));
+        QCOMPARE(body.value(QStringLiteral("NewPw")).toString(), QStringLiteral("one"));
+        for (const QQuickItem *field : {current, fresh, confirm})
+            QVERIFY(field->property("text").toString().isEmpty());
+        // The session and the dialog stay, with the keys in the first field again, and nothing says that the password changed
+        QCOMPARE(ui.controller.state(), ConnectionController::Authenticated);
+        QVERIFY(!ui.store.tokens.isEmpty());
+        QVERIFY(dialog->property("opened").toBool());
+        QVERIFY(!warning->isVisible());
+        QTRY_VERIFY(current->hasActiveFocus());
+        QVERIFY(!ui.showsText(QStringLiteral("Password changed. Sign in with the new password")));
+
+        // Typed and left: nothing of it waits on return, and the answer of the last time is gone
+        fresh->setProperty("text", QStringLiteral("second"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(fresh->property("text").toString().isEmpty());
+        QVERIFY(chooseFromTileMenu(ui, ui.userTile(ui.controller.currentUserId()),
+                                   QStringLiteral("userMenuChangePassword")));
+        QVERIFY(openedDialog(ui, QStringLiteral("changePasswordDialog")) == dialog);
+        QVERIFY(fresh->property("text").toString().isEmpty());
+        QVERIFY(!result->isVisible());
+    }
+
+    // A user who is no administrator may leave the new password empty, which removes the password: the dialog says so before the change is sent
+    void anEmptyNewPasswordWarnsThatItRemovesThePassword()
+    {
+        Ui ui(m_home->path());
+        ui.server.administrator = false;
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QTRY_COMPARE(ui.savedUsers().size(), 1);
+        QQuickItem *tile = openSessionUsersPage(ui);
+        QVERIFY(tile);
+        QVERIFY(chooseFromTileMenu(ui, tile, QStringLiteral("userMenuChangePassword")));
+        // The sign-out that follows the change destroys the page and its dialog
+        const QPointer<QObject> dialog = openedDialog(ui, QStringLiteral("changePasswordDialog"));
+        QVERIFY(dialog);
+        QQuickItem *current = ui.item(QStringLiteral("profileCurrentPassword"));
+        QQuickItem *fresh = ui.item(QStringLiteral("profileNewPassword"));
+        QObject *change = ui.popup(QStringLiteral("profileChangePassword"));
+        QQuickItem *warning = ui.item(QStringLiteral("profilePasswordWarning"));
+        QVERIFY(current && fresh && change && warning);
+        QTRY_VERIFY(current->hasActiveFocus());
+        QVERIFY(!warning->isVisible());
+        current->setProperty("text", QStringLiteral("old"));
+        QTRY_VERIFY(warning->isVisible());
+        QCOMPARE(warning->property("text").toString(),
+                 QStringLiteral("Leaving the new password empty removes the password"));
+        QVERIFY(change->property("enabled").toBool());
+        fresh->setProperty("text", QStringLiteral("one"));
+        QTRY_VERIFY(!warning->isVisible());
+        QVERIFY(!change->property("enabled").toBool());
+        fresh->setProperty("text", QString());
+        QTRY_VERIFY(warning->isVisible());
+        QVERIFY(change->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(change, "trigger"));
+        QTRY_COMPARE(ui.server.passwordChanges.size(), 1);
+        const QJsonObject body =
+            QJsonDocument::fromJson(ui.server.passwordChanges.constFirst().second).object();
+        QCOMPARE(body.value(QStringLiteral("CurrentPw")).toString(), QStringLiteral("old"));
+        QCOMPARE(body.value(QStringLiteral("NewPw")).toString(), QString());
+        // The change signs the account out of the device, and the dialog goes with the session
+        QTRY_COMPARE(ui.controller.state(), ConnectionController::NeedsLogin);
+        QTRY_VERIFY(dialog.isNull() || !dialog->property("visible").toBool());
+    }
+
+    // An account without a password sets one: the entry of the menu and the dialog say Set Password, there is no current password to type, and Return in the last field sends the change
+    void anAccountWithoutAPasswordSetsOne()
+    {
+        Ui ui(m_home->path());
+        ui.server.hasPassword = false;
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QTRY_COMPARE(ui.savedUsers().size(), 1);
+        QQuickItem *tile = openSessionUsersPage(ui);
+        QVERIFY(tile);
+        QObject *menu = ui.popup(QStringLiteral("userMenu"));
+        QQuickItem *button = Ui::itemIn(tile, QStringLiteral("userMenuButton"));
+        QVERIFY(menu && button);
+        ui.clickCenter(button);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QQuickItem *entry = ui.item(QStringLiteral("userMenuChangePassword"));
+        QVERIFY(entry && entry->isVisible());
+        QCOMPARE(entry->property("text").toString(), QStringLiteral("Set Password…"));
+        QVERIFY(QMetaObject::invokeMethod(entry, "click"));
+        QObject *dialog = openedDialog(ui, QStringLiteral("changePasswordDialog"));
+        QVERIFY(dialog);
+        QCOMPARE(dialog->property("title").toString(), QStringLiteral("Set Password"));
+        QQuickItem *current = ui.item(QStringLiteral("profileCurrentPassword"));
+        QQuickItem *fresh = ui.item(QStringLiteral("profileNewPassword"));
+        QQuickItem *confirm = ui.item(QStringLiteral("profileConfirmPassword"));
+        QObject *change = ui.popup(QStringLiteral("profileChangePassword"));
+        QVERIFY(current && fresh && confirm && change);
+        QVERIFY(!current->isVisible());
+        QTRY_VERIFY(fresh->hasActiveFocus());
+        QCOMPARE(change->property("text").toString(), QStringLiteral("Set Password"));
+        fresh->setProperty("text", QStringLiteral("first one"));
+        confirm->setProperty("text", QStringLiteral("first one"));
+        QTRY_VERIFY(change->property("enabled").toBool());
+        confirm->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(confirm->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_COMPARE(ui.server.passwordChanges.size(), 1);
+        const QJsonObject body =
+            QJsonDocument::fromJson(ui.server.passwordChanges.constFirst().second).object();
+        QCOMPARE(body.value(QStringLiteral("CurrentPw")).toString(), QString());
+        QCOMPARE(body.value(QStringLiteral("NewPw")).toString(), QStringLiteral("first one"));
+        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
+    }
+
+    // A changed password signs the account out of this device and keeps its queue: the sign-in page of the account opens with its name, and the users page says in a notification that the new password is wanted; the new password signs in under the same name, and the queue comes back
+    void aChangedPasswordSignsTheAccountOutAndAsksForTheNewOne()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signInAsUser(QStringLiteral("Alice")));
+        QTRY_COMPARE(ui.savedUsers().size(), 1);
+        // A queue that the sign-out must not take away
+        auto *queue = ui.controller.queue();
+        queue->setSaveDelay(std::chrono::milliseconds(20));
+        QVERIFY(queue->add(kMovieId, Kinefin::PlayQueue::Last));
+        const QString queuesPath =
+            m_home->filePath(QStringLiteral("data/kinefin/profiles/default/queues"));
+        const auto queueFiles = [&] {
+            return QDir(queuesPath).entryList({QStringLiteral("*.json")}, QDir::Files);
+        };
+        QTRY_COMPARE(queueFiles().size(), 1);
+        QVERIFY(!ui.store.tokens.isEmpty());
+
+        QQuickItem *tile = openSessionUsersPage(ui);
+        QVERIFY(tile);
+        QVERIFY(chooseFromTileMenu(ui, tile, QStringLiteral("userMenuChangePassword")));
+        // The sign-out that follows the change destroys the page and its dialog
+        const QPointer<QObject> dialog = openedDialog(ui, QStringLiteral("changePasswordDialog"));
+        QVERIFY(dialog);
+        QQuickItem *current = ui.item(QStringLiteral("profileCurrentPassword"));
+        QQuickItem *fresh = ui.item(QStringLiteral("profileNewPassword"));
+        QQuickItem *confirm = ui.item(QStringLiteral("profileConfirmPassword"));
+        QObject *change = ui.popup(QStringLiteral("profileChangePassword"));
+        QVERIFY(current && fresh && confirm && change);
+        current->setProperty("text", QStringLiteral("old password"));
+        fresh->setProperty("text", QStringLiteral("new password"));
+        confirm->setProperty("text", QStringLiteral("new password"));
+        QTRY_VERIFY(change->property("enabled").toBool());
+        const int logins = ui.server.successfulLogins;
+        QVERIFY(QMetaObject::invokeMethod(change, "trigger"));
+        QTRY_COMPARE(ui.server.passwordChanges.size(), 1);
+        const QJsonObject changeBody =
+            QJsonDocument::fromJson(ui.server.passwordChanges.constFirst().second).object();
+        QCOMPARE(changeBody.value(QStringLiteral("CurrentPw")).toString(),
+                 QStringLiteral("old password"));
+        QCOMPARE(changeBody.value(QStringLiteral("NewPw")).toString(),
+                 QStringLiteral("new password"));
+
+        // The account is signed out of the device: the sign-in page of that account, its name fixed, with the keys in the password
+        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
+        QTRY_VERIFY(dialog.isNull() || !dialog->property("visible").toBool());
+        QTRY_VERIFY(
+            ui.showsText(QStringLiteral("Password changed. Sign in with the new password")));
+        QTRY_VERIFY(ui.store.tokens.isEmpty());
+        QCOMPARE(ui.savedUsers().size(), 1);
+        QVERIFY(!ui.savedUsers().constFirst().toMap().value(QStringLiteral("remembered")).toBool());
+        QQuickItem *fixed = ui.item(QStringLiteral("usernameFixed"));
+        QQuickItem *field = ui.item(QStringLiteral("usernameField"));
+        QQuickItem *password = ui.item(QStringLiteral("passwordField"));
+        QVERIFY(fixed && field && password);
+        QTRY_VERIFY(fixed->isVisible());
+        QCOMPARE(fixed->property("text").toString(), QStringLiteral("Alice"));
+        QVERIFY(!field->isVisible());
+        QCOMPARE(field->property("text").toString(), QStringLiteral("Alice"));
+        QTRY_VERIFY(password->hasActiveFocus());
+        QVERIFY(password->property("text").toString().isEmpty());
+        // The saved queue stays on disk
+        QCOMPARE(queueFiles().size(), 1);
+
+        // The new password signs in under the same name, and the queue is back
+        ui.type(QStringLiteral("pw2"));
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_COMPARE(ui.controller.state(), ConnectionController::Authenticated);
+        QCOMPARE(ui.server.successfulLogins, logins + 1);
+        const QJsonObject login = QJsonDocument::fromJson(ui.server.lastLoginBody).object();
+        QCOMPARE(login.value(QStringLiteral("Username")).toString(), QStringLiteral("Alice"));
+        QCOMPARE(login.value(QStringLiteral("Pw")).toString(), QStringLiteral("pw2"));
+        QTRY_COMPARE(queue->count(), 1);
     }
 
     void switchServerKeepsTheSessionAndReturnsToTheServers()

@@ -8,6 +8,7 @@
 #include "integration/Mpris.h"
 #include "integration/MprisArtwork.h"
 #include "models/PlayQueue.h"
+#include "player/PlaybackEngine.h"
 #include "player/PlayerController.h"
 #include "settings/ClientSettings.h"
 
@@ -200,6 +201,41 @@ class TestMpris : public QObject {
         QCOMPARE(
             chain.metadata().value(QStringLiteral("mpris:trackid")).value<QDBusObjectPath>().path(),
             QStringLiteral("/org/mpris/MediaPlayer2/TrackList/NoTrack"));
+    }
+
+    // MPRIS's scale ends at 1: a level the volume boost gave reads as 1, writing 1 leaves it where it is, and any other write sets the level
+    void aBoostedVolumeReadsAsTheTopOfTheScale()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        auto *engine = chain.controller.findChild<Kinefin::PlaybackEngine *>();
+        QVERIFY(engine && engine->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        QVERIFY(
+            chain.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), true));
+        Mpris mpris(chain.controller, QStringLiteral("default"), QDBusConnection::sessionBus());
+        QVERIFY(mpris.registerOnBus());
+        const auto write = [&chain](double value) {
+            return chain.call(
+                QStringLiteral("Set"),
+                {kPlayer, QStringLiteral("Volume"), QVariant::fromValue(QDBusVariant(value))},
+                QStringLiteral("org.freedesktop.DBus.Properties"));
+        };
+        chain.controller.setVolume(40);
+        QCOMPARE(chain.property(kPlayer, QStringLiteral("Volume")).toDouble(), 0.4);
+        chain.controller.setVolume(150);
+        QCOMPARE(chain.controller.volume(), 150);
+        QCOMPARE(chain.property(kPlayer, QStringLiteral("Volume")).toDouble(), 1.0);
+        // The top of the scale is what the desktop reads already: writing it changes nothing
+        QVERIFY(write(1.0));
+        QCOMPARE(chain.controller.volume(), 150);
+        // Any other level is set
+        QVERIFY(write(0.5));
+        QCOMPARE(chain.controller.volume(), 50);
+        QCOMPARE(chain.property(kPlayer, QStringLiteral("Volume")).toDouble(), 0.5);
+        // A write above the scale is its top, and the player's limit above it is not reached from here
+        QVERIFY(write(2.0));
+        QCOMPARE(chain.controller.volume(), 100);
+        QCOMPARE(chain.property(kPlayer, QStringLiteral("Volume")).toDouble(), 1.0);
     }
 
     void aPlayingEpisodeReachesTheDesktop()

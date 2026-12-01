@@ -2894,6 +2894,149 @@ class TestUiPlayer : public UiTestCase {
         QTRY_VERIFY(stub.calls.contains(QStringLiteral("seekRelative 60")));
     }
 
+    // With the volume boost the player's limit is 200: the slider reaches it and the level label and the popup's width follow it
+    void playerVolumeSliderReachesTheBoostedLimit()
+    {
+        PlayerStub stub;
+        stub.volume = 50;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QVERIFY(openPlayer(ui, stub));
+        QQuickItem *speaker = ui.item(QStringLiteral("playerMuteButton"));
+        QObject *popup = ui.popup(QStringLiteral("playerVolumePopup"));
+        QVERIFY(speaker && popup);
+        const QPoint onSpeaker =
+            speaker->mapToScene(QPointF(speaker->width() / 2, speaker->height() / 2)).toPoint();
+        QTest::mouseMove(ui.window, onSpeaker);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QQuickItem *slider = ui.item(QStringLiteral("playerVolumeSlider"));
+        const QQuickItem *level = ui.item(QStringLiteral("playerVolumeLevel"));
+        QVERIFY(slider && level);
+        // Without the boost the slider ends at 100
+        QCOMPARE(slider->property("to").toReal(), 100.0);
+        stub.maxVolume = 200;
+        Q_EMIT stub.changed();
+        QTRY_COMPARE(slider->property("to").toReal(), 200.0);
+        stub.setVolume(200);
+        QTRY_COMPARE(slider->property("value").toReal(), 200.0);
+        QCOMPARE(level->property("text").toString(), QStringLiteral("200%"));
+        // The popup keeps its width whatever the level, once the widest label is laid out
+        QTest::qWait(100);
+        const qreal width = popup->property("width").toReal();
+        stub.setVolume(150);
+        QTRY_COMPARE(slider->property("value").toReal(), 150.0);
+        QCOMPARE(level->property("text").toString(), QStringLiteral("150%"));
+        stub.setVolume(5);
+        QTRY_COMPARE(slider->property("value").toReal(), 5.0);
+        QCOMPARE(popup->property("width").toReal(), width);
+        // The boost turned off brings the slider back to 100
+        stub.volume = 100;
+        stub.maxVolume = 100;
+        Q_EMIT stub.changed();
+        QTRY_COMPARE(slider->property("to").toReal(), 100.0);
+        QTRY_COMPARE(slider->property("value").toReal(), 100.0);
+    }
+
+    // The local controls (keys, the wheel, the remote-control socket's volume commands) step by five past 100 up to the player's limit, and a step up at the limit changes nothing
+    void theLocalVolumeControlsGoPastOneHundredWithTheBoost()
+    {
+        PlayerStub stub;
+        stub.volume = 100;
+        stub.maxVolume = 200;
+        RemoteStub remote;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QVERIFY(attach(ui, "remoteInput", &remote));
+        QVERIFY(openPlayer(ui, stub));
+        QTest::keyClick(ui.window, Qt::Key_Plus);
+        QTRY_COMPARE(stub.volume, 105);
+        QTest::keyClick(ui.window, Qt::Key_Minus);
+        QTRY_COMPARE(stub.volume, 100);
+        QTest::keyClick(ui.window, Qt::Key_Plus);
+        QTRY_COMPARE(stub.volume, 105);
+        // The wheel over the video and the commands of the remote-control socket
+        const auto wheel = [&ui](const QPoint &at, int delta) {
+            QWheelEvent event(at, ui.window->mapToGlobal(at), QPoint(), QPoint(0, delta),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(ui.window, &event);
+        };
+        const QPoint onVideo(ui.window->width() / 2, ui.window->height() / 2);
+        wheel(onVideo, 120);
+        QTRY_COMPARE(stub.volume, 110);
+        Q_EMIT remote.actionRequested(QStringLiteral("volumeup"));
+        QCOMPARE(stub.volume, 115);
+        Q_EMIT remote.actionRequested(QStringLiteral("volumedown"));
+        QCOMPARE(stub.volume, 110);
+        // The last step reaches the limit, and one more up leaves the level there
+        stub.volume = 195;
+        Q_EMIT stub.changed();
+        QTest::keyClick(ui.window, Qt::Key_Plus);
+        QTRY_COMPARE(stub.volume, 200);
+        stub.calls.clear();
+        QTest::keyClick(ui.window, Qt::Key_Plus);
+        QTRY_VERIFY(!stub.calls.isEmpty());
+        QCOMPARE(stub.calls, QStringList{QStringLiteral("setVolume 200")});
+        QCOMPARE(stub.volume, 200);
+        QTest::keyClick(ui.window, Qt::Key_Minus);
+        QTRY_COMPARE(stub.volume, 195);
+        // Without the boost the same key ends at 100
+        stub.maxVolume = 100;
+        stub.volume = 100;
+        Q_EMIT stub.changed();
+        stub.calls.clear();
+        QTest::keyClick(ui.window, Qt::Key_Plus);
+        QTRY_VERIFY(!stub.calls.isEmpty());
+        QCOMPARE(stub.calls, QStringList{QStringLiteral("setVolume 100")});
+        QCOMPARE(stub.volume, 100);
+    }
+
+    // The volume keys of another Jellyfin session stay within its own 0 to 100 whatever the player's limit: a step up reaches 100 and no more and never lowers a level the boost gave, a step down lowers
+    void aRemoteVolumeStepStopsAtOneHundredWhateverThePlayersLimitIs()
+    {
+        PlayerStub stub;
+        stub.volume = 95;
+        stub.maxVolume = 200;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QVERIFY(openPlayer(ui, stub));
+        Kinefin::RemoteCommands *commands = ui.controller.remoteCommands();
+        QVERIFY(commands);
+        commands->handleGeneralCommand(QStringLiteral("VolumeUp"), {});
+        QCOMPARE(stub.volume, 100);
+        commands->handleGeneralCommand(QStringLiteral("VolumeUp"), {});
+        QCOMPARE(stub.volume, 100);
+        commands->handleGeneralCommand(QStringLiteral("VolumeDown"), {});
+        QCOMPARE(stub.volume, 95);
+        commands->handleGeneralCommand(QStringLiteral("VolumeDown"), {});
+        QCOMPARE(stub.volume, 90);
+        // A level above 100 is not lowered by a step up
+        stub.volume = 150;
+        Q_EMIT stub.changed();
+        commands->handleGeneralCommand(QStringLiteral("VolumeUp"), {});
+        QCOMPARE(stub.volume, 150);
+        // Turning it up is meant to be heard
+        stub.volume = 50;
+        stub.muted = true;
+        Q_EMIT stub.changed();
+        stub.calls.clear();
+        commands->handleGeneralCommand(QStringLiteral("VolumeUp"), {});
+        QVERIFY(stub.calls.contains(QStringLiteral("toggleMute")));
+        QCOMPARE(stub.volume, 55);
+        // The other session's absolute level is its own scale: 100 at most
+        commands->handleGeneralCommand(QStringLiteral("SetVolume"),
+                                       {{QStringLiteral("Volume"), QStringLiteral("101")}});
+        QCOMPARE(stub.volume, 55);
+        commands->handleGeneralCommand(QStringLiteral("SetVolume"),
+                                       {{QStringLiteral("Volume"), QStringLiteral("100")}});
+        QCOMPARE(stub.volume, 100);
+    }
+
     void playerVolumeOpensOnALongPressWithoutMuting()
     {
         PlayerStub stub;

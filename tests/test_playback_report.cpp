@@ -5,6 +5,8 @@
 #include <QJsonDocument>
 #include <QtTest>
 
+#include <utility>
+
 #include "api/PlaybackReport.h"
 
 using Kinefin::PlaybackReport;
@@ -148,10 +150,41 @@ class TestPlaybackReport : public QObject {
         QVERIFY(stopped->contains(QStringLiteral("PlaylistItemId")));
     }
 
+    void aBoostedVolumeIsReportedAsTheServersMaximum()
+    {
+        PlaybackReport value = report(PlaybackReport::Kind::Progress);
+        // The server's scale ends at 100: a level the boost reaches is sent as 100, not dropped
+        for (const auto &[level, sent] :
+             {std::pair{0, 0}, std::pair{64, 64}, std::pair{100, 100}, std::pair{101, 100},
+              std::pair{150, 100}, std::pair{200, 100}}) {
+            value.volumeLevel = level;
+            const auto body = playbackReportBody(value);
+            QVERIFY(body);
+            QVERIFY2(body->contains(QStringLiteral("VolumeLevel")),
+                     qPrintable(QString::number(level)));
+            QCOMPARE(body->value(QStringLiteral("VolumeLevel")).toInt(), sent);
+        }
+        // Every kind that carries it clamps the same way
+        value.volumeLevel = 175;
+        for (const auto kind : {PlaybackReport::Kind::Start, PlaybackReport::Kind::Progress,
+                                PlaybackReport::Kind::Stopped}) {
+            value.kind = kind;
+            const auto body = playbackReportBody(value);
+            QVERIFY(body);
+            QCOMPARE(body->value(QStringLiteral("VolumeLevel")).toInt(), 100);
+        }
+        // A negative level is still dropped, and no level sends nothing
+        value.kind = PlaybackReport::Kind::Progress;
+        value.volumeLevel = -5;
+        QVERIFY(!playbackReportBody(value)->contains(QStringLiteral("VolumeLevel")));
+        value.volumeLevel.reset();
+        QVERIFY(!playbackReportBody(value)->contains(QStringLiteral("VolumeLevel")));
+    }
+
     void dropsUnsafeOptionalMetadata()
     {
         PlaybackReport value = report(PlaybackReport::Kind::Progress);
-        value.volumeLevel = 101;
+        value.volumeLevel = -1;
         value.repeatMode = 9;
         value.audioStreamIndex = -1;
         value.nowPlayingQueue = {QStringLiteral("../bad")};
@@ -181,7 +214,8 @@ class TestPlaybackReport : public QObject {
         QCOMPARE(body.value(QStringLiteral("SupportsMediaControl")), QJsonValue(true));
         const QJsonArray commands = body.value(QStringLiteral("SupportedCommands")).toArray();
         QCOMPARE(commands, QJsonArray::fromStringList(Kinefin::supportedGeneralCommands()));
-        for (const char *name : {"SetVolume", "SetAudioStreamIndex", "Play", "PlayNext", "Back"})
+        for (const char *name : {"SetVolume", "VolumeUp", "VolumeDown", "SetAudioStreamIndex",
+                                 "Play", "PlayNext", "Back"})
             QVERIFY2(commands.contains(QJsonValue(QLatin1String(name))), name);
         // The messages of other sessions show as notifications
         QVERIFY(commands.contains(QJsonValue(QStringLiteral("DisplayMessage"))));

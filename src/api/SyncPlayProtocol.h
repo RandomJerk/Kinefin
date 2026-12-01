@@ -26,7 +26,7 @@ constexpr int MaxPingMs = 60'000;
 
 enum class GroupState { Idle, Waiting, Paused, Playing };
 
-// A group as `GET /SyncPlay/List`, `POST /SyncPlay/New` and `GroupJoined` describe it. `participants` holds user names (one per user, not per session), at most MaxParticipants; the names are remote text for plain-text labels only, and one that breaks the rules of a shown name is left out (a member) or empty (the group's)
+// A group as `GET /SyncPlay/List`, `POST /SyncPlay/New` and `GroupJoined` describe it. `participants` holds user names as the server spells them (one per user, not per session), at most MaxParticipants, shown through displayName() and distinctDisplayNames(); the names are remote text for plain-text labels only, and a member with a name too long or with nothing visible is left out, a group's name that breaks the rules of a shown name is empty
 struct GroupInfo {
     QString groupId;
     QString name;
@@ -63,7 +63,7 @@ struct Command {
     qint64 positionTicks = -1;
 };
 
-// A `SyncPlayGroupUpdate` frame; only the members of its type are filled (`userName` is empty when the name breaks the rules of a shown name). `groupId` is empty for the refusals (the server sends the all-zero id with them); `GroupLeft` is matched by it, never by its `Data` (the dashed form of the same id)
+// A `SyncPlayGroupUpdate` frame; only the members of its type are filled (`userName` is the name as the server spells it, empty when it is too long or shows nothing). `groupId` is empty for the refusals (the server sends the all-zero id with them); `GroupLeft` is matched by it, never by its `Data` (the dashed form of the same id)
 struct GroupUpdate {
     enum class Type {
         GroupJoined,

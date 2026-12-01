@@ -1015,11 +1015,17 @@ Kirigami.ApplicationWindow {
         endPlayback();
     }
 
-    function stepVolume(steps) {
+    // `limit` is the highest level the step reaches, the player's own by default; a step up never lowers a level that is already above it
+    function stepVolume(steps, limit) {
+        const highest = limit === undefined ? player.maxVolume : limit;
         // Turning the volume up is meant to be heard
         if (steps > 0 && player.muted)
             player.toggleMute();
-        player.setVolume(Math.max(0, Math.min(100, player.volume + steps * 5)));
+        // A step down from above the limit (a boosted level stepped from a remote) lowers it by one step, not to the limit
+        if (steps < 0)
+            player.setVolume(Math.max(0, player.volume + steps * 5));
+        else
+            player.setVolume(player.volume >= highest ? player.volume : Math.min(highest, player.volume + steps * 5));
     }
 
     // The player commands of the keyboard and of the remote socket, in every mode; a name that is no command does nothing
@@ -1329,7 +1335,7 @@ Kirigami.ApplicationWindow {
             popTo(base, animated);
     }
 
-    // Ctrl+F, the Search entry of the rail and the search button of a Compact window: the search popup opens over the page in front with the term it had, and its field takes the keyboard. A player page in front goes first, its video to the mini player, as for any page change from it
+    // Ctrl+F, the Search entry of the rail and the Search row of the drawer of a Compact window: the search popup opens over the page in front with the term it had, and its field takes the keyboard. A player page in front goes first, its video to the mini player, as for any page change from it
     function openSearch() {
         if (!signedIn)
             return;
@@ -1571,7 +1577,7 @@ Kirigami.ApplicationWindow {
     // A link that arrives while Home is already showing (a second launch) opens at once
     onRequestedItemIdChanged: openRequestedItem(pageStack.get(0))
 
-    // The section the page in front belongs to: the header marks it (a tab, the main menu button, the queue button); a page opened above a type tab belongs to that tab, and one opened from a collections tile to that library; the Settings page belongs to no tab, and the header search is global there and on the Favorites and Playlists tabs. Settings needs no session, so it is marked whatever the connection is
+    // The section the page in front belongs to: the header marks it (a tab, the main menu button, the queue button); a page opened above a type tab belongs to that tab, and one opened from a collections tile to that library; the Settings page belongs to no tab. Settings needs no session, so it is marked whatever the connection is
     readonly property string currentSection: {
         // The search popup, while it shows, is the section the rail marks
         if (searchPopup.visible)
@@ -2220,6 +2226,11 @@ Kirigami.ApplicationWindow {
         }
         function onVolumeRequested(level) {
             window.player?.setVolume(level);
+        }
+        // The other session's volume keys stay within its own 0 to 100, whatever the player's limit is
+        function onVolumeStepRequested(steps) {
+            if (window.playbackMode !== "none" && window.player)
+                window.stepVolume(steps, 100);
         }
         function onMuteRequested(muted) {
             if (window.player && window.player.muted !== muted)

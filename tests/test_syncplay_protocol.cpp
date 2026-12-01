@@ -3,9 +3,12 @@
 // The SyncPlay wire format: the frames and replies observed on 12.4 (the fixtures), every rule that drops one, the request bodies against their goldens and the validator, then the client's SyncPlay requests against the fake server
 #include "FakeJellyfin.h"
 
+#include "api/DisplayName.h"
 #include "api/JellyfinClient.h"
 #include "api/SyncPlayProtocol.h"
+#include "syncplay/SyncPlayGroupsModel.h"
 
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -50,6 +53,13 @@ qint64 utcMs(int year, int month, int day, int hour, int minute, int second, int
 {
     return QDateTime(QDate(year, month, day), QTime(hour, minute, second, ms), QTimeZone::UTC)
         .toMSecsSinceEpoch();
+}
+
+// The tail a name gets where it looks like another one and no key is given: the last four characters of the SHA-256 of the raw name
+QString hashTail(const QString &name)
+{
+    return QString::fromLatin1(
+        QCryptographicHash::hash(name.toUtf8(), QCryptographicHash::Sha256).toHex().right(4));
 }
 
 } // namespace
@@ -211,7 +221,7 @@ class TestSyncPlayProtocol : public QObject {
         inner.insert(QStringLiteral("GroupId"), kEntry);
         QVERIFY(!SyncPlay::parseGroupUpdate(
             withPayload(QStringLiteral("ws_syncplay_group_joined"), inner)));
-        // A name that cannot be shown leaves the join valid: the session is in the group either way
+        // A name that cannot be shown leaves the join valid: the session is in the group either way. The group's name keeps the strict rule and comes out empty, a member's name is kept as the server spells it (it is shown through displayName) and a member that is no text is left out
         inner.insert(QStringLiteral("GroupId"), kGroup);
         inner.insert(QStringLiteral("GroupName"), QStringLiteral("a\nb"));
         inner.insert(QStringLiteral("Participants"),
@@ -220,7 +230,8 @@ class TestSyncPlayProtocol : public QObject {
             withPayload(QStringLiteral("ws_syncplay_group_joined"), inner));
         QVERIFY(badNames);
         QVERIFY(badNames->group.name.isEmpty());
-        QCOMPARE(badNames->group.participants, QStringList{QStringLiteral("alice")});
+        QCOMPARE(badNames->group.participants,
+                 (QStringList{QStringLiteral("alice"), QStringLiteral("b\nob")}));
     }
 
     void membersComeAndGo()
@@ -235,52 +246,65 @@ class TestSyncPlayProtocol : public QObject {
         QCOMPARE(SyncPlay::parseGroupUpdate(left)->type, SyncPlay::GroupUpdate::Type::UserLeft);
     }
 
-    void namesThatAreNotShown_data()
+    // A group's name keeps the strict rule, so every row is refused as one. A member's name is the server's own spelling and is shown through displayName(): it is kept unless it is no text, is too long or shows nothing
+    void memberAndGroupNames_data()
     {
         QTest::addColumn<QJsonValue>("name");
+        QTest::addColumn<bool>("keptAsMember");
         // fromUcs4 would drop a byte order mark, so the BMP ones go in as they are
         const auto with = [](char32_t code) {
             const QString character =
                 code > 0xffff ? QString::fromUcs4(&code, 1) : QString(QChar(char16_t(code)));
             return QJsonValue(QString(QStringLiteral("bob") + character));
         };
-        QTest::newRow("line break") << QJsonValue(QStringLiteral("bob\nalice"));
-        QTest::newRow("paragraph separator") << with(0x2029);
-        QTest::newRow("right-to-left override") << with(0x202e);
-        QTest::newRow("isolate") << with(0x2066);
-        QTest::newRow("right-to-left mark") << with(0x200f);
-        QTest::newRow("zero-width space") << with(0x200b);
-        QTest::newRow("byte order mark") << with(0xfeff);
-        QTest::newRow("soft hyphen") << with(0xad);
-        QTest::newRow("tag letter") << with(0xe0041);
-        QTest::newRow("private use") << with(0xe000);
-        QTest::newRow("unassigned") << with(0x0378);
-        QTest::newRow("C1 control") << with(0x85);
+        QTest::newRow("line break") << QJsonValue(QStringLiteral("bob\nalice")) << true;
+        QTest::newRow("paragraph separator") << with(0x2029) << true;
+        QTest::newRow("right-to-left override") << with(0x202e) << true;
+        QTest::newRow("isolate") << with(0x2066) << true;
+        QTest::newRow("right-to-left mark") << with(0x200f) << true;
+        QTest::newRow("zero-width space") << with(0x200b) << true;
+        QTest::newRow("byte order mark") << with(0xfeff) << true;
+        QTest::newRow("soft hyphen") << with(0xad) << true;
+        QTest::newRow("tag letter") << with(0xe0041) << true;
+        QTest::newRow("private use") << with(0xe000) << true;
+        QTest::newRow("unassigned") << with(0x0378) << true;
+        QTest::newRow("C1 control") << with(0x85) << true;
         QTest::newRow("lone high surrogate")
-            << QJsonValue(QString(QStringLiteral("bob") + QChar(0xd800)));
+            << QJsonValue(QString(QStringLiteral("bob") + QChar(0xd800))) << true;
         QTest::newRow("lone low surrogate")
-            << QJsonValue(QString(QChar(0xdc00) + QStringLiteral("bob")));
+            << QJsonValue(QString(QChar(0xdc00) + QStringLiteral("bob"))) << true;
         QTest::newRow("five combining marks")
-            << QJsonValue(QString(QStringLiteral("e") + QString(5, QChar(0x0301))));
-        QTest::newRow("joiner at the end") << with(0x200d);
+            << QJsonValue(QString(QStringLiteral("e") + QString(5, QChar(0x0301)))) << true;
+        QTest::newRow("joiner at the end") << with(0x200d) << true;
         QTest::newRow("joiner at the start")
-            << QJsonValue(QString(QChar(0x200c) + QStringLiteral("bob")));
+            << QJsonValue(QString(QChar(0x200c) + QStringLiteral("bob"))) << true;
         QTest::newRow("two joiners") << QJsonValue(
-            QString(QStringLiteral("bo") + QChar(0x200d) + QChar(0x200c) + QStringLiteral("b")));
-        QTest::newRow("blank") << QJsonValue(QStringLiteral("  "));
+            QString(QStringLiteral("bo") + QChar(0x200d) + QChar(0x200c) + QStringLiteral("b")))
+                                     << true;
+        QTest::newRow("blank") << QJsonValue(QStringLiteral("  ")) << false;
+        QTest::newRow("only invisible characters") << QJsonValue(
+            QString(QString(QChar(0x200c)) + QChar(0x200d) + QChar(0x00ad) + QStringLiteral(" ")))
+                                                   << false;
         QTest::newRow("too long") << QJsonValue(
-            QString(SyncPlay::MaxNameChars + 1, QLatin1Char('b')));
-        QTest::newRow("not text") << QJsonValue(7);
+            QString(SyncPlay::MaxNameChars + 1, QLatin1Char('b')))
+                                  << false;
+        QTest::newRow("not text") << QJsonValue(7) << false;
     }
-    void namesThatAreNotShown()
+    void memberAndGroupNames()
     {
         QFETCH(QJsonValue, name);
-        // The member's update still counts, without a name to show
+        QFETCH(bool, keptAsMember);
+        // The member's update still counts, with or without a name to show
         const auto update = SyncPlay::parseGroupUpdate(
             withPayload(QStringLiteral("ws_syncplay_user_joined"), name));
         QVERIFY(update);
         QCOMPARE(update->type, SyncPlay::GroupUpdate::Type::UserJoined);
-        QVERIFY(update->userName.isEmpty());
+        if (keptAsMember) {
+            QCOMPARE(update->userName, name.toString());
+            QVERIFY(!Kinefin::displayName(update->userName).isEmpty());
+        } else {
+            QVERIFY(update->userName.isEmpty());
+        }
         QVERIFY(!SyncPlay::isValidRequest(SyncPlay::Route::New,
                                           SyncPlay::newGroupBody(name.toString())));
     }
@@ -477,6 +501,32 @@ class TestSyncPlayProtocol : public QObject {
         QCOMPARE(SyncPlay::parseGroupList(many)->size(), SyncPlay::MaxGroups);
     }
 
+    // The members are the names as the server spells them, in order: one with a control or refused character is kept (displayName shows it), one too long, one that shows nothing and one that is no text are left out, and a name listed twice stays twice
+    void membersKeepTheirSpellingAndTheOnesThatShowNothingAreLeftOut()
+    {
+        const QString control = QStringLiteral("Bo\nb");
+        const QString refused = QStringLiteral("Dan") + QChar(0x202e);
+        const QString tooLong(SyncPlay::MaxNameChars + 1, QLatin1Char('b'));
+        const QString hidden =
+            QString(QString(QChar(0x200c)) + QChar(0x200d) + QChar(0x00ad) + QStringLiteral(" "));
+        const QJsonObject info = withValue(fixtureObject(QStringLiteral("syncplay_group")),
+                                           QStringLiteral("Participants"),
+                                           QJsonArray{QStringLiteral("alice"), control, tooLong,
+                                                      hidden, 7, refused, QStringLiteral("alice")});
+        const auto group = SyncPlay::parseGroupInfo(info);
+        QVERIFY(group);
+        QCOMPARE(group->participants,
+                 (QStringList{QStringLiteral("alice"), control, refused, QStringLiteral("alice")}));
+        QCOMPARE(Kinefin::displayName(group->participants.at(1)), QStringLiteral("Bo b"));
+        QCOMPARE(Kinefin::displayName(group->participants.at(2)),
+                 QStringLiteral("Dan") + QChar(0xfffd));
+        // The group's own name keeps the strict rule
+        QCOMPARE(SyncPlay::parseGroupInfo(withValue(info, QStringLiteral("GroupName"),
+                                                    QStringLiteral("Movie\u202e night")))
+                     ->name,
+                 QString());
+    }
+
     void utcTime()
     {
         const auto time = SyncPlay::parseUtcTime(fixtureObject(QStringLiteral("get_utc_time")));
@@ -653,6 +703,47 @@ class TestSyncPlayProtocol : public QObject {
         QTRY_COMPARE(failed.size(), 1);
         QCOMPARE(failed.first().first().toInt(), 200);
         QCOMPARE(ready.size(), 1);
+    }
+
+    // The members a group row shows come through displayName(), and names that look alike (another case, a soft hyphen inside) each get the tail of the SHA-256 of their spelling, as a member has no user id to key on; a group where a name stands alone has no tail, and the group's own name is not touched
+    void theGroupsModelTellsLookAlikeMembersApart()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        const QString soft = QStringLiteral("An") + QChar(0x00ad) + QStringLiteral("na");
+        const QString control = QStringLiteral("Bo\nb");
+        const QJsonObject base = fixtureObject(QStringLiteral("syncplay_group"));
+        const QJsonObject crowded =
+            withValue(base, QStringLiteral("Participants"),
+                      QJsonArray{QStringLiteral("Anna"), QStringLiteral("ANNA"), soft,
+                                 QStringLiteral("Bob"), control});
+        const QJsonObject alone =
+            withValue(withValue(base, QStringLiteral("GroupId"), kEntry),
+                      QStringLiteral("Participants"), QJsonArray{QStringLiteral("Anna")});
+        server.syncPlayListBody =
+            QJsonDocument(QJsonArray{crowded, alone}).toJson(QJsonDocument::Compact);
+        Kinefin::SyncPlayGroupsModel model(&client);
+        model.reload();
+        QTRY_VERIFY(model.status() == Kinefin::SyncPlayGroupsModel::Status::Ready);
+        QCOMPARE(model.rowCount(), 2);
+        const QStringList shown =
+            model.data(model.index(0, 0), Kinefin::SyncPlayGroupsModel::MembersRole).toStringList();
+        QCOMPARE(shown,
+                 (QStringList{QStringLiteral("Anna (%1)").arg(hashTail(QStringLiteral("Anna"))),
+                              QStringLiteral("ANNA (%1)").arg(hashTail(QStringLiteral("ANNA"))),
+                              QString(QStringLiteral("An") + QChar(0x00ad) + QStringLiteral("na (")
+                                      + hashTail(soft) + QLatin1Char(')')),
+                              QStringLiteral("Bob"), QStringLiteral("Bo b")}));
+        QCOMPARE(QSet<QString>(shown.cbegin(), shown.cend()).size(), shown.size());
+        QCOMPARE(
+            model.data(model.index(1, 0), Kinefin::SyncPlayGroupsModel::MembersRole).toStringList(),
+            QStringList{QStringLiteral("Anna")});
+        for (int row = 0; row < 2; ++row)
+            QCOMPARE(
+                model.data(model.index(row, 0), Kinefin::SyncPlayGroupsModel::NameRole).toString(),
+                QStringLiteral("Movie night"));
     }
 
     void aNewerListSupersedesThePendingOne()

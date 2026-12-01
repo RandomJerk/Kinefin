@@ -4,6 +4,8 @@
 
 #include <QJsonArray>
 
+#include <algorithm>
+
 namespace Kinefin {
 std::optional<QJsonObject> playbackReportBody(const PlaybackReport &report)
 {
@@ -18,8 +20,9 @@ std::optional<QJsonObject> playbackReportBody(const PlaybackReport &report)
         body.insert(QStringLiteral("AudioStreamIndex"), *report.audioStreamIndex);
     if (report.subtitleStreamIndex && *report.subtitleStreamIndex >= -1)
         body.insert(QStringLiteral("SubtitleStreamIndex"), *report.subtitleStreamIndex);
-    if (report.volumeLevel && *report.volumeLevel >= 0 && *report.volumeLevel <= 100)
-        body.insert(QStringLiteral("VolumeLevel"), *report.volumeLevel);
+    // The server's scale ends at 100: a boosted level above it is reported as 100
+    if (report.volumeLevel && *report.volumeLevel >= 0)
+        body.insert(QStringLiteral("VolumeLevel"), std::min(*report.volumeLevel, 100));
     if (report.muted)
         body.insert(QStringLiteral("IsMuted"), *report.muted);
     if (!report.playlistItemId.isEmpty() && isValidJellyfinId(report.playlistItemId))

@@ -70,8 +70,6 @@ class TestRemoteCommands : public QObject {
         QTest::newRow("Select") << QStringLiteral("Select") << QStringLiteral("select");
         QTest::newRow("Back") << QStringLiteral("Back") << QStringLiteral("back");
         QTest::newRow("GoHome") << QStringLiteral("GoHome") << QStringLiteral("home");
-        QTest::newRow("VolumeUp") << QStringLiteral("VolumeUp") << QStringLiteral("volumeup");
-        QTest::newRow("VolumeDown") << QStringLiteral("VolumeDown") << QStringLiteral("volumedown");
         QTest::newRow("ToggleMute") << QStringLiteral("ToggleMute") << QStringLiteral("togglemute");
         QTest::newRow("ToggleFullscreen")
             << QStringLiteral("ToggleFullscreen") << QStringLiteral("togglefullscreen");
@@ -85,6 +83,36 @@ class TestRemoteCommands : public QObject {
         remote.handleGeneralCommand(name, {});
         QCOMPARE(keycodes.size(), 1);
         QCOMPARE(keycodes.constFirst().at(0).toString(), keycode);
+    }
+
+    void volumeStepsAreTheirOwnSignalAndNotKeycodes_data()
+    {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<int>("steps");
+        QTest::newRow("VolumeUp") << QStringLiteral("VolumeUp") << 1;
+        QTest::newRow("VolumeDown") << QStringLiteral("VolumeDown") << -1;
+    }
+    void volumeStepsAreTheirOwnSignalAndNotKeycodes()
+    {
+        QFETCH(QString, name);
+        QFETCH(int, steps);
+        RemoteCommands remote;
+        QSignalSpy keycodes(&remote, &RemoteCommands::keycodeRequested);
+        QSignalSpy stepped(&remote, &RemoteCommands::volumeStepRequested);
+        QSignalSpy volumes(&remote, &RemoteCommands::volumeRequested);
+        QSignalSpy mutes(&remote, &RemoteCommands::muteRequested);
+        // A step of the player's own, never a keycode: the player's limit (up to 200 with the boost) would govern it
+        remote.handleGeneralCommand(name, {});
+        QCOMPARE(stepped.size(), 1);
+        QCOMPARE(stepped.constFirst().at(0).toInt(), steps);
+        QCOMPARE(keycodes.size(), 0);
+        QCOMPARE(volumes.size(), 0);
+        QCOMPARE(mutes.size(), 0);
+        // Arguments mean nothing to a step, and each command is one step
+        remote.handleGeneralCommand(name, {{QStringLiteral("Volume"), QStringLiteral("80")}});
+        QCOMPARE(stepped.size(), 2);
+        QCOMPARE(stepped.at(1).at(0).toInt(), steps);
+        QCOMPARE(volumes.size(), 0);
     }
 
     void generalCommandsWithArgumentsAreBounded()

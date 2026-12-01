@@ -2584,6 +2584,7 @@ class PlayerStub : public QObject {
     Q_PROPERTY(bool canSeek MEMBER canSeek NOTIFY changed)
     Q_PROPERTY(double rate MEMBER rate NOTIFY changed)
     Q_PROPERTY(int volume MEMBER volume NOTIFY changed)
+    Q_PROPERTY(int maxVolume MEMBER maxVolume NOTIFY changed)
     Q_PROPERTY(bool muted MEMBER muted NOTIFY changed)
     Q_PROPERTY(double audioDelay MEMBER audioDelay NOTIFY changed)
     Q_PROPERTY(double subtitleDelay MEMBER subtitleDelay NOTIFY changed)
@@ -2963,6 +2964,8 @@ class PlayerStub : public QObject {
     bool canSeek = true;
     double rate = 1;
     int volume = 100;
+    // The highest level the slider and the keys reach: 100, or 200 with the volume boost
+    int maxVolume = 100;
     bool muted = false;
     double audioDelay = 0;
     double subtitleDelay = 0;

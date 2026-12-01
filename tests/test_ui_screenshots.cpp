@@ -204,7 +204,8 @@ class TestUiScreenshots : public UiTestCase {
         auto *focusSink = new QQuickItem(ui.window->contentItem());
         // Null: the pointer leaves the window, so a page shows nothing hovered; the player keeps it at the top, where it shows the controls and touches none
         QPoint pointer;
-        const auto shot = [&](const QString &name) {
+        // `settled`, when given, holds for a page that is where its shot wants it: it is asked again after the wait, as the page can still move meanwhile
+        const auto shot = [&](const QString &name, const std::function<bool()> &settled = {}) {
             // No pointer over a card and no focused row: a page as it is when nothing is touched
             if (pointer.isNull()) {
                 QEvent leave(QEvent::Leave);
@@ -216,6 +217,8 @@ class TestUiScreenshots : public UiTestCase {
             QTest::qWait(1200);
             // A grab during the glide or the slide of the rail would show a half-drawn edge
             QTRY_VERIFY(!ui.railChanging());
+            if (settled)
+                QTRY_VERIFY2(settled(), qPrintable(name + QStringLiteral(" is not settled")));
             const QImage image = fromKWin ? kwinActiveWindowShot() : ui.window->grabWindow();
             QVERIFY2(!image.isNull(), qPrintable(name));
             QVERIFY2(image.save(directory.filePath(name + QStringLiteral(".png")), "PNG", 0),
@@ -266,7 +269,15 @@ class TestUiScreenshots : public UiTestCase {
                        QStringLiteral("episodeRow_")
                            + episodes.at(0).toObject().value(QStringLiteral("Id")).toString())
             != nullptr);
-        shot(QStringLiteral("season"));
+        // The list comes with its first rows and the page is still settling: the shot waits until the page stands at its top, header first, and nothing moves
+        const auto seasonAtItsTop = [&] {
+            const QQuickItem *list =
+                Ui::itemIn(ui.currentDetails(), QStringLiteral("episodesList"));
+            return list && ui.columnSettled() && list->property("atYBeginning").toBool()
+                   && !list->property("moving").toBool() && !list->property("flicking").toBool();
+        };
+        QTRY_VERIFY(seasonAtItsTop());
+        shot(QStringLiteral("season"), seasonAtItsTop);
         // The player: the controls are the page's own and the stub gives them their values; the video slot holds a frame of the open film Tears of Steel (CC BY 3.0, Blender Foundation) where mpv draws one
         stub.itemId = kMovieId;
         stub.title = QStringLiteral("Tears of Steel");
@@ -341,6 +352,18 @@ class TestUiScreenshots : public UiTestCase {
                 qPrintable(name));
         };
         QTRY_VERIFY(ui.item(QStringLiteral("libraryCard_") + kMovies) != nullptr);
+        // Quick Connect, from the main menu in front of a page of the session
+        QVERIFY(ui.openMainMenuByClick());
+        QQuickItem *quickConnectEntry = nullptr;
+        QTRY_VERIFY((quickConnectEntry = ui.item(QStringLiteral("menuQuickConnectItem"))) != nullptr
+                    && quickConnectEntry->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(quickConnectEntry, "click"));
+        QObject *quickConnect = ui.popup(QStringLiteral("quickConnectDialog"));
+        QVERIFY(quickConnect);
+        QTRY_VERIFY(quickConnect->property("opened").toBool());
+        shot(QStringLiteral("quick-connect"));
+        QVERIFY(QMetaObject::invokeMethod(quickConnect, "close"));
+        QTRY_VERIFY(!quickConnect->property("visible").toBool());
         shot(QStringLiteral("home"));
         // The main menu beside the rail's Menu entry, the users page its avatar opens, and the rows of a Compact window's drawer
         QObject *mainMenu = ui.openMainMenuByClick();
@@ -358,6 +381,28 @@ class TestUiScreenshots : public UiTestCase {
         QTRY_VERIFY(userMenu->property("opened").toBool());
         shot(QStringLiteral("user-menu"));
         QVERIFY(Ui::closeMenu(userMenu));
+        // The signed-in tile's picture and password dialogs
+        QQuickItem *pencil = Ui::itemIn(userTile, QStringLiteral("userEditPictureButton"));
+        QVERIFY(pencil);
+        QTRY_VERIFY(pencil->isVisible());
+        ui.clickCenter(pencil);
+        QObject *pictureDialog = ui.popup(QStringLiteral("profilePictureDialog"));
+        QVERIFY(pictureDialog);
+        QTRY_VERIFY(pictureDialog->property("opened").toBool());
+        shot(QStringLiteral("change-picture"));
+        QVERIFY(QMetaObject::invokeMethod(pictureDialog, "close"));
+        QTRY_VERIFY(!pictureDialog->property("visible").toBool());
+        ui.clickCenter(Ui::itemIn(userTile, QStringLiteral("userMenuButton")));
+        QTRY_VERIFY(userMenu->property("opened").toBool());
+        QQuickItem *passwordEntry = ui.item(QStringLiteral("userMenuChangePassword"));
+        QVERIFY(passwordEntry);
+        QVERIFY(QMetaObject::invokeMethod(passwordEntry, "click"));
+        QObject *passwordDialog = ui.popup(QStringLiteral("changePasswordDialog"));
+        QVERIFY(passwordDialog);
+        QTRY_VERIFY(passwordDialog->property("opened").toBool());
+        shot(QStringLiteral("change-password"));
+        QVERIFY(QMetaObject::invokeMethod(passwordDialog, "close"));
+        QTRY_VERIFY(!passwordDialog->property("visible").toBool());
         QTRY_VERIFY(!userMenu->property("visible").toBool());
         // The picker has no rail and no drawer: the signed-in user's tile goes back to Home, where the drawer's rows are
         ui.clickCenter(userTile);
@@ -513,6 +558,22 @@ class TestUiScreenshots : public UiTestCase {
         QTRY_COMPARE_WITH_TIMEOUT(ui.controller.queue()->count(), 5, scaled(10000));
         QVERIFY(ui.openQueueDialog());
         shot(QStringLiteral("queue"));
+        // The Audio settings with the volume limit raised, then the sign-in page of a saved account, its name fixed
+        QTest::keyClick(ui.window, Qt::Key_Escape);
+        ui.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), true);
+        QQuickItem *settingsPage = openSettings(ui);
+        QVERIFY(settingsPage);
+        ui.clickCenter(ui.item(QStringLiteral("settingsCategory_audio")));
+        QTRY_COMPARE(settingsPage->property("activeSection").toString(), QStringLiteral("audio"));
+        QTRY_VERIFY(ui.item(QStringLiteral("volumeBoostWarning"))->isVisible());
+        shot(QStringLiteral("settings-audio-boost"));
+        const QString userId = ui.controller.currentUserId();
+        ui.controller.setUserAskPassword(userId, true);
+        ui.controller.switchUser();
+        QVERIFY(ui.reach(ConnectionController::ChoosingUser, QStringLiteral("userPickerPage")));
+        ui.controller.chooseUser(userId);
+        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
+        shot(QStringLiteral("sign-in-fixed-name"));
     }
 };
 

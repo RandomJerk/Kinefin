@@ -136,6 +136,36 @@ QByteArray movieInParts(const QString &id, const QString &name, int parts)
                    {QStringLiteral("PartCount"), parts}});
 }
 
+// The item reply of the second part of that movie: its own file's name
+QByteArray partBody(const QString &name)
+{
+    return toBody({{QStringLiteral("Id"), kPart},
+                   {QStringLiteral("Name"), name},
+                   {QStringLiteral("Type"), QStringLiteral("Movie")}});
+}
+
+// The additional parts the server lists, as the client hands them on
+QJsonArray partsList(const QStringList &ids)
+{
+    QJsonArray items;
+    for (const QString &id : ids)
+        items.append(QJsonObject{{QStringLiteral("Id"), id}});
+    return items;
+}
+
+// The listing channel of the player's own requests (the parts of a movie, the intros)
+constexpr int kPlayerChannel = 4097;
+
+// The saved queue entry of the movie in parts, on its second part at `partTicks`
+QJsonObject partCursor(qint64 partTicks)
+{
+    return {{QStringLiteral("itemId"), kMovie},
+            {QStringLiteral("positionTicks"), 0},
+            {QStringLiteral("partId"), kPart},
+            {QStringLiteral("partPositionTicks"), partTicks},
+            {QStringLiteral("partsSource"), kPlayVersion}};
+}
+
 Kinefin::RendererInfo fakeRendererInfo(const FakeRenderer &fake)
 {
     return fake.rendererInfo(QStringLiteral("Fake Renderer"));
@@ -190,13 +220,18 @@ struct Chain {
     bool episodeThreeOpened(const QJsonArray &segments = {})
     {
         serveEpisodeThree();
+        // The item's own source never comes, so no stream that fails to open ends the playback before its series is listed: the refusal below is its only answer
+        server.holdPlaybackInfo = true;
         if (!controller.playItem(episodeId(3), 0)
             || !engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")})
-            || !QTest::qWaitFor([this] { return controller.hasNext(); }))
+            || !QTest::qWaitFor(
+                [this] { return controller.hasNext() && server.playbackInfoRequests > 0; }))
             return false;
         if (!segments.isEmpty())
             Q_EMIT client.mediaSegmentsReady(episodeId(3), segments);
         Q_EMIT client.playbackInfoFailed(episodeId(3), 500, QString());
+        // The held request stays unanswered; the next episode or a replay is answered again
+        server.holdPlaybackInfo = false;
         return !controller.loading();
     }
     // Plays a generated clip of `seconds` as the current item, in place of the stream the server would give
@@ -3047,6 +3082,508 @@ class TestPlayerController : public QObject {
         QVERIFY(chain.controller.itemId().isEmpty());
     }
 
+    // The saved queue follows a movie into its second part: the cursor keeps the movie's entry and names the part, its position and the source whose parts these are, the movie's own position stays 0, and a stop keeps what the part had reached
+    void aCursorOnASecondPartIsSavedWithTheNewKeys()
+    {
+        const QString profile = QStringLiteral("partcursor");
+        Chain chain({}, profile);
+        QVERIFY(chain.ok);
+        QVERIFY(queuesTwoMovies(chain));
+        chain.server.trickplayMetadataBody = movieInParts(kMovie, QStringLiteral("Arcturus"), 2);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playQueue(0));
+        QVERIFY(opensWithClip(chain, kMovie, 0, 30, kPlayVersion));
+        QTRY_COMPARE(chain.controller.partCount(), 2);
+        // On the first part the entry is the movie's own, with no part keys
+        QJsonObject cursor = storedCursor(profile, chain);
+        QCOMPARE(cursor.value(QStringLiteral("itemId")).toString(), kMovie);
+        for (const char *key : {"partId", "partPositionTicks", "partsSource"})
+            QVERIFY2(!cursor.contains(QLatin1String(key)), key);
+        // The first part's end starts the second, at its start
+        chain.server.trickplayMetadataBody = partBody(QStringLiteral("Arcturus part 2"));
+        const int requests = chain.server.playbackInfoRequests;
+        Q_EMIT chain.engine()->streamEnded(QStringLiteral("eof"));
+        QCOMPARE(chain.controller.itemId(), kPart);
+        cursor = storedCursor(profile, chain);
+        QCOMPARE(cursor.value(QStringLiteral("itemId")).toString(), kMovie);
+        QCOMPARE(cursor.value(QStringLiteral("positionTicks")).toVariant().toLongLong(), 0);
+        QCOMPARE(cursor.value(QStringLiteral("partId")).toString(), kPart);
+        QCOMPARE(cursor.value(QStringLiteral("partPositionTicks")).toVariant().toLongLong(), 0);
+        // The parts are those of the version that opened
+        QCOMPARE(cursor.value(QStringLiteral("partsSource")).toString(), kPlayVersion);
+        QVERIFY(opensWithClip(chain, kPart, requests, 120, kPart));
+        chain.playsAt(754, 3600);
+        chain.controller.stop();
+        cursor = storedCursor(profile, chain);
+        QCOMPARE(cursor.value(QStringLiteral("itemId")).toString(), kMovie);
+        QCOMPARE(cursor.value(QStringLiteral("positionTicks")).toVariant().toLongLong(), 0);
+        QCOMPARE(cursor.value(QStringLiteral("partId")).toString(), kPart);
+        QCOMPARE(cursor.value(QStringLiteral("partPositionTicks")).toVariant().toLongLong(),
+                 754 * kSecond);
+        QCOMPARE(cursor.value(QStringLiteral("partsSource")).toString(), kPlayVersion);
+    }
+
+    // The queue is saved again every 30 s while an item plays: the part keeps its cursor, with the position it has reached. The file is removed first, so only the tick can put it back (this test waits for that tick)
+    void thePartCursorSurvivesTheThirtySecondTick()
+    {
+        const QString profile = QStringLiteral("parttick");
+        Chain chain({}, profile);
+        QVERIFY(chain.ok);
+        int requests = 0;
+        QVERIFY(movesToTheSecondPart(chain, &requests));
+        QVERIFY(opensWithClip(chain, kPart, requests, 120, kPart));
+        chain.controller.seek(60 * kSecond);
+        QTRY_VERIFY(chain.controller.positionTicks() >= 60 * kSecond);
+        const QString file = m_data.filePath(QStringLiteral("kinefin/profiles/") + profile)
+                             + QStringLiteral("/storage.json");
+        QVERIFY(QFile::remove(file));
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(file), 45000);
+        const QJsonObject cursor = storedCursor(profile, chain);
+        QCOMPARE(cursor.value(QStringLiteral("itemId")).toString(), kMovie);
+        QCOMPARE(cursor.value(QStringLiteral("positionTicks")).toVariant().toLongLong(), 0);
+        QCOMPARE(cursor.value(QStringLiteral("partId")).toString(), kPart);
+        QVERIFY(cursor.value(QStringLiteral("partPositionTicks")).toVariant().toLongLong()
+                >= 60 * kSecond);
+        QCOMPARE(cursor.value(QStringLiteral("partsSource")).toString(), kPlayVersion);
+        chain.controller.stop();
+    }
+
+    // A queue resumed on a cursor that names a part opens that part at its position, titled as the movie, and lists the movie's parts from the source the cursor was saved with
+    void resumingTheQueueOnASecondPartReopensItAtItsPosition()
+    {
+        const QString profile = QStringLiteral("partresume");
+        QVERIFY(seedQueueCursor(profile, partCursor(754 * kSecond)));
+        Chain chain({}, profile);
+        QVERIFY(chain.ok);
+        QVERIFY(queuesTwoMovies(chain));
+        // The part's own reply names its file, not the movie
+        chain.server.trickplayMetadataBody = partBody(QStringLiteral("Arcturus part 2"));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.resumeQueue());
+        QCOMPARE(chain.controller.itemId(), kPart);
+        QCOMPARE(chain.controller.currentIndex(), 0);
+        QTRY_VERIFY(chain.server.playbackInfoRequests > 0);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kPart.toLatin1()));
+        QCOMPARE(askedStart(chain), 754 * kSecond);
+        // The other parts come from the cursor's source, once
+        QTRY_COMPARE(chain.server.listingRoutes.value(QStringLiteral("AdditionalParts")).size(), 1);
+        QVERIFY(
+            chain.server.lastListingRoute.value(QStringLiteral("AdditionalParts"))
+                .contains(QByteArray("/Videos/" + kPlayVersion.toLatin1() + "/AdditionalParts?")));
+        // The list makes it the second of two
+        QTRY_COMPARE(chain.controller.partCount(), 2);
+        QCOMPARE(chain.controller.partNumber(), 2);
+        QVERIFY(chain.controller.hasPrevious());
+        // The part keeps the movie's title, which the queue row named
+        QTRY_COMPARE(chain.controller.title(), QStringLiteral("Arcturus"));
+        // The saved queue still stands on the part at its position
+        const QJsonObject cursor = storedCursor(profile, chain);
+        QCOMPARE(cursor.value(QStringLiteral("itemId")).toString(), kMovie);
+        QCOMPARE(cursor.value(QStringLiteral("partId")).toString(), kPart);
+        QCOMPARE(cursor.value(QStringLiteral("partPositionTicks")).toVariant().toLongLong(),
+                 754 * kSecond);
+        QCOMPARE(cursor.value(QStringLiteral("partsSource")).toString(), kPlayVersion);
+        chain.controller.stop();
+    }
+
+    // A cursor of the earlier format, the queue entry and a position with no part, resumes that entry at that position and asks for no parts of a movie that has one file
+    void aCursorWithoutAPartStillResumesTheQueueEntry()
+    {
+        const QString profile = QStringLiteral("partold");
+        QVERIFY(seedQueueCursor(profile, {{QStringLiteral("itemId"), kOtherMovie},
+                                          {QStringLiteral("positionTicks"), 300 * kSecond}}));
+        Chain chain({}, profile);
+        QVERIFY(chain.ok);
+        QVERIFY(queuesTwoMovies(chain));
+        chain.server.trickplayMetadataBody = movieBody(kOtherMovie, QStringLiteral("Boreal"));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.resumeQueue());
+        QCOMPARE(chain.controller.itemId(), kOtherMovie);
+        QCOMPARE(chain.controller.currentIndex(), 1);
+        QTRY_VERIFY(chain.server.playbackInfoRequests > 0);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kOtherMovie.toLatin1()));
+        QCOMPARE(askedStart(chain), 300 * kSecond);
+        QTRY_COMPARE(chain.controller.title(), QStringLiteral("Boreal"));
+        QTest::qWait(150);
+        QVERIFY(!chain.server.listingRoutes.contains(QStringLiteral("AdditionalParts")));
+        QCOMPARE(chain.controller.partCount(), 0);
+        // The entry is saved as it was, with no part keys
+        const QJsonObject cursor = storedCursor(profile, chain);
+        QCOMPARE(cursor.value(QStringLiteral("itemId")).toString(), kOtherMovie);
+        QCOMPARE(cursor.value(QStringLiteral("positionTicks")).toVariant().toLongLong(),
+                 300 * kSecond);
+        QVERIFY(!cursor.contains(QStringLiteral("partId")));
+        chain.controller.stop();
+    }
+
+    void aCursorWithAPartThatCannotBeRestoredResumesTheMovieFromItsStart_data()
+    {
+        QTest::addColumn<QString>("partId");
+        QTest::newRow("not an id") << QStringLiteral("../x");
+        QTest::newRow("the movie itself") << kMovie;
+        QTest::newRow("the movie in another case") << kMovie.toUpper();
+    }
+    // The position of such a cursor was not the movie's, so the movie opens at 0
+    void aCursorWithAPartThatCannotBeRestoredResumesTheMovieFromItsStart()
+    {
+        QFETCH(QString, partId);
+        const QString profile = QStringLiteral("partbad");
+        QVERIFY(seedQueueCursor(profile, {{QStringLiteral("itemId"), kMovie},
+                                          {QStringLiteral("positionTicks"), 300 * kSecond},
+                                          {QStringLiteral("partId"), partId},
+                                          {QStringLiteral("partPositionTicks"), 754 * kSecond},
+                                          {QStringLiteral("partsSource"), kPlayVersion}}));
+        Chain chain({}, profile);
+        QVERIFY(chain.ok);
+        QVERIFY(queuesTwoMovies(chain));
+        chain.server.trickplayMetadataBody = movieBody(kMovie, QStringLiteral("Arcturus"));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.resumeQueue());
+        QCOMPARE(chain.controller.itemId(), kMovie);
+        QCOMPARE(chain.controller.currentIndex(), 0);
+        QTRY_VERIFY(chain.server.playbackInfoRequests > 0);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kMovie.toLatin1()));
+        QCOMPARE(askedStart(chain), 0);
+        QTRY_COMPARE(chain.controller.title(), QStringLiteral("Arcturus"));
+        QCOMPARE(chain.controller.partCount(), 0);
+        QVERIFY(!storedCursor(profile, chain).contains(QStringLiteral("partId")));
+        chain.controller.stop();
+    }
+
+    void aPartCursorWithoutAUsableSourceListsThePartsFromTheMovie_data()
+    {
+        QTest::addColumn<bool>("keyPresent");
+        QTest::addColumn<QString>("source");
+        QTest::newRow("no source") << false << QString();
+        QTest::newRow("not an id") << true << QStringLiteral("../x");
+    }
+    void aPartCursorWithoutAUsableSourceListsThePartsFromTheMovie()
+    {
+        QFETCH(bool, keyPresent);
+        QFETCH(QString, source);
+        const QString profile = QStringLiteral("partsource");
+        QJsonObject cursor = partCursor(40 * kSecond);
+        cursor.remove(QStringLiteral("partsSource"));
+        if (keyPresent)
+            cursor.insert(QStringLiteral("partsSource"), source);
+        QVERIFY(seedQueueCursor(profile, cursor));
+        Chain chain({}, profile);
+        QVERIFY(chain.ok);
+        QVERIFY(queuesTwoMovies(chain));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.resumeQueue());
+        QCOMPARE(chain.controller.itemId(), kPart);
+        QTRY_VERIFY(chain.server.playbackInfoRequests > 0);
+        QCOMPARE(askedStart(chain), 40 * kSecond);
+        QTRY_COMPARE(chain.server.listingRoutes.value(QStringLiteral("AdditionalParts")).size(), 1);
+        QVERIFY(chain.server.lastListingRoute.value(QStringLiteral("AdditionalParts"))
+                    .contains(QByteArray("/Videos/" + kMovie.toLatin1() + "/AdditionalParts?")));
+        // The saved queue names the movie as the source from here on
+        QCOMPARE(storedCursor(profile, chain).value(QStringLiteral("partsSource")).toString(),
+                 kMovie);
+        QTRY_COMPARE(chain.controller.partCount(), 2);
+        chain.controller.stop();
+    }
+
+    // A resumed part that cannot be opened is no place to resume at: the saved queue goes back to the movie's start, and the next resume opens the movie from it
+    void aResumedPartThatFailsToOpenSendsTheCursorBackToTheMovie()
+    {
+        const QString profile = QStringLiteral("partrefused");
+        QVERIFY(seedQueueCursor(profile, partCursor(754 * kSecond)));
+        Chain chain({}, profile);
+        QVERIFY(chain.ok);
+        QVERIFY(queuesTwoMovies(chain));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.resumeQueue());
+        QCOMPARE(chain.controller.itemId(), kPart);
+        QTRY_VERIFY(chain.server.playbackInfoRequests > 0);
+        QCOMPARE(storedCursor(profile, chain).value(QStringLiteral("partId")).toString(), kPart);
+        Q_EMIT chain.client.playbackInfoFailed(kPart, 500, QString());
+        QVERIFY(!chain.controller.loading());
+        QVERIFY(!chain.controller.errorText().isEmpty());
+        QJsonObject cursor = storedCursor(profile, chain);
+        QCOMPARE(cursor.value(QStringLiteral("itemId")).toString(), kMovie);
+        QCOMPARE(cursor.value(QStringLiteral("positionTicks")).toVariant().toLongLong(), 0);
+        for (const char *key : {"partId", "partPositionTicks", "partsSource"})
+            QVERIFY2(!cursor.contains(QLatin1String(key)), key);
+        // Closing the player on the error keeps it so
+        chain.controller.stop();
+        cursor = storedCursor(profile, chain);
+        QCOMPARE(cursor.value(QStringLiteral("itemId")).toString(), kMovie);
+        QVERIFY(!cursor.contains(QStringLiteral("partId")));
+        // The next resume opens the movie from its start
+        const int requests = chain.server.playbackInfoRequests;
+        QVERIFY(chain.controller.resumeQueue());
+        QCOMPARE(chain.controller.itemId(), kMovie);
+        QTRY_VERIFY(chain.server.playbackInfoRequests > requests);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kMovie.toLatin1()));
+        QCOMPARE(askedStart(chain), 0);
+        chain.controller.stop();
+    }
+
+    // The same for a second part reached by playing the first one to its end
+    void aSecondPartThatFailsToOpenSendsTheCursorBackToTheMovie()
+    {
+        const QString profile = QStringLiteral("partsteprefused");
+        Chain chain({}, profile);
+        QVERIFY(chain.ok);
+        int requests = 0;
+        QVERIFY(movesToTheSecondPart(chain, &requests));
+        QCOMPARE(storedCursor(profile, chain).value(QStringLiteral("partId")).toString(), kPart);
+        QTRY_VERIFY(chain.server.playbackInfoRequests > requests);
+        Q_EMIT chain.client.playbackInfoFailed(kPart, 500, QString());
+        QVERIFY(!chain.controller.loading());
+        const QJsonObject cursor = storedCursor(profile, chain);
+        QCOMPARE(cursor.value(QStringLiteral("itemId")).toString(), kMovie);
+        QCOMPARE(cursor.value(QStringLiteral("positionTicks")).toVariant().toLongLong(), 0);
+        for (const char *key : {"partId", "partPositionTicks", "partsSource"})
+            QVERIFY2(!cursor.contains(QLatin1String(key)), key);
+        chain.controller.stop();
+    }
+
+    // A queue resumed on a part has the movie and that part only until the parts are listed: the part is not taken for the last one, so no Up Next card offers the next row, and the count and the number wait for the list
+    void theUpNextCardWaitsForThePartsListOfAResumedPart()
+    {
+        const QString profile = QStringLiteral("partupnext");
+        QVERIFY(seedQueueCursor(profile, partCursor(40 * kSecond)));
+        Chain chain({}, profile);
+        QVERIFY(chain.ok);
+        QVERIFY(queuesTwoMovies(chain));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.heldFamilies.insert(QStringLiteral("AdditionalParts"));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.resumeQueue());
+        QTRY_COMPARE(chain.server.listingRoutes.value(QStringLiteral("AdditionalParts")).size(), 1);
+        QVERIFY(opensWithClip(chain, kPart, 0, 120, kPart));
+        QCOMPARE(chain.controller.partCount(), 0);
+        QCOMPARE(chain.controller.partNumber(), 0);
+        chain.playsAt(3580, 3600);
+        QVERIFY(!chain.controller.upNextShown());
+        // The list says it is the last part: the card offers the next row of the queue
+        Q_EMIT chain.client.additionalPartsReady(partsList({kPart}), 1, kPlayerChannel);
+        QCOMPARE(chain.controller.partCount(), 2);
+        QCOMPARE(chain.controller.partNumber(), 2);
+        QVERIFY(chain.controller.upNextShown());
+        QCOMPARE(chain.upNextTitle(), QStringLiteral("Boreal"));
+        chain.controller.stop();
+    }
+
+    // The end of a resumed part before its list came is not taken for the end of the last part: the notice of a movie whose other parts could not be listed goes up
+    void aResumedPartThatEndsBeforeItsListCameRaisesThePartsNotice()
+    {
+        const QString profile = QStringLiteral("partendslist");
+        QVERIFY(seedQueueCursor(profile, partCursor(40 * kSecond)));
+        Chain chain({}, profile);
+        QVERIFY(chain.ok);
+        QVERIFY(queuesTwoMovies(chain));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.heldFamilies.insert(QStringLiteral("AdditionalParts"));
+        chain.server.holdPlaybackInfo = true;
+        QSignalSpy failed(&chain.controller, &PlayerController::nextPartFailed);
+        QVERIFY(chain.controller.resumeQueue());
+        QTRY_COMPARE(chain.server.listingRoutes.value(QStringLiteral("AdditionalParts")).size(), 1);
+        QVERIFY(opensWithClip(chain, kPart, 0, 120, kPart));
+        Q_EMIT chain.engine()->streamEnded(QStringLiteral("eof"));
+        QCOMPARE(failed.size(), 1);
+        chain.controller.stop();
+    }
+
+    // A list that lacks the resumed part does not move it: the part plays on and the list is not asked for again
+    void aPartsListThatLacksTheResumedPartLeavesItPlaying()
+    {
+        const QString profile = QStringLiteral("partlacks");
+        QVERIFY(seedQueueCursor(profile, partCursor(40 * kSecond)));
+        Chain chain({}, profile);
+        QVERIFY(chain.ok);
+        QVERIFY(queuesTwoMovies(chain));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.heldFamilies.insert(QStringLiteral("AdditionalParts"));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.resumeQueue());
+        QTRY_COMPARE(chain.server.listingRoutes.value(QStringLiteral("AdditionalParts")).size(), 1);
+        QCOMPARE(chain.controller.partCount(), 0);
+        Q_EMIT chain.client.additionalPartsReady(partsList({kTeaser}), 1, kPlayerChannel);
+        QCOMPARE(chain.controller.itemId(), kPart);
+        QCOMPARE(chain.controller.partNumber(), 2);
+        QCOMPARE(chain.controller.partCount(), 2);
+        // A second answer of the same request does nothing
+        Q_EMIT chain.client.additionalPartsReady(partsList({kPart, kTeaser}), 2, kPlayerChannel);
+        QCOMPARE(chain.controller.partCount(), 2);
+        QCOMPARE(chain.server.listingRoutes.value(QStringLiteral("AdditionalParts")).size(), 1);
+        chain.controller.stop();
+    }
+
+    // Previous before the list is known goes to the movie, and the saved queue follows it there; the list that comes after keeps the movie playing, with its parts after it
+    void previousBeforeThePartsListGoesToTheMovie()
+    {
+        const QString profile = QStringLiteral("partprevious");
+        QVERIFY(seedQueueCursor(profile, partCursor(40 * kSecond)));
+        Chain chain({}, profile);
+        QVERIFY(chain.ok);
+        QVERIFY(queuesTwoMovies(chain));
+        chain.server.trickplayMetadataBody = movieInParts(kMovie, QStringLiteral("Arcturus"), 2);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.heldFamilies.insert(QStringLiteral("AdditionalParts"));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.resumeQueue());
+        QTRY_COMPARE(chain.server.listingRoutes.value(QStringLiteral("AdditionalParts")).size(), 1);
+        QTRY_VERIFY(chain.server.playbackInfoRequests > 0);
+        const int requests = chain.server.playbackInfoRequests;
+        QVERIFY(chain.controller.previous());
+        QCOMPARE(chain.controller.itemId(), kMovie);
+        const QJsonObject cursor = storedCursor(profile, chain);
+        QCOMPARE(cursor.value(QStringLiteral("itemId")).toString(), kMovie);
+        QCOMPARE(cursor.value(QStringLiteral("positionTicks")).toVariant().toLongLong(), 0);
+        QVERIFY(!cursor.contains(QStringLiteral("partId")));
+        QTRY_VERIFY(chain.server.playbackInfoRequests > requests);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kMovie.toLatin1()));
+        Q_EMIT chain.client.additionalPartsReady(partsList({kPart}), 1, kPlayerChannel);
+        QCOMPARE(chain.controller.itemId(), kMovie);
+        QCOMPARE(chain.controller.partCount(), 2);
+        QCOMPARE(chain.controller.partNumber(), 1);
+        chain.controller.stop();
+    }
+
+    // The volume reaches 100, or 200 with Allow Volume Above 100%; the setting is read at start and follows a toggle, which tells the shell
+    void theVolumeLimitFollowsTheBoostSetting()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        QCOMPARE(chain.controller.maxVolume(), 100);
+        QSignalSpy changed(&chain.controller, &PlayerController::changed);
+        QVERIFY(
+            chain.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), true));
+        QCOMPARE(chain.controller.maxVolume(), 200);
+        QVERIFY(changed.size() >= 1);
+        QVERIFY(chain.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"),
+                                        false));
+        QCOMPARE(chain.controller.maxVolume(), 100);
+        Chain boosted("[audio]\nvolume_boost=true\n");
+        QVERIFY(boosted.ok);
+        QCOMPARE(boosted.controller.maxVolume(), 200);
+    }
+
+    void theVolumeStopsAtTheLimit()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        QCOMPARE(chain.controller.volume(), 100);
+        // Above 100 and below 0 nothing changes
+        chain.controller.setVolume(101);
+        QCOMPARE(chain.controller.volume(), 100);
+        chain.controller.setVolume(-1);
+        QCOMPARE(chain.controller.volume(), 100);
+        chain.controller.setVolume(60);
+        QCOMPARE(chain.controller.volume(), 60);
+        // With the boost the level goes up to 200, and mpv holds it
+        QVERIFY(
+            chain.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), true));
+        chain.controller.setVolume(150);
+        QCOMPARE(chain.controller.volume(), 150);
+        QCOMPARE(chain.engine()->mpvProperty(QStringLiteral("volume")).toDouble(), 150.0);
+        chain.controller.setVolume(200);
+        QCOMPARE(chain.controller.volume(), 200);
+        chain.controller.setVolume(201);
+        QCOMPARE(chain.controller.volume(), 200);
+    }
+
+    // Turned off above 100, the level comes back to 100 at once, in mpv too; a level within the new limit stays
+    void turningTheBoostOffAboveOneHundredBringsTheLevelBack()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        QVERIFY(
+            chain.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), true));
+        chain.controller.setVolume(150);
+        QCOMPARE(chain.controller.volume(), 150);
+        QSignalSpy changed(&chain.controller, &PlayerController::changed);
+        QVERIFY(chain.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"),
+                                        false));
+        QCOMPARE(chain.controller.volume(), 100);
+        QCOMPARE(chain.controller.maxVolume(), 100);
+        QCOMPARE(chain.engine()->mpvProperty(QStringLiteral("volume")).toDouble(), 100.0);
+        QVERIFY(changed.size() >= 1);
+        // Within the limit nothing moves
+        QVERIFY(
+            chain.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), true));
+        chain.controller.setVolume(80);
+        QVERIFY(chain.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"),
+                                        false));
+        QCOMPARE(chain.controller.volume(), 80);
+        QCOMPARE(chain.engine()->mpvProperty(QStringLiteral("volume")).toDouble(), 80.0);
+    }
+
+    // The server's scale ends at 100: the steps above it are not reported, a level that crosses 100 is reported as 100, and mute reports the same
+    void theServerHearsNoStepAboveOneHundred()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.server.trickplayMetadataBody = movieBody(kMovie, QStringLiteral("Big Movie"));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QVERIFY(opensWithClip(chain, kMovie, 0, 30, kMovie));
+        QTRY_VERIFY(startReports(chain) == 1);
+        QVERIFY(
+            chain.settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), true));
+        // A progress report needs a position
+        chain.playsAt(5, 30);
+        const int progress = progressReports(chain);
+        chain.controller.setVolume(150);
+        chain.controller.setVolume(200);
+        chain.controller.setVolume(120);
+        QCOMPARE(chain.controller.volume(), 120);
+        QTest::qWait(300);
+        QCOMPARE(progressReports(chain), progress);
+        // Below 100 the server hears it
+        chain.controller.setVolume(90);
+        QTRY_COMPARE(progressReports(chain), progress + 1);
+        QCOMPARE(lastReport(chain, "/Sessions/Playing/Progress")
+                     .value(QStringLiteral("VolumeLevel"))
+                     .toInt(),
+                 90);
+        // From 90 to 150 the level it hears changes, to 100
+        chain.controller.setVolume(150);
+        QTRY_COMPARE(progressReports(chain), progress + 2);
+        QCOMPARE(lastReport(chain, "/Sessions/Playing/Progress")
+                     .value(QStringLiteral("VolumeLevel"))
+                     .toInt(),
+                 100);
+        // Mute is always reported, with the level at 100
+        chain.controller.toggleMute();
+        QTRY_COMPARE(progressReports(chain), progress + 3);
+        const QJsonObject muted = lastReport(chain, "/Sessions/Playing/Progress");
+        QCOMPARE(muted.value(QStringLiteral("IsMuted")).toBool(), true);
+        QCOMPARE(muted.value(QStringLiteral("VolumeLevel")).toInt(), 100);
+        chain.controller.stop();
+    }
+
+    // A cast keeps the device's 0 to 100 whatever the setting says, and the player's limit comes back with the playback here
+    void aCastKeepsTheVolumeWithinOneHundredEvenWithTheBoost()
+    {
+        Chain chain("[audio]\nvolume_boost=true\n");
+        QVERIFY(chain.ok);
+        FakeRenderer fake;
+        QCOMPARE(chain.controller.maxVolume(), 200);
+        QVERIFY(castMovie(chain, fake));
+        QCOMPARE(chain.controller.maxVolume(), 100);
+        const int before = chain.controller.volume();
+        chain.controller.setVolume(150);
+        QCOMPARE(chain.controller.volume(), before);
+        QVERIFY(chain.controller.volume() <= 100);
+        chain.controller.stopCasting();
+        QVERIFY(!chain.controller.casting());
+        QCOMPARE(chain.controller.maxVolume(), 200);
+    }
+
     // A sequence (the trailer files of an item) plays its items one after another, alone and from their start; in a group the group gets it as its queue
     void aSequencePlaysItsItemsOneAfterAnother()
     {
@@ -5894,6 +6431,80 @@ class TestPlayerController : public QObject {
                        && chain.controller.canSeek();
             },
             10000);
+    }
+    // The queue of two movies, named by the fake server; false when a row did not arrive
+    static bool queuesTwoMovies(Chain &chain)
+    {
+        const QHash<QString, QString> names{{kMovie, QStringLiteral("Arcturus")},
+                                            {kOtherMovie, QStringLiteral("Boreal")}};
+        for (const QString &id : {kMovie, kOtherMovie}) {
+            chain.server.itemsById.insert(id, movieBody(id, names.value(id)));
+            QSignalSpy added(&chain.queue, &Kinefin::PlayQueue::added);
+            if (!chain.queue.add(id, Kinefin::PlayQueue::Last)
+                || !QTest::qWaitFor([&added] { return added.size() == 1; }))
+                return false;
+        }
+        return true;
+    }
+    // The movie in two parts plays its first part from the queue and the first part's end starts the second, whose request is not answered: `requests` is the count of PlaybackInfo requests before it
+    static bool movesToTheSecondPart(Chain &chain, int *requests)
+    {
+        chain.server.trickplayMetadataBody = movieInParts(kMovie, QStringLiteral("Arcturus"), 2);
+        if (!queuesTwoMovies(chain)
+            || !chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}))
+            return false;
+        chain.server.holdPlaybackInfo = true;
+        if (!chain.controller.playQueue(0) || !opensWithClip(chain, kMovie, 0, 30, kPlayVersion)
+            || !QTest::qWaitFor([&chain] { return chain.controller.partCount() == 2; }))
+            return false;
+        chain.server.trickplayMetadataBody = partBody(QStringLiteral("Arcturus part 2"));
+        *requests = chain.server.playbackInfoRequests;
+        Q_EMIT chain.engine()->streamEnded(QStringLiteral("eof"));
+        return chain.controller.itemId() == kPart;
+    }
+    // The saved queue of the profile's account, as the controller keeps it in the profile's file
+    QJsonObject storedCursor(const QString &profile, const Chain &chain) const
+    {
+        QFile file(m_data.filePath(QStringLiteral("kinefin/profiles/") + profile)
+                   + QStringLiteral("/storage.json"));
+        if (!file.open(QIODevice::ReadOnly))
+            return {};
+        const QString key =
+            chain.client.serverId().toLower() + QLatin1Char('/') + chain.client.userId().toLower();
+        return QJsonDocument::fromJson(file.readAll())
+            .object()
+            .value(QStringLiteral("queue"))
+            .toObject()
+            .value(key)
+            .toObject();
+    }
+    // Writes the saved queue of the profile before its controller exists, `cursor` being the entry of the account the fake server signs in; false when it could not be written
+    bool seedQueueCursor(const QString &profile, const QJsonObject &cursor)
+    {
+        // The ids of the account come from a sign-in
+        Chain probe;
+        if (!probe.ok)
+            return false;
+        const QString key =
+            probe.client.serverId().toLower() + QLatin1Char('/') + probe.client.userId().toLower();
+        const QString data = m_data.filePath(QStringLiteral("kinefin/profiles/") + profile);
+        QFile seed(data + QStringLiteral("/storage.json"));
+        const QByteArray bytes =
+            QJsonDocument(QJsonObject{{QStringLiteral("version"), 1},
+                                      {QStringLiteral("tracks"), QJsonObject()},
+                                      {QStringLiteral("queue"), QJsonObject{{key, cursor}}}})
+                .toJson(QJsonDocument::Compact);
+        return QDir().mkpath(data) && seed.open(QIODevice::WriteOnly)
+               && seed.write(bytes) == bytes.size();
+    }
+    // What the last PlaybackInfo request asked for, as the position to start at, in ticks
+    static qint64 askedStart(const Chain &chain)
+    {
+        return QJsonDocument::fromJson(chain.server.lastPlaybackInfoBody)
+            .object()
+            .value(QStringLiteral("StartTimeTicks"))
+            .toVariant()
+            .toLongLong();
     }
 
     // The item plays a generated clip, handed over as the source the server would have chosen with `method`

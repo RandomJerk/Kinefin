@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "syncplay/SyncPlayGroupsModel.h"
 
+#include "api/DisplayName.h"
 #include "api/JellyfinClient.h"
 
 namespace Kinefin {
@@ -42,7 +43,7 @@ QVariant SyncPlayGroupsModel::data(const QModelIndex &index, int role) const
     case NameRole:
         return group.name;
     case MembersRole:
-        return group.participants;
+        return distinctDisplayNames(group.participants);
     case StateRole:
         return int(group.state);
     default:

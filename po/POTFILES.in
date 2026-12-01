@@ -2,6 +2,7 @@
 # One path per line, relative to the repository root.
 # The check gate requires every i18n-bearing source to be listed; entries below are
 # extracted with xgettext and compared against the committed catalogs.
+src/api/DisplayName.cpp
 src/app/ConnectionController.cpp
 src/app/EpisodeLabelQml.cpp
 src/app/HdrOutput.cpp
@@ -83,8 +84,9 @@ src/qml/DialogTitleBar.qml
 src/qml/ServersPage.qml
 src/qml/SettingRow.qml
 src/qml/SettingsPage.qml
-src/qml/ProfileSettings.qml
-src/qml/QuickConnectSettings.qml
+src/qml/QuickConnectDialog.qml
+src/qml/ProfilePictureDialog.qml
+src/qml/ChangePasswordDialog.qml
 src/qml/UserPreferencesForm.qml
 src/qml/UserPreferencesSaveBar.qml
 src/qml/FavoritesPage.qml

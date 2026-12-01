@@ -305,7 +305,10 @@ class TestPlaylistSharingModel : public QObject {
         QVERIFY(f.model.readOnly());
         QVERIFY(!f.model.owner());
         QCOMPARE(f.sharingReads("/Users/" + kSelf.toUtf8()), 1);
-        QTRY_COMPARE(refreshed.size(), 1);
+        // Both reads are refused, and each 401 starts a check unless one is on its way: one check or two, by the timing
+        QTRY_VERIFY(!refreshed.isEmpty());
+        // The verdict comes once every check the server has seen is answered
+        QTRY_COMPARE(int(refreshed.size()), f.server.usersMeRequests);
         QVERIFY(f.client.isAuthenticated());
         QCOMPARE(expired.size(), 0);
     }

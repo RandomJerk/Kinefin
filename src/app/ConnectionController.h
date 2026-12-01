@@ -62,12 +62,16 @@ class ConnectionController : public QObject {
     // status carries testing/reachable/message/resolvedUrl. No credentials are transmitted.
     Q_PROPERTY(
         QVariantMap serverReachability READ serverReachability NOTIFY serverReachabilityChanged)
-    // The saved users of the active server, most recently used first: `id`, `name`, `imageUrl` (a QUrl, empty without an avatar), `remembered` (a token is stored, so choosing the user needs no password) and `askPassword`. `name` is remote text: render it as plain text. Empty while no server is active and while credentials cannot be sent to it
+    // The saved users of the active server, most recently used first: `id`, `name`, `imageUrl` (a QUrl, empty without an avatar), `remembered` (a token is stored, so choosing the user needs no password) and `askPassword`. `name` is remote text as displayName() shows it, with the end of the id where two users would show the same: render it as plain text. Empty while no server is active and while credentials cannot be sent to it
     Q_PROPERTY(QVariantList users READ users NOTIFY usersChanged)
-    // What the server lists on its sign-in screen (after loadPublicUsers()), without the users already in `users`: `id`, `name`, `imageUrl` as above
+    // What the server lists on its sign-in screen (after loadPublicUsers()), without the users already in `users`: `id`, `name` and `imageUrl` as above, and `loginName`, the name as the account spells it, which only usePublicUser() takes
     Q_PROPERTY(QVariantList publicUsers READ publicUsers NOTIFY publicUsersChanged)
     // The name the sign-in page starts with: the saved user that was chosen or whose session ended, empty for a fresh sign-in
     Q_PROPERTY(QString loginUserName READ loginUserName NOTIFY loginUserNameChanged)
+    // `loginUserName` as the sign-in page shows it: the label of the saved user in `users`, which is computed among the saved users, or the label of the tile in `publicUsers`, computed among those tiles, else displayName() of the name: remote text, plain text only
+    Q_PROPERTY(QString loginDisplayName READ loginDisplayName NOTIFY loginUserNameChanged)
+    // Whether the sign-in is for the known account of `loginUserName` (a saved user, or a tile of the server's users), whose name the page shows as fixed text and sends back as the server spells it; false for a user typed in. useOtherLoginUser() ends it
+    Q_PROPERTY(bool loginNameFixed READ loginNameFixed NOTIFY loginUserNameChanged)
     Q_PROPERTY(bool hasSavedUsers READ hasSavedUsers NOTIFY usersChanged)
     // Whether the server has Quick Connect on, as checkQuickConnect() last found: false until the server answers true, after any failure and once the server is left
     Q_PROPERTY(
@@ -90,7 +94,7 @@ class ConnectionController : public QObject {
                    currentUserCanManageCollectionsChanged)
     // True in the Offline state: only the Downloads tab and the player are usable
     Q_PROPERTY(bool offline READ offline NOTIFY stateChanged)
-    // The saved user whose downloads are shown while offline
+    // The saved user whose downloads are shown while offline, as displayName() shows its name
     Q_PROPERTY(QString offlineUserName READ offlineUserName NOTIFY stateChanged)
     // Whether Work Offline can start: a user who is remembered and does not ask for the password has a completed download whose file is still there
     Q_PROPERTY(bool offlineAvailable READ offlineAvailable NOTIFY offlineAvailableChanged)
@@ -167,6 +171,8 @@ class ConnectionController : public QObject {
     QVariantList users() const { return m_users; }
     QVariantList publicUsers() const { return m_publicUsers; }
     QString loginUserName() const { return m_loginUserName; }
+    QString loginDisplayName() const { return m_loginDisplayName; }
+    bool loginNameFixed() const { return m_loginNameFixed; }
     QString currentUserId() const { return m_client.userId(); }
     QString currentUserName() const { return m_currentUserName; }
     bool currentUserCanEditProfile() const { return m_currentUserCanEditProfile; }
@@ -259,7 +265,7 @@ class ConnectionController : public QObject {
     // Forgot Password on the sign-in page (NeedsLogin only): asks the server for a reset PIN for `username`, then redeems the PIN, which becomes the password of the users it matches. False when the call is refused: another one under way, a transport that may not carry credentials, invalid input. The outcomes are passwordResetStarted/passwordResetStartFailed and passwordResetPinRedeemed/passwordResetPinFailed (404: the PIN matched no user)
     Q_INVOKABLE bool requestPasswordReset(const QString &username);
     Q_INVOKABLE bool redeemPasswordResetPin(const QString &pin);
-    // Changes the signed-in user's password (`current` empty for a user without one); needs `currentUserCanEditProfile`. False when the change is refused without a request (an administrator's empty new password, a change under way). The outcome is passwordChanged/passwordChangeFailed (403: the current password is wrong); `currentUserHasPassword` follows the new password before passwordChanged
+    // Changes the signed-in user's password (`current` empty for a user without one); needs `currentUserCanEditProfile`. False when the change is refused without a request (an administrator's empty new password, a change under way). The outcome is passwordChanged/passwordChangeFailed (403: the current password is wrong); `currentUserHasPassword` follows the new password before passwordChanged; after passwordChanged the signed-in user is signed out of this device (its token is forgotten and revoked, its saved queue stays) and its sign-in page asks for the new password with the name filled in
     Q_INVOKABLE bool changePassword(const QString &current, const QString &newPassword);
     // Sets the signed-in user's picture from a local JPEG, PNG or WebP of at most 20 MiB, or removes it; needs `currentUserCanEditProfile`. False when the file or the call is refused without a request. The outcome is userImageChanged/userImageChangeFailed; the new picture reaches `users` once the server's answer to the following session check has
     Q_INVOKABLE bool uploadUserImage(const QUrl &fileUrl);
@@ -284,6 +290,10 @@ class ConnectionController : public QObject {
     Q_INVOKABLE void chooseAnotherUser();
     // Asks the server for the users of its sign-in screen: the answer fills `publicUsers`
     Q_INVOKABLE void loadPublicUsers();
+    // Makes the sign-in page the one of a user of `publicUsers` (by id): `loginUserName` is the account's own spelling, `loginDisplayName` its shown name and `loginNameFixed` true. Ignored for an id that is not listed
+    Q_INVOKABLE void usePublicUser(const QString &userId);
+    // Turns the sign-in of a known account into one for a user typed in: the three login properties are cleared
+    Q_INVOKABLE void useOtherLoginUser();
     // Loads the items of one of the current `libraries` into `library`; false for an id that is not in the list or whose type cannot be browsed
     Q_INVOKABLE bool openLibrary(const QString &libraryId);
     // The details of one item for the page `owner`: the model is a child of `owner` and dies with it. Null unless signed in and `owner` exists
@@ -480,6 +490,8 @@ class ConnectionController : public QObject {
     std::optional<ServerCredential> savedUser(const QString &userId) const;
     // Removes a user's token, record and saved queue; the downloads stay on disk for that user
     void forgetUserData(const QString &userId);
+    // Ends the session of the user who changed the password: the token is forgotten and revoked as signOutUser() does, the saved queue and what the player keeps stay, and the sign-in of that user opens with no stop on the picker (landAfterSessionEnded() when the record is not there)
+    void signOutAfterPasswordChange(const QString &userId);
     // Where a session that ended by a sign-out or a removal lands: the picker while users of the server remain, else Idle
     void landAfterSessionEnded();
     // The saved user of the newest completed download whose file is there, remembered and not asked for the password
@@ -523,9 +535,14 @@ class ConnectionController : public QObject {
     void setReachability(const QString &key, bool testing, bool reachable, const QString &message,
                          const QUrl &resolved = {});
     void tryNextConnection();
+    // The label of each saved user as the picker shows it: displayName() and the end of the id where two would show the same
+    static QStringList savedUserLabels(const QList<ServerCredential> &saved);
     void refreshUsers();
     void refreshPublicUsers();
-    void setLoginUserName(const QString &name);
+    // `label` is what the page shows for `name` (displayName() when empty) and `fixed` makes it the known account's name (ignored for an empty `name`)
+    void setLoginUserName(const QString &name, const QString &label = {}, bool fixed = false);
+    // The sign-in for a saved user: its name fixed, with the label the picker shows; cleared for an id that is not saved
+    void setSavedLoginUser(const QString &userId);
     // Emits currentUserIdChanged when the client's user differs from the last one announced
     void refreshCurrentUserId();
     // Emits currentUserIsAdministratorChanged, currentUserCanManageCollectionsChanged and currentUserAccountChanged when what the client knows of the user differs from what was last announced
@@ -602,6 +619,8 @@ class ConnectionController : public QObject {
         m_publicSource; // what the server listed, before the saved users are taken out
     QVariantList m_publicUsers;
     QString m_loginUserName;
+    QString m_loginDisplayName;
+    bool m_loginNameFixed = false;
     QString m_offlineUserName;
     bool m_offlineAvailable = false; // the last value announced
     // A record changes with every progress tick: the files are looked at once a second at most

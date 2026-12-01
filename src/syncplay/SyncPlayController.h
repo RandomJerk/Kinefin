@@ -25,7 +25,7 @@ class PlayerController;
 class SyncPlayController final : public QObject, public GroupPlayback {
     Q_OBJECT
     Q_PROPERTY(Kinefin::SyncPlayController::Status status READ status NOTIFY statusChanged)
-    // The group's name and members as the server last told them: plain text only, a name that cannot be shown is empty
+    // The group's name and members as the server last told them: plain text only, a name that cannot be shown is empty; a member name is shown by displayName(), with a tail where two members would show the same (distinctDisplayNames())
     Q_PROPERTY(QString groupName READ groupName NOTIFY groupChanged)
     Q_PROPERTY(QStringList participants READ participants NOTIFY groupChanged)
     // The group waits for a member (loading, seeking, buffering)
@@ -65,7 +65,7 @@ class SyncPlayController final : public QObject, public GroupPlayback {
     [[nodiscard]] Status status() const { return m_status; }
     [[nodiscard]] QString groupId() const { return m_groupId; }
     [[nodiscard]] QString groupName() const { return m_group.name; }
-    [[nodiscard]] QStringList participants() const { return m_group.participants; }
+    [[nodiscard]] QStringList participants() const;
     [[nodiscard]] bool waiting() const { return m_groupState == SyncPlay::GroupState::Waiting; }
     [[nodiscard]] SyncPlayGroupsModel *groups() { return &m_groups; }
     [[nodiscard]] bool available() const { return m_available; }
@@ -114,7 +114,7 @@ class SyncPlayController final : public QObject, public GroupPlayback {
   Q_SIGNALS:
     void statusChanged();
     void groupChanged();
-    // A member came or went; `name` is empty when it cannot be shown
+    // A member came or went; `name` is as displayName() shows it, without the tail of a distinguisher, and empty when it cannot be shown
     void memberJoined(const QString &name);
     void memberLeft(const QString &name);
     void failed(Kinefin::SyncPlayController::Failure failure);

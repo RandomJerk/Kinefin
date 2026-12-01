@@ -123,6 +123,19 @@ std::pair<QString, QString> itemTitles(const ItemSummary &item)
     return {episode ? item.seriesName : item.name, episode ? episodeSubtitle(item) : QString()};
 }
 
+// What a queue row keeps of its item, enough to name it
+ItemSummary queueRowSummary(const QModelIndex &row, const QString &id)
+{
+    ItemSummary item;
+    item.id = id;
+    item.name = row.data(PlayQueue::NameRole).toString();
+    item.type = row.data(PlayQueue::TypeRole).toString();
+    item.seriesName = row.data(PlayQueue::SeriesNameRole).toString();
+    item.seasonNumber = row.data(PlayQueue::SeasonNumberRole).toInt();
+    item.episodeNumber = row.data(PlayQueue::EpisodeNumberRole).toInt();
+    return item;
+}
+
 // A track of the file as a choice to remember: its language, forced flag and place among its kind
 std::optional<TrackChoice> choiceOf(const QList<TrackFact> &tracks, int id)
 {
@@ -598,7 +611,17 @@ PlayerController::PlayerController(JellyfinClient &client, PlayQueue &queue,
             [this](const QString &section, const QString &key) {
                 if (section == QLatin1String("audio") && key == QLatin1String("night_mode"))
                     Q_EMIT changed();
-                else if (section == QLatin1String("video") && key == QLatin1String("hdr_output"))
+                else if (section == QLatin1String("audio")
+                         && key == QLatin1String("volume_boost")) {
+                    // Turned off above 100 the level comes back to the new limit; nothing is reported, the server's scale ends at 100 and a cast keeps its own level
+                    const int limit = m_mpvSettings.volumeMax();
+                    if (m_volume > limit) {
+                        m_volume = limit;
+                        if (m_engine.isInitialized())
+                            m_engine.setMpvProperty(QStringLiteral("volume"), m_volume);
+                    }
+                    Q_EMIT changed();
+                } else if (section == QLatin1String("video") && key == QLatin1String("hdr_output"))
                     Q_EMIT hdrOutputSettingChanged();
             });
     connect(&m_queue, &PlayQueue::edited, this, &PlayerController::updatePlaylist);
@@ -635,6 +658,7 @@ PlayerController::PlayerController(JellyfinClient &client, PlayQueue &queue,
                     return;
                 m_loading = false;
                 m_errorText = i18n("The video could not be opened. Try again.");
+                forgetFailedPart();
                 Q_EMIT changed();
             });
     connect(&client, &JellyfinClient::sessionExpired, this, [this] { onAccountLeaving(); });
@@ -945,7 +969,11 @@ bool PlayerController::attachVideo(MpvAbstractItem *item, MpvController *control
     connect(item, &QQuickItem::windowChanged, this,
             [this](QQuickWindow *window) { m_mpvSettings.setWindow(window); });
     m_mpvSettings.apply();
-    m_volume = qBound(0, m_engine.mpvProperty(QStringLiteral("volume")).toInt(), 100);
+    const int heldVolume = m_engine.mpvProperty(QStringLiteral("volume")).toInt();
+    m_volume = qBound(0, heldVolume, m_mpvSettings.volumeMax());
+    // A level above the limit (the boost was turned off since) goes back to mpv too
+    if (m_volume != heldVolume)
+        m_engine.setMpvProperty(QStringLiteral("volume"), m_volume);
     m_muted = m_engine.mpvProperty(QStringLiteral("mute")).toBool();
     requestPending();
     return true;
@@ -1140,6 +1168,8 @@ bool PlayerController::stepChain(bool forward)
         return false;
     if (feature && m_featureWantsSeries)
         m_seriesPlaylistWanted = true;
+    // The saved queue follows the part that plays now
+    persistQueueCursor();
     return true;
 }
 
@@ -1182,7 +1212,7 @@ void PlayerController::finishIntros(const QStringList &ids)
 void PlayerController::maybeFetchParts()
 {
     if (m_parts != PartsRequest::None || m_partCount < 2 || m_partsSource.isEmpty()
-        || !m_chain.onFeature() || m_groupItem || m_localPlayback)
+        || (!m_chain.onFeature() && !m_chain.onPart()) || m_groupItem || m_localPlayback)
         return;
     m_parts = m_client.fetchAdditionalParts(m_partsSource, PlayerChannel) ? PartsRequest::Asked
                                                                           : PartsRequest::Failed;
@@ -1197,7 +1227,11 @@ void PlayerController::onParts(const QJsonArray &items, int channel)
     QStringList ids;
     for (const QJsonValue &value : items)
         ids.append(value.toObject().value(QStringLiteral("Id")).toString());
-    if (!m_chain.appendParts(ids))
+    // A queue resumed on a later part has the feature and that part only, wherever it stands now: the list says how many come before and after it
+    const bool partial = m_chain.partial();
+    const bool listed = partial ? m_chain.setParts(ids) : m_chain.appendParts(ids);
+    // A partial chain is whole once the list is read, also when the list lacked the restored part
+    if (!listed && !partial)
         return;
     updateUpNext();
     Q_EMIT changed();
@@ -1462,6 +1496,7 @@ bool PlayerController::startItem(const QString &id, qint64 resumeTicks, bool gro
     m_resumedFrom = resumeTicks;
     m_rateDecided = false;
     m_fileLoaded = false;
+    m_partFailed = false;
     m_seriesApplied = false;
     if (!m_itemSeriesId.isEmpty()) {
         m_itemSeriesId.clear();
@@ -1864,11 +1899,22 @@ bool PlayerController::resumeQueue()
         m_client.serverId().toLower() + QLatin1Char('/') + m_client.userId().toLower();
     const QJsonObject last = m_queueMemory.value(key).toObject();
     int index = ids.indexOf(last.value(QStringLiteral("itemId")).toString());
+    const auto savedTicks = [&last](const QString &name) {
+        const qint64 value = last.value(name).toVariant().toLongLong();
+        return value < 0 || value > 24LL * 3600 * TicksPerSecond ? 0 : value;
+    };
     qint64 ticks = 0;
+    // A cursor saved on a later part of a movie names it, with the position within that part
+    QString partId;
+    QString partsSource;
+    qint64 partTicks = 0;
     if (index >= 0) {
-        ticks = last.value(QStringLiteral("positionTicks")).toVariant().toLongLong();
-        if (ticks < 0 || ticks > 24LL * 3600 * TicksPerSecond)
-            ticks = 0;
+        ticks = savedTicks(QStringLiteral("positionTicks"));
+        partId = last.value(QStringLiteral("partId")).toString();
+        partTicks = savedTicks(QStringLiteral("partPositionTicks"));
+        partsSource = last.value(QStringLiteral("partsSource")).toString();
+        if (!isValidJellyfinId(partsSource))
+            partsSource.clear();
     } else {
         index = 0;
         for (int i = 0; i < m_queue.count(); ++i) {
@@ -1878,17 +1924,34 @@ bool PlayerController::resumeQueue()
             }
         }
     }
+    // A group plays the first part only: a position within a later part means nothing to it
     if (grouped())
-        return m_group->requestQueue(ids, index, ticks);
+        return m_group->requestQueue(ids, index, partId.isEmpty() ? ticks : 0);
     dropSeriesPlaylist();
     m_playlist = ids;
     m_queueIndex = index;
     startChain(ids.at(index));
-    if (!startItem(ids.at(index), ticks, false, QString())) {
+    const bool onPart = !partId.isEmpty() && m_chain.restorePart(ids.at(index), partId);
+    // A part that cannot be restored leaves the movie from its start: the position was not the movie's
+    if (!partId.isEmpty() && !onPart)
+        ticks = 0;
+    // The part is titled as its movie, which the queue row names: the title is known before the part's own reply
+    if (onPart)
+        std::tie(m_featureTitle, m_featureSubtitle) =
+            itemTitles(queueRowSummary(m_queue.index(index), ids.at(index)));
+    if (!startItem(onPart ? partId : ids.at(index), onPart ? partTicks : ticks, false, QString())) {
         dropChain();
         m_playlist.clear();
         m_queueIndex = -1;
         return false;
+    }
+    if (onPart) {
+        // The other parts are listed now, from the source the cursor was saved with
+        if (!partsSource.isEmpty() && !sameItemId(partsSource, ids.at(index)))
+            m_chain.setFeatureStreams(partsSource, -1, -2);
+        m_partsSource = partsSource.isEmpty() ? ids.at(index) : partsSource;
+        m_partCount = 2;
+        maybeFetchParts();
     }
     m_queue.setCurrentPlaybackItemId(ids.at(index));
     persistQueueCursor();
@@ -1977,6 +2040,7 @@ void PlayerController::requestPending()
                                       m_requestedStreams)) {
         m_loading = false;
         m_errorText = i18n("Unable to request playback from the server.");
+        forgetFailedPart();
         Q_EMIT changed();
     }
 }
@@ -2391,8 +2455,10 @@ void PlayerController::onSource(const PlaybackSource &source)
             failStreamSwitch();
         else if (skipFailedIntro())
             return;
-        else
+        else {
             m_errorText = i18n("The selected media source could not be opened.");
+            forgetFailedPart();
+        }
         Q_EMIT changed();
         return;
     }
@@ -2783,9 +2849,9 @@ void PlayerController::updateUpNext()
         m_casting ? std::optional<qint64>{} : m_engine.knownPositionTicks();
     const qint64 duration = durationTicks();
     std::optional<UpNextWindow> window;
-    // A part that loops does not go on to the next item: the card would start it at the early advance; nor does a part of a movie with another one after it
+    // A part that loops does not go on to the next item: the card would start it at the early advance; nor does a part of a movie with another one after it, or one whose other parts are not listed yet (a resumed queue)
     if (!m_itemId.isEmpty() && !m_loading && position && pendingAdvance(false) >= 0
-        && !m_clipLooping && !m_chain.hasNext())
+        && !m_clipLooping && !m_chain.hasNext() && !m_chain.partial())
         window = upNextWindow(duration, m_segments);
     bool show = window && !m_upNextCancelled && *position >= window->showAt;
     if (show && window->advanceAt < duration && *position >= window->advanceAt) {
@@ -2843,14 +2909,7 @@ QVariantMap PlayerController::upNextInfo(const QString &id) const
     if (row < 0)
         return {};
     const QModelIndex index = m_queue.index(row);
-    ItemSummary item;
-    item.id = id;
-    item.name = index.data(PlayQueue::NameRole).toString();
-    item.type = index.data(PlayQueue::TypeRole).toString();
-    item.seriesName = index.data(PlayQueue::SeriesNameRole).toString();
-    item.seasonNumber = index.data(PlayQueue::SeasonNumberRole).toInt();
-    item.episodeNumber = index.data(PlayQueue::EpisodeNumberRole).toInt();
-    const auto [title, subtitle] = itemTitles(item);
+    const auto [title, subtitle] = itemTitles(queueRowSummary(index, id));
     return {{QStringLiteral("title"), title},
             {QStringLiteral("subtitle"), subtitle},
             {QStringLiteral("imageUrl"), index.data(PlayQueue::ImageUrlRole).toUrl()}};
@@ -3041,8 +3100,11 @@ void PlayerController::onEnd(const QString &reason)
     }
     if (reason == QLatin1String("error") && skipFailedIntro())
         return;
-    // The movie said it has more parts, but they could not be listed
-    if (ended && m_chain.onFeature() && m_partCount > 1 && m_parts != PartsRequest::Done) {
+    if (reason == QLatin1String("error") && !m_stopping)
+        forgetFailedPart();
+    // The movie said it has more parts, but they could not be listed; a resumed part that ends before its list came is the same case, it is not taken for the last one
+    if (ended && (m_chain.onFeature() || m_chain.onPart()) && (m_partCount > 1 || m_chain.partial())
+        && m_parts != PartsRequest::Done) {
         m_parts = PartsRequest::Done;
         m_partsRetry.stop();
         Q_EMIT nextPartFailed();
@@ -3451,12 +3513,18 @@ void PlayerController::setRate(double value)
 }
 void PlayerController::setVolume(int level)
 {
-    if (level < 0 || level > 100)
+    if (level < 0 || level > maxVolume())
         return;
+    // The server's scale ends at 100: a step within the boost is not reported
+    const auto reported = [](int value) {
+        return std::min(value, PlayerSettings::NormalVolumeMax);
+    };
+    const int before = volume();
     if (m_casting) {
         if (m_cast->setVolume(level)) {
             Q_EMIT changed();
-            m_reporter.reportNow();
+            if (reported(before) != reported(level))
+                m_reporter.reportNow();
         }
         return;
     }
@@ -3465,8 +3533,10 @@ void PlayerController::setVolume(int level)
     m_volume = level;
     m_engine.setMpvProperty(QStringLiteral("volume"), level);
     Q_EMIT changed();
-    m_reporter.reportNow();
+    if (reported(before) != reported(level))
+        m_reporter.reportNow();
 }
+
 void PlayerController::toggleMute()
 {
     if (m_casting) {
@@ -5175,15 +5245,34 @@ void PlayerController::updatePlaylist()
     Q_EMIT changed();
 }
 
+void PlayerController::forgetFailedPart()
+{
+    if (m_fileLoaded || !m_chain.onPart())
+        return;
+    m_partFailed = true;
+    persistQueueCursor();
+}
+
 void PlayerController::persistQueueCursor()
 {
     if (m_playlistEphemeral || m_playlist.isEmpty() || m_queueIndex < 0 || m_itemId.isEmpty()
         || m_client.serverId().isEmpty() || m_client.userId().isEmpty())
         return;
-    // An item that left the queue, or one played before the queue started, has no cursor to keep there
-    if (!std::any_of(m_playlist.cbegin(), m_playlist.cend(),
-                     [this](const QString &id) { return sameItemId(id, m_itemId); }))
-        return;
+    const auto queued = [this](const QString &itemId) {
+        return std::any_of(m_playlist.cbegin(), m_playlist.cend(),
+                           [&itemId](const QString &id) { return sameItemId(id, itemId); });
+    };
+    // A later part of a movie is not in the queue: the cursor keeps the movie's entry and names the part
+    QString entryId = m_itemId;
+    QString partId;
+    if (!queued(m_itemId)) {
+        const PlaybackChain::Entry *part = m_chain.current();
+        if (!part || part->kind != PlaybackChain::Kind::Part || !sameItemId(part->id, m_itemId)
+            || !queued(m_chain.featureId()))
+            return;
+        entryId = m_chain.featureId();
+        partId = m_itemId;
+    }
     const QString key =
         m_client.serverId().toLower() + QLatin1Char('/') + m_client.userId().toLower();
     const auto position = m_loading   ? std::optional<qint64>{}
@@ -5194,10 +5283,24 @@ void PlayerController::persistQueueCursor()
     qint64 ticks = position.value_or(m_resumeTicks);
     if (ticks < 0 || ticks > 24LL * 3600 * TicksPerSecond)
         ticks = 0;
+    // A part that failed to open is no place to resume at: the cursor falls back to the movie's start
+    if (m_partFailed && !partId.isEmpty()) {
+        partId.clear();
+        ticks = 0;
+    }
     if (m_queueMemory.size() >= 20 && !m_queueMemory.contains(key))
         m_queueMemory = {};
-    m_queueMemory.insert(key, QJsonObject{{QStringLiteral("itemId"), m_itemId},
-                                          {QStringLiteral("positionTicks"), ticks}});
+    // A part's position has its own key and `positionTicks` stays 0: a build that does not know parts opens the movie from its start, not at a position of the part
+    QJsonObject cursor{{QStringLiteral("itemId"), entryId},
+                       {QStringLiteral("positionTicks"), partId.isEmpty() ? ticks : 0}};
+    // The source is the one whose parts these are
+    if (!partId.isEmpty()) {
+        cursor.insert(QStringLiteral("partId"), partId);
+        cursor.insert(QStringLiteral("partPositionTicks"), ticks);
+        if (!m_partsSource.isEmpty())
+            cursor.insert(QStringLiteral("partsSource"), m_partsSource);
+    }
+    m_queueMemory.insert(key, cursor);
     saveMemory();
 }
 

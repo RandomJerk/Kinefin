@@ -39,6 +39,8 @@ Kirigami.ScrollablePage {
     }
 
     readonly property string usersTitle: i18nc("@title", "Users on This Server")
+    // The name Sign In and Forgot Password send: the known account's own spelling while the page shows it as fixed text, else what is typed
+    readonly property string nameToSend: page.connection.loginNameFixed ? page.connection.loginUserName : username.text
 
     title: i18n("Sign In")
 
@@ -50,6 +52,7 @@ Kirigami.ScrollablePage {
 
     // A reset of one user's password ends here: the PIN is that user's password now
     function signInWithPin(name, pin) {
+        page.connection.useOtherLoginUser();
         username.text = name;
         password.text = pin;
         page.connection.login(name, pin);
@@ -194,7 +197,7 @@ Kirigami.ScrollablePage {
                         if (row < lastRow)
                             moveTo(Math.min(last, currentIndex + columns));
                         else
-                            (showAll.visible ? showAll : username).forceActiveFocus(Qt.TabFocusReason);
+                            (showAll.visible ? showAll : (username.visible ? username : otherUsername)).forceActiveFocus(Qt.TabFocusReason);
                         break;
                     default:
                         handled = false;
@@ -233,7 +236,8 @@ Kirigami.ScrollablePage {
                                 publicUsers.forceActiveFocus(Qt.MouseFocusReason);
                             }
                             onClicked: {
-                                username.text = userTile.modelData.loginName;
+                                page.connection.usePublicUser(userTile.modelData.id);
+                                username.text = page.connection.loginUserName;
                                 password.forceActiveFocus(Qt.TabFocusReason);
                             }
                         }
@@ -272,13 +276,46 @@ Kirigami.ScrollablePage {
 
                     Controls.Label {
                         objectName: "usernameAboveLabel"
-                        visible: !form.labelsFit
+                        visible: !form.labelsFit && !page.connection.loginNameFixed
                         text: usernameLabel.text
+                    }
+                    // A known account (a saved user, or a tile of the server's users) signs in under its name as the server spells it, which the hidden field below holds: here the name shows as plain text under the display rule, and Use Another Username brings the field back
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: page.connection.loginNameFixed
+                        spacing: Kirigami.Units.smallSpacing
+
+                        Kirigami.Heading {
+                            objectName: "usernameFixed"
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.Wrap
+                            level: 2
+                            textFormat: Text.PlainText
+                            text: page.connection.loginDisplayName
+                            Accessible.name: i18nc("@label %1 is the user name of the account being signed in to", "Signing in as %1", page.connection.loginDisplayName)
+                        }
+                        Controls.Button {
+                            id: otherUsername
+                            objectName: "otherUsernameButton"
+                            Layout.alignment: Qt.AlignHCenter
+                            flat: true
+                            enabled: !page.signingIn
+                            text: i18nc("@action:button Replaces the fixed user name of the sign-in with a field to type another one", "Use Another Username")
+                            onClicked: {
+                                page.connection.useOtherLoginUser();
+                                username.text = "";
+                                if (page.connection.publicUsers.length === 0)
+                                    page.connection.loadPublicUsers();
+                                username.forceActiveFocus(Qt.TabFocusReason);
+                            }
+                        }
                     }
                     Controls.TextField {
                         id: username
                         objectName: "usernameField"
                         Layout.fillWidth: true
+                        visible: !page.connection.loginNameFixed
                         enabled: !page.signingIn
                         Accessible.name: i18n("Username")
                         onAccepted: password.forceActiveFocus()
@@ -339,8 +376,8 @@ Kirigami.ScrollablePage {
                     text: i18n("Sign In")
                     icon.name: "user-identity"
                     // A Jellyfin account may have no password: only the name is required
-                    enabled: !page.signingIn && username.text.length > 0
-                    onClicked: page.connection.login(username.text, password.text)
+                    enabled: !page.signingIn && page.nameToSend.length > 0
+                    onClicked: page.connection.login(page.nameToSend, password.text)
                 }
                 Controls.Button {
                     objectName: "forgotPasswordButton"
@@ -348,7 +385,7 @@ Kirigami.ScrollablePage {
                     flat: true
                     text: i18nc("@action:button", "Forgot Password…")
                     enabled: !page.signingIn
-                    onClicked: forgotPassword.openFor(username.text)
+                    onClicked: forgotPassword.openFor(page.nameToSend)
                 }
                 Controls.BusyIndicator {
                     Layout.alignment: Qt.AlignHCenter

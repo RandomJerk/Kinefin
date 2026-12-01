@@ -452,16 +452,33 @@ bool splitTokenList(const QString &value, QList<QString> *tokens)
     return true;
 }
 
-// Aborts a request whose body passes `maxBytes` while it arrives: the transfer timeout counts only silence, so without this a server could stream a body without end into memory; the read buffer is held just past the cap (unless the caller already limited it further), so a stalled event loop cannot let the HTTP thread buffer more
+// Aborts a request whose body passes `maxBytes` while it arrives: the transfer timeout counts only silence, so without this a server could stream a body without end into memory; the read buffer is held just past the cap (unless the caller already limited it further), so a stalled event loop cannot let the HTTP thread buffer more; the aborted reply is marked, since an abort alone looks like a timeout or any other cancel
 void capDownload(QNetworkReply *reply, qint64 maxBytes)
 {
     if (reply->readBufferSize() == 0 || reply->readBufferSize() > maxBytes + 1)
         reply->setReadBufferSize(maxBytes + 1);
+    // A body announced past the cap ends at once: with the read buffer held at the cap, Qt hands a longer body over only when the transfer times out
+    QObject::connect(reply, &QNetworkReply::metaDataChanged, reply, [reply, maxBytes] {
+        const QVariant length = reply->header(QNetworkRequest::ContentLengthHeader);
+        if (length.isValid() && length.toLongLong() > maxBytes) {
+            reply->setProperty("capExceeded", true);
+            reply->abort();
+        }
+    });
     QObject::connect(reply, &QNetworkReply::downloadProgress, reply,
                      [reply, maxBytes](qint64 received, qint64) {
-                         if (received > maxBytes)
+                         if (received > maxBytes) {
+                             reply->setProperty("capExceeded", true);
                              reply->abort();
+                         }
                      });
+}
+
+// Whether the body of a reply that capDownload watched passed `maxBytes`: the cap aborted it (marked), or the whole body was already in when the check ran
+bool passedCap(QNetworkReply *reply, qint64 maxBytes)
+{
+    return reply->property("capExceeded").toBool()
+           || (reply->error() == QNetworkReply::NoError && reply->bytesAvailable() > maxBytes);
 }
 
 // Qt warns about any POST without a content type, an empty one included
@@ -2103,7 +2120,7 @@ bool JellyfinClient::fetchSessions(bool controllableByUserOnly, int channel)
 }
 
 bool JellyfinClient::fetchPlaylistEntries(const QString &playlistId, int startIndex, int limit,
-                                          int channel)
+                                          int channel, bool idsOnly)
 {
     if (m_state != State::Authenticated || !isValidJellyfinId(playlistId)
         || !isValidJellyfinId(m_userId) || startIndex < 0 || limit <= 0)
@@ -2114,8 +2131,14 @@ bool JellyfinClient::fetchPlaylistEntries(const QString &playlistId, int startIn
     QUrl url = endpoint(QStringLiteral("/Playlists/") + playlistId + QStringLiteral("/Items"));
     QUrlQuery wire;
     wire.addQueryItem(QStringLiteral("startIndex"), QString::number(startIndex));
-    wire.addQueryItem(QStringLiteral("limit"), QString::number(qMin(limit, MaxPlaylistPageSize)));
-    addRowImageParameters(wire, QStringLiteral(",DateCreated"));
+    const int mostPerPage = idsOnly ? MaxPlaylistIdPageSize : MaxPlaylistPageSize;
+    wire.addQueryItem(QStringLiteral("limit"), QString::number(qMin(limit, mostPerPage)));
+    if (idsOnly) {
+        wire.addQueryItem(QStringLiteral("enableImages"), QStringLiteral("false"));
+        wire.addQueryItem(QStringLiteral("enableUserData"), QStringLiteral("false"));
+    } else {
+        addRowImageParameters(wire, QStringLiteral(",DateCreated"));
+    }
     wire.addQueryItem(QStringLiteral("userId"), m_userId);
     url.setQuery(wire);
     QNetworkReply *reply = m_network.get(requestFor(url, true));
@@ -2146,6 +2169,12 @@ bool JellyfinClient::fetchPlaylist(const QString &playlistId, int channel)
            [this, family, key, playlistId, channel, serial](QNetworkReply *finished) {
                if (listingSuperseded(key, serial))
                    return;
+               // A reply past the cap is told from any other failure (a timeout ends canceled too), so that an add can read the entries page by page
+               if (finished->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200
+                   && passedCap(finished, MaxResponseBytes)) {
+                   Q_EMIT listingFailed(family, 200, QString(PlaylistTooLargeReason), channel);
+                   return;
+               }
                QJsonObject playlist;
                if (!listingObject(finished, family, channel, &playlist))
                    return;

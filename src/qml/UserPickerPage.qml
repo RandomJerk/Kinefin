@@ -5,7 +5,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-// Who is watching: one tile per user saved for the server, an Add User button under them and, at the foot of the page, the server's address with Switch Server. A user without a stored session, or set to ask for the password, shows a lock and leads to the sign-in page. Signed out it is the page of the picker state; in a session it is what the avatar of the sidebar or the drawer opens: it takes the whole window with the signed-in user marked and has no way back: it ends by choosing a user (the signed-in one goes back to Home, another one switches), Add User, Switch Server or signing the signed-in user out
+// Who is watching: one tile per user saved for the server, an Add User button under them and, at the foot of the page, the server's address with Switch Server. A user without a stored session, or set to ask for the password, shows a lock and leads to the sign-in page. Signed out it is the page of the picker state; in a session it is what the avatar of the sidebar or the drawer opens: it takes the whole window with the signed-in user marked and has no way back: it ends by choosing a user (the signed-in one goes back to Home, another one switches), Add User, Switch Server or signing the signed-in user out. The tile of the signed-in user also changes its picture (the pencil, which Up or Tab reaches from the tile) and its password (Change Password…), which a change of the password ends by signing it out
 Kirigami.ScrollablePage {
     id: page
     objectName: "userPickerPage"
@@ -40,6 +40,8 @@ Kirigami.ScrollablePage {
         userMenu.userName = user.name;
         // Only a stored session, or the live one of the signed-in user, has something to sign out
         userMenu.canSignOut = user.remembered || user.id === page.signedInId;
+        // Picture and password are those of the signed-in user, when the server lets it change them
+        userMenu.canEditProfile = user.id === page.signedInId && page.connection.currentUserCanEditProfile;
         askPasswordItem.checked = user.askPassword;
         if (button)
             userMenuPlacement.openFor(button);
@@ -102,6 +104,7 @@ Kirigami.ScrollablePage {
         property string userId
         property string userName
         property bool canSignOut
+        property bool canEditProfile
 
         CheckColumnItem {
             objectName: "userMenuSignOut"
@@ -113,6 +116,14 @@ Kirigami.ScrollablePage {
                 signOutDialog.userName = userMenu.userName;
                 signOutDialog.open();
             }
+        }
+        CheckColumnItem {
+            objectName: "userMenuChangePassword"
+            visible: userMenu.canEditProfile
+            // An account without a password sets one
+            text: page.connection.currentUserHasPassword ? i18nc("@action:inmenu", "Change Password…") : i18nc("@action:inmenu", "Set Password…")
+            iconName: "lock"
+            onTriggered: passwordDialog.open()
         }
         Controls.MenuItem {
             id: askPasswordItem
@@ -141,6 +152,30 @@ Kirigami.ScrollablePage {
                 removeDialog.userName = userMenu.userName;
                 removeDialog.open();
             }
+        }
+    }
+
+    ProfilePictureDialog {
+        id: pictureDialog
+        objectName: "profilePictureDialog"
+
+        connection: page.connection
+        onClosed: page.focusPrimary()
+    }
+
+    ChangePasswordDialog {
+        id: passwordDialog
+        objectName: "changePasswordDialog"
+
+        connection: page.connection
+        onClosed: page.focusPrimary()
+    }
+
+    // The controller signs the account out of this device right after the change and this page goes with the session: the notification says what happens next, and comes from here so that it shows whatever the state of the dialog
+    Connections {
+        target: page.connection
+        function onPasswordChanged() {
+            page.Window.window?.showPassiveNotification(i18n("Password changed. Sign in with the new password"), "long");
         }
     }
 
@@ -258,7 +293,16 @@ Kirigami.ScrollablePage {
             Keys.onEnterPressed: currentItem?.clicked()
             Keys.onSpacePressed: currentItem?.clicked()
             Keys.onMenuPressed: if (currentItem) page.openUserMenu(currentItem, 0, currentItem.height)
+            // Tab goes to the signed-in tile's pencil before Add User
+            Keys.onTabPressed: event => {
+                event.accepted = currentItem?.focusPencil() ?? false;
+            }
             Keys.onPressed: event => {
+                // The keys of the pencil, which has the keyboard inside a tile, bubble here: they move nothing
+                if (!activeFocus) {
+                    event.accepted = false;
+                    return;
+                }
                 const last = count - 1;
                 const row = Math.floor(currentIndex / columns);
                 const lastRow = Math.floor(last / columns);
@@ -277,10 +321,11 @@ Kirigami.ScrollablePage {
                     moveTo(last);
                     break;
                 case Qt.Key_Up:
+                    // From the first row the signed-in tile's pencil comes first, above it
                     if (row > 0)
                         moveTo(currentIndex - columns);
                     else
-                        handled = Spatial.move(grid, Qt.Key_Up);
+                        handled = (currentItem?.focusPencil() ?? false) || Spatial.move(grid, Qt.Key_Up);
                     break;
                 case Qt.Key_Down:
                     // The last row leads to Add User
@@ -324,6 +369,7 @@ Kirigami.ScrollablePage {
                         // No stored session, or a password wanted every time
                         locked: !modelData.remembered || modelData.askPassword
                         showMenu: true
+                        showEditPicture: modelData.id === page.signedInId && page.connection.currentUserCanEditProfile
                         highlighted: grid.currentIndex === index && grid.activeFocus
                         // In a session every tile keeps the line that marks the signed-in user, so the avatars stay the same size
                         captionShown: page.inSession
@@ -335,6 +381,12 @@ Kirigami.ScrollablePage {
                         }
                         // The signed-in user goes back to Home: the session goes on
                         onClicked: modelData.id === page.signedInId ? page.Window.window.closeUsers() : page.connection.chooseUser(modelData.id)
+                        onEditPictureRequested: {
+                            grid.currentIndex = tile.index;
+                            pictureDialog.open();
+                        }
+                        onPencilLeft: grid.forceActiveFocus(Qt.BacktabFocusReason)
+                        onPencilTabbed: addUser.forceActiveFocus(Qt.TabFocusReason)
                         onMenuRequested: (x, y, button) => {
                             grid.currentIndex = tile.index;
                             grid.forceActiveFocus(Qt.MouseFocusReason);

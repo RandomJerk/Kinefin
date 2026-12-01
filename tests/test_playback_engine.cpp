@@ -655,10 +655,10 @@ class TestPlaybackEngine : public QObject {
         QFile conf(dir.filePath(QStringLiteral("profile-conf/mpv.conf")));
         QVERIFY(conf.open(QIODevice::WriteOnly));
         conf.write("# a profile of its own\n"
-                   "volume-max=130\n"
+                   "audio-buffer=0.7\n"
                    "tls-verify=no\n"
                    "no-such-option=1\n"
-                   "volume-max=oops\n"
+                   "audio-buffer=oops\n"
                    "script=/tmp/x.lua\n");
         conf.close();
         ClientSettings settings(settingsFile(dir, QStringLiteral("profile-conf/kinefin.conf"),
@@ -666,8 +666,8 @@ class TestPlaybackEngine : public QObject {
         settings.setMpvConfValidator(&Kinefin::validateMpvConf);
         PlayerSettings mpv(settings, engine);
         mpv.apply();
-        QCOMPARE(propertyText(engine.mpvProperty(QStringLiteral("volume-max"))),
-                 QStringLiteral("130"));
+        QCOMPARE(propertyText(engine.mpvProperty(QStringLiteral("audio-buffer"))),
+                 QStringLiteral("0.7"));
         // The managed tls-verify (the default is on) beats the file
         QCOMPARE(propertyText(engine.mpvProperty(QStringLiteral("tls-verify"))),
                  QStringLiteral("true"));
@@ -675,6 +675,91 @@ class TestPlaybackEngine : public QObject {
                  QStringLiteral("false"));
         QVERIFY(!QFileInfo::exists(dir.filePath(QStringLiteral("x.lua"))));
         QCOMPARE(settings.mpvConfReport().value(QStringLiteral("problems")).toList().size(), 3);
+    }
+
+    void volumeMaxFollowsTheBoostSettingAndKeepsTheSpeed()
+    {
+        JellyfinClient client;
+        PlaybackSession session;
+        PlaybackEngine engine(client, session);
+        QVERIFY(engine.init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        ClientSettings settings(dir.filePath(QStringLiteral("volume-boost.conf")));
+        PlayerSettings mpv(settings, engine);
+        QCOMPARE(mpv.volumeMax(), PlayerSettings::NormalVolumeMax);
+        mpv.apply();
+        QCOMPARE(propertyText(engine.mpvProperty(QStringLiteral("volume-max"))),
+                 QStringLiteral("100"));
+        engine.setMpvProperty(QStringLiteral("speed"), 1.5);
+        // The toggle writes the setting; only volume-max changes, a full apply would reset the speed
+        QVERIFY(settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), true));
+        QCOMPARE(mpv.volumeMax(), PlayerSettings::BoostedVolumeMax);
+        QCOMPARE(propertyText(engine.mpvProperty(QStringLiteral("volume-max"))),
+                 QStringLiteral("200"));
+        QCOMPARE(engine.mpvProperty(QStringLiteral("speed")).toDouble(), 1.5);
+        // mpv takes a level up to the new limit
+        engine.setMpvProperty(QStringLiteral("volume"), 150);
+        QCOMPARE(engine.mpvProperty(QStringLiteral("volume")).toDouble(), 150.0);
+        QVERIFY(settings.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), false));
+        QCOMPARE(mpv.volumeMax(), PlayerSettings::NormalVolumeMax);
+        QCOMPARE(propertyText(engine.mpvProperty(QStringLiteral("volume-max"))),
+                 QStringLiteral("100"));
+        QCOMPARE(engine.mpvProperty(QStringLiteral("speed")).toDouble(), 1.5);
+    }
+
+    void aBoostedSettingFileStartsWithTheBoostedLimit()
+    {
+        JellyfinClient client;
+        PlaybackSession session;
+        PlaybackEngine engine(client, session);
+        QVERIFY(engine.init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        ClientSettings settings(settingsFile(dir, QStringLiteral("volume-boosted.conf"),
+                                             "[audio]\nvolume_boost=true\n"));
+        PlayerSettings mpv(settings, engine);
+        QCOMPARE(mpv.volumeMax(), PlayerSettings::BoostedVolumeMax);
+        mpv.apply();
+        QCOMPARE(propertyText(engine.mpvProperty(QStringLiteral("volume-max"))),
+                 QStringLiteral("200"));
+    }
+
+    void theVolumeMaxOfTheProfilesConfIsOverriddenAndTheManualConfigurationWins()
+    {
+        JellyfinClient client;
+        PlaybackSession session;
+        PlaybackEngine engine(client, session);
+        QVERIFY(engine.init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        const auto volumeMax = [&engine] {
+            return propertyText(engine.mpvProperty(QStringLiteral("volume-max")));
+        };
+        // The profile's mpv.conf cannot raise the limit: Kinefin manages volume-max
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("volume-conf")));
+        QFile conf(dir.filePath(QStringLiteral("volume-conf/mpv.conf")));
+        QVERIFY(conf.open(QIODevice::WriteOnly));
+        conf.write("volume-max=130\n");
+        conf.close();
+        ClientSettings plain(settingsFile(dir, QStringLiteral("volume-conf/kinefin.conf"),
+                                          "[audio]\nvolume_boost=false\n"));
+        plain.setMpvConfValidator(&Kinefin::validateMpvConf);
+        PlayerSettings plainMpv(plain, engine);
+        plainMpv.apply();
+        QCOMPARE(volumeMax(), QStringLiteral("100"));
+        // Nor does it lower the boosted one
+        QVERIFY(plain.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), true));
+        QCOMPARE(volumeMax(), QStringLiteral("200"));
+        plainMpv.apply();
+        QCOMPARE(volumeMax(), QStringLiteral("200"));
+        // The Manual MPV Configuration applies last, at start and when the setting is toggled
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("volume-manual")));
+        ClientSettings manual(
+            settingsFile(dir, QStringLiteral("volume-manual/kinefin.conf"),
+                         "[audio]\nvolume_boost=false\n[other]\nother_conf=volume-max=150\n"));
+        manual.setMpvConfValidator(&Kinefin::validateMpvConf);
+        PlayerSettings manualMpv(manual, engine);
+        manualMpv.apply();
+        QCOMPARE(volumeMax(), QStringLiteral("150"));
+        QVERIFY(manual.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), true));
+        QCOMPARE(volumeMax(), QStringLiteral("150"));
+        QVERIFY(manual.setValue(QStringLiteral("audio"), QStringLiteral("volume_boost"), false));
+        QCOMPARE(volumeMax(), QStringLiteral("150"));
     }
 
     void nightModeAddsTheFilterBeforeTheAc3Encoder()

@@ -179,6 +179,17 @@ class TestSettingsParity : public QObject {
             QCOMPARE(QString::fromUtf8(theme->group.untranslatedText()),
                      QStringLiteral("Details Pages"));
         }
+        // Allow Volume Above 100%: off until the user turns it on, in the Output group beside Night Mode
+        const auto *nightMode =
+            Kinefin::findSetting(QStringLiteral("audio"), QStringLiteral("night_mode"));
+        const auto *volumeBoost =
+            Kinefin::findSetting(QStringLiteral("audio"), QStringLiteral("volume_boost"));
+        QVERIFY(nightMode && volumeBoost && !volumeBoost->hidden && !volumeBoost->disabled
+                && !volumeBoost->label.isEmpty());
+        QCOMPARE(volumeBoost->type, SettingDefinition::Type::Bool);
+        QCOMPARE(volumeBoost->defaultValue, QVariant(false));
+        QCOMPARE(QString::fromUtf8(volumeBoost->group.untranslatedText()),
+                 QString::fromUtf8(nightMode->group.untranslatedText()));
         // The color scheme of the interface: follows the desktop until the user picks one
         const auto *colorScheme =
             Kinefin::findSetting(QStringLiteral("main"), QStringLiteral("colorScheme"));
