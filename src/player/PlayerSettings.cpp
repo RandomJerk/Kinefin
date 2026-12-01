@@ -62,16 +62,24 @@ PlayerSettings::PlayerSettings(ClientSettings &settings, PlaybackEngine &engine,
             });
 }
 
+bool PlayerSettings::audioDeviceChosen(const QString &wanted)
+{
+    return !wanted.isEmpty() && wanted != QLatin1String("auto");
+}
+
 QString PlayerSettings::availableAudioDevice(const QString &wanted, const QVariantList &devices)
 {
-    if (wanted.isEmpty() || wanted == QLatin1String("auto"))
+    if (!audioDeviceChosen(wanted))
         return QStringLiteral("auto");
     const bool available =
         devices.isEmpty()
         || std::any_of(devices.cbegin(), devices.cend(), [&wanted](const QVariant &entry) {
                return entry.toMap().value(QStringLiteral("name")).toString() == wanted;
            });
-    return available ? wanted : QStringLiteral("auto");
+    if (available)
+        return wanted;
+    qCWarning(playerLog) << "Audio device" << wanted << "is not listed by mpv, playing on auto";
+    return QStringLiteral("auto");
 }
 
 QString PlayerSettings::hwdecValue(const QString &setting)
@@ -182,12 +190,12 @@ void PlayerSettings::applyAudio()
     const QString type = v("devicetype").toString();
     m_engine.setMpvProperty(QStringLiteral("audio-exclusive"), mpvBool(v("exclusive").toBool()));
     const QString device = v("device").toString();
-    const bool chosen = !device.isEmpty() && device != QLatin1String("auto");
     m_engine.setMpvProperty(
         QStringLiteral("audio-device"),
         availableAudioDevice(
-            device, chosen ? m_engine.mpvProperty(QStringLiteral("audio-device-list")).toList()
-                           : QVariantList()));
+            device, audioDeviceChosen(device)
+                        ? m_engine.mpvProperty(QStringLiteral("audio-device-list")).toList()
+                        : QVariantList()));
     const bool normalize = v("normalize").toBool();
     m_engine.setMpvProperty(QStringLiteral("audio-normalize-downmix"), mpvBool(normalize));
     // Not a setting: a constant kept for parity with upstream's downmix

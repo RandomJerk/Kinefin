@@ -233,7 +233,7 @@ Kirigami.ScrollablePage {
                                 publicUsers.forceActiveFocus(Qt.MouseFocusReason);
                             }
                             onClicked: {
-                                username.text = userTile.modelData.name;
+                                username.text = userTile.modelData.loginName;
                                 password.forceActiveFocus(Qt.TabFocusReason);
                             }
                         }

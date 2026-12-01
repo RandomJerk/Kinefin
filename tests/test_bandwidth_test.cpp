@@ -98,7 +98,7 @@ class TestBandwidthTest : public QObject {
         QCOMPARE(test.measured(500'000, 0), 1'000'000);
     }
 
-    // A failure ends with the last rate measured, or with no cap without one; either is kept
+    // A failure ends with the last rate measured, or with no cap without one; either is kept, for five minutes and not for the hour of a measurement
     void aFailureKeepsTheLastRate()
     {
         BandwidthTest test = outside();
@@ -114,6 +114,30 @@ class TestBandwidthTest : public QObject {
         // Nothing to answer once it is over
         QCOMPARE(none.measured(500'000, 400), 0);
         QCOMPARE(none.networkKnown(false), 0);
+        m_now += BandwidthTest::FailedKeepMs - 1;
+        QVERIFY(test.cached(kKey));
+        QVERIFY(none.cached(kKey));
+        m_now += 1;
+        QVERIFY(!test.cached(kKey));
+        QVERIFY(!none.cached(kKey));
+    }
+
+    // A measurement that ends by itself is kept for the hour whatever came before, a failed one for five minutes: the keep follows the last result stored
+    void aMeasuredCapOutlastsAFailedOne()
+    {
+        QVERIFY(BandwidthTest::FailedKeepMs < BandwidthTest::KeepMs);
+        BandwidthTest test = outside();
+        QCOMPARE(test.networkKnown(false), 500'000);
+        test.failed();
+        m_now += BandwidthTest::FailedKeepMs;
+        QVERIFY(!test.cached(kKey));
+        test.start(kKey);
+        QCOMPARE(test.networkKnown(false), 500'000);
+        QCOMPARE(test.measured(400'000, 5'000), 0);
+        m_now += BandwidthTest::FailedKeepMs;
+        QVERIFY(test.cached(kKey));
+        m_now += BandwidthTest::KeepMs - BandwidthTest::FailedKeepMs;
+        QVERIFY(!test.cached(kKey));
     }
 
     void theCapIsKeptForAnHourForItsServerAndUser()

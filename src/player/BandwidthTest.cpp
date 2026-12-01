@@ -33,7 +33,7 @@ void BandwidthTest::setClock(std::function<qint64()> nowMs)
 
 std::optional<qint64> BandwidthTest::cached(const QString &key) const
 {
-    if (key.isEmpty() || key != m_key || now() - m_storedAt >= KeepMs)
+    if (key.isEmpty() || key != m_key || now() - m_storedAt >= m_keepMs)
         return std::nullopt;
     return m_cap;
 }
@@ -51,7 +51,7 @@ int BandwidthTest::networkKnown(bool inNetwork)
         return 0;
     // jellyfin-web asks 140 Mbit/s there; no cap lets a remux above that still play directly
     if (inNetwork) {
-        finish();
+        finish(KeepMs);
         return 0;
     }
     m_step = 0;
@@ -71,7 +71,7 @@ int BandwidthTest::measured(qint64 bytes, qint64 elapsedMs)
     m_rate = rate;
     const Step &step = Steps[std::size_t(m_step)];
     if (bytes < step.bytes || rate < step.threshold || ++m_step >= int(Steps.size())) {
-        finish();
+        finish(KeepMs);
         return 0;
     }
     return Steps[std::size_t(m_step)].bytes;
@@ -80,14 +80,15 @@ int BandwidthTest::measured(qint64 bytes, qint64 elapsedMs)
 void BandwidthTest::failed()
 {
     if (running())
-        finish();
+        finish(FailedKeepMs);
 }
 
-void BandwidthTest::store(const QString &key, qint64 cap)
+void BandwidthTest::store(const QString &key, qint64 cap, qint64 keepMs)
 {
     m_key = key;
     m_cap = std::clamp<qint64>(cap, FallbackLadder.back(), UnlimitedBitrate);
     m_storedAt = now();
+    m_keepMs = keepMs;
 }
 
 void BandwidthTest::clear()
@@ -98,9 +99,9 @@ void BandwidthTest::clear()
     m_rate.reset();
 }
 
-void BandwidthTest::finish()
+void BandwidthTest::finish(qint64 keepMs)
 {
-    store(m_measuring, measuredCap(m_rate));
+    store(m_measuring, measuredCap(m_rate), keepMs);
     m_measuring.clear();
     m_step = -1;
     m_rate.reset();

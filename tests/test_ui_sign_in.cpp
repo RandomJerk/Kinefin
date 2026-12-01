@@ -1509,6 +1509,32 @@ class TestUiSignIn : public UiTestCase {
         QTRY_VERIFY(ui.item(QStringLiteral("homePage")) != nullptr);
     }
 
+    // A tile fills the username with the name as the account spells it, which the server needs to find the account: a name with a joiner (common in Persian) or a direction mark signs in from its tile
+    void aPublicUserWhoseNameHasInvisibleCharactersSignsInFromItsTile()
+    {
+        const QString name = QStringLiteral("می") + QChar(0x200c) + QStringLiteral("خواهم")
+                             + QChar(0x200f) + QStringLiteral("x");
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        ui.serveUsers(name);
+        ui.controller.connectTo(address(ui.server));
+        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
+        QQuickItem *username = ui.item(QStringLiteral("usernameField"));
+        QVERIFY(username);
+        QQuickItem *tile = nullptr;
+        QTRY_VERIFY((tile = ui.item(QStringLiteral("publicUser_") + kBobId)) != nullptr);
+        QTRY_VERIFY([&] {
+            if (username->property("text").toString() != name)
+                ui.clickCenter(tile);
+            return username->property("text").toString() == name;
+        }());
+        QTRY_VERIFY(ui.item(QStringLiteral("passwordField"))->hasActiveFocus());
+        ui.type(QStringLiteral("pw"));
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_COMPARE(ui.controller.state(), ConnectionController::Authenticated);
+        QTRY_VERIFY(ui.item(QStringLiteral("homePage")) != nullptr);
+    }
+
     // Many public users show two rows of tiles, so that the form stays in reach; Show All lists the rest and Show Less folds them again
     void theSignInShowsTwoRowsOfPublicUsersUntilShowAll()
     {

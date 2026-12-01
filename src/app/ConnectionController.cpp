@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ConnectionController.h"
 
+#include "api/DisplayName.h"
 #include "api/MediaSourceSelection.h"
 #include "models/ItemSummary.h"
 
@@ -65,6 +66,9 @@ namespace {
 // The library tiles of Home: Jellyfin draws the library's name into its image, which stays sharp only with the pixels of a tile on a HiDPI screen
 constexpr int kLibraryImageWidth = 960;
 
+// The largest body of a reachability probe's answer, which is the server's small public info
+constexpr qint64 kProbeBodyLimit = 32768;
+
 bool isLoopbackHost(const QUrl &url)
 {
     if (url.host().compare(QLatin1String("localhost"), Qt::CaseInsensitive) == 0)
@@ -78,21 +82,6 @@ QString certificateErrorText()
 {
     return i18n("The server's certificate is not valid: check the certificate, the address and the "
                 "port, or turn on Ignore Certificate Errors in Settings");
-}
-
-// A name from the server is one line of text: control characters, line separators, zero-width and bidirectional marks become spaces, and whitespace runs one space
-QString singleLine(const QString &name)
-{
-    QString clean;
-    clean.reserve(name.size());
-    for (const QChar c : name) {
-        const char16_t u = c.unicode();
-        const bool control = c.category() == QChar::Other_Control || u == 0x2028 || u == 0x2029
-                             || (u >= 0x200b && u <= 0x200f) || (u >= 0x202a && u <= 0x202e)
-                             || (u >= 0x2066 && u <= 0x2069) || u == 0x061c || u == 0xfeff;
-        clean.append(control ? QLatin1Char(' ') : c);
-    }
-    return clean.simplified();
 }
 
 // The key of a collection add made here, see m_collectionRequests
@@ -565,8 +554,11 @@ ConnectionController::ConnectionController(const QString &profileId, const QStri
             &ConnectionController::passwordResetPinRedeemed);
     connect(&m_client, &JellyfinClient::passwordResetPinFailed, this,
             &ConnectionController::passwordResetPinFailed);
-    connect(&m_client, &JellyfinClient::passwordChanged, this,
-            &ConnectionController::passwordChanged);
+    // The account first, so the form that handles the signal sees whether a current password is asked now
+    connect(&m_client, &JellyfinClient::passwordChanged, this, [this] {
+        refreshCurrentUserIsAdministrator();
+        Q_EMIT passwordChanged();
+    });
     connect(&m_client, &JellyfinClient::passwordChangeFailed, this,
             &ConnectionController::passwordChangeFailed);
     connect(&m_client, &JellyfinClient::userImageChanged, this,
@@ -643,6 +635,11 @@ void ConnectionController::setReachability(const QString &key, bool testing, boo
         Q_EMIT serverTested(key, reachable, message);
 }
 
+void ConnectionController::setProbeDeadline(std::chrono::milliseconds deadline)
+{
+    m_probeDeadline = deadline;
+}
+
 void ConnectionController::startProbeCheck(const QString &key, const QList<QUrl> &candidates,
                                            int index, quint64 generation)
 {
@@ -666,11 +663,20 @@ void ConnectionController::startProbeCheck(const QString &key, const QList<QUrl>
     request.setTransferTimeout(4000);
     QNetworkReply *reply = m_probeNetwork.get(request);
     m_probeReplies.insert(key, reply);
+    // The transfer timeout counts only silence: a body past the size of a real answer, or a probe past its deadline, is cut off, so a server at the typed address cannot stream into memory or hold the probe
+    connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64) {
+        if (received > kProbeBodyLimit)
+            reply->abort();
+    });
+    QTimer::singleShot(m_probeDeadline, reply, [reply] {
+        if (reply->isRunning())
+            reply->abort();
+    });
     connect(
         reply, &QNetworkReply::finished, this, [this, key, candidates, index, generation, reply] {
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             const bool ok = reply->error() == QNetworkReply::NoError && status == 200
-                            && reply->bytesAvailable() <= 32768;
+                            && reply->bytesAvailable() <= kProbeBodyLimit;
             const QByteArray body = ok ? reply->readAll() : QByteArray();
             const bool certificateRejected = reply->error() != QNetworkReply::NoError
                                              && reply->property("certificateRejected").toBool();
@@ -898,7 +904,7 @@ void ConnectionController::restoreUser(const QString &userId)
 void ConnectionController::askPasswordOf(const QString &userId)
 {
     const auto user = savedUser(userId);
-    setLoginUserName(user ? singleLine(user->username) : QString());
+    setLoginUserName(user ? user->username : QString());
     setState(NeedsLogin);
 }
 
@@ -1284,7 +1290,7 @@ void ConnectionController::onSessionExpired(const QString &userId)
     refreshServers();
     // The sync has dropped that user's token and kept the record: the sign-in starts with its name. The client stays on the probed server, so signing in again needs no new address
     const auto user = savedUser(userId);
-    setLoginUserName(user ? singleLine(user->username) : QString());
+    setLoginUserName(user ? user->username : QString());
     setError(i18n("Your session has expired. Sign in again"));
     setState(NeedsLogin);
 }
@@ -1804,7 +1810,7 @@ void ConnectionController::onUserViews(const QJsonArray &items)
         m_libraries.append(QVariantMap{
             {QStringLiteral("id"), id},
             {QStringLiteral("tab"), tabOf(collectionType)},
-            {QStringLiteral("name"), singleLine(item.value(QStringLiteral("Name")).toString())},
+            {QStringLiteral("name"), displayName(item.value(QStringLiteral("Name")).toString())},
             {QStringLiteral("collectionType"), collectionType},
             {QStringLiteral("imageUrl"),
              tag.isEmpty()
@@ -2164,7 +2170,7 @@ void ConnectionController::refreshUsers()
     const QList<ServerCredential> saved = m_sync.restorableUsers();
     for (auto it = saved.crbegin(); it != saved.crend(); ++it) {
         users.append(QVariantMap{{QStringLiteral("id"), it->userId},
-                                 {QStringLiteral("name"), singleLine(it->username)},
+                                 {QStringLiteral("name"), displayName(it->username)},
                                  {QStringLiteral("imageUrl"), avatarUrl(it->userId, it->imageTag)},
                                  {QStringLiteral("remembered"), it->remembered},
                                  {QStringLiteral("askPassword"), it->askPassword}});
@@ -2188,8 +2194,10 @@ void ConnectionController::refreshPublicUsers()
         if (saved)
             continue;
         const QUrl avatar = avatarUrl(user.id, user.imageTag);
+        // `name` is shown, `loginName` is what the sign-in form takes: the account's own spelling
         users.append(QVariantMap{{QStringLiteral("id"), user.id},
-                                 {QStringLiteral("name"), singleLine(user.name)},
+                                 {QStringLiteral("name"), displayName(user.name)},
+                                 {QStringLiteral("loginName"), user.name},
                                  {QStringLiteral("imageUrl"), avatar}});
     }
     if (users != m_publicUsers) {
@@ -2219,7 +2227,7 @@ void ConnectionController::refreshCurrentUserIsAdministrator()
         m_currentUserCanManageCollections = collections;
         Q_EMIT currentUserCanManageCollectionsChanged();
     }
-    const QString name = m_client.isAuthenticated() ? m_client.userName() : QString();
+    const QString name = m_client.isAuthenticated() ? m_client.userDisplayName() : QString();
     const bool canEditProfile = administrator || m_client.canEditProfile();
     const bool hasPassword = m_client.hasPassword();
     if (name != m_currentUserName || canEditProfile != m_currentUserCanEditProfile

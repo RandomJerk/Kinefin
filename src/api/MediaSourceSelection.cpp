@@ -235,7 +235,7 @@ void addExternalSubtitles(PlaybackSource &playback, const QJsonObject &mediaSour
     }
 }
 
-// The fonts of the ASS and SSA files of a transcode: attachments of a font type, by index; their file name and delivery URL are never read
+// The fonts of the ASS and SSA files of a transcode: attachments of a font type, or of type application/octet-stream with a .ttf, .otf or .ttc file name, by index; their delivery URL is never read, and the file name only to tell a font from another file of that type
 void addFontAttachments(PlaybackSource &playback, const QJsonObject &mediaSource,
                         const QUrl &serverBase)
 {
@@ -261,7 +261,16 @@ void addFontAttachments(PlaybackSource &playback, const QJsonObject &mediaSource
             return;
         const QJsonObject attachment = value.toObject();
         const QString type = attachment.value(QStringLiteral("MimeType")).toString();
-        if (type.size() > 64 || !fontTypes.contains(type.trimmed().toLower()))
+        if (type.size() > 64)
+            continue;
+        const QString mime = type.trimmed().toLower();
+        // Some muxers store a font as application/octet-stream: the file name says which ones are fonts, and the magic of the bytes is checked after the download
+        const QString fileName = attachment.value(QStringLiteral("FileName")).toString();
+        const bool named = mime == QLatin1String("application/octet-stream")
+                           && (fileName.endsWith(QLatin1String(".ttf"), Qt::CaseInsensitive)
+                               || fileName.endsWith(QLatin1String(".otf"), Qt::CaseInsensitive)
+                               || fileName.endsWith(QLatin1String(".ttc"), Qt::CaseInsensitive));
+        if (!named && !fontTypes.contains(mime))
             continue;
         const int index = attachment.value(QStringLiteral("Index")).toInt(-1);
         const QUrl url = attachmentUrl(serverBase, playback.itemId, playback.mediaSourceId, index);

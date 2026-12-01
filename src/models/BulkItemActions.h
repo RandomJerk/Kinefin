@@ -33,7 +33,7 @@ class BulkItemActions final : public QObject {
 
     bool busy() const { return m_batch.has_value(); }
 
-    // Each returns false, sending nothing, while a batch is on its way, without a session, and for no ids, more than MaxItems or an invalid id; an id given twice is acted on once
+    // Each returns false, sending nothing, while a batch is on its way, without a session, and for no ids, more than MaxItems or an invalid id; an id given twice is acted on once. The collection writes are also refused without canManageCollections(), for an invalid collection id and for a name normalizedPlaylistName() refuses
     Q_INVOKABLE bool setPlayed(const QStringList &itemIds, bool played);
     Q_INVOKABLE bool setFavorite(const QStringList &itemIds, bool favorite);
     Q_INVOKABLE bool addToCollection(const QString &collectionId, const QStringList &itemIds);

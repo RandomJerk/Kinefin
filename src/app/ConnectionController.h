@@ -233,6 +233,8 @@ class ConnectionController : public QObject {
 
     // For tests; the default is 5 s
     void setQuickConnectPollInterval(std::chrono::milliseconds interval);
+    // For tests; the default is 10 s: the longest one reachability probe of an endpoint may take in all, however slowly its body drips
+    void setProbeDeadline(std::chrono::milliseconds deadline);
 
     // The key the browse state store keeps a view under, `libraryId` lower-cased without dashes. Without a `subtab` it is the scope of a tab or a collection library: `movies`, `tvshows:<id>`, `boxsets:<id>` (an empty `libraryId` is all libraries). The sub-tabs are `movies` or `tvshows` + `favorites` (`movies/favorites[:<id>]`, `tvshows/favorites[:<id>]`), `movies` or `tvshows` + `collections` (`movies/collections` for both, `libraryId` ignored: collections belong to no one library), `tvshows` + `episodes` (`tvshows/episodes[:<id>]`) and `tvshows` + `network`, where `libraryId` is the studio id (`tvshows/network:<studioId>`, required). Empty for any other combination
     static QString scopeKey(const QString &type, const QString &subtab, const QString &libraryId);
@@ -257,7 +259,7 @@ class ConnectionController : public QObject {
     // Forgot Password on the sign-in page (NeedsLogin only): asks the server for a reset PIN for `username`, then redeems the PIN, which becomes the password of the users it matches. False when the call is refused: another one under way, a transport that may not carry credentials, invalid input. The outcomes are passwordResetStarted/passwordResetStartFailed and passwordResetPinRedeemed/passwordResetPinFailed (404: the PIN matched no user)
     Q_INVOKABLE bool requestPasswordReset(const QString &username);
     Q_INVOKABLE bool redeemPasswordResetPin(const QString &pin);
-    // Changes the signed-in user's password (`current` empty for a user without one); needs `currentUserCanEditProfile`. False when the change is refused without a request (an administrator's empty new password, a change under way). The outcome is passwordChanged/passwordChangeFailed (403: the current password is wrong)
+    // Changes the signed-in user's password (`current` empty for a user without one); needs `currentUserCanEditProfile`. False when the change is refused without a request (an administrator's empty new password, a change under way). The outcome is passwordChanged/passwordChangeFailed (403: the current password is wrong); `currentUserHasPassword` follows the new password before passwordChanged
     Q_INVOKABLE bool changePassword(const QString &current, const QString &newPassword);
     // Sets the signed-in user's picture from a local JPEG, PNG or WebP of at most 20 MiB, or removes it; needs `currentUserCanEditProfile`. False when the file or the call is refused without a request. The outcome is userImageChanged/userImageChangeFailed; the new picture reaches `users` once the server's answer to the following session check has
     Q_INVOKABLE bool uploadUserImage(const QUrl &fileUrl);
@@ -390,7 +392,7 @@ class ConnectionController : public QObject {
     void playedUpdated(const QString &itemId, bool played);
     // A metadata refresh requested through refreshItem ended
     void itemRefreshFinished(const QString &itemId, bool ok, int httpStatus);
-    // A collection created, or an item added to one
+    // The outcomes of the collection writes made here: a collection created, items added to one or taken out of one
     void collectionCreated(const QString &collectionId, const QString &name);
     void collectionCreateFailed(int httpStatus);
     void collectionItemsAdded(const QString &collectionId, const QStringList &itemIds);
@@ -428,7 +430,8 @@ class ConnectionController : public QObject {
                               const QDateTime &expires);
     void passwordResetStartFailed(int httpStatus);
     // The names of the users whose password is now the PIN: remote text
-    void passwordResetPinRedeemed(const QStringList &users);
+    // `users` as they are shown, `loginNames` the same users as the server spells them: the sign-in after a reset sends the latter
+    void passwordResetPinRedeemed(const QStringList &users, const QStringList &loginNames);
     void passwordResetPinFailed(int httpStatus);
     void passwordChanged();
     void passwordChangeFailed(int httpStatus);
@@ -586,6 +589,7 @@ class ConnectionController : public QObject {
     QVariantList m_servers;
     QVariantMap m_serverReachability;
     QNetworkAccessManager m_probeNetwork;
+    std::chrono::milliseconds m_probeDeadline{10'000};
     bool m_ignoreCertificateErrors = false;
     QHash<QString, QPointer<QNetworkReply>> m_probeReplies;
     QHash<QString, quint64> m_probeGeneration;

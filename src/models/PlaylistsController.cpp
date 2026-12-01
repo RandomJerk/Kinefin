@@ -254,9 +254,7 @@ bool PlaylistsController::addLibrary(const QString &playlistId, const QString &l
         return false;
     m_add = Add{playlistId};
     m_add->libraryId = libraryId;
-    m_add->reading = false;
-    m_add->listing = true;
-    if (!requestLibraryPage()) {
+    if (!readPlaylist()) {
         m_add.reset();
         return false;
     }
@@ -275,7 +273,7 @@ bool PlaylistsController::requestLibraryPage()
     // A stable order for the pages, the episodes of a series together and in order
     query.sortBy = QStringLiteral("SeriesSortName,ParentIndexNumber,IndexNumber,SortName");
     query.startIndex = m_add->listedNext;
-    query.limit = std::min(LibraryPageSize, MaxAddIds - int(m_add->itemIds.size()));
+    query.limit = LibraryPageSize;
     return m_client->fetchItems(query, CheckChannel);
 }
 
@@ -289,12 +287,18 @@ void PlaylistsController::onLibraryPage(const QJsonArray &items, int total)
         const QString id = item.toObject().value(QLatin1String("Id")).toString();
         if (!isValidJellyfinId(id))
             continue;
-        // A server that sends more than the page asked for
+        const QString key = idKey(id);
+        // A video the server lists twice
+        if (add.looked.contains(key))
+            continue;
+        // The page holds videos past the cap
         if (add.itemIds.size() >= MaxAddIds) {
             dropped = true;
             break;
         }
-        add.itemIds.append(id);
+        add.looked.insert(key);
+        if (!add.present.contains(key))
+            add.itemIds.append(id);
     }
     const bool more = add.listedNext < total;
     if (more && !items.isEmpty() && add.itemIds.size() < MaxAddIds && add.pages < MaxLibraryPages) {
@@ -304,13 +308,9 @@ void PlaylistsController::onLibraryPage(const QJsonArray &items, int total)
     }
     add.listing = false;
     add.capped = more || dropped;
-    add.itemIds = uniqueIds(add.itemIds);
-    add.listed = add.itemIds.size();
     if (add.itemIds.isEmpty())
         return succeedAdd();
-    add.reading = true;
-    if (!readPlaylist())
-        failAdd(0);
+    sendAddWrite();
 }
 
 bool PlaylistsController::readPlaylist()
@@ -323,8 +323,16 @@ void PlaylistsController::onPlaylistRead(const QStringList &entries)
     QSet<QString> present;
     for (const QString &id : entries)
         present.insert(idKey(id));
-    m_add->itemIds.removeIf([&present](const QString &id) { return present.contains(idKey(id)); });
     m_add->reading = false;
+    // The videos of a library the playlist holds are left out as the library is listed, so that the cap counts the others
+    if (!m_add->libraryId.isEmpty()) {
+        m_add->present = std::move(present);
+        m_add->listing = true;
+        if (!requestLibraryPage())
+            failAdd(0);
+        return;
+    }
+    m_add->itemIds.removeIf([&present](const QString &id) { return present.contains(idKey(id)); });
     if (m_add->itemIds.isEmpty())
         return succeedAdd();
     sendAddWrite();
@@ -362,7 +370,7 @@ void PlaylistsController::succeedAdd()
     const Add add = finishAdd();
     const int count = int(add.sent);
     if (!add.libraryId.isEmpty())
-        Q_EMIT libraryAdded(add.playlistId, count, int(add.listed), add.capped);
+        Q_EMIT libraryAdded(add.playlistId, count, int(add.looked.size()), add.capped);
     else if (count > 0)
         Q_EMIT added(add.playlistId, count);
     else

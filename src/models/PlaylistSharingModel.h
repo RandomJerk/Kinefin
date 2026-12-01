@@ -11,7 +11,7 @@
 #include <optional>
 
 namespace Kinefin {
-// What the signed-in user may do with one playlist, and its sharing for the Share dialog, on a listing channel of its own. load() reads the playlist (`OpenAccess`) and asks who it is shared with, which the server answers to the owner only; after a 403 there it reads the user's own share for its `CanEdit`, and a user without a share (403 or 404) may only view the playlist. While the rights are not known `owner` and `readOnly` are both false, so the page behaves as for an owner and the server refuses what it must. The owner's changes go to the server at once, one at a time, and the playlist is read again after each, a failed one too (a transport error may still have been applied). One consumer at a time: a load of another playlist forgets the previous one
+// What the signed-in user may do with one playlist, and its sharing for the Share dialog, on a listing channel of its own. load() reads the playlist (`OpenAccess`) and asks who it is shared with, which the server answers to the owner only; after a 403 or a 401 there (a 401 also starts a check of the session, which ends it when `/Users/Me` refuses the token too) it reads the user's own share for its `CanEdit`, and a user without a share (401, 403 or 404) may only view the playlist. While the rights are not known `owner` and `readOnly` are both false, so the page behaves as for an owner and the server refuses what it must. The owner's changes go to the server at once, one at a time, and the playlist is read again after each, a failed one too (a transport error may still have been applied). One consumer at a time: a load of another playlist forgets the previous one
 class PlaylistSharingModel final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString playlistId READ playlistId NOTIFY changed)
@@ -79,6 +79,8 @@ class PlaylistSharingModel final : public QObject {
     Status m_status = Idle;
     bool m_playlistPending = false;
     bool m_rightsPending = false;
+    // The read of the user's own share of this playlist is on its way: a failure of that family carries no playlist id, and one of the previous playlist may still arrive
+    bool m_ownShareReading = false;
     Rights m_rights = Rights::Unknown;
     bool m_openAccess = false;
     // {userId, canEdit}, as the server listed them to the owner

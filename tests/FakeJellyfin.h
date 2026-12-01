@@ -264,6 +264,10 @@ class FakeJellyfin {
     bool relocatePublicOnSameHost = false;
     // GET /System/Info/Public gets no answer, so a test of the server stays under way until the client gives up
     bool holdPublicInfo = false;
+    // When above 0, GET /System/Info/Public answers the headers of a 100 MB body and then streams it, `publicInfoStreamChunk` bytes every `publicInfoStreamEveryMs` ms (`publicInfoStreamed` counts what was sent), until the client closes the connection: a server that streams or drips without end
+    int publicInfoStreamChunk = 0;
+    int publicInfoStreamEveryMs = 100;
+    qint64 publicInfoStreamed = 0;
     bool redirectViewsOffHost = false;
     bool holdViews = false;
     // A body to answer /UserViews with instead of the fixture
@@ -287,7 +291,7 @@ class FakeJellyfin {
     QList<QByteArray> forgotPasswordBodies;
     QList<QByteArray> resetPinBodies;
     QByteArray lastPasswordResetAuth;
-    // POST /Users/Password: 401 without the session token, else this status; every request is logged as route, then body
+    // POST /Users/Password: 401 without the session token, else this status, and a 204 sets `hasPassword` from `NewPw`; every request is logged as route, then body
     int passwordChangeStatus = 204;
     QList<QPair<QByteArray, QByteArray>> passwordChanges;
     bool invalidQuickConnectCode = false;
@@ -424,12 +428,13 @@ class FakeJellyfin {
                 respondSubtitleDownload(socket);
         }
     }
-    // GET /Videos/{id}/{sourceId}/Attachments/{index}: the body of that index from `attachmentBodies` (404 without one), `attachmentStatus` when non-zero, a 302 off-host with `redirectAttachments`, nothing until releaseAttachments() while `holdAttachments`; every route is logged
+    // GET /Videos/{id}/{sourceId}/Attachments/{index}: 401 without the session token, else the body of that index from `attachmentBodies` (404 without one), `attachmentStatus` when non-zero, a 302 off-host with `redirectAttachments`, nothing until releaseAttachments() while `holdAttachments`; every route and its Authorization header are logged
     QHash<int, QByteArray> attachmentBodies;
     int attachmentStatus = 0;
     bool redirectAttachments = false;
     bool holdAttachments = false;
     QList<QByteArray> attachmentRoutes;
+    QList<QByteArray> attachmentAuthorizations;
     qsizetype heldAttachmentCount() const { return m_heldAttachments.size(); }
     void releaseAttachments()
     {
@@ -449,16 +454,20 @@ class FakeJellyfin {
     QByteArray trickplayTileAuth;
     QByteArray trickplayTileBody = QByteArray::fromHex("ffd8ffe00010ffd9");
     int trickplayTileStatus = 200;
-    // The bandwidth test: GET /System/Endpoint answers `IsLocal` and `IsInNetwork` (in the network, as a real server counts the loopback) unless a status (non-zero) or a raw body replaces it; GET /Playback/BitrateTest?size= answers `size` bytes plus `bitrateTestExtra` (the server's pooled buffer can be longer), 400 for a size out of 1 to 100,000,000, `bitrateTestStatus` when non-zero, nothing while `holdBitrateTest`, and the headers with only `bitrateTestStallAfter` bytes of the body when it is not negative. Every route of both is logged
+    // The bandwidth test: both routes answer 401 without the session token; GET /System/Endpoint answers `IsLocal` and `IsInNetwork` (in the network, as a real server counts the loopback) unless a status (non-zero) or a raw body replaces it; GET /Playback/BitrateTest?size= answers `size` bytes plus `bitrateTestExtra` (the server's pooled buffer can be longer), 400 for a size out of 1 to 100,000,000, `bitrateTestStatus` when non-zero, nothing while `holdBitrateTest`, and the headers with only `bitrateTestStallAfter` bytes of the body when it is not negative. Every route of both is logged with its Authorization header
     bool endpointInNetwork = true;
     int endpointStatus = 0;
     QByteArray endpointRawBody;
+    // GET /System/Endpoint gets no answer (with the session token), so the bandwidth test stays on its first step
+    bool holdEndpoint = false;
     QList<QByteArray> endpointRoutes;
+    QList<QByteArray> endpointAuthorizations;
     int bitrateTestStatus = 0;
     int bitrateTestExtra = 0;
     bool holdBitrateTest = false;
     int bitrateTestStallAfter = -1;
     QList<QByteArray> bitrateTestRoutes;
+    QList<QByteArray> bitrateTestAuthorizations;
     // Playback reports: an ordered log of what arrived, a status for all of them, an optional different status for the first Stopped, and a hold that keeps the answers back until releaseHeld()
     struct ReportLog {
         QByteArray route;
@@ -568,7 +577,7 @@ class FakeJellyfin {
     // GET /Users/Me: a status (non-zero) or a raw body replaces the generated user, after the deny switches
     int usersMeStatus = 0;
     QByteArray usersMeRawBody;
-    // GET /Users/Me gets no answer until releaseHeld(), which answers it as an unusable 204
+    // GET /Users/Me is answered as it would be at once (the deny switches, a status, a raw body or the user as it is when the request arrives), but only on releaseHeld()
     bool holdUsersMe = false;
     // The account preference routes: POST /Users/Configuration, GET /Localization/Cultures and GET /DisplayPreferences/usersettings. Every request to them is logged; `holdAccount` keeps the answers back until releaseHeld(); a status (non-zero) or a raw body replaces the default answer of a route
     struct AccountCall {
@@ -659,8 +668,13 @@ class FakeJellyfin {
     int collectionCreateStatus = 200;
     int collectionAddStatus = 204;
     int collectionRemoveStatus = 204;
+    // A create or an add to a collection is logged but left unanswered until releaseHeld(), which answers it with `reportStatus`
+    bool holdCollectionWrites = false;
     int remoteSearchStatus = 200;
     int remoteSearchApplyStatus = 204;
+    // When set, a remote search answers the headers of a 100 MB body and then streams it, 256 kB every 150 ms (`remoteSearchStreamed` counts what was sent), until the client closes the connection: a server that streams without end
+    bool remoteSearchStreams = false;
+    qint64 remoteSearchStreamed = 0;
     QByteArray remoteSearchResults = // the answer of a remote search unless a test overrides it
         QByteArrayLiteral("[{\"Name\":\"Arcturus\",\"ProductionYear\":2012,"
                           "\"SearchProviderName\":\"TMDB\",\"ProviderIds\":{\"Tmdb\":\"123\"}}]");
@@ -691,7 +705,7 @@ class FakeJellyfin {
     QHash<QString, QList<QByteArray>> listingRoutes; // family -> every route in arrival order
     QHash<QString, QByteArray> lastListingAuth;      // family -> the Authorization header
 
-    // The playlist routes over an in-memory store, answering as the 12.4 server did (every one answers 401 to an Authorization without the token of the session): create answers 200 `{Id}`; entries carry a `PlaylistItemId` and the copies of one item share it, so removing it removes every copy; a move names the entry, an unknown entry is a silent 204 and an index past the end answers 500; removing an unknown entry is a silent 204; rename and delete answer 204. `GET /Playlists/{id}` answers `OpenAccess`, `Shares` and the `ItemIds` of the entries, and 404 to a user who neither owns the playlist nor has it shared, unless it is open to all. A write for an unknown playlist answers 404, a create without a name 400. `GET /Items/{id}` answers the item's `Type` (a playlist, with its `CanDelete`, or an entry of `typedItems`), 404 otherwise
+    // The playlist routes over an in-memory store, answering as the 12.4 server did (every one answers 401 to an Authorization without the token of the session): create answers 200 `{Id}`; entries carry a `PlaylistItemId` and the copies of one item share it, so removing it removes every copy; a move names the entry, an unknown entry is a silent 204 and an index past the end answers 500; removing an unknown entry is a silent 204; rename and delete answer 204. `GET /Playlists/{id}` answers `OpenAccess`, `Shares` and the `ItemIds` of the entries, and 404 to a user who neither owns the playlist nor has it shared, unless it is open to all. A write for an unknown playlist answers 404, a create without a name 400, and a rename, `IsPublic`, add, remove or move by a user who neither owns the playlist nor has a CanEdit share 403. `GET /Items/{id}` answers the item's `Type` (a playlist, with its `CanDelete`, or an entry of `typedItems`), 404 otherwise
     struct FakePlaylistEntry {
         QString entryId;
         QString itemId;
@@ -743,9 +757,24 @@ class FakeJellyfin {
     QByteArray playlistRawBody;
     // Not 0: the sharing reads of a known playlist (`GET /Playlists/{id}/Users` and `.../Users/{userId}`) answer with this status
     int playlistUsersStatus = 0;
+    // When not empty, the body of the 200 `GET /Playlists/{id}/Users/{userId}` answers for a share that exists
+    QByteArray playlistUserRawBody;
+    // The sharing reads are answered one at a time, oldest first, on releaseFirstPlaylistShareRead()
+    bool holdPlaylistShareReads = false;
+    qsizetype heldPlaylistShareReadCount() const { return m_heldPlaylistShareReads.size(); }
+    void releaseFirstPlaylistShareRead()
+    {
+        if (m_heldPlaylistShareReads.isEmpty())
+            return;
+        const HeldPlaylistWrite read = m_heldPlaylistShareReads.takeFirst();
+        if (read.socket)
+            respond(read.socket, read.status, read.body);
+    }
     // The users of the server, `GET /Users?isDisabled=false`: the users_list fixture unless a test sets a body, or the status when it is not 200; every route is logged with its query
     int usersListStatus = 200;
     QByteArray usersListRawBody;
+    // Sent as the Content-Encoding of the users listing when not empty (the body is then the test's own compressed bytes)
+    QByteArray usersListContentEncoding;
     QList<QByteArray> usersListRoutes;
     qsizetype heldPlaylistEntriesCount() const { return m_heldPlaylistEntries.size(); }
 
@@ -817,7 +846,7 @@ class FakeJellyfin {
     }
 
     // How many replies are being held; a test waits for it before releasing, as the request may not have reached the server yet
-    qsizetype heldCount() const { return m_held.size(); }
+    qsizetype heldCount() const { return m_held.size() + m_heldUsersMe.size(); }
 
     // `snapshotItemsReads` answers each /Items read from the state at request time, but only on releaseSnapshots(): a read the server served before a concurrent write was applied, delivered after that write's answer
     bool snapshotItemsReads = false;
@@ -840,6 +869,12 @@ class FakeJellyfin {
         for (const QPointer<QTcpSocket> &socket : held) {
             if (socket)
                 respond(socket, reportStatus, {});
+        }
+        const auto answers = m_heldUsersMe;
+        m_heldUsersMe.clear();
+        for (const HeldAnswer &answer : answers) {
+            if (answer.socket)
+                respond(answer.socket, answer.status, answer.body);
         }
     }
 
@@ -908,6 +943,11 @@ class FakeJellyfin {
     struct HeldPlaylistWrite {
         QPointer<QTcpSocket> socket;
         int status = 204;
+        QByteArray body;
+    };
+    struct HeldAnswer {
+        QPointer<QTcpSocket> socket;
+        int status = 200;
         QByteArray body;
     };
 
@@ -1216,34 +1256,45 @@ class FakeJellyfin {
             }
             return nullptr;
         };
+        const auto answerRead = [this, socket](int status, const QByteArray &answer) {
+            if (holdPlaylistShareReads)
+                m_heldPlaylistShareReads.append({socket, status, answer});
+            else
+                respond(socket, status, answer);
+        };
         if (method == "GET" && playlistUsersStatus != 0) {
-            respond(socket, playlistUsersStatus, {});
+            answerRead(playlistUsersStatus, {});
             return;
         }
         if (rest.size() == 2) {
             if (method != "GET" || !owner) {
-                respond(socket, method == "GET" ? 403 : 405, {});
+                if (method == "GET")
+                    answerRead(403, {});
+                else
+                    respond(socket, 405, {});
                 return;
             }
             QJsonArray shares;
             for (const FakePlaylistShare &share : std::as_const(playlist->shares))
                 shares.append(QJsonObject{{QStringLiteral("UserId"), share.userId},
                                           {QStringLiteral("CanEdit"), share.canEdit}});
-            respond(socket, 200, QJsonDocument(shares).toJson(QJsonDocument::Compact));
+            answerRead(200, QJsonDocument(shares).toJson(QJsonDocument::Compact));
             return;
         }
         const QString userId = QString::fromUtf8(rest.at(2));
         FakePlaylistShare *share = shareOf(userId);
         if (method == "GET") {
             if (!playlist->openAccess && !owner && !same(userId, caller)) {
-                respond(socket, 403, {});
+                answerRead(403, {});
             } else if (!share) {
-                respond(socket, 404, {});
+                answerRead(404, {});
+            } else if (!playlistUserRawBody.isEmpty()) {
+                answerRead(200, playlistUserRawBody);
             } else {
-                respond(socket, 200,
-                        QJsonDocument(QJsonObject{{QStringLiteral("UserId"), share->userId},
-                                                  {QStringLiteral("CanEdit"), share->canEdit}})
-                            .toJson(QJsonDocument::Compact));
+                answerRead(200,
+                           QJsonDocument(QJsonObject{{QStringLiteral("UserId"), share->userId},
+                                                     {QStringLiteral("CanEdit"), share->canEdit}})
+                               .toJson(QJsonDocument::Compact));
             }
             return;
         }
@@ -1432,6 +1483,23 @@ class FakeJellyfin {
             else
                 respond(socket, 200, answer);
             return true;
+        }
+        // Every other write needs the owner or a CanEdit share (inferred from the server's source)
+        const bool shareRoute = (rest.size() == 2 || rest.size() == 3) && rest.at(1) == "Users";
+        if (!read && !shareRoute) {
+            const QString caller = sessionUserId(authorization);
+            const auto isCaller = [&caller](const QString &id) {
+                return id.compare(caller, Qt::CaseInsensitive) == 0;
+            };
+            const bool mayEdit = playlist->ownerId.isEmpty() || isCaller(playlist->ownerId)
+                                 || std::any_of(playlist->shares.cbegin(), playlist->shares.cend(),
+                                                [&isCaller](const FakePlaylistShare &share) {
+                                                    return share.canEdit && isCaller(share.userId);
+                                                });
+            if (!mayEdit) {
+                answerPlaylistWrite(socket, 403);
+                return true;
+            }
         }
         if (rest.size() == 1 && method == "POST") {
             if (json.value(QStringLiteral("Name")).isString())
@@ -1670,6 +1738,15 @@ class FakeJellyfin {
             respondBytes(socket, 200, attachmentBodies.value(index));
     }
 
+    // The answer to GET /Users/Me, kept as it is until releaseHeld() while `holdUsersMe`
+    void answerUsersMe(QTcpSocket *socket, int status, const QByteArray &body)
+    {
+        if (holdUsersMe)
+            m_heldUsersMe.append({socket, status, body});
+        else
+            respond(socket, status, body);
+    }
+
     void respondSubtitleDownload(QTcpSocket *socket) const
     {
         if (redirectSubtitleDownload)
@@ -1780,6 +1857,20 @@ class FakeJellyfin {
             lastPublicInfoAuth = authorization;
             if (holdPublicInfo)
                 return;
+            if (publicInfoStreamChunk > 0) {
+                const auto send = [this, socket] {
+                    socket->write(QByteArray(publicInfoStreamChunk, ' '));
+                    publicInfoStreamed += publicInfoStreamChunk;
+                };
+                socket->write(
+                    QByteArrayLiteral("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                      "Content-Length: 100000000\r\n\r\n"));
+                send();
+                auto *timer = new QTimer(socket);
+                QObject::connect(timer, &QTimer::timeout, socket, send);
+                timer->start(publicInfoStreamEveryMs);
+                return;
+            }
             if (redirectPublicOffHost) {
                 respond(socket, 302, {},
                         "Location: https://unexpected.invalid/System/Info/Public\r\n");
@@ -1877,6 +1968,12 @@ class FakeJellyfin {
                 return;
             }
             passwordChanges.append({route, body});
+            if (passwordChangeStatus == 204)
+                hasPassword = !QJsonDocument::fromJson(body)
+                                   .object()
+                                   .value(QStringLiteral("NewPw"))
+                                   .toString()
+                                   .isEmpty();
             respond(socket, passwordChangeStatus, {});
             return;
         }
@@ -1925,23 +2022,19 @@ class FakeJellyfin {
             lastUsersMeAuth = authorization;
             if (onUsersMe)
                 onUsersMe();
-            if (holdUsersMe) {
-                m_held.append(socket);
-                return;
-            }
             const qsizetype tokenAt = authorization.indexOf("Token=\"");
             const QByteArray token =
                 tokenAt < 0 ? QByteArray() : authorization.mid(tokenAt + 7).split('"').value(0);
             if (denyUsersMe || deniedUsersMeTokens.contains(token)) {
-                respond(socket, 401, {});
+                answerUsersMe(socket, 401, {});
             } else if (usersMeStatus != 0) {
-                respond(socket, usersMeStatus, {});
+                answerUsersMe(socket, usersMeStatus, {});
             } else if (!usersMeRawBody.isEmpty()) {
-                respond(socket, 200, usersMeRawBody);
+                answerUsersMe(socket, 200, usersMeRawBody);
             } else if (!users.isEmpty()) {
                 const FakeUser *user = userByToken(token);
                 if (!user) {
-                    respond(socket, 401, {});
+                    answerUsersMe(socket, 401, {});
                     return;
                 }
                 QJsonObject me{{QStringLiteral("Id"), user->id},
@@ -1951,7 +2044,7 @@ class FakeJellyfin {
                 if (!user->tag.isEmpty())
                     me.insert(QStringLiteral("PrimaryImageTag"), user->tag);
                 insertHasPassword(&me);
-                respond(socket, 200, QJsonDocument(me).toJson(QJsonDocument::Compact));
+                answerUsersMe(socket, 200, QJsonDocument(me).toJson(QJsonDocument::Compact));
             } else {
                 QJsonObject me{
                     {QStringLiteral("Id"), QStringLiteral("d5ed5d4e2e5447b58e9f2b6f7bd5c96a")},
@@ -1961,7 +2054,7 @@ class FakeJellyfin {
                 if (!userImageTag.isEmpty())
                     me.insert(QStringLiteral("PrimaryImageTag"), userImageTag);
                 insertHasPassword(&me);
-                respond(socket, 200, QJsonDocument(me).toJson(QJsonDocument::Compact));
+                answerUsersMe(socket, 200, QJsonDocument(me).toJson(QJsonDocument::Compact));
             }
             return;
         }
@@ -1978,7 +2071,10 @@ class FakeJellyfin {
             else
                 respond(socket, 200,
                         usersListRawBody.isEmpty() ? fixture(QStringLiteral("users_list"))
-                                                   : usersListRawBody);
+                                                   : usersListRawBody,
+                        usersListContentEncoding.isEmpty()
+                            ? QByteArray()
+                            : "Content-Encoding: " + usersListContentEncoding + "\r\n");
             return;
         }
         if (method == "GET" && route.endsWith("/Users/Public")) {
@@ -2350,6 +2446,20 @@ class FakeJellyfin {
             }
             remoteSearchRoutes.append(route);
             remoteSearchBodies.append(body);
+            if (remoteSearchStreams) {
+                const auto send = [this, socket] {
+                    socket->write(QByteArray(256 * 1024, ' '));
+                    remoteSearchStreamed += 256 * 1024;
+                };
+                socket->write(
+                    QByteArrayLiteral("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                                      "Content-Length: 100000000\r\n\r\n"));
+                send();
+                auto *timer = new QTimer(socket);
+                QObject::connect(timer, &QTimer::timeout, socket, send);
+                timer->start(150);
+                return;
+            }
             respond(socket, remoteSearchStatus, remoteSearchResults);
             return;
         }
@@ -2380,6 +2490,10 @@ class FakeJellyfin {
                 return;
             }
             collectionCreates.append(body);
+            if (holdCollectionWrites) {
+                m_held.append(socket);
+                return;
+            }
             respond(socket, collectionCreateStatus,
                     QByteArrayLiteral("{\"Id\":\"11112222333344445555666677778888\"}"));
             return;
@@ -2390,6 +2504,10 @@ class FakeJellyfin {
                 return;
             }
             collectionAdds.append(route);
+            if (holdCollectionWrites) {
+                m_held.append(socket);
+                return;
+            }
             respond(socket, collectionAddStatus, {});
             return;
         }
@@ -2538,7 +2656,7 @@ class FakeJellyfin {
             sessionCommandRoutes.append(route);
             sessionCommandBodies.append(body);
             sessionCommandAuthorizations.append(authorization);
-            respond(socket, sessionCommandStatus, {});
+            respond(socket, hasSessionToken(authorization) ? sessionCommandStatus : 401, {});
             return;
         }
         if (method == "POST" && route.contains("/Sessions/") && route.endsWith("/Message")) {
@@ -2598,7 +2716,12 @@ class FakeJellyfin {
         }
         if (method == "GET" && route.endsWith("/System/Endpoint")) {
             endpointRoutes.append(route);
-            if (endpointStatus != 0)
+            endpointAuthorizations.append(authorization);
+            if (holdEndpoint && hasSessionToken(authorization))
+                return;
+            if (!hasSessionToken(authorization))
+                respond(socket, 401, {});
+            else if (endpointStatus != 0)
                 respond(socket, endpointStatus, {});
             else if (!endpointRawBody.isEmpty())
                 respond(socket, 200, endpointRawBody);
@@ -2612,6 +2735,11 @@ class FakeJellyfin {
         }
         if (method == "GET" && route.contains("/Playback/BitrateTest")) {
             bitrateTestRoutes.append(route);
+            bitrateTestAuthorizations.append(authorization);
+            if (!hasSessionToken(authorization)) {
+                respondBytes(socket, 401, {});
+                return;
+            }
             if (holdBitrateTest)
                 return;
             const qint64 size =
@@ -2644,7 +2772,10 @@ class FakeJellyfin {
         }
         if (method == "GET" && route.contains("/Videos/") && route.contains("/Attachments/")) {
             attachmentRoutes.append(route);
-            if (holdAttachments)
+            attachmentAuthorizations.append(authorization);
+            if (!hasSessionToken(authorization))
+                respond(socket, 401, {});
+            else if (holdAttachments)
                 m_heldAttachments.append({socket, route});
             else
                 respondAttachment(socket, route);
@@ -2750,6 +2881,8 @@ class FakeJellyfin {
     QList<QPair<QPointer<QTcpSocket>, QByteArray>> m_snapshots;
     QList<HeldPlaylistWrite> m_heldPlaylistWrites;
     QList<HeldPlaylistWrite> m_heldPlaylistEntries;
+    QList<HeldPlaylistWrite> m_heldPlaylistShareReads;
+    QList<HeldAnswer> m_heldUsersMe;
     quint64 m_nextFakeId = 0;
     QTcpServer m_server;
     QList<FakeSocketConnection *> m_wsConnections;

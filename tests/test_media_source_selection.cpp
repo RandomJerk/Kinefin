@@ -656,6 +656,42 @@ class TestMediaSourceSelection : public QObject {
         QCOMPARE(capped.source->fontAttachments.size(), Kinefin::MaxFontAttachments);
     }
 
+    // A font a muxer stored as application/octet-stream counts by the end of its file name (.ttf, .otf or .ttc, in any case); another file of that type, and a file name on its own under another type, do not
+    void aFontOfTypeOctetStreamCountsByItsFileName()
+    {
+        const QJsonObject json = fixture(QStringLiteral("playbackinfo_transcode_ass"));
+        QJsonObject transcode =
+            json.value(QStringLiteral("MediaSources")).toArray().at(0).toObject();
+        const auto attachment = [](int index, const QString &type, const QString &name) {
+            return QJsonObject{{QStringLiteral("Index"), index},
+                               {QStringLiteral("MimeType"), type},
+                               {QStringLiteral("FileName"), name}};
+        };
+        const QString octet = QStringLiteral("application/octet-stream");
+        transcode.insert(
+            QStringLiteral("MediaAttachments"),
+            QJsonArray{attachment(0, octet, QStringLiteral("Sans.TTF")),
+                       attachment(1, QStringLiteral("Application/Octet-Stream "),
+                                  QStringLiteral("serif.otf")),
+                       attachment(2, octet, QStringLiteral("Collection.Ttc")),
+                       attachment(3, octet, QStringLiteral("cover.png")),
+                       attachment(4, octet, QStringLiteral("notes.ttf.txt")),
+                       attachment(5, octet, QString()),
+                       attachment(6, QStringLiteral("image/png"), QStringLiteral("Picture.ttf")),
+                       attachment(7, QStringLiteral("text/plain"), QStringLiteral("x.ttf"))});
+        const auto selection = select(response({transcode}));
+        QVERIFY(selection.source);
+        QCOMPARE(selection.source->externalSubtitles.size(), 1);
+        const QList<Kinefin::FontAttachment> fonts = selection.source->fontAttachments;
+        QCOMPARE(fonts.size(), 3);
+        QCOMPARE(fonts.at(0).index, 0);
+        QCOMPARE(fonts.at(1).index, 1);
+        QCOMPARE(fonts.at(2).index, 2);
+        // The route is built from the ids and the index, whatever the file name says
+        QVERIFY(fonts.at(0).url.toString().endsWith(QLatin1String("/Attachments/0")));
+        QVERIFY(!fonts.at(0).url.toString().contains(QLatin1String("Sans")));
+    }
+
     void attachmentUrlIsBuiltOnlyFromValidIds()
     {
         const QUrl base(QStringLiteral("https://jf.example/jellyfin/"));

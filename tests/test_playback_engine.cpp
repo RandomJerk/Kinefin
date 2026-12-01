@@ -555,7 +555,7 @@ class TestPlaybackEngine : public QObject {
         QCOMPARE(mpv.displayRate(), QGuiApplication::primaryScreen()->refreshRate());
     }
 
-    // The player and the theme songs share it: the device chosen while mpv lists it or lists nothing yet, else auto
+    // The player and the theme songs share it: the device chosen while mpv lists it or lists nothing yet, else auto with a warning
     void theAudioDeviceFallsBackToAutoWhenMpvDoesNotListIt()
     {
         const QVariantList devices{
@@ -564,10 +564,16 @@ class TestPlaybackEngine : public QObject {
         QCOMPARE(PlayerSettings::availableAudioDevice(QString(), devices), QStringLiteral("auto"));
         QCOMPARE(PlayerSettings::availableAudioDevice(QStringLiteral("pipewire/hdmi"), devices),
                  QStringLiteral("pipewire/hdmi"));
+        QTest::ignoreMessage(QtWarningMsg,
+                             "Audio device \"alsa/gone\" is not listed by mpv, playing on auto");
         QCOMPARE(PlayerSettings::availableAudioDevice(QStringLiteral("alsa/gone"), devices),
                  QStringLiteral("auto"));
         QCOMPARE(PlayerSettings::availableAudioDevice(QStringLiteral("alsa/gone"), {}),
                  QStringLiteral("alsa/gone"));
+        // Only a chosen device is worth reading mpv's list for
+        QVERIFY(!PlayerSettings::audioDeviceChosen(QString()));
+        QVERIFY(!PlayerSettings::audioDeviceChosen(QStringLiteral("auto")));
+        QVERIFY(PlayerSettings::audioDeviceChosen(QStringLiteral("pipewire/hdmi")));
     }
 
     void theCertificateBundleIsTheFirstReadableCandidate()

@@ -8,6 +8,7 @@
 #include "WavClip.h"
 
 #include "models/PlayQueue.h"
+#include "player/BitrateFallback.h"
 #include "player/GroupPlayback.h"
 #include "player/PlaybackEngine.h"
 #include "player/PlayerController.h"
@@ -643,6 +644,8 @@ class TestPlayerController : public QObject {
         Chain chain;
         QVERIFY(chain.ok);
         chain.server.trickplayMetadataBody = movieBody(kMovie, QStringLiteral("Big Movie"));
+        // The item's own source never comes while the title loads: the refusal below is its only answer
+        chain.server.holdPlaybackInfo = true;
         QVERIFY(chain.controller.playItem(kMovie, 0));
         QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
         QTRY_COMPARE(chain.controller.title(), QStringLiteral("Big Movie"));
@@ -2933,6 +2936,7 @@ class TestPlayerController : public QObject {
                     {QStringLiteral("Name"), QStringLiteral("Arcturus part 2")},
                     {QStringLiteral("Type"), QStringLiteral("Movie")}});
         const int requests = chain.server.playbackInfoRequests;
+        QSignalSpy partItem(&chain.client, &Kinefin::JellyfinClient::playbackItemReady);
         Q_EMIT chain.engine()->streamEnded(QStringLiteral("eof"));
         QCOMPARE(chain.controller.itemId(), kPart);
         QVERIFY(opensWithClip(chain, kPart, requests, 31, kPart));
@@ -2943,8 +2947,14 @@ class TestPlayerController : public QObject {
         QCOMPARE(started.value(QStringLiteral("PlaylistItemId")).toString(), kMovie);
         QCOMPARE(chain.controller.currentIndex(), 0);
         QCOMPARE(chain.controller.partNumber(), 2);
-        QTRY_VERIFY(chain.server.trickplayMetadataRoute.contains(kPart.toLatin1()));
-        QTRY_COMPARE(chain.controller.title(), QStringLiteral("Arcturus"));
+        // The part's own reply, which names it otherwise, is applied before the title is read
+        const auto partReplied = [&partItem] {
+            return std::any_of(partItem.cbegin(), partItem.cend(), [](const QList<QVariant> &args) {
+                return args.constFirst().toString() == kPart;
+            });
+        };
+        QTRY_VERIFY(partReplied());
+        QCOMPARE(chain.controller.title(), QStringLiteral("Arcturus"));
         // Past its last part the movie gives way to the next row
         QVERIFY(chain.controller.hasNext());
         QVERIFY(chain.controller.next());
@@ -3140,6 +3150,37 @@ class TestPlayerController : public QObject {
         chain.controller.stop();
     }
 
+    // An intro whose source the engine refuses at once gives way to what follows it, down to the feature
+    void anIntroTheEngineRefusesGivesWayToTheFeature()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.server.listingFixtures.insert(QStringLiteral("Intros"), QStringLiteral("intros"));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kIdent.toLatin1()));
+        // The engine opens no source without a URL
+        Kinefin::PlaybackSource refused;
+        refused.itemId = kIdent;
+        refused.playSessionId = QStringLiteral("s1");
+        refused.method = Kinefin::PlaybackSource::Method::Direct;
+        Q_EMIT chain.client.playbackInfoReady(refused);
+        QCOMPARE(chain.controller.itemId(), kComingSoon);
+        QVERIFY(chain.controller.loading());
+        QVERIFY(chain.controller.errorText().isEmpty());
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        refused.itemId = kComingSoon;
+        Q_EMIT chain.client.playbackInfoReady(refused);
+        QCOMPARE(chain.controller.itemId(), kMovie);
+        QCOMPARE(chain.controller.introNumber(), 0);
+        QVERIFY(chain.controller.errorText().isEmpty());
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 3);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kMovie.toLatin1()));
+        chain.controller.stop();
+    }
+
     // Only a new playback from the start asks for intros: not a resume, Next, a queue started past its first row, a group or a cast device, and never with Cinema Mode off
     void introsAreAskedOnlyForANewPlaybackFromTheStart()
     {
@@ -3224,7 +3265,8 @@ class TestPlayerController : public QObject {
         QCOMPARE(chain.controller.itemId(), kMovie);
         QCOMPARE(chain.server.playbackInfoRequests, 1);
         QCOMPARE(chain.controller.introCount(), 0);
-        // A list that fails plays the feature at once
+        // A list that fails plays the feature at once: the timeout is far past the wait of the checks below, so only the failure can end it
+        chain.controller.setIntroTimeout(30'000);
         chain.server.listingStatus.insert(QStringLiteral("Intros"), 500);
         QVERIFY(chain.controller.playItem(kOtherMovie, 0));
         QTRY_COMPARE(introRequests(chain), 2);
@@ -3868,6 +3910,114 @@ class TestPlayerController : public QObject {
         QCOMPARE(chain.server.bitrateTestRoutes.size(), 1);
     }
 
+    // A download the budget cuts after it ran for a second counts what arrived, as when its own time runs out: the item opens at the cap of that slow rate, not unlimited, and the measurement is kept like any measured one
+    void aBudgetThatRunsOutMeasuresTheDownloadUnderWay()
+    {
+        qint64 now = 1'000'000;
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.controller.bandwidthTest().setClock([&now] { return now; });
+        chain.server.endpointInNetwork = false;
+        // The headers and 1 kB of the body, then nothing
+        chain.server.bitrateTestStallAfter = 1'000;
+        chain.controller.setBandwidthBudget(1600);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QElapsedTimer clock;
+        clock.start();
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE_WITH_TIMEOUT(chain.server.playbackInfoRequests, 1, 8000);
+        QVERIFY(clock.elapsed() >= 1500);
+        QCOMPARE(chain.server.bitrateTestRoutes.size(), 1);
+        QCOMPARE(askedCap(chain), Kinefin::FallbackLadder.back());
+        // Kept for the hour: not measured again after the five minutes of a failure
+        now += Kinefin::BandwidthTest::FailedKeepMs;
+        QVERIFY(chain.controller.playItem(kOtherMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        QCOMPARE(askedCap(chain), Kinefin::FallbackLadder.back());
+    }
+
+    // A download the budget cuts before it ran for a second says nothing of the connection (the first burst alone would read as a fast one): the measurement fails, the item opens with no cap, and the result is kept for five minutes only
+    void aBudgetThatCutsAShortDownloadFailsTheMeasurement()
+    {
+        qint64 now = 1'000'000;
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.controller.bandwidthTest().setClock([&now] { return now; });
+        chain.server.endpointInNetwork = false;
+        chain.server.bitrateTestStallAfter = 1'000;
+        chain.controller.setBandwidthBudget(400);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QCOMPARE(chain.server.bitrateTestRoutes.size(), 1);
+        QCOMPARE(askedCap(chain), qint64(1'000'000'000));
+        now += Kinefin::BandwidthTest::FailedKeepMs - 1;
+        QVERIFY(chain.controller.playItem(kOtherMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        now += 1;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 3);
+        QCOMPARE(chain.server.endpointRoutes.size(), 2);
+    }
+
+    // The budget runs out while the server's network answer is still pending: no download is under way, so the measurement is cancelled and fails, the item opens with no cap, and the failure is kept for five minutes
+    void aBudgetThatRunsOutBeforeAnyDownloadFailsTheMeasurement()
+    {
+        qint64 now = 1'000'000;
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.controller.bandwidthTest().setClock([&now] { return now; });
+        chain.server.endpointInNetwork = false;
+        chain.server.holdEndpoint = true;
+        chain.controller.setBandwidthBudget(300);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        QCOMPARE(chain.server.bitrateTestRoutes.size(), 0);
+        QCOMPARE(askedCap(chain), qint64(1'000'000'000));
+        now += Kinefin::BandwidthTest::FailedKeepMs - 1;
+        QVERIFY(chain.controller.playItem(kOtherMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        now += 1;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 3);
+        QCOMPARE(chain.server.endpointRoutes.size(), 2);
+    }
+
+    // A measurement that failed is kept for five minutes and not for the hour of a measured one: an item played after them measures again
+    void aFailedMeasurementIsKeptForFiveMinutes()
+    {
+        qint64 now = 1'000'000;
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.controller.setBandwidthWarmUp(3'600'000);
+        chain.controller.bandwidthTest().setClock([&now] { return now; });
+        chain.server.endpointInNetwork = false;
+        chain.server.bitrateTestStatus = 500;
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        QCOMPARE(askedCap(chain), qint64(1'000'000'000));
+        now += Kinefin::BandwidthTest::FailedKeepMs - 1;
+        QVERIFY(chain.controller.playItem(kOtherMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        now += 1;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 3);
+        QCOMPARE(chain.server.endpointRoutes.size(), 2);
+        QCOMPARE(chain.server.bitrateTestRoutes.size(), 2);
+    }
+
     // Without Automatic quality's fallback, or in a group, nothing is measured
     void noMeasurementWithTheSettingOffOrInAGroup()
     {
@@ -3915,6 +4065,53 @@ class TestPlayerController : public QObject {
         QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
         QCOMPARE(askedCap(chain), qint64(8'000'000));
         QCOMPARE(chain.server.endpointRoutes.size(), 0);
+    }
+
+    // Automatic after a pin asks for the measured cap and clears the pin: the cap it asked is not kept as one
+    void automaticAfterAPinKeepsNoPinAtTheMeasuredCap()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.server.endpointInNetwork = false;
+        chain.controller.bandwidthTest().setRateOverride(10'000'000);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QCOMPARE(askedCap(chain), qint64(7'000'000));
+        Kinefin::PlaybackSource direct;
+        direct.itemId = kMovie;
+        direct.mediaSourceId = kSourceId;
+        direct.playSessionId = QStringLiteral("s1");
+        direct.method = Kinefin::PlaybackSource::Method::Direct;
+        direct.url = QUrl(TestWav::writeWavClip(chain.dir, 30));
+        direct.media.source.bitrate = kSourceBitrate;
+        QVERIFY(!direct.url.isEmpty());
+        Q_EMIT chain.client.playbackInfoReady(direct);
+        QTRY_VERIFY_WITH_TIMEOUT(chain.controller.canSeek(), 10000);
+        QTRY_VERIFY(!chain.controller.loading());
+        QTRY_VERIFY(!chain.engine()->seeking());
+        chain.controller.setQuality(8'000'000);
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QCOMPARE(askedCap(chain), qint64(8'000'000));
+        Q_EMIT chain.client.playbackInfoReady(lowerSource(chain, 8'000'000));
+        QTRY_COMPARE(chain.controller.manualQualityCap(), qint64(8'000'000));
+        QTRY_VERIFY(!chain.controller.loading());
+        QTRY_VERIFY(chain.controller.canSeek());
+        QTRY_VERIFY(!chain.engine()->seeking());
+        chain.controller.setQuality(0);
+        QVERIFY(chain.controller.qualitySwitching());
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 3);
+        QCOMPARE(askedCap(chain), qint64(7'000'000));
+        Kinefin::PlaybackSource automatic = lowerSource(chain, 7'000'000);
+        automatic.playSessionId = QStringLiteral("s3");
+        automatic.url = QUrl(TestWav::writeWavClip(chain.dir, 28));
+        QVERIFY(!automatic.url.isEmpty());
+        Q_EMIT chain.client.playbackInfoReady(automatic);
+        QTRY_VERIFY(!chain.controller.qualitySwitching());
+        QTRY_COMPARE(chain.controller.manualQualityCap(), qint64(0));
+        const QVariantList steps = chain.controller.qualitySteps();
+        QVERIFY(steps.constFirst().toMap().value(QStringLiteral("checked")).toBool());
     }
 
     // jellyfin-web's warm-up: the connection is measured shortly after a sign-in, so the first play finds the cap kept

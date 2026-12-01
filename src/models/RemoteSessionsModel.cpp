@@ -549,8 +549,8 @@ QVariantList RemoteSessionsModel::watchChoices(const QString &sessionId) const
             if (!sameId(id, owner))
                 offer(id, entry.value(QStringLiteral("name")).toString());
         }
-    } else if (!sameId(owner, m_client->userId()) && !m_client->userName().isEmpty()) {
-        offer(m_client->userId(), m_client->userName());
+    } else if (!sameId(owner, m_client->userId()) && !m_client->userDisplayName().isEmpty()) {
+        offer(m_client->userId(), m_client->userDisplayName());
     }
     return choices;
 }

@@ -35,6 +35,8 @@ QQC2.Control {
             Layout.preferredHeight: bar.itemSize
         }
         Kirigami.Heading {
+            id: heading
+
             objectName: "dialogTitleText"
             level: 3
             textFormat: Text.PlainText
@@ -42,6 +44,17 @@ QQC2.Control {
             text: bar.title
             Layout.fillWidth: true
             Layout.minimumWidth: 0
+            // The dialog takes the widest of its content, footer and header, and a title that names a remote device or item would size it: a long one is elided instead
+            Layout.preferredWidth: Math.min(implicitWidth, Kirigami.Units.gridUnit * 24)
+
+            HoverHandler {
+                id: titleHover
+            }
+
+            PlainToolTip {
+                visible: heading.truncated && titleHover.hovered
+                text: heading.text
+            }
         }
         QQC2.ToolButton {
             objectName: "dialogCloseButton"

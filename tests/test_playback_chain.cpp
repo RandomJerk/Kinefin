@@ -1,10 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "models/ItemDetailsModel.h"
 #include "player/PlaybackChain.h"
 
 #include <QtTest/QtTest>
 
 using Kinefin::PlaybackChain;
+
+// Play Trailer plays every trailer file the details page lists, in one chain
+static_assert(Kinefin::ItemDetailsModel::MaxLocalTrailers == PlaybackChain::MaxItems);
 
 namespace {
 QString id(int number)

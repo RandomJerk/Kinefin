@@ -117,7 +117,7 @@ Kirigami.PromptDialog {
         text: i18n("The server refreshes every item of the library: this can take a long time")
     }
 
-    // The request was accepted when the notification said so: only a failure is told afterwards
+    // The notification told that the request was sent: only a failure is told afterwards
     Connections {
         target: dialog.connection
         function onItemRefreshFinished(itemId, ok, status) {

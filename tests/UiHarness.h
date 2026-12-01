@@ -1292,6 +1292,12 @@ inline QQuickItem *openSettings(Ui &ui)
     return ui.item(QStringLiteral("settingsPage"));
 }
 
+// Waits until the settings page is in place and enabled: Kirigami keeps a page that slides in disabled, so a control on it reads as disabled whatever its fields hold
+inline bool settingsPageSettled(const Ui &ui, const QQuickItem *page)
+{
+    return qWaitForScaled([&] { return ui.columnSettled() && page->isEnabled(); });
+}
+
 // Opens Settings, selects the User entry and waits until the configuration is loaded; the form, or null when it did not come up
 inline QQuickItem *openPreferences(Ui &ui)
 {
@@ -2674,6 +2680,15 @@ class PlayerStub : public QObject {
     {
         record(QStringLiteral("playItemWithStreams"),
                sourceId.isEmpty() ? id : id + QLatin1Char(' ') + sourceId);
+        if (playRefused)
+            return false;
+        active = true;
+        Q_EMIT changed();
+        return true;
+    }
+    Q_INVOKABLE bool playSequence(const QStringList &ids)
+    {
+        record(QStringLiteral("playSequence"), ids.join(QLatin1Char(' ')));
         if (playRefused)
             return false;
         active = true;

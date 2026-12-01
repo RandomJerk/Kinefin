@@ -1444,7 +1444,14 @@ class TestPlaylists : public QObject {
         QVERIFY(!failed.constFirst().at(1).toBool());
         QCOMPARE(writesOf(f.server), 0);
         QVERIFY(!playlists.writing());
-        // Shared with the user, it can be read
+        // Shared for viewing only, it can be read but the server refuses the add
+        f.server.playlistById(playlist)->shares = {{f.client.userId(), false}};
+        QVERIFY(playlists.add(playlist, {ids.at(1)}));
+        QTRY_COMPARE(failed.size(), 2);
+        QVERIFY(failed.constLast().at(1).toBool());
+        QCOMPARE(f.server.playlistItemIds(playlist), QStringList{ids.at(0)});
+        QTRY_VERIFY(!playlists.writing());
+        // Shared with the right to edit, it takes the item
         f.server.playlistById(playlist)->shares = {{f.client.userId(), true}};
         QVERIFY(playlists.add(playlist, {ids.at(1)}));
         QTRY_COMPARE(added.size(), 1);
@@ -1722,7 +1729,7 @@ class TestPlaylists : public QObject {
         QVERIFY(!playlists.writing());
     }
 
-    // The videos of a library go in after the entries of the playlist, in the library's order and without the ones it holds: the library is listed in pages with jellyfin-web's query and no field, the playlist read once, the rest sent in writes of at most the write cap
+    // The videos of a library go in after the entries of the playlist, in the library's order and without the ones it holds: the playlist is read once, the library is listed in pages with jellyfin-web's query and no field, the rest sent in writes of at most the write cap
     void aLibraryGoesInWithoutTheVideosThePlaylistHolds()
     {
         Fixture f;
@@ -1818,8 +1825,8 @@ class TestPlaylists : public QObject {
         }
     }
 
-    // A library with no video sends nothing, not even a read of the playlist; one whose videos the playlist holds already reads it once and writes nothing
-    void aLibraryAddWithNothingNewSendsNothing()
+    // A library with no video, or one whose videos the playlist holds already, reads the playlist once and writes nothing
+    void aLibraryAddWithNothingNewWritesNothing()
     {
         Fixture f;
         QVERIFY(f.ok);
@@ -1835,7 +1842,8 @@ class TestPlaylists : public QObject {
         QCOMPARE(done.constFirst().at(1).toInt(), 0);
         QCOMPARE(done.constFirst().at(2).toInt(), 0);
         QVERIFY(!done.constFirst().at(3).toBool());
-        QVERIFY(f.server.playlistRequests.isEmpty());
+        QCOMPARE(readsOf(f.server), 1);
+        QCOMPARE(writesOf(f.server), 0);
         QVERIFY(!playlists.writing());
         f.server.generatedItemTotal = 2;
         QVERIFY(playlists.addLibrary(playlist, libraryId()));
@@ -1844,13 +1852,13 @@ class TestPlaylists : public QObject {
         QCOMPARE(done.constLast().at(2).toInt(), 2);
         QVERIFY(!done.constLast().at(3).toBool());
         QCOMPARE(already.size(), 0);
-        QCOMPARE(readsOf(f.server), 1);
+        QCOMPARE(readsOf(f.server), 2);
         QCOMPARE(writesOf(f.server), 0);
         QCOMPARE(f.server.playlistItemIds(playlist), videos);
         QVERIFY(!playlists.writing());
     }
 
-    // A listing of the library that fails, on its first page or a later one, fails the add as a library's with nothing read or sent, and the next add goes through; a playlist the server refuses fails it as forbidden
+    // A listing of the library that fails, on its first page or a later one, fails the add as a library's with nothing sent, and the next add goes through; a playlist the server refuses fails it as forbidden
     void aFailedLibraryListingFailsTheAdd()
     {
         for (const int failingStart : {0, PlaylistsController::LibraryPageSize}) {
@@ -1875,7 +1883,7 @@ class TestPlaylists : public QObject {
             QVERIFY(!failed.constFirst().at(1).toBool());
             QVERIFY(failed.constFirst().at(2).toBool());
             QCOMPARE(done.size(), 0);
-            QVERIFY(f.server.playlistRequests.isEmpty());
+            QCOMPARE(writesOf(f.server), 0);
             QVERIFY(!playlists.writing());
             failing = false;
             QVERIFY(playlists.addLibrary(playlist, libraryId()));
@@ -1889,6 +1897,43 @@ class TestPlaylists : public QObject {
             QVERIFY(failed.constLast().at(2).toBool());
             QCOMPARE(done.size(), 1);
         }
+    }
+
+    // The cap counts the videos the playlist does not hold: an add that stopped at the cap is run again and goes on where it stopped, past more than the cap's worth of videos the playlist holds, until the last one
+    void aLibraryAddedAgainGoesOnPastTheVideosThePlaylistHolds()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        constexpr int total = 3 * PlaylistsController::MaxAddIds + 200;
+        f.server.generatedItemTotal = total;
+        const QString playlist = f.server.seedPlaylist(QStringLiteral("Long"), {});
+        PlaylistsController playlists(&f.client);
+        QSignalSpy done(&playlists, &PlaylistsController::libraryAdded);
+        for (int run = 0; run < 3; ++run) {
+            QVERIFY(playlists.addLibrary(playlist, libraryId()));
+            QTRY_COMPARE_WITH_TIMEOUT(done.size(), run + 1, 30000);
+            // The cap's worth of new videos, after the ones the runs before added; every one looked at counts as listed
+            QCOMPARE(done.constLast().at(1).toInt(), PlaylistsController::MaxAddIds);
+            QCOMPARE(done.constLast().at(2).toInt(), (run + 1) * PlaylistsController::MaxAddIds);
+            QVERIFY(done.constLast().at(3).toBool());
+            QCOMPARE(f.server.playlistItemIds(playlist),
+                     generatedIds((run + 1) * PlaylistsController::MaxAddIds));
+        }
+        // The last 200 are what is left
+        QVERIFY(playlists.addLibrary(playlist, libraryId()));
+        QTRY_COMPARE_WITH_TIMEOUT(done.size(), 4, 30000);
+        QCOMPARE(done.constLast().at(1).toInt(), 200);
+        QCOMPARE(done.constLast().at(2).toInt(), total);
+        QVERIFY(!done.constLast().at(3).toBool());
+        QCOMPARE(f.server.playlistItemIds(playlist), generatedIds(total));
+        // One more finds nothing to add
+        QVERIFY(playlists.addLibrary(playlist, libraryId()));
+        QTRY_COMPARE_WITH_TIMEOUT(done.size(), 5, 30000);
+        QCOMPARE(done.constLast().at(1).toInt(), 0);
+        QCOMPARE(done.constLast().at(2).toInt(), total);
+        QVERIFY(!done.constLast().at(3).toBool());
+        QCOMPARE(f.server.playlistItemIds(playlist), generatedIds(total));
+        QVERIFY(!playlists.writing());
     }
 
     // An add of a library is refused without a request for an invalid id of the library or the playlist and while another add is on its way, and an add is refused while a library is listed
@@ -1930,7 +1975,8 @@ class TestPlaylists : public QObject {
         QTRY_COMPARE(failed.size(), 1);
         QVERIFY(failed.constFirst().at(2).toBool());
         QCOMPARE(done.size(), 0);
-        QCOMPARE(readsOf(f.server), 1);
+        // The read of the add before it, and the one of the library add, which came before its listing
+        QCOMPARE(readsOf(f.server), 2);
         QVERIFY(!playlists.writing());
     }
 

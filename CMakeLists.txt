@@ -72,6 +72,8 @@ add_library(kinefin_core STATIC
     src/api/JellyfinSocketClient.h
     src/api/DeviceProfile.cpp
     src/api/DeviceProfile.h
+    src/api/DisplayName.cpp
+    src/api/DisplayName.h
     src/api/MediaSourceSelection.cpp
     src/api/MediaSourceSelection.h
     src/api/PlaybackReport.cpp

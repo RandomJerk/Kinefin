@@ -613,6 +613,40 @@ class TestConnectionController : public QObject {
                      .toBool());
     }
 
+    // The probe's answer is the server's small public info: a body that streams past 32 KiB is cut off while it arrives, because the transfer timeout counts only silence and a server at the typed address could otherwise fill the memory
+    void aProbeAnswerThatStreamsWithoutEndIsCutOff()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.publicInfoStreamChunk = 16 * 1024;
+        auto controller = makeController();
+        const QString url = address(server);
+        QSignalSpy tested(controller.get(), &Kinefin::ConnectionController::serverTested);
+        controller->testServer(url);
+        QTRY_COMPARE_WITH_TIMEOUT(tested.size(), 1, 5000);
+        QVERIFY(!tested.constFirst().at(1).toBool());
+        QCOMPARE(server.publicInfoRequests, 1);
+        // Stopped a little past the limit, nowhere near the 100 MB announced
+        QVERIFY(server.publicInfoStreamed < 256 * 1024);
+    }
+
+    // A server that drips a byte now and then never goes silent for the transfer timeout, so the probe has a deadline of its own
+    void aProbeThatDripsPastItsDeadlineIsCutOff()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.publicInfoStreamChunk = 1;
+        server.publicInfoStreamEveryMs = 200;
+        auto controller = makeController();
+        controller->setProbeDeadline(std::chrono::milliseconds(700));
+        const QString url = address(server);
+        QSignalSpy tested(controller.get(), &Kinefin::ConnectionController::serverTested);
+        controller->testServer(url);
+        QTRY_COMPARE_WITH_TIMEOUT(tested.size(), 1, 3500);
+        QVERIFY(!tested.constFirst().at(1).toBool());
+        QVERIFY(server.publicInfoStreamed < 20);
+    }
+
     void candidatesOfAnAddressWithoutSchemeTryHttpsThenHttp()
     {
         const auto candidates = [](const QString &address) {
@@ -1036,7 +1070,7 @@ class TestConnectionController : public QObject {
         QTRY_COMPARE(controller->libraries().size(), 1);
         QCOMPARE(
             controller->libraries().constFirst().toMap().value(QStringLiteral("name")).toString(),
-            QStringLiteral("Movies Sign Out evil x"));
+            QStringLiteral("Movies Sign Out ") + QChar(0xfffd) + QStringLiteral("evil x"));
     }
 
     // The queue file of one user of the test profile (the fixture user by default)
@@ -3168,6 +3202,37 @@ class TestConnectionController : public QObject {
         QCOMPARE(controller->users().size(), 2);
     }
 
+    // The sign-in form starts with the name the server spells, not the one the picker shows: a user whose name holds a joiner (common in Persian) and a direction override is shown as one line, the override as U+FFFD, and asked for again with every character the account has
+    void aSignedOutUserIsAskedForWithTheNameTheServerSpells()
+    {
+        const QString name = QStringLiteral("می") + QChar(0x200c) + QStringLiteral("خواهم")
+                             + QChar(0x202e) + QStringLiteral("x");
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.users = {{kAnna, "annatoken", name, kAvatarTag, false},
+                        {kBen, "bentoken", QStringLiteral("Ben"), {}, false}};
+        auto controller = makeController();
+        controller->connectTo(address(server));
+        QVERIFY(waitForState(*controller, ConnectionController::NeedsLogin));
+        QVERIFY(signInUser(*controller, name, 1));
+        // The picker shows no direction mark
+        const QString shown =
+            userEntry(*controller, kAnna).value(QStringLiteral("name")).toString();
+        QCOMPARE(shown, QStringLiteral("می") + QChar(0x200c) + QStringLiteral("خواهم")
+                            + QChar(0xfffd) + QStringLiteral("x"));
+        controller->signOutUser(kAnna);
+        QCOMPARE(controller->state(), ConnectionController::ChoosingUser);
+        controller->chooseUser(kAnna);
+        QCOMPARE(controller->state(), ConnectionController::NeedsLogin);
+        QCOMPARE(controller->loginUserName(), name);
+        // The name that follows a signed-in user, shown, has no direction override
+        controller->login(name, QStringLiteral("fixture-password"));
+        QVERIFY(waitForState(*controller, ConnectionController::Authenticated));
+        QCOMPARE(controller->currentUserName(), QStringLiteral("می") + QChar(0x200c)
+                                                    + QStringLiteral("خواهم") + QChar(0xfffd)
+                                                    + QStringLiteral("x"));
+    }
+
     void chooseUserFromASessionSwitchesToAnotherUserOnly()
     {
         FakeJellyfin server;
@@ -3544,6 +3609,123 @@ class TestConnectionController : public QObject {
         QCOMPARE(changed.size(), 4);
     }
 
+    // The collection outcomes of the controller are those of the writes made through it: the writes of its bulk actions, in as many chunks as they take, end with the batch's own outcome and add none here
+    void collectionOutcomesCoverOnlyTheWritesMadeHere()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        auto controller = makeController();
+        QVERIFY(signInFixtureUser(*controller, server));
+        QVERIFY(controller->currentUserCanManageCollections());
+        const QString collection = QStringLiteral("aaaabbbbccccddddeeeeffff00001111");
+        const QString item = QStringLiteral("11112222333344445555666677778888");
+        QSignalSpy created(controller.get(), &ConnectionController::collectionCreated);
+        QSignalSpy added(controller.get(), &ConnectionController::collectionItemsAdded);
+        QSignalSpy batches(controller->bulk(), &Kinefin::BulkItemActions::finished);
+        QVERIFY(controller->addToCollection(collection, item));
+        QTRY_COMPARE(added.size(), 1);
+        QCOMPARE(added.constFirst().at(0).toString(), collection);
+        QCOMPARE(added.constFirst().at(1).toStringList(), QStringList{item});
+        QVERIFY(controller->createCollection(QStringLiteral("Saga"), item));
+        QTRY_COMPARE(created.size(), 1);
+        QCOMPARE(created.constFirst().at(1).toString(), QStringLiteral("Saga"));
+
+        // Three chunks of an add, then a create followed by two chunks of adds: each batch ends once, and the controller says nothing
+        QStringList ids;
+        for (int i = 1; i <= 2 * Kinefin::MaxPlaylistWriteIds + 50; ++i)
+            ids.append(QStringLiteral("a%1").arg(i, 31, 16, QLatin1Char('0')));
+        QVERIFY(controller->bulk()->addToCollection(collection, ids));
+        QTRY_COMPARE(batches.size(), 1);
+        QCOMPARE(server.collectionAdds.size(), 4);
+        QVERIFY(controller->bulk()->createCollection(QStringLiteral("Other"), ids));
+        QTRY_COMPARE(batches.size(), 2);
+        QCOMPARE(server.collectionCreates.size(), 2);
+        QCOMPARE(server.collectionAdds.size(), 6);
+        QCOMPARE(added.size(), 1);
+        QCOMPARE(created.size(), 1);
+    }
+
+    // The account of the signed-in user follows the session: its name and rights come with the sign-in, a password set or cleared is known before passwordChanged arrives, and a sign-out takes them away
+    void currentUserAccountFollowsTheSessionAndThePassword()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.administrator = false;
+        server.hasPassword = false;
+        auto controller = makeController();
+        QVERIFY(controller->currentUserName().isEmpty());
+        QVERIFY(!controller->currentUserCanEditProfile());
+        QVERIFY(controller->currentUserHasPassword());
+        QStringList events;
+        ConnectionController *self = controller.get();
+        QObject::connect(self, &ConnectionController::currentUserAccountChanged, self,
+                         [&events] { events.append(QStringLiteral("account")); });
+        QObject::connect(self, &ConnectionController::passwordChanged, self, [&events, self] {
+            events.append(self->currentUserHasPassword() ? QStringLiteral("passwordChanged:true")
+                                                         : QStringLiteral("passwordChanged:false"));
+        });
+        QVERIFY(signInFixtureUser(*controller, server));
+        QCOMPARE(controller->currentUserName(), QStringLiteral("demo"));
+        QVERIFY(controller->currentUserCanEditProfile());
+        QVERIFY(!controller->currentUserHasPassword());
+        QCOMPARE(events, QStringList{QStringLiteral("account")});
+
+        // A user without a password sets one: the account is announced before the outcome, and already has it
+        QVERIFY(controller->changePassword(QString(), QStringLiteral("new-secret")));
+        QTRY_COMPARE(events.size(), 3);
+        QCOMPARE(events.mid(1),
+                 (QStringList{QStringLiteral("account"), QStringLiteral("passwordChanged:true")}));
+        QVERIFY(controller->currentUserHasPassword());
+        QCOMPARE(server.passwordChanges.size(), 1);
+
+        // A user who is no administrator may clear it
+        QVERIFY(controller->changePassword(QStringLiteral("new-secret"), QString()));
+        QTRY_COMPARE(events.size(), 5);
+        QCOMPARE(events.mid(3),
+                 (QStringList{QStringLiteral("account"), QStringLiteral("passwordChanged:false")}));
+        QVERIFY(!controller->currentUserHasPassword());
+        QCOMPARE(server.passwordChanges.size(), 2);
+
+        controller->signOut();
+        QVERIFY(controller->currentUserName().isEmpty());
+        QVERIFY(!controller->currentUserCanEditProfile());
+        QVERIFY(controller->currentUserHasPassword());
+        QCOMPARE(events.size(), 6);
+
+        // An administrator may edit the profile whatever the policy flag says
+        server.administrator = true;
+        server.canEditProfile = false;
+        QVERIFY(signInFixtureUser(*controller, server));
+        QVERIFY(controller->currentUserCanEditProfile());
+    }
+
+    // A refresh of several items goes through the batch, and is refused for a number that names no mode and for a user who is no administrator
+    void refreshItemsGoesThroughTheBatch()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        auto controller = makeController();
+        QVERIFY(signInFixtureUser(*controller, server));
+        const QStringList ids{QStringLiteral("a0000000000000000000000000000001"),
+                              QStringLiteral("a0000000000000000000000000000002")};
+        QSignalSpy finished(controller->bulk(), &Kinefin::BulkItemActions::finished);
+        QVERIFY(!controller->refreshItems(ids, ConnectionController::RefreshMode(7)));
+        QCOMPARE(server.refreshRequests.size(), 0);
+        QVERIFY(controller->refreshItems(ids, ConnectionController::RefreshMissing));
+        QVERIFY(controller->bulk()->busy());
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.constFirst().at(0).value<Kinefin::BulkItemActions::Action>(),
+                 Kinefin::BulkItemActions::Refresh);
+        QCOMPARE(finished.constFirst().at(1).toInt(), 2);
+        QCOMPARE(server.refreshRequests.size(), 2);
+
+        controller->signOut();
+        server.administrator = false;
+        QVERIFY(signInFixtureUser(*controller, server));
+        QVERIFY(!controller->refreshItems(ids, ConnectionController::RefreshMissing));
+        QCOMPARE(server.refreshRequests.size(), 2);
+    }
+
     // The wallet read of a connection that was cancelled must not move the next one
     void aCancelledRestoreDoesNotStrandTheNextConnect()
     {
@@ -3611,21 +3793,40 @@ class TestConnectionController : public QObject {
         QCOMPARE(controller->state(), ConnectionController::Idle);
     }
 
+    // A tile shows a name as one line of text: a character that reorders or hides text is U+FFFD (visible at either end, never trimmed away), a run of spaces is one, a joiner of Persian stays, and a name with no visible character is not listed; the form takes the account's own spelling
     void publicUserNamesAreOneLineOfText()
     {
         FakeJellyfin server;
         QVERIFY(server.listen());
-        // A bidirectional mark and a run of spaces
-        const QString name = QStringLiteral("Cl") + QChar(0x202e) + QStringLiteral("eo  Q");
-        server.users = {{kAnna, "annatoken", QStringLiteral("Anna"), {}, false},
-                        {kCleo, "cleotoken", name, {}, false}};
+        const QString bad = QString(QChar(0xfffd));
+        const QString override = QStringLiteral("Cl") + QChar(0x202e) + QStringLiteral("eo  Q");
+        const QString persian = QStringLiteral("می") + QChar(0x200c) + QStringLiteral("خواهم");
+        const QString trailing = QStringLiteral("admin") + QChar(0x2060);
+        const QString hidden = QString(QChar(0x200c)) + QChar(0x200d);
+        server.users = {
+            {kAnna, "annatoken", QStringLiteral("Anna"), {}, false},
+            {kCleo, "cleotoken", override, {}, false},
+            {kBen, "bentoken", persian, {}, false},
+            {kDan, "dantoken", trailing, {}, false},
+            {QStringLiteral("e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1"), "hiddentoken", hidden, {}, false}};
         auto controller = makeController();
         controller->connectTo(address(server));
         QVERIFY(waitForState(*controller, ConnectionController::NeedsLogin));
         controller->loadPublicUsers();
-        QTRY_COMPARE(controller->publicUsers().size(), 2);
-        QCOMPARE(controller->publicUsers().at(1).toMap().value(QStringLiteral("name")).toString(),
-                 QStringLiteral("Cl eo Q"));
+        QTRY_COMPARE(controller->publicUsers().size(), 4);
+        const auto field = [&controller](int row, const QString &key) {
+            return controller->publicUsers().at(row).toMap().value(key).toString();
+        };
+        QCOMPARE(field(0, QStringLiteral("name")), QStringLiteral("Anna"));
+        QCOMPARE(field(1, QStringLiteral("name")),
+                 QStringLiteral("Cl") + bad + QStringLiteral("eo Q"));
+        // The joiner shows as it is spelled
+        QCOMPARE(field(2, QStringLiteral("name")), persian);
+        QCOMPARE(field(3, QStringLiteral("name")), QStringLiteral("admin") + bad);
+        // The form takes the account's own spelling
+        QCOMPARE(field(1, QStringLiteral("loginName")), override);
+        QCOMPARE(field(2, QStringLiteral("loginName")), persian);
+        QCOMPARE(field(3, QStringLiteral("loginName")), trailing);
     }
 
     // Home shows the tiles the configuration orders and does not hide, and Recently Added rows for the libraries it does not exclude; `libraries` and the Movies tab stay whole, and an id that names no library is ignored

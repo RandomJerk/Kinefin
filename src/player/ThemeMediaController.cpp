@@ -216,11 +216,13 @@ bool ThemeMediaController::playCurrent()
         return true;
     if (!video && !ensureSongPlayer())
         return false;
-    setMpvProperty(
-        QStringLiteral("audio-device"),
-        PlayerSettings::availableAudioDevice(
-            m_settings.value(QStringLiteral("audio"), QStringLiteral("device")).toString(),
-            mpvProperty(QStringLiteral("audio-device-list")).toList()));
+    const QString device =
+        m_settings.value(QStringLiteral("audio"), QStringLiteral("device")).toString();
+    setMpvProperty(QStringLiteral("audio-device"),
+                   PlayerSettings::availableAudioDevice(
+                       device, PlayerSettings::audioDeviceChosen(device)
+                                   ? mpvProperty(QStringLiteral("audio-device-list")).toList()
+                                   : QVariantList()));
     // The same transport rules as the player's (PlayerSettings::applyTls): mpv does not verify certificates by default
     setMpvProperty(QStringLiteral("tls-verify"), m_settings.certificateErrorsIgnored()
                                                      ? QStringLiteral("no")

@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: kinefin 0\n"
 "Report-Msgid-Bugs-To: https://github.com/the-beper/Kinefin/issues\n"
-"POT-Creation-Date: 2026-11-30 22:49+0000\n"
+"POT-Creation-Date: 2026-12-01 13:01+0000\n"
 "PO-Revision-Date: 2026-11-07 00:00+0000\n"
 "Last-Translator: the-beper\n"
 "Language-Team: Italian\n"
@@ -27,51 +27,51 @@ msgid "Could not save the session. You will have to sign in again next time"
 msgstr ""
 "Impossibile salvare la sessione. Dovrai accedere di nuovo al prossimo avvio"
 
-#: src/app/ConnectionController.cpp:655
+#: src/app/ConnectionController.cpp:658
 msgid ""
 "Server not reachable: check the address, the port and the network connection"
 msgstr ""
 "Impossibile raggiungere un server Jellyfin: controlla l'indirizzo, la porta "
 "e la connessione di rete"
 
-#: src/app/ConnectionController.cpp:691
+#: src/app/ConnectionController.cpp:694
 msgid "Jellyfin server reachable"
 msgstr "Server Jellyfin raggiungibile"
 
-#: src/app/ConnectionController.cpp:693
+#: src/app/ConnectionController.cpp:696
 msgid "Jellyfin server reachable at %1"
 msgstr "Server Jellyfin raggiungibile su %1"
 
-#: src/app/ConnectionController.cpp:717 src/app/ConnectionController.cpp:730
-#: src/app/ConnectionController.cpp:833
+#: src/app/ConnectionController.cpp:720 src/app/ConnectionController.cpp:733
+#: src/app/ConnectionController.cpp:836
 msgid "Enter a valid server address"
 msgstr "Inserisci un indirizzo di server valido"
 
-#: src/app/ConnectionController.cpp:720
+#: src/app/ConnectionController.cpp:723
 msgid "Testing connection…"
 msgstr "Connessione in corso…"
 
-#: src/app/ConnectionController.cpp:829
+#: src/app/ConnectionController.cpp:832
 msgid "The device identity of this profile is invalid"
 msgstr "L'identità del dispositivo di questo profilo non è valida"
 
-#: src/app/ConnectionController.cpp:870
+#: src/app/ConnectionController.cpp:873
 msgid "Could not read the saved session. Sign in again"
 msgstr "Impossibile leggere la sessione salvata. Accedi di nuovo"
 
-#: src/app/ConnectionController.cpp:936
+#: src/app/ConnectionController.cpp:939
 msgid "Enter a username"
 msgstr "Inserisci un nome utente"
 
-#: src/app/ConnectionController.cpp:948
+#: src/app/ConnectionController.cpp:951
 msgid "Quick Connect is not available"
 msgstr "Quick Connect non è disponibile"
 
-#: src/app/ConnectionController.cpp:1288
+#: src/app/ConnectionController.cpp:1291
 msgid "Your session has expired. Sign in again"
 msgstr "La sessione è scaduta. Accedi di nuovo"
 
-#: src/app/ConnectionController.cpp:1303
+#: src/app/ConnectionController.cpp:1306
 msgid ""
 "Could not reach a Jellyfin server. Check the address and your network "
 "connection"
@@ -79,23 +79,23 @@ msgstr ""
 "Impossibile raggiungere un server Jellyfin. Controlla l'indirizzo e la "
 "connessione di rete"
 
-#: src/app/ConnectionController.cpp:1307
+#: src/app/ConnectionController.cpp:1310
 msgid "Wrong username or password"
 msgstr "Nome utente o password errati"
 
-#: src/app/ConnectionController.cpp:1308
+#: src/app/ConnectionController.cpp:1311
 msgid "Signing in failed. Try again, or check the server"
 msgstr "Accesso non riuscito. Riprova o controlla il server"
 
-#: src/app/ConnectionController.cpp:1313
+#: src/app/ConnectionController.cpp:1316
 msgid "Quick Connect is not available on this server"
 msgstr "Quick Connect non è disponibile su questo server"
 
-#: src/app/ConnectionController.cpp:1314
+#: src/app/ConnectionController.cpp:1317
 msgid "Quick Connect failed or expired. Start it again"
 msgstr "Quick Connect non riuscito o scaduto. Avvialo di nuovo"
 
-#: src/app/ConnectionController.cpp:1321
+#: src/app/ConnectionController.cpp:1324
 msgid "Could not load the libraries. Try again"
 msgstr "Impossibile caricare le librerie. Riprova"
 
@@ -284,44 +284,44 @@ msgstr "Impossibile scaricare i sottotitoli secondari"
 msgid "Could not download the subtitle."
 msgstr "Impossibile scaricare i sottotitoli."
 
-#: src/player/PlayerController.cpp:635
+#: src/player/PlayerController.cpp:637
 msgid "The video could not be opened. Try again."
 msgstr "Impossibile aprire il video. Riprova."
 
-#: src/player/PlayerController.cpp:1820
+#: src/player/PlayerController.cpp:1822
 msgid "The downloaded file could not be opened."
 msgstr "Impossibile aprire il file scaricato."
 
-#: src/player/PlayerController.cpp:1909 src/player/PlayerController.cpp:2441
+#: src/player/PlayerController.cpp:1911 src/player/PlayerController.cpp:2443
 msgid "The device is no longer available: search for it again from Cast."
 msgstr "Il dispositivo non è più disponibile: cercalo di nuovo da Cast."
 
-#: src/player/PlayerController.cpp:1919 src/player/PlayerController.cpp:1977
+#: src/player/PlayerController.cpp:1921 src/player/PlayerController.cpp:1979
 msgid "Unable to request playback from the server."
 msgstr "Impossibile richiedere la riproduzione al server."
 
-#: src/player/PlayerController.cpp:2132
+#: src/player/PlayerController.cpp:2134
 msgctxt "@item:inmenu maximum bit rate in Mbit/s"
 msgid "%1 Mbps"
 msgstr "%1 Mbps"
 
-#: src/player/PlayerController.cpp:2134
+#: src/player/PlayerController.cpp:2136
 msgid "Automatic"
 msgstr "Automatica"
 
-#: src/player/PlayerController.cpp:2137
+#: src/player/PlayerController.cpp:2139
 msgctxt "@item:inmenu automatic quality lowered on a slow connection"
 msgid "Automatic (%1 Mbps)"
 msgstr "Automatica (%1 Mbps)"
 
-#: src/player/PlayerController.cpp:2192
+#: src/player/PlayerController.cpp:2194
 msgid ""
 "The selected quality could not be opened. Try again at the previous quality."
 msgstr ""
 "Impossibile aprire il video alla qualità selezionata. Riprova con la qualità "
 "precedente."
 
-#: src/player/PlayerController.cpp:2193
+#: src/player/PlayerController.cpp:2195
 msgid ""
 "The lower quality stream could not be opened. Try again at the previous "
 "quality."
@@ -329,15 +329,15 @@ msgstr ""
 "Non è stato possibile aprire lo stream a qualità inferiore. Riprova con la "
 "qualità precedente."
 
-#: src/player/PlayerController.cpp:2383
+#: src/player/PlayerController.cpp:2385
 msgid "External subtitle %1"
 msgstr "Sottotitolo esterno %1"
 
-#: src/player/PlayerController.cpp:2393
+#: src/player/PlayerController.cpp:2395
 msgid "The selected media source could not be opened."
 msgstr "Impossibile aprire la sorgente multimediale selezionata."
 
-#: src/player/PlayerController.cpp:2451
+#: src/player/PlayerController.cpp:2453
 msgid ""
 "The server's stream link would give the device your sign-in, so it was not "
 "sent."
@@ -345,25 +345,25 @@ msgstr ""
 "Il collegamento allo stream del server darebbe al dispositivo i tuoi dati di "
 "accesso, quindi non è stato inviato."
 
-#: src/player/PlayerController.cpp:2458
+#: src/player/PlayerController.cpp:2460
 msgctxt "@info %1 is a device name"
 msgid "%1 cannot play this kind of video: play it on this computer instead."
 msgstr ""
 "%1 non può riprodurre questo tipo di video: riproducilo invece su questo "
 "computer."
 
-#: src/player/PlayerController.cpp:2482
+#: src/player/PlayerController.cpp:2484
 msgid "The playback session could not be opened."
 msgstr "Impossibile aprire la sessione di riproduzione."
 
-#: src/player/PlayerController.cpp:2503 src/player/PlayerController.cpp:2602
+#: src/player/PlayerController.cpp:2505 src/player/PlayerController.cpp:2604
 msgctxt "@info %1 is a device name"
 msgid "%1 could not play this video: check that it can reach the server."
 msgstr ""
 "%1 non è riuscito a riprodurre questo video: verifica che possa raggiungere "
 "il server."
 
-#: src/player/PlayerController.cpp:2607
+#: src/player/PlayerController.cpp:2609
 msgctxt "@info %1 is a device name"
 msgid ""
 "Kinefin could not verify that %1 is a Google Cast device, so nothing was "
@@ -373,7 +373,7 @@ msgstr ""
 "quindi non gli è stato inviato nulla: riproduci su questo computer o scegli "
 "un altro dispositivo."
 
-#: src/player/PlayerController.cpp:2613
+#: src/player/PlayerController.cpp:2615
 msgctxt "@info %1 is a device name"
 msgid ""
 "%1 stopped responding: check that it is turned on and connected to this "
@@ -381,7 +381,7 @@ msgid ""
 msgstr ""
 "%1 non risponde più: verifica che sia acceso e collegato a questa rete."
 
-#: src/player/PlayerController.cpp:2618
+#: src/player/PlayerController.cpp:2620
 msgid ""
 "The server does not let other devices play its videos without a sign-in, so "
 "this video cannot be cast."
@@ -389,109 +389,109 @@ msgstr ""
 "Il server non consente ad altri dispositivi di riprodurre i suoi video senza "
 "accesso, quindi questo video non può essere trasmesso."
 
-#: src/player/PlayerController.cpp:2735
+#: src/player/PlayerController.cpp:2737
 msgctxt "@item a chapter the server gives no name"
 msgid "Chapter %1"
 msgstr "Capitolo %1"
 
-#: src/player/PlayerController.cpp:3675
+#: src/player/PlayerController.cpp:3677
 msgid "Audio track %1"
 msgstr "Traccia audio %1"
 
-#: src/player/PlayerController.cpp:3676
+#: src/player/PlayerController.cpp:3678
 msgid "Subtitle %1"
 msgstr "Sottotitolo %1"
 
-#: src/player/PlayerController.cpp:4120
+#: src/player/PlayerController.cpp:4122
 msgid "Clips cannot be saved from HDR video"
 msgstr "Impossibile salvare clip da video HDR"
 
-#: src/player/PlayerController.cpp:4122
+#: src/player/PlayerController.cpp:4124
 msgid "The start of the clip is no longer buffered"
 msgstr "L'inizio della clip non è più in cache"
 
-#: src/player/PlayerController.cpp:4134 src/player/PlayerController.cpp:4155
+#: src/player/PlayerController.cpp:4136 src/player/PlayerController.cpp:4157
 msgid "Set a start and an end"
 msgstr "Imposta un inizio e una fine"
 
-#: src/player/PlayerController.cpp:4139 src/player/PlayerController.cpp:4187
+#: src/player/PlayerController.cpp:4141 src/player/PlayerController.cpp:4189
 msgid "A GIF lasts at most 15 seconds"
 msgstr "Una GIF dura al massimo 15 secondi"
 
-#: src/player/PlayerController.cpp:4140 src/player/PlayerController.cpp:4185
+#: src/player/PlayerController.cpp:4142 src/player/PlayerController.cpp:4187
 msgid "A video clip lasts at most 60 seconds"
 msgstr "Una clip video dura al massimo 60 secondi"
 
-#: src/player/PlayerController.cpp:4146 src/player/PlayerController.cpp:4176
+#: src/player/PlayerController.cpp:4148 src/player/PlayerController.cpp:4178
 msgid "No usable video encoder"
 msgstr "Nessun encoder video utilizzabile"
 
-#: src/player/PlayerController.cpp:4157
+#: src/player/PlayerController.cpp:4159
 msgid "End at %1; set a start"
 msgstr "Fine a %1; imposta un inizio"
 
-#: src/player/PlayerController.cpp:4159
+#: src/player/PlayerController.cpp:4161
 msgid "Start at %1; set an end"
 msgstr "Inizio a %1; imposta una fine"
 
-#: src/player/PlayerController.cpp:4161
+#: src/player/PlayerController.cpp:4163
 msgid "The end of the clip is before its start"
 msgstr "La fine della clip è prima del suo inizio"
 
-#: src/player/PlayerController.cpp:4162
+#: src/player/PlayerController.cpp:4164
 msgid "%1 to %2 (%3 s)"
 msgstr "%1 – %2 (%3 s)"
 
-#: src/player/PlayerController.cpp:4197
+#: src/player/PlayerController.cpp:4199
 msgid "Clip start at %1"
 msgstr "Inizio clip a %1"
 
-#: src/player/PlayerController.cpp:4207
+#: src/player/PlayerController.cpp:4209
 msgid "Clip end at %1"
 msgstr "Fine clip a %1"
 
-#: src/player/PlayerController.cpp:4248
+#: src/player/PlayerController.cpp:4250
 msgid "Mark a start and an end to loop the part"
 msgstr "Imposta un inizio e una fine per ripetere la parte"
 
-#: src/player/PlayerController.cpp:4255
+#: src/player/PlayerController.cpp:4257
 msgid "Looping the marked part"
 msgstr "Ripetizione della parte segnata"
 
-#: src/player/PlayerController.cpp:4255
+#: src/player/PlayerController.cpp:4257
 msgid "Loop off"
 msgstr "Ripetizione disattivata"
 
-#: src/player/PlayerController.cpp:4667
+#: src/player/PlayerController.cpp:4669
 msgid "Skip Intro"
 msgstr "Salta introduzione"
 
-#: src/player/PlayerController.cpp:4668
+#: src/player/PlayerController.cpp:4670
 msgid "Skip Recap"
 msgstr "Salta riepilogo"
 
-#: src/player/PlayerController.cpp:4669
+#: src/player/PlayerController.cpp:4671
 msgid "Skip Outro"
 msgstr "Salta conclusione"
 
-#: src/player/PlayerController.cpp:4912
+#: src/player/PlayerController.cpp:4914
 msgid "Nothing is playing to add a subtitle to"
 msgstr "Non c’è nulla in riproduzione a cui aggiungere un sottotitolo"
 
-#: src/player/PlayerController.cpp:4914
+#: src/player/PlayerController.cpp:4916
 msgid "A subtitle cannot be added while casting"
 msgstr "Non si può aggiungere un sottotitolo durante la trasmissione"
 
-#: src/player/PlayerController.cpp:4917
+#: src/player/PlayerController.cpp:4919
 msgid "Wait until the video has started to add a subtitle"
 msgstr "Attendi che il video sia partito per aggiungere un sottotitolo"
 
-#: src/player/PlayerController.cpp:4919
+#: src/player/PlayerController.cpp:4921
 msgid "Only a subtitle file on this computer can be added"
 msgstr ""
 "Si può aggiungere solo un file di sottotitoli presente su questo computer"
 
-#: src/player/PlayerController.cpp:4923
+#: src/player/PlayerController.cpp:4925
 msgid ""
 "The file cannot be opened from here. Choose it with Add Subtitle File in the "
 "Subtitles menu"
@@ -499,26 +499,26 @@ msgstr ""
 "Da qui non è possibile aprire il file. Sceglilo con “Aggiungi file di "
 "sottotitoli” nel menu Sottotitoli"
 
-#: src/player/PlayerController.cpp:4930 src/qml/EditSubtitlesDialog.qml:107
+#: src/player/PlayerController.cpp:4932 src/qml/EditSubtitlesDialog.qml:107
 msgid "The file is not an srt, ass, ssa, or vtt subtitle"
 msgstr "Il file non è un sottotitolo srt, ass, ssa o vtt"
 
-#: src/player/PlayerController.cpp:4932
+#: src/player/PlayerController.cpp:4934
 msgid "No more subtitle files can be added to this item"
 msgstr "Non si possono aggiungere altri file di sottotitoli a questo elemento"
 
-#: src/player/PlayerController.cpp:4939
+#: src/player/PlayerController.cpp:4941
 msgid "The subtitle must be a readable file of at most 2 MiB"
 msgstr "Il sottotitolo deve essere un file leggibile di al massimo 2 MiB"
 
-#: src/player/PlayerController.cpp:4942 src/player/PlayerController.cpp:4949
+#: src/player/PlayerController.cpp:4944 src/player/PlayerController.cpp:4951
 msgid ""
 "The subtitle could not be added. Check the free disk space and try again"
 msgstr ""
 "Impossibile aggiungere il sottotitolo: controlla lo spazio libero su disco e "
 "riprova"
 
-#: src/player/PlayerController.cpp:4953
+#: src/player/PlayerController.cpp:4955
 msgid "The file could not be read as a subtitle"
 msgstr "Impossibile leggere il file come sottotitolo"
 
@@ -1551,7 +1551,8 @@ msgstr "Interrompi il brano tematico"
 #: src/qml/ItemDetailsPage.qml:247
 msgid ""
 "Could not load the trailer: check the connection to the server and try again"
-msgstr "Impossibile caricare il trailer: controlla la connessione al server e riprova"
+msgstr ""
+"Impossibile caricare il trailer: controlla la connessione al server e riprova"
 
 #: src/qml/ItemDetailsPage.qml:249
 msgid "Could not open the trailer in the browser"
@@ -1798,7 +1799,9 @@ msgstr "Il server non ha consentito di separare queste versioni"
 msgid ""
 "The versions could not be split: check the connection to the server and try "
 "again"
-msgstr "Impossibile separare le versioni: controlla la connessione al server e riprova"
+msgstr ""
+"Impossibile separare le versioni: controlla la connessione al server e "
+"riprova"
 
 #: src/qml/ItemDetailsPage.qml:1007
 msgid ""
@@ -1827,7 +1830,9 @@ msgstr ""
 msgid ""
 "The versions could not be split: wait for the changes on their way and try "
 "again"
-msgstr "Impossibile separare le versioni: attendi che finiscano le modifiche in corso e riprova"
+msgstr ""
+"Impossibile separare le versioni: attendi che finiscano le modifiche in "
+"corso e riprova"
 
 #: src/qml/ItemDetailsPage.qml:1038
 msgid "Split Versions"
@@ -1842,7 +1847,9 @@ msgstr "Separa"
 msgid ""
 "Split the versions of this item into separate items? Group Versions joins "
 "them again"
-msgstr "Separare le versioni di questo elemento in elementi distinti? Raggruppa versioni le unisce di nuovo"
+msgstr ""
+"Separare le versioni di questo elemento in elementi distinti? Raggruppa "
+"versioni le unisce di nuovo"
 
 #: src/qml/ItemDetailsPage.qml:1126
 msgid ""
@@ -2508,7 +2515,8 @@ msgstr "Aggiungi alla collezione"
 #: src/qml/RefreshMetadataDialog.qml:54 src/qml/SelectionBar.qml:38
 msgid ""
 "Another change of several items is still on its way: try again when it ends"
-msgstr "Un’altra modifica di più elementi è ancora in corso: riprova quando finisce"
+msgstr ""
+"Un’altra modifica di più elementi è ancora in corso: riprova quando finisce"
 
 #: src/qml/AddToCollectionDialog.qml:48
 msgid ""
@@ -2587,7 +2595,9 @@ msgstr "Rimuovi"
 msgid ""
 "The item could not be removed from the collection: wait for the changes on "
 "their way and try again"
-msgstr "Impossibile rimuovere l’elemento dalla raccolta: attendi che finiscano le modifiche in corso e riprova"
+msgstr ""
+"Impossibile rimuovere l’elemento dalla raccolta: attendi che finiscano le "
+"modifiche in corso e riprova"
 
 #: src/qml/CollectionDialogs.qml:137
 msgid "Added to the new collection"
@@ -2630,7 +2640,9 @@ msgstr "Rimosso dalla raccolta"
 msgid ""
 "The item could not be removed from the collection: check the connection to "
 "the server and try again"
-msgstr "Impossibile rimuovere l’elemento dalla raccolta: controlla la connessione al server e riprova"
+msgstr ""
+"Impossibile rimuovere l’elemento dalla raccolta: controlla la connessione al "
+"server e riprova"
 
 #: src/qml/EditMetadataDialog.qml:50
 msgid "Edit Metadata"
@@ -2743,7 +2755,9 @@ msgstr "Sostituisci le immagini trickplay esistenti"
 #: src/qml/RefreshMetadataDialog.qml:117
 msgid ""
 "The server refreshes every item of the library: this can take a long time"
-msgstr "Il server aggiorna ogni elemento della libreria: l’operazione può richiedere molto tempo"
+msgstr ""
+"Il server aggiorna ogni elemento della libreria: l’operazione può richiedere "
+"molto tempo"
 
 #: src/qml/RefreshMetadataDialog.qml:128
 msgid "The metadata refresh failed"
@@ -3402,7 +3416,8 @@ msgstr "Il server non ha consentito questa modifica"
 
 #: src/qml/RemoteSessionsDialog.qml:448
 msgid "Could not change who is watching: refresh the devices and try again"
-msgstr "Impossibile cambiare chi sta guardando: aggiorna i dispositivi e riprova"
+msgstr ""
+"Impossibile cambiare chi sta guardando: aggiorna i dispositivi e riprova"
 
 #: src/qml/RemoteSessionsDialog.qml:449
 msgid "The remote command failed. Refresh the devices and try again"
@@ -3440,42 +3455,42 @@ msgctxt "@label:slider %1 device"
 msgid "Position on %1"
 msgstr "Posizione su %1"
 
-#: src/qml/RemoteSessionsDialog.qml:731
+#: src/qml/RemoteSessionsDialog.qml:741
 msgctxt "@action:button"
 msgid "Resume"
 msgstr "Riprendi"
 
-#: src/qml/RemoteSessionsDialog.qml:731
+#: src/qml/RemoteSessionsDialog.qml:741
 msgctxt "@action:button"
 msgid "Pause"
 msgstr "Pausa"
 
-#: src/qml/RemoteSessionsDialog.qml:735
+#: src/qml/RemoteSessionsDialog.qml:745
 msgctxt "@action:button %1 device"
 msgid "Resume %1"
 msgstr "Riprendi %1"
 
-#: src/qml/RemoteSessionsDialog.qml:736
+#: src/qml/RemoteSessionsDialog.qml:746
 msgctxt "@action:button %1 device"
 msgid "Pause %1"
 msgstr "Pausa %1"
 
-#: src/qml/RemoteSessionsDialog.qml:745
+#: src/qml/RemoteSessionsDialog.qml:755
 msgctxt "@action:button"
 msgid "Stop"
 msgstr "Ferma"
 
-#: src/qml/RemoteSessionsDialog.qml:748
+#: src/qml/RemoteSessionsDialog.qml:758
 msgctxt "@action:button %1 device"
 msgid "Stop %1"
 msgstr "Ferma %1"
 
-#: src/qml/RemoteSessionsDialog.qml:758
+#: src/qml/RemoteSessionsDialog.qml:768
 msgctxt "@action:button"
 msgid "More Controls"
 msgstr "Altri controlli"
 
-#: src/qml/RemoteSessionsDialog.qml:761
+#: src/qml/RemoteSessionsDialog.qml:771
 msgctxt "@action:button %1 device"
 msgid "More Controls for %1"
 msgstr "Altri controlli per %1"
@@ -4700,7 +4715,9 @@ msgstr "Esci dalla modalità di selezione"
 msgid ""
 "The versions could not be grouped: wait for the changes on their way and try "
 "again"
-msgstr "Impossibile raggruppare le versioni: attendi che finiscano le modifiche in corso e riprova"
+msgstr ""
+"Impossibile raggruppare le versioni: attendi che finiscano le modifiche in "
+"corso e riprova"
 
 #: src/qml/SelectionBar.qml:188
 msgid "Group Versions"
@@ -4718,8 +4735,12 @@ msgid ""
 msgid_plural ""
 "Group the %1 selected items into one item with several versions? Split "
 "Versions on its page separates them again"
-msgstr[0] "Raggruppare l’elemento selezionato in un unico elemento con più versioni? Separa versioni, nella sua pagina, le divide di nuovo"
-msgstr[1] "Raggruppare i %1 elementi selezionati in un unico elemento con più versioni? Separa versioni, nella sua pagina, le divide di nuovo"
+msgstr[0] ""
+"Raggruppare l’elemento selezionato in un unico elemento con più versioni? "
+"Separa versioni, nella sua pagina, le divide di nuovo"
+msgstr[1] ""
+"Raggruppare i %1 elementi selezionati in un unico elemento con più versioni? "
+"Separa versioni, nella sua pagina, le divide di nuovo"
 
 #: src/qml/ItemListRow.qml:42 src/qml/MediaCard.qml:65
 msgctxt "seasons and episodes of a series"
@@ -4833,7 +4854,7 @@ msgid "Users on This Server"
 msgstr "Utenti di questo server"
 
 #: src/qml/LoginPage.qml:43 src/qml/LoginPage.qml:339
-#: src/qml/ForgotPasswordDialog.qml:90
+#: src/qml/ForgotPasswordDialog.qml:93
 msgid "Sign In"
 msgstr "Accedi"
 
@@ -4842,11 +4863,11 @@ msgctxt "@label %1 is a user name"
 msgid "Use %1"
 msgstr "Usa %1"
 
-#: src/qml/LoginPage.qml:283 src/qml/ForgotPasswordDialog.qml:170
+#: src/qml/LoginPage.qml:283 src/qml/ForgotPasswordDialog.qml:174
 msgid "Username"
 msgstr "Nome utente"
 
-#: src/qml/LoginPage.qml:293 src/qml/ForgotPasswordDialog.qml:163
+#: src/qml/LoginPage.qml:293 src/qml/ForgotPasswordDialog.qml:167
 msgid "Username:"
 msgstr "Nome utente:"
 
@@ -4903,79 +4924,91 @@ msgstr "Annulla"
 msgid "Connecting…"
 msgstr "Connessione in corso…"
 
-#: src/qml/ForgotPasswordDialog.qml:50 src/qml/ForgotPasswordDialog.qml:121
+#: src/qml/ForgotPasswordDialog.qml:53 src/qml/ForgotPasswordDialog.qml:124
 msgid ""
 "The server did not answer the request: check the connection to the server "
 "and try again"
-msgstr "Il server non ha risposto alla richiesta: controlla la connessione al server e riprova"
+msgstr ""
+"Il server non ha risposto alla richiesta: controlla la connessione al server "
+"e riprova"
 
-#: src/qml/ForgotPasswordDialog.qml:59 src/qml/ForgotPasswordDialog.qml:130
+#: src/qml/ForgotPasswordDialog.qml:62 src/qml/ForgotPasswordDialog.qml:134
 msgid "The password could not be reset: try again"
 msgstr "Impossibile reimpostare la password: riprova"
 
-#: src/qml/ForgotPasswordDialog.qml:69
+#: src/qml/ForgotPasswordDialog.qml:72
 msgctxt "@title:window"
 msgid "Forgot Password"
 msgstr "Password dimenticata"
 
-#: src/qml/ForgotPasswordDialog.qml:76
+#: src/qml/ForgotPasswordDialog.qml:79
 msgctxt "@action:button"
 msgid "Request PIN"
 msgstr "Richiedi PIN"
 
-#: src/qml/ForgotPasswordDialog.qml:83
+#: src/qml/ForgotPasswordDialog.qml:86
 msgctxt "@action:button"
 msgid "Reset Password"
 msgstr "Reimposta password"
 
-#: src/qml/ForgotPasswordDialog.qml:130
+#: src/qml/ForgotPasswordDialog.qml:134
 msgid "The PIN is wrong or has expired"
 msgstr "Il PIN è errato o è scaduto"
 
-#: src/qml/ForgotPasswordDialog.qml:155
+#: src/qml/ForgotPasswordDialog.qml:159
 msgid ""
 "Kinefin asks the server for a reset PIN. The server writes it into a file on "
 "the server computer, and only when this device is on the same network as the "
 "server"
-msgstr "Kinefin chiede al server un PIN di reimpostazione. Il server lo scrive in un file sul computer del server, e lo fa solo se questo dispositivo è sulla stessa rete del server"
+msgstr ""
+"Kinefin chiede al server un PIN di reimpostazione. Il server lo scrive in un "
+"file sul computer del server, e lo fa solo se questo dispositivo è sulla "
+"stessa rete del server"
 
-#: src/qml/ForgotPasswordDialog.qml:182
+#: src/qml/ForgotPasswordDialog.qml:186
 msgid ""
 "If %1 has an account on this server, the PIN is in this file on the server "
 "computer:"
-msgstr "Se %1 ha un account su questo server, il PIN è in questo file sul computer del server:"
+msgstr ""
+"Se %1 ha un account su questo server, il PIN è in questo file sul computer "
+"del server:"
 
-#: src/qml/ForgotPasswordDialog.qml:197
+#: src/qml/ForgotPasswordDialog.qml:201
 msgid "The PIN is valid until %1"
 msgstr "Il PIN è valido fino al %1"
 
-#: src/qml/ForgotPasswordDialog.qml:205
+#: src/qml/ForgotPasswordDialog.qml:209
 msgid "PIN:"
 msgstr "PIN:"
 
-#: src/qml/ForgotPasswordDialog.qml:212
+#: src/qml/ForgotPasswordDialog.qml:216
 msgid "PIN"
 msgstr "PIN"
 
-#: src/qml/ForgotPasswordDialog.qml:226
+#: src/qml/ForgotPasswordDialog.qml:230
 msgid "Ask the administrator of the server to reset your password"
 msgstr "Chiedi all’amministratore del server di reimpostare la password"
 
-#: src/qml/ForgotPasswordDialog.qml:228
+#: src/qml/ForgotPasswordDialog.qml:232
 msgid "Try again from a device on the same network as the server"
 msgstr "Riprova da un dispositivo sulla stessa rete del server"
 
-#: src/qml/ForgotPasswordDialog.qml:230
+#: src/qml/ForgotPasswordDialog.qml:234
 msgid ""
 "The password of %1 is now the PIN. Sign in with it, then choose a new "
 "password in Settings, Profile, if the server allows it"
-msgstr "La password di %1 è ora il PIN. Accedi con il PIN, poi scegli una nuova password nelle Impostazioni, sezione Profilo, se il server lo consente"
+msgstr ""
+"La password di %1 è ora il PIN. Accedi con il PIN, poi scegli una nuova "
+"password nelle Impostazioni, sezione Profilo, se il server lo consente"
 
-#: src/qml/ForgotPasswordDialog.qml:230
+#: src/qml/ForgotPasswordDialog.qml:234
 msgid ""
 "The password of these users is now the PIN: %1. Sign in with it, then choose "
 "a new password in Settings, Profile, if the server allows it"
-msgstr "La password di questi utenti è ora il PIN: %1. Accedi con il PIN, poi scegli una nuova password nelle Impostazioni, sezione Profilo, se il server lo consente"
+msgstr ""
+"La password di questi utenti è ora il PIN: %1. Accedi con il PIN, poi scegli "
+"una nuova password nelle Impostazioni, sezione Profilo, se il server lo "
+"consente"
 
 #: src/qml/UserPickerPage.qml:29
 msgctxt "@title"
@@ -5243,7 +5276,7 @@ msgctxt "@info %1 is a device name"
 msgid "Playing on %1"
 msgstr "In riproduzione su %1"
 
-#: src/qml/Main.qml:2042 src/qml/ShellHeader.qml:448
+#: src/qml/Main.qml:2042 src/qml/ShellHeader.qml:459
 msgctxt "@action:button"
 msgid "Show Remote Sessions"
 msgstr "Mostra sessioni remote"
@@ -5307,8 +5340,12 @@ msgid ""
 msgid_plural ""
 "%1 items could not be changed: check the connection to the server and try "
 "again"
-msgstr[0] "Impossibile modificare %1 elemento: controlla la connessione al server e riprova"
-msgstr[1] "Impossibile modificare %1 elementi: controlla la connessione al server e riprova"
+msgstr[0] ""
+"Impossibile modificare %1 elemento: controlla la connessione al server e "
+"riprova"
+msgstr[1] ""
+"Impossibile modificare %1 elementi: controlla la connessione al server e "
+"riprova"
 
 #: src/qml/Main.qml:2460
 msgid "Marked %1 item as watched"
@@ -5358,7 +5395,9 @@ msgstr "Il server non è riuscito a raggruppare questi elementi come versioni"
 msgid ""
 "The versions could not be grouped: check the connection to the server and "
 "try again"
-msgstr "Impossibile raggruppare le versioni: controlla la connessione al server e riprova"
+msgstr ""
+"Impossibile raggruppare le versioni: controlla la connessione al server e "
+"riprova"
 
 #: src/qml/Main.qml:2498 src/qml/Main.qml:2511
 msgid "Could not change the watched state. Check the connection and try again"
@@ -5503,7 +5542,7 @@ msgctxt "@info %1 is a user name"
 msgid "%1 joined the SyncPlay group"
 msgstr "Ingresso nel gruppo SyncPlay: %1"
 
-#: src/qml/PlayerPage.qml:639 src/qml/ShellHeader.qml:486
+#: src/qml/PlayerPage.qml:639 src/qml/ShellHeader.qml:497
 msgid "Someone joined the SyncPlay group"
 msgstr "Qualcuno è entrato nel gruppo SyncPlay"
 
@@ -5512,7 +5551,7 @@ msgctxt "@info %1 is a user name"
 msgid "%1 left the SyncPlay group"
 msgstr "Uscita dal gruppo SyncPlay: %1"
 
-#: src/qml/PlayerPage.qml:643 src/qml/ShellHeader.qml:490
+#: src/qml/PlayerPage.qml:643 src/qml/ShellHeader.qml:501
 msgid "Someone left the SyncPlay group"
 msgstr "Qualcuno è uscito dal gruppo SyncPlay"
 
@@ -6098,7 +6137,9 @@ msgstr ""
 
 #: src/qml/PlaylistPage.qml:260
 msgid "This playlist is shared with you for viewing: you cannot change it"
-msgstr "Questa scaletta è condivisa con te solo per la visualizzazione: non puoi modificarla"
+msgstr ""
+"Questa scaletta è condivisa con te solo per la visualizzazione: non puoi "
+"modificarla"
 
 #: src/qml/PlaylistPage.qml:267
 msgid "Showing the first %1 entry of %2"
@@ -6241,8 +6282,12 @@ msgid ""
 msgid_plural ""
 "The playlist holds the first %1 videos of the library: the others were not "
 "added"
-msgstr[0] "La scaletta contiene il primo video della libreria: gli altri non sono stati aggiunti"
-msgstr[1] "La scaletta contiene i primi %1 video della libreria: gli altri non sono stati aggiunti"
+msgstr[0] ""
+"La scaletta contiene il primo video della libreria: gli altri non sono stati "
+"aggiunti"
+msgstr[1] ""
+"La scaletta contiene i primi %1 video della libreria: gli altri non sono "
+"stati aggiunti"
 
 #: src/qml/PlaylistDialogs.qml:202
 msgid "The playlist already holds every video of the library"
@@ -6258,13 +6303,17 @@ msgstr[1] "%1 video della libreria sono stati aggiunti alla scaletta"
 msgid ""
 "The library could not be added to the playlist: wait for the changes on "
 "their way and try again"
-msgstr "Impossibile aggiungere la libreria alla scaletta: attendi che finiscano le modifiche in corso e riprova"
+msgstr ""
+"Impossibile aggiungere la libreria alla scaletta: attendi che finiscano le "
+"modifiche in corso e riprova"
 
 #: src/qml/PlaylistDialogs.qml:210 src/qml/AddToPlaylistDialog.qml:63
 msgid ""
 "The selected items could not be added to the playlist: wait for the changes "
 "on their way and try again"
-msgstr "Impossibile aggiungere gli elementi selezionati alla scaletta: attendi che finiscano le modifiche in corso e riprova"
+msgstr ""
+"Impossibile aggiungere gli elementi selezionati alla scaletta: attendi che "
+"finiscano le modifiche in corso e riprova"
 
 #: src/qml/PlaylistDialogs.qml:212 src/qml/AddToPlaylistDialog.qml:65
 msgid ""
@@ -6278,13 +6327,17 @@ msgstr ""
 msgid ""
 "The library could not be added to the playlist: check the connection to the "
 "server and try again"
-msgstr "Impossibile aggiungere la libreria alla scaletta: controlla la connessione al server e riprova"
+msgstr ""
+"Impossibile aggiungere la libreria alla scaletta: controlla la connessione "
+"al server e riprova"
 
 #: src/qml/PlaylistDialogs.qml:220
 msgid ""
 "The selected items could not be added to the playlist: check the connection "
 "to the server and try again"
-msgstr "Impossibile aggiungere gli elementi selezionati alla scaletta: controlla la connessione al server e riprova"
+msgstr ""
+"Impossibile aggiungere gli elementi selezionati alla scaletta: controlla la "
+"connessione al server e riprova"
 
 #: src/qml/PlaylistDialogs.qml:222
 msgid ""
@@ -6307,7 +6360,8 @@ msgstr "Impossibile caricare la condivisione di questa scaletta"
 msgid ""
 "The change could not be saved: check the connection to the server and try "
 "again"
-msgstr "Impossibile salvare la modifica: controlla la connessione al server e riprova"
+msgstr ""
+"Impossibile salvare la modifica: controlla la connessione al server e riprova"
 
 #: src/qml/PlaylistShareDialog.qml:89
 msgctxt "@option:check"
@@ -6378,8 +6432,12 @@ msgid ""
 msgid_plural ""
 "Up to %1 videos of the library are added: the ones already in the playlist "
 "are skipped"
-msgstr[0] "Viene aggiunto al massimo %1 video della libreria: quelli già nella scaletta vengono saltati"
-msgstr[1] "Vengono aggiunti al massimo %1 video della libreria: quelli già nella scaletta vengono saltati"
+msgstr[0] ""
+"Viene aggiunto al massimo %1 video della libreria: quelli già nella scaletta "
+"vengono saltati"
+msgstr[1] ""
+"Vengono aggiunti al massimo %1 video della libreria: quelli già nella "
+"scaletta vengono saltati"
 
 #: src/qml/AddToPlaylistDialog.qml:129
 msgctxt "@action:button"
@@ -6770,35 +6828,35 @@ msgctxt "@action:inmenu"
 msgid "SyncPlay…"
 msgstr "SyncPlay…"
 
-#: src/qml/ShellHeader.qml:399 src/qml/ShellHeader.qml:451
+#: src/qml/ShellHeader.qml:399 src/qml/ShellHeader.qml:462
 msgid "The message could not be sent: refresh the devices and try again"
 msgstr "Impossibile inviare il messaggio: aggiorna i dispositivi e riprova"
 
 #: src/qml/ShellHeader.qml:402
-msgctxt "@title:dialog %1 device"
+msgctxt "@title:window %1 device"
 msgid "Send Message to %1"
 msgstr "Invia messaggio a %1"
 
-#: src/qml/ShellHeader.qml:412
+#: src/qml/ShellHeader.qml:413
 msgctxt "@action:button"
 msgid "Send"
 msgstr "Invia"
 
-#: src/qml/ShellHeader.qml:423
+#: src/qml/ShellHeader.qml:432
 msgctxt "@label:textbox"
 msgid "Message:"
 msgstr "Messaggio:"
 
-#: src/qml/ShellHeader.qml:431
+#: src/qml/ShellHeader.qml:440
 msgid "Message"
 msgstr "Messaggio"
 
-#: src/qml/ShellHeader.qml:448
+#: src/qml/ShellHeader.qml:459
 msgctxt "@info %1 device"
 msgid "Message sent to %1"
 msgstr "Messaggio inviato a %1"
 
-#: src/qml/ShellHeader.qml:493
+#: src/qml/ShellHeader.qml:504
 msgid ""
 "Out of step with the SyncPlay group. Playback catches up at the next pause "
 "or seek"
@@ -7271,7 +7329,7 @@ msgctxt "@title:group game controller buttons"
 msgid "Game Controller in the Player"
 msgstr "Controller di gioco nel player"
 
-#: src/qml/DialogTitleBar.qml:52
+#: src/qml/DialogTitleBar.qml:65
 msgctxt "@action:button"
 msgid "Close"
 msgstr "Chiudi"
@@ -7437,13 +7495,17 @@ msgstr ""
 
 #: src/qml/SettingRow.qml:61
 msgid "Plays the item’s theme songs while its details page is open"
-msgstr "Riproduce i brani tematici dell’elemento mentre è aperta la sua pagina dei dettagli"
+msgstr ""
+"Riproduce i brani tematici dell’elemento mentre è aperta la sua pagina dei "
+"dettagli"
 
 #: src/qml/SettingRow.qml:63
 msgid ""
 "Plays the item’s theme video in place of its backdrop while its details page "
 "is open"
-msgstr "Riproduce il video tematico al posto dello sfondo dell’elemento mentre è aperta la sua pagina dei dettagli"
+msgstr ""
+"Riproduce il video tematico al posto dello sfondo dell’elemento mentre è "
+"aperta la sua pagina dei dettagli"
 
 #: src/qml/SettingRow.qml:65
 msgid "On for this run: Kinefin was started with --ignore-certificate-errors"
@@ -7474,13 +7536,17 @@ msgstr ""
 msgid ""
 "Plays the intros the server offers before a video you start from the "
 "beginning. The server needs an intros plugin"
-msgstr "Riproduce le introduzioni che il server offre prima di un video avviato dall’inizio. Il server richiede un plugin per le introduzioni"
+msgstr ""
+"Riproduce le introduzioni che il server offre prima di un video avviato "
+"dall’inizio. Il server richiede un plugin per le introduzioni"
 
 #: src/qml/SettingRow.qml:74
 msgid ""
 "Measures the connection before playing from outside the server’s network, "
 "and lowers the quality when the stream keeps stalling"
-msgstr "Misura la connessione prima di riprodurre dall’esterno della rete del server e abbassa la qualità quando il flusso continua a bloccarsi"
+msgstr ""
+"Misura la connessione prima di riprodurre dall’esterno della rete del server "
+"e abbassa la qualità quando il flusso continua a bloccarsi"
 
 #: src/qml/SettingRow.qml:76
 msgid "Disabled until a persistent folder is granted on this system"
@@ -7686,17 +7752,23 @@ msgstr "Impossibile rimuovere l’immagine"
 msgid ""
 "The current password is wrong. Too many wrong attempts can disable the "
 "account"
-msgstr "La password attuale è errata. Troppi tentativi errati possono disattivare l’account"
+msgstr ""
+"La password attuale è errata. Troppi tentativi errati possono disattivare "
+"l’account"
 
 #: src/qml/ProfileSettings.qml:71
 msgid ""
 "The password could not be changed: check the connection to the server and "
 "try again"
-msgstr "Impossibile cambiare la password: controlla la connessione al server e riprova"
+msgstr ""
+"Impossibile cambiare la password: controlla la connessione al server e "
+"riprova"
 
 #: src/qml/ProfileSettings.qml:82
 msgid "Password changed. Other devices signed in as %1 have to sign in again"
-msgstr "Password cambiata. Gli altri dispositivi con accesso come %1 devono accedere di nuovo"
+msgstr ""
+"Password cambiata. Gli altri dispositivi con accesso come %1 devono accedere "
+"di nuovo"
 
 #: src/qml/ProfileSettings.qml:91
 msgid "The server did not accept the picture"
@@ -7728,7 +7800,8 @@ msgstr "Rimuovi immagine"
 #: src/qml/ProfileSettings.qml:189
 msgid ""
 "Your picture is removed from the server and no Jellyfin app shows it any more"
-msgstr "La tua immagine viene rimossa dal server e nessuna app Jellyfin la mostra più"
+msgstr ""
+"La tua immagine viene rimossa dal server e nessuna app Jellyfin la mostra più"
 
 #: src/qml/ProfileSettings.qml:194
 msgctxt "@title:group"
@@ -7783,7 +7856,9 @@ msgstr "Impossibile autorizzare il codice: potrebbe essere già stato usato"
 msgid ""
 "The code could not be authorized: check the connection to the server and try "
 "again"
-msgstr "Impossibile autorizzare il codice: controlla la connessione al server e riprova"
+msgstr ""
+"Impossibile autorizzare il codice: controlla la connessione al server e "
+"riprova"
 
 #: src/qml/QuickConnectSettings.qml:61
 msgid "The device is signed in as %1"
@@ -7793,7 +7868,9 @@ msgstr "Il dispositivo ha effettuato l’accesso come %1"
 msgid ""
 "Enter the code another device shows on its Quick Connect screen to sign that "
 "device in as %1"
-msgstr "Inserisci il codice che un altro dispositivo mostra nella schermata Quick Connect per far accedere quel dispositivo come %1"
+msgstr ""
+"Inserisci il codice che un altro dispositivo mostra nella schermata Quick "
+"Connect per far accedere quel dispositivo come %1"
 
 #: src/qml/QuickConnectSettings.qml:86
 msgid "Code"

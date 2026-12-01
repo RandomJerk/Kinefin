@@ -13,6 +13,9 @@
 
 using Kinefin::ItemDetailsModel;
 
+// Group Versions on a details page joins the versions it lists
+static_assert(Kinefin::ItemDetails::MaxSources == Kinefin::MaxMergeVersions);
+
 namespace {
 const QString kMovie = QStringLiteral("f0e1d2c3b4a5968778695a4b3c2d1e0f");
 const QString kEpisode = QStringLiteral("c2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7");

@@ -556,6 +556,55 @@ class TestLibraryItemsModel : public QObject {
         QVERIFY(f.model.toggleSelected(0));
         f.model.setSortBy(QStringLiteral("PremiereDate"));
         QCOMPARE(f.model.selectedCount(), 0);
+        QTRY_COMPARE(f.model.status(), LibraryItemsModel::Ready);
+        QVERIFY(f.model.toggleSelected(0));
+        f.model.setFilter(LibraryItemsModel::Unplayed);
+        QCOMPARE(f.model.selectedCount(), 0);
+        QTRY_COMPARE(f.model.status(), LibraryItemsModel::Ready);
+        QVERIFY(f.model.toggleSelected(0));
+        f.model.setSearchDebounceInterval(0);
+        f.model.setSearchTerm(QStringLiteral("dune"));
+        QTRY_COMPARE(f.model.selectedCount(), 0);
+        QVERIFY(f.model.selectedTypes().isEmpty());
+    }
+
+    // The types of a mixed selection are listed once each, sorted, and follow what is selected
+    void theTypesOfAMixedSelectionAreListedOnceEachAndSorted()
+    {
+        Fixture f;
+        f.server.generatedItemTotal = -1;
+        QVERIFY(f.ok);
+        QJsonArray items;
+        for (const QString &type : {QStringLiteral("Series"), QStringLiteral("Movie"),
+                                    QStringLiteral("Series"), QStringLiteral("BoxSet")}) {
+            items.append(
+                QJsonObject{{QStringLiteral("Id"),
+                             QStringLiteral("%1").arg(items.size() + 1, 32, 16, QLatin1Char('0'))},
+                            {QStringLiteral("Name"), QStringLiteral("Item %1").arg(items.size())},
+                            {QStringLiteral("Type"), type}});
+        }
+        f.server.listingRawBody.insert(
+            QStringLiteral("Items"),
+            QJsonDocument(QJsonObject{{QStringLiteral("Items"), items},
+                                      {QStringLiteral("TotalRecordCount"), int(items.size())}})
+                .toJson(QJsonDocument::Compact));
+        QVERIFY(f.openMovies());
+        QTRY_COMPARE(f.model.status(), LibraryItemsModel::Ready);
+        QTRY_COMPARE(f.model.rowCount(), 4);
+        QVERIFY(f.model.selectedTypes().isEmpty());
+        for (int row = 0; row < 3; ++row)
+            QVERIFY(f.model.toggleSelected(row));
+        QCOMPARE(f.model.selectedTypes(),
+                 (QStringList{QStringLiteral("Movie"), QStringLiteral("Series")}));
+        // One of the two series still selected keeps the type; the movie out takes its type out
+        QVERIFY(f.model.toggleSelected(0));
+        QVERIFY(f.model.toggleSelected(1));
+        QCOMPARE(f.model.selectedTypes(), QStringList{QStringLiteral("Series")});
+        QVERIFY(f.model.toggleSelected(3));
+        QCOMPARE(f.model.selectedTypes(),
+                 (QStringList{QStringLiteral("BoxSet"), QStringLiteral("Series")}));
+        QVERIFY(f.model.toggleSelected(2));
+        QCOMPARE(f.model.selectedTypes(), QStringList{QStringLiteral("BoxSet")});
     }
 
     void sortOrFilterChangeResetsAndSupersedes()

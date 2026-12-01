@@ -520,10 +520,12 @@ PlayerController::PlayerController(JellyfinClient &client, PlayQueue &queue,
         m_bandwidth.failed();
         endBandwidthWait();
     });
-    // The open stops waiting after 6 s in all: the measurement ends with what it has
+    // The open stops waiting after 6 s in all: a download under way that ran at least 1 s counts what arrived, as when its own time runs out (its answer ends the wait; a shorter one is a failed measurement), and with none under way the measurement is cancelled and ends with the rate it has, as a failure
     m_bandwidthBudget.setSingleShot(true);
     m_bandwidthBudget.setInterval(6000);
     connect(&m_bandwidthBudget, &QTimer::timeout, this, [this] {
+        if (m_bandwidth.running() && m_client.cutBandwidthStep())
+            return;
         if (m_bandwidth.running()) {
             m_client.cancelBandwidthTest();
             m_bandwidth.failed();
@@ -3672,8 +3674,8 @@ void PlayerController::refreshTracks()
         QString label = trackLabel(map.value(QStringLiteral("lang")).toString(),
                                    map.value(QStringLiteral("title")).toString());
         if (label.isEmpty())
-            label = type == QLatin1String("audio") ? i18n("Audio track %1").arg(id)
-                                                   : i18n("Subtitle %1").arg(id);
+            label = type == QLatin1String("audio") ? i18n("Audio track %1", id)
+                                                   : i18n("Subtitle %1", id);
         const bool selected = map.value(QStringLiteral("selected")).toBool();
         // mpv's selection order within the type: 0 is `sid`, 1 `secondary-sid`
         const bool secondary = type == QLatin1String("sub")

@@ -19,6 +19,7 @@
 
 #include <chrono>
 #include <functional>
+#include <memory>
 #include <optional>
 
 #include "api/MediaSourceSelection.h"
@@ -75,7 +76,7 @@ constexpr int MaxImageIndex = 99;
 constexpr int MaxRatingOptions = 300;
 constexpr int MaxProviderOptions = 16;
 
-// The most items one Group Versions joins: ItemDetails::MaxSources, the most versions a details page lists, and SelectionBar.qml's limit; the three stay in step
+// The most items one Group Versions joins: ItemDetails::MaxSources, the most versions a details page lists, and SelectionBar.qml's limit; a static_assert in test_item_details_model and the Group Versions test of test_ui_library keep the three in step
 constexpr int MaxMergeVersions = 8;
 
 struct ItemQuery {
@@ -121,7 +122,7 @@ struct ItemQuery {
     bool isUnaired = false;
 };
 
-// One entry of `GET /Users/Public`, already validated: a Jellyfin id, a bounded single-line name and a safe avatar tag (empty when the user has no avatar)
+// One entry of `GET /Users/Public`, already validated: a Jellyfin id, a bounded name with no control character, as the server spells it (the sign-in form takes it as it is; show it through ConnectionController's `publicUsers`, which makes it one line) and a safe avatar tag (empty when the user has no avatar)
 struct PublicUser {
     QString id;
     QString name;
@@ -235,7 +236,7 @@ class JellyfinClient final : public QObject {
     bool sendSessionCommand(const QString &sessionId, const QString &name,
                             const QVariantMap &arguments = {});
     static const QStringList &sessionCommandNames();
-    // A text for another session's screen (`POST /Sessions/{id}/Message` with `Header` and `Text`): `text` is trimmed and then 1 to MaxSessionMessageChars characters, else refused without a request. The header is the signed-in user's name (userName(); the server shows "Message from Server" for an empty one) and no `TimeoutMs` goes, so the other app leaves it on screen until it is dismissed. The outcome is sessionMessageSent or sessionMessageFailed
+    // A text for another session's screen (`POST /Sessions/{id}/Message` with `Header` and `Text`): `text` is trimmed and then 1 to MaxSessionMessageChars characters, else refused without a request. The header is the signed-in user's name as shown (userDisplayName(); the server shows "Message from Server" for an empty one) and no `TimeoutMs` goes, so the other app leaves it on screen until it is dismissed. The outcome is sessionMessageSent or sessionMessageFailed
     bool sendSessionMessage(const QString &sessionId, const QString &text);
     static constexpr int MaxSessionMessageChars = 500;
     // Adds a user to the users who watch along on another session, or takes one off (`POST` or `DELETE /Sessions/{sessionId}/User/{userId}`, 204): they get the session's progress and watched marks while the server keeps the list, in memory. Adding anyone but yourself takes an administrator, and the session's own user gets 400 (read in the server's source). Both ids are validated; the outcome is sessionUserChanged or sessionUserChangeFailed
@@ -269,13 +270,13 @@ class JellyfinClient final : public QObject {
     // The entries of one playlist (`GET /Playlists/{id}/Items`), paged: each item carries its `PlaylistItemId` (copies of one item share one), `playlistEntriesReady` carries the page and the `TotalRecordCount`. `startIndex` is 0 or more, `limit` 1 or more and is cut to MaxPlaylistPageSize. Same channel rules as fetchItems; failures arrive as listingFailed("PlaylistEntries")
     bool fetchPlaylistEntries(const QString &playlistId, int startIndex, int limit,
                               int channel = 0);
-    // One playlist in one request with no paging (`GET /Playlists/{id}`): whether every user may view it (`OpenAccess`), its shares as {userId, canEdit} (at most MaxPlaylistShares; one without a valid user id or a bool `CanEdit` is dropped) and the item ids of its entries in their order (copies of one item repeat its id; an invalid id is dropped). A reply without a bool `OpenAccess` and the `Shares` and `ItemIds` arrays is invalid; a playlist the user may not view answers 404. Same channel rules as fetchItems; the outcome is playlistReady or listingFailed("Playlist")
+    // One playlist in one request with no paging (`GET /Playlists/{id}`): whether every user may view it (`OpenAccess`), its shares as {userId, canEdit} (at most MaxPlaylistShares; one without a valid user id or a bool `CanEdit` is dropped) and the item ids of its entries in their order (copies of one item repeat its id; an invalid id is dropped; no count cap but the reply's 1 MiB, since the duplicate check of an add needs every id). A reply without a bool `OpenAccess` and the `Shares` and `ItemIds` arrays is invalid; a playlist the user may not view answers 404. Same channel rules as fetchItems; the outcome is playlistReady or listingFailed("Playlist")
     bool fetchPlaylist(const QString &playlistId, int channel = 0);
-    // Who a playlist is shared with (`GET /Playlists/{id}/Users`), which the server answers to the playlist's owner only (403 to anyone else, inferred from its source): playlistUsersReady carries at most MaxPlaylistShares {userId, canEdit} (one without a valid user id or a bool `CanEdit` is dropped). Same channel rules as fetchItems; failures arrive as listingFailed("PlaylistUsers")
+    // Who a playlist is shared with (`GET /Playlists/{id}/Users`), which the server answers to the playlist's owner only (403 to anyone else, inferred from its source): playlistUsersReady carries at most MaxPlaylistShares {userId, canEdit} (one without a valid user id or a bool `CanEdit` is dropped). Same channel rules as fetchItems; failures arrive as listingFailed("PlaylistUsers"), and a 401 re-checks the session with verifySession() instead of ending it
     bool fetchPlaylistUsers(const QString &playlistId, int channel = 0);
-    // The share of one user (`GET /Playlists/{id}/Users/{userId}`): playlistUserReady carries its `CanEdit`, a reply without a bool `CanEdit` is invalid; a user the playlist is not shared with gets an error status (404 or 403, inferred). Same channel rules as fetchItems; failures arrive as listingFailed("PlaylistUser")
+    // The share of one user (`GET /Playlists/{id}/Users/{userId}`): playlistUserReady carries its `CanEdit`, a reply without a bool `CanEdit` is invalid; a user the playlist is not shared with gets an error status (404 or 403, inferred). Same channel rules as fetchItems; failures arrive as listingFailed("PlaylistUser"), and a 401 re-checks the session as with fetchPlaylistUsers
     bool fetchPlaylistUser(const QString &playlistId, const QString &userId, int channel = 0);
-    // The users of the server (`GET /Users?isDisabled=false`, which any signed-in user may call; hidden users are listed too): usersReady carries at most MaxServerUsers {id, name}, each with a valid id and a name validUserName accepts (the others are dropped). The reply carries every user's policy and configuration, which are neither kept nor logged. Same channel rules as fetchItems; failures arrive as listingFailed("Users")
+    // The users of the server (`GET /Users?isDisabled=false`, which any signed-in user may call, read in the server's source and not observed; hidden users are listed too): usersReady carries at most MaxServerUsers {id, name}, each with a valid id and a name validUserName accepts (the others are dropped), shown as displayName makes it. The reply carries every user's policy and configuration, which are neither kept nor logged. Same channel rules as fetchItems; failures arrive as listingFailed("Users"), and a 401 re-checks the session with verifySession() instead of ending it, as with fetchPlaylistUsers
     bool fetchUsers(int channel = 0);
     // The playlist writes: no channel, one write per playlist in flight (a call for a playlist with a write pending returns false, whatever the spelling of its id; so does a second create while one is pending), the outcome comes as playlistWriteSucceeded or playlistWriteFailed. Every call returns false without a request when not authenticated or when its input is refused: an id that is not a Jellyfin id, a name that normalizedPlaylistName() refuses, more than MaxPlaylistWriteIds ids, an empty id list for add and remove, a negative index. A 401 expires the session and still ends with playlistWriteFailed(401). A create succeeds only on a 200 with a valid `Id`, every other write only on a 204: any other status, a 200 included, is a failure carrying that status. A failure with status 0 (transport error, timeout) may still have been applied by the server: a consumer reloads after any failure and never retries a create blindly. Writes in flight are dropped without any signal when the session ends (sessionExpired, credentialsCleared), so a consumer resets its per-write state on those signals, as with favorites. Create makes a private video playlist holding `itemIds` (may be empty): the new id comes back as `createdId`
     bool createPlaylist(const QString &name, const QStringList &itemIds);
@@ -312,7 +313,7 @@ class JellyfinClient final : public QObject {
     static constexpr int MaxResetPinChars = 64;
     static constexpr int MaxPinFileChars = 1024;
     static constexpr int MaxResetUsers = 20;
-    // Changes the signed-in user's password (`POST /Users/Password?userId=` with the own id, so the server checks `current` for an administrator too, and `CurrentPw` and `NewPw` in the body; `current` is empty for a user without a password). Refused without a request unless isAdministrator() or canEditProfile(), for a value longer than MaxPasswordChars, for an administrator's empty new password (the server refuses it) and while a change is in flight; never retried. A 204 is passwordChanged (the server then signs the user's other devices out); anything else is passwordChangeFailed with the status, 403 for a wrong current password, which also counts toward the server's lockout of the account. A 401 is the token and ends the session (then passwordChangeFailed(401)). The passwords are never logged
+    // Changes the signed-in user's password (`POST /Users/Password?userId=` with the own id, so the server checks `current` for an administrator too, and `CurrentPw` and `NewPw` in the body; `current` is empty for a user without a password). Refused without a request unless isAdministrator() or canEditProfile(), for a value longer than MaxPasswordChars, for an administrator's empty new password (the server refuses it) and while a change is in flight; never retried. A 204 is passwordChanged (the server then signs the user's other devices out), after which hasPassword() tells whether `newPassword` was empty; anything else is passwordChangeFailed with the status, 403 for a wrong current password, which also counts toward the server's lockout of the account. A 401 is the token and ends the session (then passwordChangeFailed(401)). The passwords are never logged
     bool changePassword(const QString &current, const QString &newPassword);
     static constexpr int MaxPasswordChars = 4096;
     // The signed-in user's picture: uploads a local JPEG, PNG or WebP (at most 20 MiB, told apart by its signature, sent as base64 like uploadImage) to `POST /UserImage?userId=` with the own id, or removes it (`DELETE` of the same route). Same rights as changePassword; one write in flight, else refused without a request. A 204 is userImageChanged, and the session is checked again (verifySession(), once more after a check already on its way) so that userProfileRefreshed carries the new avatar tag; anything else is userImageChangeFailed with the status, and a 401 also ends the session
@@ -353,10 +354,12 @@ class JellyfinClient final : public QObject {
     void cancelAttachment();
     // The item being played (`GET /Items/{id}?userId=`): its title fields, chapters and trickplay metadata; a stale reply is dropped and a failed one is silent
     bool fetchPlaybackItem(const QString &itemId);
-    // The bandwidth test before a stream from outside the server's network. fetchEndpointInfo (`GET /System/Endpoint`): endpointInfoReady carries whether the server counts this client as local and as in its network (JSON booleans only), endpointInfoFailed anything else. measureDownload (`GET /Playback/BitrateTest?size=`, 1 to MaxBitrateTestBytes): the body is counted and dropped as it arrives, never held or parsed; downloadMeasured carries the bytes and the milliseconds from the headers to the end, or to the step timeout (5 s) with the part that arrived by then, downloadMeasureFailed a failure, a body shorter than `bytes` or longer than twice it, or nothing of the body within the step timeout. Each keeps one request: a newer call, or cancelBandwidthTest(), drops the one in flight without a signal. A 401 expires the session. Both return false, without a request, when not authenticated or on an invalid size
+    // The bandwidth test before a stream from outside the server's network. fetchEndpointInfo (`GET /System/Endpoint`): endpointInfoReady carries whether the server counts this client as local and as in its network (JSON booleans only), endpointInfoFailed anything else. measureDownload (`GET /Playback/BitrateTest?size=`, 1 to MaxBitrateTestBytes): the body is counted and dropped as it arrives, never held or parsed; downloadMeasured carries the bytes and the milliseconds from the headers to the end, or to the step timeout (5 s) with the part that arrived by then when the step ran at least 1 s from the headers, downloadMeasureFailed a failure, a body shorter than `bytes` or longer than twice it, nothing of the body within the step timeout, or a step cut off before that second. Each keeps one request: a newer call, or cancelBandwidthTest(), drops the one in flight without a signal. A 401 expires the session. Both return false, without a request, when not authenticated or on an invalid size
     static constexpr int MaxBitrateTestBytes = 100'000'000;
     bool fetchEndpointInfo();
     bool measureDownload(int bytes);
+    // Ends the download in flight as its own time limit does, so that what arrived counts: downloadMeasured follows when the step ran at least 1 s from the headers (downloadMeasureFailed when only the headers or nothing arrived, or when it was cut sooner); false, and no signal, when no download is in flight
+    bool cutBandwidthStep();
     void cancelBandwidthTest();
     // For tests; the default is 5 s
     void setBandwidthStepTimeout(int milliseconds) { m_bandwidthStepTimeoutMs = milliseconds; }
@@ -457,8 +460,10 @@ class JellyfinClient final : public QObject {
     QUrl serverUrl() const;
     QString serverId() const;
     QString userId() const;
-    // The signed-in user's display name and avatar tag as the server last reported them (login reply, then `/Users/Me`); empty when unknown or invalid (a name longer than MaxUserNameChars or with a line break or control character, a tag outside letters, digits and '-'). Empty unless authenticated; a restored session knows neither until verifySession() answers. The name is remote text: show it as plain text
+    // The signed-in user's name, as the server spells it so that a sign-in can send it back, and avatar tag as the server last reported them (login reply, then `/Users/Me`); empty when unknown or invalid (a name longer than MaxUserNameChars, with a line break or control character, or with no visible character, a tag outside letters, digits and '-'). Empty unless authenticated; a restored session knows neither until verifySession() answers. The name is remote text: show userDisplayName(), as plain text
     QString userName() const;
+    // userName() as it is shown, see displayName(): each character that could reorder or hide text is U+FFFD, the white space is simplified
+    QString userDisplayName() const;
     QString userImageTag() const;
     // `Policy.IsAdministrator` of the signed-in user as the server last reported it (login reply, then `/Users/Me`); false when unknown, absent or not a bool, and unless authenticated (a restored session knows it only once verifySession() answers). A convenience for hiding entries: the server enforces the rights
     bool isAdministrator() const;
@@ -514,7 +519,8 @@ class JellyfinClient final : public QObject {
     void passwordResetStarted(const QString &action, const QString &pinFile,
                               const QDateTime &expires);
     void passwordResetStartFailed(int httpStatus);
-    void passwordResetPinRedeemed(const QStringList &users);
+    // `users` as they are shown, `loginNames` the same users as the server spells them, for the sign-in that follows
+    void passwordResetPinRedeemed(const QStringList &users, const QStringList &loginNames);
     void passwordResetPinFailed(int httpStatus);
     void passwordChanged();
     void passwordChangeFailed(int httpStatus);
@@ -719,8 +725,9 @@ class JellyfinClient final : public QObject {
                                const QUrl &url, const QByteArray &body);
     QUrl endpoint(const QString &path) const;
     QNetworkRequest requestFor(const QUrl &url, bool authenticated) const;
+    // Runs `handler` when the reply ends, unless the session changed since; the reply is aborted when its body passes `maxBytes` (the response cap when 0): the requests whose bodies may be longer pass their own, and downloads of any size go through src/imagecache and src/downloads
     void attach(QNetworkReply *reply, quint64 generation,
-                const std::function<void(QNetworkReply *)> &handler);
+                const std::function<void(QNetworkReply *)> &handler, qint64 maxBytes = 0);
     // The listing families: one request in flight per family; a new call of the same family aborts the pending one and arms a fresh serial so its late reply drops silently. `family` names are the fixed strings the fetchers pass
     static QString listingKey(const QString &family, int channel);
     quint64 supersedeListing(const QString &key);
@@ -732,6 +739,8 @@ class JellyfinClient final : public QObject {
                       QJsonArray *items);
     bool listingObject(QNetworkReply *finished, const QString &family, int channel,
                        QJsonObject *object);
+    // A 401 to a playlist sharing read: true, with the failure emitted and the session re-checked
+    bool sharingReadRefused(QNetworkReply *finished, const QString &family, int channel);
 
     QNetworkAccessManager m_network;
     QSet<QNetworkReply *> m_pending;
@@ -816,6 +825,7 @@ class JellyfinClient final : public QObject {
     QPointer<QNetworkReply> m_attachmentReply;
     QPointer<QNetworkReply> m_endpointReply;
     QPointer<QNetworkReply> m_measureReply;
+    std::shared_ptr<bool> m_measureTimedOut;
     QPointer<QNetworkReply> m_trickplayTileReply;
     QString m_deviceName;
     QString m_deviceId;
@@ -834,7 +844,7 @@ class JellyfinClient final : public QObject {
     bool m_userImagePending = false;
     // A picture write ended while a session check was on its way: the check runs once more when that one lands
     bool m_reverifyRequested = false;
-    // The listing families: `Items`, `Resume`, `Latest`, `NextUp`, `Seasons`, `Episodes`, `Similar`, `SpecialFeatures`, `ItemCollections`, `AdditionalParts`, `LocalTrailers`, `Intros`, `Genres`, `Filters`, `FiltersLegacy`, `MovieRecommendations`, `Suggestions`, `Upcoming`, `Studios`, `PlaylistEntries`, `Playlist`, `PlaylistUsers`, `PlaylistUser`, `Users`, `RemoteImages`, `RemoteImageProviders`, `ItemImages`, `Sessions` — the serial each accepted request holds and the reply of the one in flight (for supersede aborts)
+    // The listing families: `Items`, `Resume`, `Latest`, `NextUp`, `Seasons`, `Episodes`, `Similar`, `SpecialFeatures`, `ItemCollections`, `AdditionalParts`, `LocalTrailers`, `Intros`, `ThemeMedia`, `Genres`, `Filters`, `FiltersLegacy`, `MovieRecommendations`, `Suggestions`, `Upcoming`, `Studios`, `Persons`, `PlaylistEntries`, `Playlist`, `PlaylistUsers`, `PlaylistUser`, `Users`, `RemoteImages`, `RemoteImageProviders`, `ItemImages`, `Sessions`: the serial each accepted request holds and the reply of the one in flight (for supersede aborts)
     QHash<QString, quint64> m_listingSerials;
     QHash<QString, QPointer<QNetworkReply>> m_listingReplies;
 };

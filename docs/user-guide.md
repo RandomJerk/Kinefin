@@ -160,7 +160,7 @@ Kinefin never stores your password. The access token is kept in the system keyri
 
 ### Approve another device with Quick Connect
 
-While you are signed in, **Settings**, **Quick Connect** signs in another device that shows a Quick Connect code, such as a TV app. The entry is there only when the server has Quick Connect on. Type the 6-digit code the other device shows into **Code** and press **Authorize**: the device is signed in at once as you, with no further question, so check the code first. A code that is wrong or older than 10 minutes is refused. Kinefin approves a code only for your own account, also when you are an administrator.
+While you are signed in, **Settings**, **Quick Connect** signs in another device that shows a Quick Connect code, such as a TV app. The entry is there only when the server has Quick Connect on. Type the 6-digit code the other device shows into **Code** and press **Authorize**: the device is signed in at once as you, with no further question, so check the code first. A code that is wrong or has expired (after 10 minutes on a standard server) is refused. Kinefin approves a code only for your own account, also when you are an administrator.
 
 ### Reset a forgotten password
 
@@ -168,7 +168,7 @@ While you are signed in, **Settings**, **Quick Connect** signs in another device
 
 1. Check the name and press **Request PIN**. The server writes a PIN into a file on the server computer, and only when this device is on the same network as the server; its answer looks the same whether the account exists or not.
 2. The dialog shows the path of that file and until when the PIN is valid (30 minutes on a standard server). Someone with access to the server computer reads the PIN from the file. Type it into **PIN** and press **Reset Password**.
-3. The password of the account is now the PIN. **Sign In** signs in with it; then choose a new password in **Settings**, **Profile**, which shows only when the server lets your account change its password. Without it, ask the server's administrator.
+3. The password of the account is now the PIN. If the PIN reset one account, **Sign In** signs in with it. If it reset several, the dialog names them and you sign in from the sign-in page with the PIN as password. Then choose a new password in **Settings**, **Profile**, which shows only when the server lets your account change its password. Without it, ask the server's administrator.
 
 If the server asks you to contact its administrator, or to try again from its own network, the dialog says so. Kinefin never opens an address the server sends in place of the path.
 
@@ -364,7 +364,7 @@ The grid scrolls continuously. **Return to Top** sits at the right end of the to
 
 | Entry                                         | What it does                                                    | Shown for                                                      |
 | --------------------------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------- |
-| **Select All**                                | Selects every item loaded so far                                | Any item                                                       |
+| **Select All**                                | Selects every item loaded so far (at most 500)                  | Any item                                                       |
 | **Add to Playlist…**                          | Adds the items the playlist does not hold yet                   | Movies, episodes and videos                                    |
 | **Add to Collection…**                        | Adds the items to a collection, or to a new one                 | Movies and shows, when the server lets you manage collections |
 | **Mark as Watched**, **Mark as Unwatched**    | Changes the watched state of each item                          | Movies, shows, seasons, episodes and videos                    |
@@ -372,7 +372,7 @@ The grid scrolls continuously. **Return to Top** sits at the right end of the to
 | **Refresh Metadata…**                         | Opens [Refresh metadata](#refresh-metadata) for all the items   | Administrators                                                 |
 | **Group Versions…**                           | Joins 2 to 8 items into one item with several versions          | Administrators, when every item is a movie, or every one an episode, or every one a video |
 
-A selection holds up to 500 items. The changes go to the server one item after the other (a collection takes up to 100 items at a time), and a notification says how many went through; they have no **Undo**. **Group Versions…** asks first and sends the items in one request; the server picks one of them, whose page then lists the others under **Version**, and **Split Versions…** on that page separates them again. Another sort, filter, search, sub-tab or library, or **Refresh**, empties the selection. **Exit Selection Mode** or Esc leaves the mode.
+The changes go to the server one item after the other (a collection takes up to 100 items at a time), and a notification says how many went through; they have no **Undo**. **Group Versions…** asks first and sends the items in one request; the server picks one of them, whose page then lists the others under **Version**, and **Split Versions…** on that page separates them again. Another sort, filter, search or library, or **Refresh**, empties the selection and keeps the mode. Another sub-tab, a **Group Versions…** that went through, **Exit Selection Mode** and Esc leave the mode.
 
 ### Show more library tabs
 
@@ -427,7 +427,7 @@ Before you play, choose the audio track and the subtitles (or **Off**) with the 
 
 When a movie or an episode has more than one version (for example a 4K file and a 1080p one, or a director's cut), the row starts with **Version**. **Default**, its first entry, leaves the choice to the server, which lists first the version you were watching. The other entries name each version with its resolution, size and container. The badges, the **Audio** and **Subtitles** choices, **Play**, **Cast…**, **Copy Stream URL** and **Download** follow the version you pick, and a chosen track that version does not have goes back to its default. The server keeps a resume point per version, and the one the page shows is the first version's: with another version picked, **Play** starts it from the beginning. With **Default** and a track chosen, the first version plays, because the tracks listed are its own. The pick lasts while the page is open. **Version** is disabled while you follow a SyncPlay group.
 
-On a movie or show page, **Add to Collection…** puts the item into an existing collection or a new one. It shows only to users with the server's permission to manage collections, which an administrator needs too.
+On a movie or show page, **Add to Collection…** puts the item into an existing collection or a new one. It shows only to users with the server's permission to manage collections, which administrators need too (from the server's source, not observed).
 
 An administrator can change the item on the server:
 
@@ -462,17 +462,7 @@ A movie, a show or a video that belongs to collections on the server has a **Col
 
 **Edit Images…** opens the **Edit Images** page above the page you opened it from. It is in the **Edit** submenu of a movie, series, season, episode or collection, in the toolbar of a person's page, and for a library in the menu of its tile on Home, in the **Edit** submenu of its page and, for the Playlists tile, in the overflow menu of the **Playlists** tab (administrators only). The page has one card for each image type the item can have: Primary, Backdrop, Logo, Banner, Thumb, Art and Disc, and Box, Box (rear), Menu and Screenshot when the item already has some. The cards form a grid that follows the width of the window: one column in a narrow window, more as it widens. A card shows the type, a preview of its image (or **None**), the image's size in pixels and its file size, and the buttons below. In a card too narrow for them, **Upload…** and **Search Online…** show only their icons, with their names as tooltips. A type with several images (Backdrop, Screenshot) shows one at a time with its place, for example 1 of 3. A person and a library have only a Primary image: opened for one of them, the page shows that image alone, with its size, its file size and the buttons beside it (below it in a narrow window), without cards or type titles. **Back** (Esc) returns to that page. A details page reads its item again after every change to the item's images or to the photo of a person in its cast, and Home reads the libraries again after a change to a library's picture.
 
-### Refresh metadata
-
-**Refresh Metadata…** asks the server to read an item or a whole library again (administrators only). It is in the **Edit** submenu of a details page, in the menu of a library tile on Home and in the **Edit** submenu of a library's page. A dialog asks how, with jellyfin-web's choices:
-
-| Choice                             | What the server does                                          | Default for |
-| ---------------------------------- | ------------------------------------------------------------- | ----------- |
-| **Scan for new and updated files** | Looks for new and changed files                               | A library   |
-| **Search for missing metadata**    | Fills in the missing metadata and images from the providers   | An item     |
-| **Replace all metadata**           | Fetches all metadata from the providers again and replaces it |             |
-
-**Replace existing images** and **Replace existing trickplay images** count only with the last two choices. A library refresh covers every item in it and can take a long time on the server. Kinefin tells you when the server has accepted the request, and again if the server refuses it; the refresh itself runs on the server.
+The buttons of a card:
 
 | Button                             | What it does                                                                                                                                                               |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -483,6 +473,18 @@ A movie, a show or a video that belongs to collections on the server has a **Col
 | **Delete…**                        | Removes the image in view from the server after a confirmation; it cannot be recovered                                                                                     |
 
 **Search Online…** opens the **Search Online** page, a grid of the images that the item's metadata providers offer. Each image shows its provider, its size, its language and the rating its users gave it. **Image type** switches the type (opened for a person or a library, the page has no such box, as only the Primary image applies), **Provider** narrows the list to one provider that offers that type, and **Include all languages** adds the images in other languages; the list moves 24 images at a time with **Previous** and **Next**. Select an image, or move to it with the arrow keys and press Return, and the server downloads it as that type of image of the item; Kinefin then goes back to the **Edit Images** page. The previews load from the providers' own sites without your sign-in, and the download itself goes through your server.
+
+### Refresh metadata
+
+**Refresh Metadata…** asks the server to read an item or a whole library again (administrators only). It is in the **Edit** submenu of a details page, in the menu of a library tile on Home and in the **Edit** submenu of a library's page. A dialog asks how, with jellyfin-web's choices:
+
+| Choice                             | What the server does                                          | Default for |
+| ---------------------------------- | ------------------------------------------------------------- | ----------- |
+| **Scan for new and updated files** | Looks for new and changed files                               | A library   |
+| **Search for missing metadata**    | Fills in the missing metadata and images from the providers   | An item     |
+| **Replace all metadata**           | Fetches all metadata from the providers again and replaces it |             |
+
+**Replace existing images** and **Replace existing trickplay images** count only with the last two choices. A library refresh covers every item in it and can take a long time on the server. For one item or library, Kinefin shows a notification when the request is sent and another if the server refuses it; for a selection, one notification says for how many items the request went out, or how many the server refused. The refresh itself runs on the server.
 
 ### Search
 
@@ -500,7 +502,7 @@ The **Playlists** tab lists your video playlists. A playlist page shows its entr
 
 To add an item to a playlist, choose **Add to Playlist…** in a card menu, or **Playlist…** in the **Add to** submenu of a details page, then pick a playlist or **New Playlist…**. A video that is already in the playlist is not added twice.
 
-**Add to Playlist…** in a library's tile menu, or in the overflow menu of its page, adds the library's videos the same way: up to 1000 of them, without the ones the playlist already holds. The notification says how many went in, and whether the library holds more than were added.
+**Add to Playlist…** in a library's tile menu, or in the overflow menu of its page, adds the library's videos the same way: the first 1000 the playlist does not hold yet, by series, season and episode. The notification says how many went in and, when the library has more videos, that the playlist holds only the first of them. Run **Add to Playlist…** again to add the next 1000, and so on until the playlist holds the library; Kinefin looks at the first 30,000 videos of a library.
 
 To edit a playlist:
 
@@ -719,9 +721,9 @@ While you are in a group, **SyncPlay** opens the group's menu instead of the dia
 
 **Remote** in the rail (the **Remote Sessions** row of the drawer in a Compact window) opens a dialog listing the other sessions on the server. It refreshes every 5 seconds while open. A session that plays has **Pause** or **Resume**, **Stop** and a position bar: a drag seeks when you release it, the arrow keys seek half a second after the last press. The overflow button of a session, the Menu key or Shift+F10 open its menu, with **Previous**, **Next**, **Rewind** and **Fast Forward**, then **Mute**, **Volume Up** and **Volume Down**, then the **Audio** and **Subtitles** tracks and **Toggle Full Screen**, then **Also Watching** (below) and **Send Message…**. **Send Message…** closes the dialog and asks for a text of up to 500 characters, which the app shows with your user name as its title. A session shows only the controls its app announces, and the server decides which sessions you may control. To start a movie or an episode on another Jellyfin app, choose **Cast…** on its card or details page and pick the app under **Jellyfin Apps** (see [Cast to another device](#cast-to-another-device)); it then appears in this dialog.
 
-**Also Watching** in a session's menu lists the users who also get that session's progress and watched marks, as if they watched it too: a click adds a user, a second click takes them off, and the session's row names them. An administrator can add any user of the server, and has **This Device** above the sessions, whose **Also Watching** button does the same for Kinefin's own session; anyone else can add only themselves, to another user's session. The server keeps the list in memory, so a restart of the server forgets it.
+**Also Watching** in a session's menu lists the users who can be added to that session, with a check mark on those already added. An added user also gets the session's progress and watched marks, as if they watched it too. A click adds a user, a second click takes them off, and the session's row names them. An administrator can add any user of the server except the session's own user, and has **This Device** above the sessions, whose **Also Watching** button does the same for Kinefin's own session; anyone else can add only themselves, to another user's session. The server keeps the list in memory, so a restart of the server forgets it.
 
-Other Jellyfin clients can also control Kinefin while you are signed in: in the web interface or the Jellyfin app on a phone, open the list behind the cast button and pick Kinefin. They can play, pause, stop, seek, skip to the next or previous item, and send navigation keys, volume, mute, full screen, repeat, shuffle, track and quality choices. A remote **Play** of one video plays it, in the version the other client names, if any. Several videos replace the queue and play from the one chosen (in the version named for it), with an **Undo** notice when they replace a queue you had; a remote Play Next adds them after the current item, a remote Play Last at the end of the queue. Remote navigation keys are ignored while a text field or a dialog has focus. A text message another session sends shows as a notification that starts with "Message from another session", followed by the title the sender gave it, if any.
+Other Jellyfin clients can also control Kinefin while you are signed in: in the web interface or the Jellyfin app on a phone, open the list behind the cast button and pick Kinefin. They can play, pause, stop, seek, skip to the next or previous item, and send navigation keys, volume, mute, full screen, repeat, shuffle, track and quality choices. A remote **Play** of one video plays it, in the version the other client names, if any. Several videos replace the queue and play from the one chosen (in the version named for it), with an **Undo** notice when they replace a queue you had; a remote Play Next adds them after the current item, a remote Play Last at the end of the queue. Remote navigation keys are ignored while a text field or a dialog has focus. A text message another session sends shows as a notification that reads "Message from another session (title): text", without the parentheses when the sender gave no title; the title is cut at 128 characters and the text at 1024.
 
 MPRIS is supported: media keys and the Plasma media controls see the current item, and `Next` and `Previous` follow the queue or the series. Any program on your session bus can read the title, the series and episode label, the item id and, while casting, the artwork. During playback in Kinefin's window the artwork is left out, so that the preview of Plasma's task manager shows the video instead of the poster. The server address, your user name, the stream URL and the access token are never published.
 

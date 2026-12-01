@@ -18,7 +18,9 @@ Kirigami.Dialog {
     property string userName: ""
     property string pinFile: ""
     property var expires: null
+    // The users the PIN reset as they are shown, and as the server spells them, which the sign-in sends
     property var resetUsers: []
+    property var resetLoginNames: []
     property string errorText: ""
     property bool busy: false
     readonly property bool finished: step === "contact" || step === "network" || step === "done"
@@ -34,6 +36,7 @@ Kirigami.Dialog {
         pinFile = "";
         expires = null;
         resetUsers = [];
+        resetLoginNames = [];
         errorText = "";
         busy = false;
         open();
@@ -60,7 +63,7 @@ Kirigami.Dialog {
     }
 
     function signIn(): void {
-        const name = resetUsers[0];
+        const name = resetLoginNames[0];
         const pin = pinField.text.trim();
         close();
         signInRequested(name, pin);
@@ -120,9 +123,10 @@ Kirigami.Dialog {
             dialog.busy = false;
             dialog.errorText = i18n("The server did not answer the request: check the connection to the server and try again");
         }
-        function onPasswordResetPinRedeemed(users) {
+        function onPasswordResetPinRedeemed(users, loginNames) {
             dialog.busy = false;
             dialog.resetUsers = users;
+            dialog.resetLoginNames = loginNames;
             dialog.step = "done";
         }
         function onPasswordResetPinFailed(status) {

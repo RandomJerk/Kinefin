@@ -381,8 +381,8 @@ Item {
         }
     }
 
-    // The text for the screen of the session Send Message… chose; the model keeps that session while Remote Sessions is closed
-    Kirigami.PromptDialog {
+    // The text for the screen of the session Send Message… chose; the model keeps that session while Remote Sessions is closed. Not a PromptDialog, which shows the title once more in its content and not as plain text
+    Kirigami.Dialog {
         id: sendMessageDialog
         objectName: "sendMessageDialog"
 
@@ -399,7 +399,8 @@ Item {
                 root.shell.showPassiveNotification(i18n("The message could not be sent: refresh the devices and try again"));
         }
 
-        title: i18nc("@title:dialog %1 device", "Send Message to %1", device)
+        title: i18nc("@title:window %1 device", "Send Message to %1", device)
+        preferredWidth: Kirigami.Units.gridUnit * 22
         // The title names the device, which the session chose itself: shown as plain text
         header: DialogTitleBar {
             title: sendMessageDialog.title
@@ -418,18 +419,28 @@ Item {
         onAboutToShow: device = root.shell.deviceLabel(remote.messageTargetName)
         onOpened: sendMessageText.forceActiveFocus(Qt.PopupFocusReason)
 
-        QQC2.Label {
-            Layout.fillWidth: true
-            text: i18nc("@label:textbox", "Message:")
-        }
-        QQC2.TextField {
-            id: sendMessageText
-            objectName: "sendMessageText"
-            Layout.fillWidth: true
-            // JellyfinClient::MaxSessionMessageChars
-            maximumLength: 500
-            Accessible.name: i18n("Message")
-            onAccepted: sendMessageDialog.accept()
+        // The padding of a PromptDialog's content
+        Kirigami.Padding {
+            padding: Kirigami.Units.largeSpacing
+            bottomPadding: sendMessageDialog.footer.padding === 0 ? Kirigami.Units.largeSpacing : 0
+
+            contentItem: ColumnLayout {
+                spacing: Kirigami.Units.smallSpacing
+
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    text: i18nc("@label:textbox", "Message:")
+                }
+                QQC2.TextField {
+                    id: sendMessageText
+                    objectName: "sendMessageText"
+                    Layout.fillWidth: true
+                    // JellyfinClient::MaxSessionMessageChars
+                    maximumLength: 500
+                    Accessible.name: i18n("Message")
+                    onAccepted: sendMessageDialog.accept()
+                }
+            }
         }
     }
 

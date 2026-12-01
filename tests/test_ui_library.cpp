@@ -3019,6 +3019,10 @@ class TestUiLibrary : public UiTestCase {
             QTRY_VERIFY(page->property("selecting").toBool());
             QObject *group = page->findChild<QObject *>(QStringLiteral("selectionGroupVersions"));
             QVERIFY(group);
+            // The bar's literal is the client's limit
+            QQuickItem *bar = Ui::itemIn(page, QStringLiteral("selectionBar"));
+            QVERIFY(bar);
+            QCOMPARE(bar->property("maxVersions").toInt(), Kinefin::MaxMergeVersions);
             QVERIFY(movies->toggleSelected(0));
             QVERIFY(movies->toggleSelected(1));
             if (!administrator) {

@@ -5,6 +5,7 @@
 
 #include "api/JellyfinClient.h"
 #include "models/BulkItemActions.h"
+#include "models/LibraryItemsModel.h"
 
 #include <QSignalSpy>
 #include <QUrlQuery>
@@ -13,6 +14,9 @@
 #include <utility>
 
 using Kinefin::BulkItemActions;
+
+// Select mode hands its whole selection to one batch
+static_assert(Kinefin::LibraryItemsModel::MaxSelection == BulkItemActions::MaxItems);
 
 namespace {
 // `count` distinct valid ids, from `first` on
@@ -243,6 +247,66 @@ class TestBulkItemActions : public QObject {
         QVERIFY(login(f.client, f.server));
         QVERIFY(f.bulk.setPlayed(idsFrom(1, 1), true));
         QTRY_COMPARE(finished.size(), 1);
+    }
+
+    // An item another part of the app has a write on its way for is refused without a request and counted as failed: alone it ends the batch at once, among others they still go
+    void anItemWithAWriteOnItsWayCountsAsFailed()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QStringList ids = idsFrom(1, 2);
+        QSignalSpy finished(&f.bulk, &BulkItemActions::finished);
+        f.server.holdPlayedWrites = true;
+        QVERIFY(f.client.setItemPlayed(ids.at(0), true));
+        QTRY_COMPARE(f.server.playedWrites.size(), 1);
+        QVERIFY(f.bulk.setPlayed({ids.at(0)}, true));
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(finished.constFirst().at(1).toInt(), 0);
+        QCOMPARE(finished.constFirst().at(2).toInt(), 1);
+        QVERIFY(!finished.constFirst().at(3).toBool());
+        QVERIFY(!f.bulk.busy());
+        QCOMPARE(f.server.playedWrites.size(), 1);
+
+        QVERIFY(f.bulk.setPlayed(ids, true));
+        QVERIFY(f.bulk.busy());
+        QTRY_COMPARE(f.server.playedWrites.size(), 2);
+        QVERIFY(f.server.playedWrites.constLast().route.contains(ids.at(1).toLatin1()));
+        QCOMPARE(finished.size(), 1);
+        f.server.releaseHeld();
+        QTRY_COMPARE(finished.size(), 2);
+        QCOMPARE(finished.constLast().at(1).toInt(), 1);
+        QCOMPARE(finished.constLast().at(2).toInt(), 1);
+        QVERIFY(!finished.constLast().at(3).toBool());
+        QCOMPARE(f.server.playedWrites.size(), 2);
+    }
+
+    // A collection write refused without a request, as another one for it is on its way, counts every item of the refused chunk as failed, and a new collection that cannot be created fails the rest too
+    void aCollectionWriteOnItsWayFailsTheItemsOfTheRefusedWrites()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        QSignalSpy finished(&f.bulk, &BulkItemActions::finished);
+        f.server.holdCollectionWrites = true;
+        QVERIFY(f.client.createCollection(QStringLiteral("First"), idsFrom(1, 2)));
+        QTRY_COMPARE(f.server.collectionCreates.size(), 1);
+        const QStringList ids = idsFrom(1, Kinefin::MaxPlaylistWriteIds + 20);
+        QVERIFY(f.bulk.createCollection(QStringLiteral("Other"), ids));
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(finished.constLast().at(1).toInt(), 0);
+        QCOMPARE(finished.constLast().at(2).toInt(), int(ids.size()));
+        QVERIFY(!f.bulk.busy());
+        QCOMPARE(f.server.collectionCreates.size(), 1);
+
+        const QString collection = QStringLiteral("cccc1111dddd2222eeee3333ffff4444");
+        QVERIFY(f.client.addToCollection(collection, idsFrom(1, 2)));
+        QTRY_COMPARE(f.server.collectionAdds.size(), 1);
+        const QStringList many = idsFrom(1, 2 * Kinefin::MaxPlaylistWriteIds + 50);
+        QVERIFY(f.bulk.addToCollection(collection, many));
+        QCOMPARE(finished.size(), 2);
+        QCOMPARE(finished.constLast().at(1).toInt(), 0);
+        QCOMPARE(finished.constLast().at(2).toInt(), int(many.size()));
+        QVERIFY(!f.bulk.busy());
+        QCOMPARE(f.server.collectionAdds.size(), 1);
     }
 };
 

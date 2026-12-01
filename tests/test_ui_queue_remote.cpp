@@ -57,6 +57,16 @@ QJsonObject watcher(const QString &id, const QString &name)
     return QJsonObject{{QStringLiteral("UserId"), id}, {QStringLiteral("UserName"), name}};
 }
 
+// The sessions fixture with `name` set to `value` on its first session, the playing one
+QByteArray sessionsWithFirstSet(const QString &name, const QJsonValue &value)
+{
+    QJsonArray sessions = QJsonDocument::fromJson(fixture(QStringLiteral("sessions_list"))).array();
+    QJsonObject first = sessions.at(0).toObject();
+    first.insert(name, value);
+    sessions.replace(0, first);
+    return QJsonDocument(sessions).toJson(QJsonDocument::Compact);
+}
+
 // The item with this name in the first row of Remote Sessions (the sessions fixture's playing session)
 QQuickItem *firstRowItem(const Ui &ui, const QString &name)
 {
@@ -829,6 +839,47 @@ class TestUiQueueRemote : public UiTestCase {
         QVERIFY(ui.server.remoteCommandRoutes.constFirst().endsWith("/Playing/NextTrack"));
     }
 
+    void theRemoteRowMenuFollowsTheCommandsTheSessionLists_data()
+    {
+        QTest::addColumn<QStringList>("commands");
+        QTest::addColumn<QStringList>("shown");
+        const auto withTransport = [](const QString &entry) {
+            return QStringList{QStringLiteral("remotePreviousItem"),
+                               QStringLiteral("remoteNextItem"), QStringLiteral("remoteRewindItem"),
+                               QStringLiteral("remoteFastForwardItem"), entry};
+        };
+        QTest::newRow("Mute without Unmute, no message")
+            << QStringList{QStringLiteral("Mute"), QStringLiteral("VolumeUp")}
+            << withTransport(QStringLiteral("remoteVolumeUpItem"));
+        QTest::newRow("ToggleMute alone") << QStringList{QStringLiteral("ToggleMute")}
+                                          << withTransport(QStringLiteral("remoteMuteItem"));
+        QTest::newRow("DisplayMessage alone")
+            << QStringList{QStringLiteral("DisplayMessage")}
+            << withTransport(QStringLiteral("remoteSendMessageItem"));
+    }
+
+    // The menu of a playing session shows Mute only for ToggleMute or Mute with Unmute, and Send Message only for DisplayMessage, whatever else the session lists
+    void theRemoteRowMenuFollowsTheCommandsTheSessionLists()
+    {
+        QFETCH(QStringList, commands);
+        QFETCH(QStringList, shown);
+        Ui ui(m_home->path());
+        // Not an administrator, so the rows have no Also Watching
+        ui.server.administrator = false;
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        ui.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                        sessionsWithFirstSet(QStringLiteral("SupportedCommands"),
+                                                             QJsonArray::fromStringList(commands)));
+        QVERIFY(openRemoteSessions(ui));
+        QObject *menu = ui.popup(QStringLiteral("remoteSessionMenu"));
+        QVERIFY(menu);
+        QVERIFY(QMetaObject::invokeMethod(firstRowItem(ui, QStringLiteral("remoteMoreButton")),
+                                          "click"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(ui.shownMenuNames(QStringLiteral("remoteSessionMenu")), shown);
+    }
+
     void theRemoteTracksMenuSetsTheAudioTrack()
     {
         Ui ui(m_home->path());
@@ -922,11 +973,15 @@ class TestUiQueueRemote : public UiTestCase {
         QVERIFY(qAbs(slider->property("value").toReal() - qreal(dragged)) < 50'000'000);
     }
 
+    // Send Message gives way from Remote Sessions to its dialog, sends the text to the session, and names the device the session chose in the dialog title and in the notification as plain text
     void sendMessageClosesRemoteSessionsAndSendsTheText()
     {
+        const QString device = QStringLiteral("<b>Kinefin</b> test");
         Ui ui(m_home->path());
         QVERIFY(ui.load());
         QVERIFY(buildState(ui, QStringLiteral("home")));
+        ui.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                        sessionsWithFirstSet(QStringLiteral("DeviceName"), device));
         QObject *remoteDialog = openRemoteSessions(ui);
         QVERIFY(remoteDialog);
         QObject *menu = ui.popup(QStringLiteral("remoteSessionMenu"));
@@ -946,7 +1001,12 @@ class TestUiQueueRemote : public UiTestCase {
         QTRY_VERIFY(messageDialog->property("opened").toBool());
         QTRY_VERIFY(!remoteDialog->property("visible").toBool());
         QCOMPARE(messageDialog->property("title").toString(),
-                 QStringLiteral("Send Message to Kinefin test"));
+                 QStringLiteral("Send Message to ") + device);
+        int found = 0;
+        const QStringList notPlain =
+            ui.notPlainText(QStringLiteral("Send Message to ") + device, &found);
+        QVERIFY(found >= 1);
+        QVERIFY2(notPlain.isEmpty(), qPrintable(notPlain.join(QLatin1Char('\n'))));
         QQuickItem *field = ui.item(QStringLiteral("sendMessageText"));
         QVERIFY(field);
         QTRY_VERIFY(field->hasActiveFocus());
@@ -968,23 +1028,68 @@ class TestUiQueueRemote : public UiTestCase {
                      .toString(),
                  QStringLiteral("Dinner is ready"));
         QTRY_VERIFY(!messageDialog->property("visible").toBool());
-        QTRY_VERIFY(ui.showsText(QStringLiteral("Message sent to Kinefin test")));
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Message sent to ‹b>Kinefin‹/b> test")));
     }
 
+    // A device name of the longest length does not size the Send Message dialog: its title is elided and the dialog stays near the width of the others
+    void aLongDeviceNameDoesNotWidenTheSendMessageDialog()
+    {
+        const QString device = QString(128, QLatin1Char('W'));
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        ui.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                        sessionsWithFirstSet(QStringLiteral("DeviceName"), device));
+        QObject *remoteDialog = openRemoteSessions(ui);
+        QVERIFY(remoteDialog);
+        QObject *menu = ui.popup(QStringLiteral("remoteSessionMenu"));
+        QVERIFY(menu);
+        QVERIFY(QMetaObject::invokeMethod(firstRowItem(ui, QStringLiteral("remoteMoreButton")),
+                                          "click"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QQuickItem *entry = menuEntry(ui, QStringLiteral("remoteSessionMenu"),
+                                      QStringLiteral("remoteSendMessageItem"));
+        QVERIFY(entry && entry->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(entry, "click"));
+        QObject *messageDialog = ui.popup(QStringLiteral("sendMessageDialog"));
+        QVERIFY(messageDialog);
+        QTRY_VERIFY(messageDialog->property("opened").toBool());
+        auto *bar = messageDialog->property("header").value<QQuickItem *>();
+        QVERIFY(bar);
+        const QQuickItem *title = Ui::itemIn(bar, QStringLiteral("dialogTitleText"));
+        QVERIFY(title);
+        QTRY_VERIFY(title->property("truncated").toBool());
+        QTRY_VERIFY(messageDialog->property("width").toReal() > 0);
+        // The cap of the title bar is 24 units, with the room of its icon-sized button and its insets
+        QVERIFY(messageDialog->property("width").toReal() <= 28 * gridUnitOf(ui));
+    }
+
+    void aMessageFromAnotherSessionShowsAsPlainText_data()
+    {
+        QTest::addColumn<QString>("header");
+        QTest::addColumn<QString>("shown");
+        QTest::newRow("with a title")
+            << QStringLiteral("Alice")
+            << QStringLiteral("Message from another session (Alice): ‹b>Dinner‹/b> is ready");
+        QTest::newRow("without a title")
+            << QString() << QStringLiteral("Message from another session: ‹b>Dinner‹/b> is ready");
+    }
+
+    // A text another session sent shows framed as such, with the sender's title when it gave one, and its markup shows as the characters it is
     void aMessageFromAnotherSessionShowsAsPlainText()
     {
+        QFETCH(QString, header);
+        QFETCH(QString, shown);
         Ui ui(m_home->path());
         QVERIFY(ui.load());
         QVERIFY(buildState(ui, QStringLiteral("home")));
         Kinefin::RemoteCommands *remote = ui.controller.remoteCommands();
         QVERIFY(remote);
-        remote->handleGeneralCommand(
-            QStringLiteral("DisplayMessage"),
-            {{QStringLiteral("Header"), QStringLiteral("Alice")},
-             {QStringLiteral("Text"), QStringLiteral("<b>Dinner</b> is ready")}});
-        // Framed as a message, the sender's title in it, and the markup shows as the characters it is
-        QTRY_VERIFY(ui.showsText(
-            QStringLiteral("Message from another session (Alice): ‹b>Dinner‹/b> is ready")));
+        QVariantMap arguments{{QStringLiteral("Text"), QStringLiteral("<b>Dinner</b> is ready")}};
+        if (!header.isEmpty())
+            arguments.insert(QStringLiteral("Header"), header);
+        remote->handleGeneralCommand(QStringLiteral("DisplayMessage"), arguments);
+        QTRY_VERIFY(ui.showsText(shown));
     }
 
     void alsoWatchingAddsTheUserAndShowsTheLine()

@@ -35,9 +35,11 @@ PlaylistSharingModel::PlaylistSharingModel(JellyfinClient *client, QObject *pare
             });
     connect(m_client, &JellyfinClient::playlistUserReady, this,
             [this](const QString &playlistId, const QString &, bool canEdit, int channel) {
-                if (channel != Channel || !m_rightsPending || !sameItemId(playlistId, m_playlistId))
+                if (channel != Channel || !m_rightsPending || !m_ownShareReading
+                    || !sameItemId(playlistId, m_playlistId))
                     return;
                 m_rightsPending = false;
+                m_ownShareReading = false;
                 m_rights = canEdit ? Rights::Editor : Rights::Viewer;
                 m_shares.clear();
                 settle();
@@ -50,44 +52,46 @@ PlaylistSharingModel::PlaylistSharingModel(JellyfinClient *client, QObject *pare
                 m_usersStatus = Ready;
                 Q_EMIT changed();
             });
-    connect(
-        m_client, &JellyfinClient::listingFailed, this,
-        [this](const QString &family, int httpStatus, const QString &, int channel) {
-            if (channel != Channel)
-                return;
-            if (family == QLatin1String("Users")) {
-                if (m_usersStatus == Loading) {
-                    m_usersStatus = Failed;
-                    Q_EMIT changed();
-                }
-            } else if (family == QLatin1String("Playlist")) {
-                if (m_playlistPending) {
-                    m_playlistPending = false;
-                    fail();
-                }
-            } else if (family == QLatin1String("PlaylistUsers")) {
-                if (!m_rightsPending)
+    connect(m_client, &JellyfinClient::listingFailed, this,
+            [this](const QString &family, int httpStatus, const QString &, int channel) {
+                if (channel != Channel)
                     return;
-                // Not the owner: what the user's own share allows
-                if (httpStatus != 403
-                    || !m_client->fetchPlaylistUser(m_playlistId, m_client->userId(), Channel)) {
+                if (family == QLatin1String("Users")) {
+                    if (m_usersStatus == Loading) {
+                        m_usersStatus = Failed;
+                        Q_EMIT changed();
+                    }
+                } else if (family == QLatin1String("Playlist")) {
+                    if (m_playlistPending) {
+                        m_playlistPending = false;
+                        fail();
+                    }
+                } else if (family == QLatin1String("PlaylistUsers")) {
+                    if (!m_rightsPending)
+                        return;
+                    // Not the owner: what the user's own share allows
+                    m_ownShareReading =
+                        (httpStatus == 403 || httpStatus == 401)
+                        && m_client->fetchPlaylistUser(m_playlistId, m_client->userId(), Channel);
+                    if (!m_ownShareReading) {
+                        m_rightsPending = false;
+                        fail();
+                    }
+                } else if (family == QLatin1String("PlaylistUser")) {
+                    if (!m_rightsPending || !m_ownShareReading)
+                        return;
                     m_rightsPending = false;
-                    fail();
+                    m_ownShareReading = false;
+                    // No share of the user's own: a playlist open to every user, which it may only view
+                    if (httpStatus == 403 || httpStatus == 404 || httpStatus == 401) {
+                        m_rights = Rights::Viewer;
+                        m_shares.clear();
+                        settle();
+                    } else {
+                        fail();
+                    }
                 }
-            } else if (family == QLatin1String("PlaylistUser")) {
-                if (!m_rightsPending)
-                    return;
-                m_rightsPending = false;
-                // No share of the user's own: a playlist open to every user, which it may only view
-                if (httpStatus == 403 || httpStatus == 404) {
-                    m_rights = Rights::Viewer;
-                    m_shares.clear();
-                    settle();
-                } else {
-                    fail();
-                }
-            }
-        });
+            });
     connect(m_client, &JellyfinClient::playlistWriteSucceeded, this,
             [this](JellyfinClient::PlaylistOp op, const QString &playlistId, const QString &) {
                 onWriteEnded(op, playlistId, 0, true);
@@ -111,6 +115,7 @@ void PlaylistSharingModel::reset()
     m_status = Idle;
     m_playlistPending = false;
     m_rightsPending = false;
+    m_ownShareReading = false;
     m_rights = Rights::Unknown;
     m_openAccess = false;
     m_shares.clear();
@@ -127,6 +132,7 @@ void PlaylistSharingModel::load(const QString &playlistId)
         m_playlistId = playlistId;
     }
     m_status = Loading;
+    m_ownShareReading = false;
     m_playlistPending = m_client->fetchPlaylist(m_playlistId, Channel);
     m_rightsPending = m_playlistPending && m_client->fetchPlaylistUsers(m_playlistId, Channel);
     if (!m_rightsPending) {

@@ -568,6 +568,7 @@ class TestUiSettings : public UiTestCase {
         QQuickItem *button = ui.item(QStringLiteral("quickConnectAuthorizeButton"));
         QQuickItem *result = ui.item(QStringLiteral("quickConnectResult"));
         QVERIFY(button && result);
+        QVERIFY(settingsPageSettled(ui, page));
         QVERIFY(!button->isEnabled());
         QVERIFY(!result->isVisible());
         QTRY_VERIFY(ui.item(QStringLiteral("quickConnectExplanation"))
@@ -578,6 +579,7 @@ class TestUiSettings : public UiTestCase {
         QStringList notPlain = ui.notPlainText(kHostileName, &found);
         QVERIFY(found >= 1);
         QVERIFY2(notPlain.isEmpty(), qPrintable(notPlain.join(QLatin1Char('\n'))));
+        const int labelsBeforeResult = found;
 
         // Five digits are not a code; the spaces between the groups do not count
         field->setProperty("text", QStringLiteral("123 45"));
@@ -591,6 +593,8 @@ class TestUiSettings : public UiTestCase {
         QVERIFY(ui.server.quickConnectAuthorizeRoutes.constLast().endsWith("?code=123456"));
         QTRY_VERIFY(field->property("text").toString().isEmpty());
         notPlain = ui.notPlainText(kHostileName, &found);
+        // The result box adds its own label with the name
+        QVERIFY(found > labelsBeforeResult);
         QVERIFY2(notPlain.isEmpty(), qPrintable(notPlain.join(QLatin1Char('\n'))));
 
         const auto refused = [&](int status, const QString &text) {
@@ -612,9 +616,11 @@ class TestUiSettings : public UiTestCase {
         ui.server.disableQuickConnect = true;
         field->setProperty("text", QStringLiteral("111111"));
         QTRY_VERIFY(button->isEnabled());
+        const int sessionChecks = ui.server.usersMeRequests;
         QVERIFY(QMetaObject::invokeMethod(button, "click"));
         QTRY_COMPARE(result->property("text").toString(),
                      QStringLiteral("Quick Connect is off on this server"));
+        QTRY_VERIFY(ui.server.usersMeRequests > sessionChecks);
         QTest::qWait(300);
         QCOMPARE(ui.controller.state(), ConnectionController::Authenticated);
     }
@@ -676,6 +682,7 @@ class TestUiSettings : public UiTestCase {
         QQuickItem *warning = ui.item(QStringLiteral("profilePasswordWarning"));
         QQuickItem *result = ui.item(QStringLiteral("profilePasswordResult"));
         QVERIFY(fresh && confirm && button && warning && result);
+        QVERIFY(settingsPageSettled(ui, page));
         QVERIFY(current->isVisible());
         QVERIFY(!button->isEnabled());
         QVERIFY(!warning->isVisible());
@@ -752,7 +759,7 @@ class TestUiSettings : public UiTestCase {
         QTRY_VERIFY(!warning->isVisible());
     }
 
-    // A change that went through says that the other devices sign in again and clears the fields; without a password on the server there is no Current Password to type, and the entry keeps nothing typed once it is left
+    // A change that went through says that the other devices sign in again and clears the fields; without a password on the server there is no Current Password to type until the change gives the user one, and the entry keeps nothing typed once it is left
     void changingThePasswordClearsTheFields()
     {
         Ui ui(m_home->path());
@@ -769,7 +776,9 @@ class TestUiSettings : public UiTestCase {
         QQuickItem *confirm = ui.item(QStringLiteral("profileConfirmPassword"));
         QQuickItem *button = ui.item(QStringLiteral("profileChangePassword"));
         QQuickItem *result = ui.item(QStringLiteral("profilePasswordResult"));
-        QVERIFY(!ui.item(QStringLiteral("profileCurrentPassword"))->isVisible());
+        QQuickItem *current = ui.item(QStringLiteral("profileCurrentPassword"));
+        QVERIFY(current);
+        QVERIFY(!current->isVisible());
         fresh->setProperty("text", QStringLiteral("first one"));
         confirm->setProperty("text", QStringLiteral("first one"));
         QTRY_VERIFY(button->isEnabled());
@@ -786,6 +795,8 @@ class TestUiSettings : public UiTestCase {
         QVERIFY(fresh->property("text").toString().isEmpty());
         QVERIFY(confirm->property("text").toString().isEmpty());
         QVERIFY(!button->isEnabled());
+        // The user has a password now, so the next change asks for it
+        QTRY_VERIFY(current->isVisible());
         // Typed and left: nothing of it waits on return
         fresh->setProperty("text", QStringLiteral("second"));
         QVERIFY(QMetaObject::invokeMethod(page, "selectSection",

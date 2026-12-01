@@ -69,7 +69,7 @@ Kirigami.Page {
     readonly property string endsAtText: page.endsAtFor(page.fixedNow ?? new Date(), page.clockTick)
     // The size of the video item in device pixels
     readonly property size videoPixelSize: {
-        const ratio = page.Window.window?.devicePixelRatio ?? 1;
+        const ratio = Screen.devicePixelRatio;
         return Qt.size(Math.round(slot.width * ratio), Math.round(slot.height * ratio));
     }
     // Whether the Playback Info panel is open

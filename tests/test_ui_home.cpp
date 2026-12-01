@@ -21,7 +21,7 @@ QPoint restingTileCenter(const Ui &ui, const QString &id)
 {
     QPointF before(-1, -1);
     QPointF now(-2, -2);
-    qWaitForScaled(
+    const bool settled = qWaitForScaled(
         [&] {
             const QQuickItem *tile = ui.item(QStringLiteral("libraryCard_") + id);
             now = tile ? tile->mapToScene(QPointF(tile->width() / 2, tile->height() / 2))
@@ -32,6 +32,10 @@ QPoint restingTileCenter(const Ui &ui, const QString &id)
             return still;
         },
         3000);
+    // A function that returns a point cannot QVERIFY, so the failure is recorded here and the test goes on
+    if (!settled)
+        QTest::qFail(qPrintable(QStringLiteral("the library tile %1 never held still").arg(id)),
+                     __FILE__, __LINE__);
     return now.toPoint();
 }
 } // namespace
@@ -1075,7 +1079,7 @@ class TestUiHome : public UiTestCase {
         QCOMPARE(ui.stackDepth(), 1);
     }
 
-    // The menu of a library tile, as an administrator sees it: a right click and a press held on a touch screen open it at the pointer, the Menu key and Shift+F10 below the tile; Shuffle, Add to Playlist…, Edit Metadata… and Refresh Metadata… on the libraries of videos, Edit Images… on every library, nothing on a tile that cannot be opened
+    // The menu of a library tile, as an administrator sees it: a right click and a press held on a touch screen open it at the pointer, the Menu key and Shift+F10 below the tile; Shuffle, Select Items, Add to Playlist…, Edit Metadata… and Refresh Metadata… on the libraries of videos, Edit Images… on every library, nothing on a tile that cannot be opened
     void libraryTileMenu()
     {
         Ui ui(m_home->path());
@@ -1103,6 +1107,7 @@ class TestUiHome : public UiTestCase {
                           restingTileCenter(ui, kMovies));
         QTRY_VERIFY(menuOpen());
         QVERIFY(entryShown(QStringLiteral("libraryMenuShuffle")));
+        QVERIFY(entryShown(QStringLiteral("libraryMenuSelect")));
         QVERIFY(entryShown(QStringLiteral("libraryMenuAddToPlaylist")));
         QVERIFY(entryShown(QStringLiteral("libraryMenuEditMetadata")));
         QVERIFY(entryShown(QStringLiteral("libraryMenuEditImages")));
@@ -1142,6 +1147,7 @@ class TestUiHome : public UiTestCase {
                           restingTileCenter(ui, kPlaylistsView));
         QTRY_VERIFY(menuOpen());
         QVERIFY(!entryShown(QStringLiteral("libraryMenuShuffle")));
+        QVERIFY(!entryShown(QStringLiteral("libraryMenuSelect")));
         QVERIFY(!entryShown(QStringLiteral("libraryMenuAddToPlaylist")));
         QVERIFY(!entryShown(QStringLiteral("libraryMenuEditMetadata")));
         QVERIFY(entryShown(QStringLiteral("libraryMenuEditImages")));
@@ -1179,7 +1185,7 @@ class TestUiHome : public UiTestCase {
         QTRY_COMPARE(ui.currentDetails()->property("itemId").toString(), kPlaylistsView);
     }
 
-    // The menu of a library tile as a user who is no administrator sees it: Shuffle and Add to Playlist…, and no menu at all on the playlists view
+    // The menu of a library tile as a user who is no administrator sees it: Shuffle, Select Items and Add to Playlist…, and no menu at all on the playlists view
     void libraryTileMenuOfAUser()
     {
         Ui ui(m_home->path());
@@ -1199,6 +1205,7 @@ class TestUiHome : public UiTestCase {
                           restingTileCenter(ui, kCollections));
         QTRY_VERIFY(menu->property("opened").toBool());
         QVERIFY(entryShown(QStringLiteral("libraryMenuShuffle")));
+        QVERIFY(entryShown(QStringLiteral("libraryMenuSelect")));
         QVERIFY(entryShown(QStringLiteral("libraryMenuAddToPlaylist")));
         QVERIFY(!entryShown(QStringLiteral("libraryMenuEditMetadata")));
         QVERIFY(!entryShown(QStringLiteral("libraryMenuEditImages")));

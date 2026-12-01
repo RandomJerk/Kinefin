@@ -249,6 +249,98 @@ class TestPlaylistSharingModel : public QObject {
         QCOMPARE(f.model.usersStatus(), PlaylistSharingModel::Idle);
         QVERIFY(f.model.candidates().isEmpty());
     }
+
+    // The users still to share with come by name, whatever order the server lists them in
+    void theCandidatesAreSortedByName()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QString playlist = f.server.seedPlaylist(QStringLiteral("Mine"), {});
+        f.model.load(playlist);
+        QTRY_COMPARE(f.model.status(), PlaylistSharingModel::Ready);
+        f.model.loadUsers();
+        QTRY_COMPARE(f.model.usersStatus(), PlaylistSharingModel::Ready);
+        // The fixture lists "Viewer One" before "<b>Editor</b> Two"
+        QCOMPARE(idsOf(f.model.candidates()), (QStringList{kEditor, kViewer}));
+    }
+
+    // The end of the session while a change is on its way drops it: the model is not left writing, and the answer that comes late changes nothing
+    void theEndOfTheSessionDropsAChangeOnItsWay()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QString playlist = f.server.seedPlaylist(QStringLiteral("Mine"), {});
+        f.model.load(playlist);
+        QTRY_COMPARE(f.model.status(), PlaylistSharingModel::Ready);
+        f.server.holdPlaylistWrites = true;
+        QVERIFY(f.model.share(kEditor, true));
+        QVERIFY(f.model.writing());
+        QTRY_COMPARE(f.server.heldPlaylistCount(), 1);
+        f.client.forgetSession();
+        QVERIFY(!f.model.writing());
+        QCOMPARE(f.model.writeError(), PlaylistSharingModel::NoWriteError);
+        QVERIFY(f.model.playlistId().isEmpty());
+        f.server.holdPlaylistWrites = false;
+        f.server.releasePlaylistWrites();
+        QTest::qWait(200);
+        QVERIFY(!f.model.writing());
+        QCOMPARE(f.model.status(), PlaylistSharingModel::Idle);
+        QVERIFY(f.model.playlistId().isEmpty());
+    }
+
+    // A 401 to the sharing reads, which a page open sends with no user action, keeps the session while /Users/Me accepts the token: the user only views the playlist
+    void anUnauthorizedProbeKeepsTheSessionAndOnlyViews()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QString playlist = f.server.seedPlaylist(QStringLiteral("Theirs"), {});
+        f.server.playlistById(playlist)->ownerId = kEditor;
+        f.server.playlistById(playlist)->openAccess = true;
+        f.server.playlistUsersStatus = 401;
+        QSignalSpy expired(&f.client, &Kinefin::JellyfinClient::sessionExpired);
+        // The check of the session that the 401 starts ends with the token found good
+        QSignalSpy refreshed(&f.client, &Kinefin::JellyfinClient::userProfileRefreshed);
+        f.model.load(playlist);
+        QTRY_COMPARE(f.model.status(), PlaylistSharingModel::Ready);
+        QVERIFY(f.model.readOnly());
+        QVERIFY(!f.model.owner());
+        QCOMPARE(f.sharingReads("/Users/" + kSelf.toUtf8()), 1);
+        QTRY_COMPARE(refreshed.size(), 1);
+        QVERIFY(f.client.isAuthenticated());
+        QCOMPARE(expired.size(), 0);
+    }
+
+    // The answer to the own-share read of a playlist left behind is not taken as the answer for the next one
+    void theOwnShareAnswerOfAnEarlierPlaylistIsIgnored()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QString theirs = f.server.seedPlaylist(QStringLiteral("Theirs"), {});
+        f.server.playlistById(theirs)->ownerId = kEditor;
+        f.server.playlistById(theirs)->openAccess = true;
+        const QString mine = f.server.seedPlaylist(QStringLiteral("Mine"), {});
+        QSignalSpy failures(&f.client, &Kinefin::JellyfinClient::listingFailed);
+        f.server.holdPlaylistShareReads = true;
+        f.model.load(theirs);
+        QTRY_COMPARE(f.server.heldPlaylistShareReadCount(), 1);
+        // The 403 to the list sends the read of the own share, which stays held
+        f.server.releaseFirstPlaylistShareRead();
+        QTRY_COMPARE(f.server.heldPlaylistShareReadCount(), 1);
+        QTRY_COMPARE(f.sharingReads("/Users/" + kSelf.toUtf8()), 1);
+        f.model.load(mine);
+        QTRY_COMPARE(f.server.heldPlaylistShareReadCount(), 2);
+        // The 404 for the first playlist arrives while the second is read: the model has seen it when the client says it failed
+        const qsizetype failed = failures.size();
+        f.server.releaseFirstPlaylistShareRead();
+        QTRY_COMPARE(failures.size(), failed + 1);
+        QCOMPARE(failures.constLast().at(0).toString(), QStringLiteral("PlaylistUser"));
+        QCOMPARE(f.model.status(), PlaylistSharingModel::Loading);
+        QVERIFY(!f.model.readOnly());
+        f.server.releaseFirstPlaylistShareRead();
+        QTRY_COMPARE(f.model.status(), PlaylistSharingModel::Ready);
+        QVERIFY(f.model.owner());
+        QVERIFY(!f.model.readOnly());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestPlaylistSharingModel)
