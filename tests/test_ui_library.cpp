@@ -3348,8 +3348,12 @@ class TestUiLibrary : public UiTestCase {
         QVERIFY(barRect.width() > 0);
         QCOMPARE(barRect.x() > list->mapToScene(QPointF(0, 0)).x(), !rightToLeft);
         int rows = 0;
-        for (QQuickItem *row : ui.itemsStartingWith(QStringLiteral("filterOption_"))) {
-            if (!row->isVisible() || row->width() <= 0)
+        // The rows the view has taken: a delegate still being built for its cache buffer sits unplaced at the origin of the list until the view takes it
+        for (int index = 0; index < list->property("count").toInt(); ++index) {
+            QQuickItem *row = nullptr;
+            QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, row),
+                                              Q_ARG(int, index)));
+            if (!row || !row->isVisible() || row->width() <= 0)
                 continue;
             ++rows;
             QVERIFY2(clearOf(sceneRect(row), barRect),
