@@ -377,6 +377,7 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertIn("--notes-file", create)
         self.assertNotIn("--generate-notes", create)
         self.assertNotIn("--notes", create)
+        self.assertEqual(create[create.index("--title") + 1], "1.2.3")
         self.assertEqual(self.gh.notes, "Notes of 1.2.3.\n\n- Faster & smoother\n")
         # The file only lives for the request
         self.assertFalse(Path(create[create.index("--notes-file") + 1]).exists())
@@ -914,7 +915,7 @@ class ReleasePublishTest(unittest.TestCase):
                 message = self.publish()
                 create, = self.asset_calls("create")
                 self.assertIn("--prerelease", create)
-                self.assertEqual(create[create.index("--title") + 1], f"Kinefin {tag[1:]}")
+                self.assertEqual(create[create.index("--title") + 1], tag[1:])
                 self.assertEqual(self.gh.notes, f"Notes of {tag[1:]}.\n\n- Faster & smoother\n")
                 edit, = self.asset_calls("edit")
                 self.assertEqual(edit[3:7], ("--draft=false", "--prerelease=true", "--latest=false", "--repo"))

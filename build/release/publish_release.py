@@ -433,10 +433,11 @@ def publish(
             with tempfile.TemporaryDirectory(prefix="kinefin-notes.") as scratch:
                 notes_file = Path(scratch) / "notes.md"
                 notes_file.write_text(notes, encoding="utf-8")
+                # The title is the bare version (0.9.1, 1.0.0-rc.2), without the product name, like every release of the repository
                 runner(
                     "release", "create", tag, "--draft", "--verify-tag", "--notes-file", str(notes_file),
                     *(["--prerelease"] if prerelease else []),
-                    "--title", f"Kinefin {tag[1:]}", "--repo", repo,
+                    "--title", tag[1:], "--repo", repo,
                 )
         except ReleasePublishError as error:
             raise ReleasePublishError(f"could not create draft: {error}") from error

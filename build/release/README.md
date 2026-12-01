@@ -210,7 +210,7 @@ A tag `vX.Y.Z-rc.N` (N from 1) goes through the same jobs as a release, with the
 | Flatpak ref | `app/io.github.the_beper.Kinefin/x86_64/stable` | `app/io.github.the_beper.Kinefin/x86_64/beta` |
 | Repository | the repository on `gh-pages`, continued by a new commit | a new repository with one commit per run: no clone of `gh-pages`, no list of published releases, a `refs.txt` with a base is refused |
 | `gh-pages` | the site is pushed | never read or written |
-| GitHub release | a pre-release below 1.0.0, otherwise the latest | a pre-release, never the latest, titled `Kinefin X.Y.Z-rc.N` |
+| GitHub release | a pre-release below 1.0.0, otherwise the latest | a pre-release, never the latest, titled `X.Y.Z-rc.N` |
 | Assets | bundle, `PROVENANCE.json`, `SHA256SUMS` | the same three |
 
 The branch is `beta` and not `stable` because installing a bundle of the same ref replaces the user's stable install and detaches it from the `kinefin` remote *(inferred, not tested)*, while `//beta` installs beside it. The name is the one of Flathub's beta channel *(inferred, not checked against Flathub's documentation)*. A user who installs the candidate bundle gets `io.github.the_beper.Kinefin//beta` next to the stable app and goes back with `flatpak make-current io.github.the_beper.Kinefin stable` (see the [user guide](../../docs/user-guide.md#install-from-a-bundle)).
