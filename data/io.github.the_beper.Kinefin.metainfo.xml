@@ -24,31 +24,31 @@
   <screenshots>
     <screenshot type="default">
       <caption>A movie library with filters and sorting</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/library.png</image>
     </screenshot>
     <screenshot>
       <caption>The details page of a movie</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/details.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/details.png</image>
     </screenshot>
     <screenshot>
       <caption>The player with its controls</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/player.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/player.png</image>
     </screenshot>
     <screenshot>
       <caption>A series with its next episode</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/series.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/series.png</image>
     </screenshot>
     <screenshot>
       <caption>Home with libraries, Continue Watching, and Next Up</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/home.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/home.png</image>
     </screenshot>
     <screenshot>
       <caption>The subtitle menu in the player</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/player-subtitles.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/player-subtitles.png</image>
     </screenshot>
     <screenshot environment="plasma:dark">
       <caption>A movie library in the dark color scheme</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/6f0e49e3c8d042ab62f6ee45fa89bf400a273977/docs/images/dark/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/dark/library.png</image>
     </screenshot>
   </screenshots>
   <url type="homepage">https://github.com/the-beper/Kinefin</url>
@@ -60,6 +60,24 @@
     <color type="primary" scheme_preference="dark">#3a2463</color>
   </branding>
   <releases>
+    <release version="0.10.0-rc.3" date="2026-12-01" type="development">
+      <description>
+        <ul>
+          <li>Quick Connect is in the main menu, under Admin Dashboard: its dialog shows the account the other device signs in as, and closes with a notification once the code is authorized</li>
+          <li>The pencil at the top right of your tile on the user screen changes your picture; with the keyboard or a gamepad, Up or Tab from the tile reaches it</li>
+          <li>Change Password… in the menu of your tile changes your password, or sets one; after the change Kinefin signs you out on this device, keeps your queue and asks for the new password</li>
+          <li>Settings no longer has the Profile and Quick Connect entries</li>
+          <li>The new Allow Volume Above 100% setting, in Audio and off by default, lets the player's volume go up to 200%, with a warning while it is on; other Jellyfin apps and the desktop's media controls still see at most 100%</li>
+          <li>The Movies and Shows tabs no longer show a search field of their own in a narrow window: Search in the sidebar or Ctrl+F searches everything</li>
+          <li>On the sign-in page, a saved account or a user tile shows its name as fixed text, with Use Another Username to type a different one</li>
+          <li>Two accounts whose names look the same show the last characters of their ID after the name, on the user screen, in Remote Sessions, in Cast and in SyncPlay</li>
+          <li>Resume Queue on a movie kept in several files goes back to the part you were watching, at its position</li>
+          <li>Adding to a playlist with tens of thousands of entries no longer fails: the duplicates are still skipped, up to 300,000 entries</li>
+          <li>A library page no longer shows its first cards for a moment before it fades in</li>
+          <li>The volume steps of another Jellyfin app stop at 100%, and lower a louder level one step at a time</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.10.0-rc.2" date="2026-12-01" type="development">
       <description>
         <ul>
