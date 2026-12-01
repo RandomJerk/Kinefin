@@ -193,6 +193,43 @@ bool PlayQueue::replace(const QString &itemId, bool shuffled)
     return beginOperation(itemId, Last, true, shuffled);
 }
 
+bool PlayQueue::shuffleLibrary(const QString &libraryId, const QString &collectionType)
+{
+    ItemQuery query;
+    if (!libraryId.isEmpty()) {
+        if (!isValidJellyfinId(libraryId))
+            return false;
+        // jellyfin-web's query: every video under the library, its folders left out
+        query.parentId = libraryId;
+        query.mediaTypes = QStringLiteral("Video");
+        query.filters = QStringLiteral("IsNotFolder");
+    } else if (collectionType == QLatin1String("movies")) {
+        query.includeItemTypes = QStringLiteral("Movie");
+    } else if (collectionType == QLatin1String("tvshows")) {
+        query.includeItemTypes = QStringLiteral("Episode");
+    } else {
+        return false;
+    }
+    if (!mayBegin())
+        return false;
+    query.recursive = true;
+    query.sortBy = QStringLiteral("Random");
+    // One page, not jellyfin-web's 300: the reply has to stay under the client's cap on a body
+    query.limit = PageSize;
+    query.cardImages = true;
+    m_op = Operation();
+    m_op.active = true;
+    m_op.replacing = true;
+    m_op.shuffled = true;
+    m_op.stage = Stage::Library;
+    if (!m_client->fetchItems(query, ExpandChannel)) {
+        m_op = Operation();
+        return false;
+    }
+    Q_EMIT busyChanged();
+    return true;
+}
+
 bool PlayQueue::replaceWith(const QStringList &itemIds)
 {
     return beginRemote(itemIds, true, Last);
@@ -359,6 +396,10 @@ void PlayQueue::onItems(const QJsonArray &items, int total, int channel)
             if (match != found.constEnd())
                 m_op.collected.push_back(*match);
         }
+        return finish();
+    }
+    if (m_op.stage == Stage::Library) {
+        collect(items, true);
         return finish();
     }
     if (m_op.stage == Stage::Item) {

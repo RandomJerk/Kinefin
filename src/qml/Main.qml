@@ -15,6 +15,8 @@ Kirigami.ApplicationWindow {
     property var player: null
     // Watching together (SyncPlayController); null when the application gives none
     property var syncPlay: null
+    // The theme songs of the details pages (ThemeMediaController); null when the application gives none
+    property var themeMedia: null
     readonly property bool groupJoined: syncPlay?.status === SyncPlayController.Joined
     // The player's play actions go to the group: joined, following and online
     readonly property bool groupRouting: groupJoined && syncPlay.following && !syncPlay.offline
@@ -76,10 +78,11 @@ Kirigami.ApplicationWindow {
     // The Playlists and Playlist pages alive (one deleted late may outlive the next one): the shared models stop reading with the last
     property int playlistsPages: 0
     property int playlistPages: 0
-    // A playlist on its way into the queue, and the item it starts at (its first when empty); the queue answers here whatever page asked
+    // A playlist or a library's random videos on their way into the queue, and the item it starts at (its first when empty); the queue answers here whatever page asked
     property bool playlistWaiting: false
     property string playlistStartAt: ""
     property int playlistQueueBefore: 0
+    property bool playlistRandomVideos: false
     // Numbers the waits, so the end of one never ends the next
     property int playlistRequest: 0
     // Another session's PlayNow on its way into the queue: the item it starts at, where, the version (media source id, empty for none) of that item, and the queue's size before (an Undo is offered when it held something)
@@ -206,6 +209,14 @@ Kirigami.ApplicationWindow {
         target: PageMetrics
         property: "cornerNavigation"
         value: window.cornerNavigation
+    }
+
+    // Theme songs stop for a playback (paused, in the mini player or on a cast device too), a SyncPlay group, a minimized window and the end of the session
+    Binding {
+        target: window.themeMedia
+        property: "blocked"
+        when: !!window.themeMedia
+        value: !window.signedIn || window.groupJoined || window.visibility === Window.Minimized || !!window.player?.active || !!window.player?.casting || !!window.player?.castTargetId
     }
 
     function focusNavigationButton() {
@@ -405,9 +416,10 @@ Kirigami.ApplicationWindow {
         if (canEscapeBack)
             pageStack.goBack();
     }
+    // A list in the Select mode takes Esc to leave it
     Shortcut {
         sequences: ["Escape"]
-        enabled: window.canEscapeBack || autoScroll.active
+        enabled: (window.canEscapeBack && !(window.pageStack.currentItem?.selecting ?? false)) || autoScroll.active
         onActivated: {
             if (autoScroll.active)
                 autoScroll.stop();
@@ -1084,6 +1096,9 @@ Kirigami.ApplicationWindow {
         function onQualityChangeFailed() {
             window.showPassiveNotification(i18n("This quality is not available: playback goes on at the current one"));
         }
+        function onNextPartFailed() {
+            window.showPassiveNotification(i18n("The next part of this movie could not be loaded"));
+        }
         // A clip or GIF saved while the user is anywhere in the app
         function onClipSaved(fileName, gif) {
             window.showPassiveNotification(gif ? i18n("GIF saved: %1", fileName) : i18n("Clip saved: %1", fileName));
@@ -1147,6 +1162,16 @@ Kirigami.ApplicationWindow {
     // In a SyncPlay group a play is the group's request: the player opens when the group's item starts (onItemOpened below)
     function playItem(itemId, resumeTicks) {
         if (!window.signedIn || !window.player || !window.player.playItem(itemId, resumeTicks || 0))
+            return false;
+        if (groupRouting)
+            return true;
+        if (!showPlayerPage()) { window.player.stop(); return false; }
+        return true;
+    }
+
+    // Items played one after another as one entry, the trailer files of an item; a group gets them as its queue
+    function playSequence(itemIds) {
+        if (!window.signedIn || !window.player || !window.player.playSequence(itemIds))
             return false;
         if (groupRouting)
             return true;
@@ -1369,11 +1394,31 @@ Kirigami.ApplicationWindow {
         cardMenu.itemId = itemId;
         cardMenu.itemType = type;
         cardMenu.seriesId = seriesId;
+        // Only a card of a collection's page names its collection: every other card clears it
+        cardMenu.collectionId = card.collectionId ?? "";
         cardMenu.resumeTicks = resumeTicks ?? -1;
         cardMenu.favorite = favorite ?? false;
         cardMenu.played = played ?? false;
         cardMenu.positionTicks = card.resumeTicks ?? 0;
         return true;
+    }
+
+    // The menu of a library tile on Home (a right click or a press held on a touch screen): it opens at a point of the tile; a tile with nothing for this user opens none
+    function openLibraryMenu(tile, library, x, y) {
+        if (prepareLibraryMenu(library))
+            libraryMenu.popup(tile, x, y);
+    }
+    // The menu of a tile from the Menu key or Shift+F10: below the tile, above it when there is no room below, never over it
+    function openLibraryMenuFrom(tile, library) {
+        if (prepareLibraryMenu(library))
+            libraryMenu.openFor(tile);
+    }
+    function prepareLibraryMenu(library) {
+        if (connection.state !== ConnectionController.Authenticated || !library?.browsable)
+            return false;
+        libraryMenu.library = library;
+        libraryMenu.fromPage = pageStack.currentItem;
+        return libraryMenu.libraryActions.hasEntries;
     }
 
     function downloadFailureText(reason) {
@@ -1459,6 +1504,13 @@ Kirigami.ApplicationWindow {
         queueAvailable: window.groupRouting || !window.connection.queue.busy
         onRenamePlaylistRequested: targetId => window.renamePlaylist(targetId, window.connection.playlists.nameOf(targetId))
         onDeletePlaylistRequested: targetId => window.askDeletePlaylist(targetId)
+        onRemoveFromCollectionRequested: (targetId, collectionId) => window.removeFromCollection(targetId, collectionId)
+    }
+
+    LibraryMenu {
+        id: libraryMenu
+        connection: window.connection
+        shell: window
     }
 
     // A link opens above the active root tab after sign-in. Incoming links must not bypass the
@@ -1835,6 +1887,29 @@ Kirigami.ApplicationWindow {
         pageStack.push(Qt.resolvedUrl("EditImagesPage.qml"), { connection: connection, itemId: itemId, itemName: itemName ?? "", imageTypes: imageTypes ?? [] });
     }
 
+    // Refresh Metadata… of an item or a library (administrators only): the window's dialog asks how
+    function refreshMetadata(itemId, library) {
+        if (connection.state !== ConnectionController.Authenticated || !connection.currentUserIsAdministrator)
+            return;
+        refreshMetadataDialog.openFor(itemId, library);
+    }
+
+    // Edit Metadata… of a library (administrators only): the library is read first, and its dialog opens with the answer
+    function editLibraryMetadata(libraryId) {
+        if (connection.state !== ConnectionController.Authenticated || !connection.currentUserIsAdministrator)
+            return;
+        libraryMetadataEditor.active = false;
+        libraryMetadataEditor.libraryId = libraryId;
+        libraryMetadataEditor.active = true;
+    }
+    // From a handler of the dialog or of its model only through Qt.callLater: a Loader deactivated there clears the context that handler still runs in
+    function closeLibraryMetadataEditor() {
+        libraryMetadataEditor.active = false;
+    }
+    function isEditedLibrary(itemId) {
+        return itemId.toLowerCase().replace(/-/g, "") === libraryMetadataEditor.libraryId.toLowerCase().replace(/-/g, "");
+    }
+
     // The images the providers offer for an item, for the type `imageType`, open above the Edit Images page that asks, which stays below as it is
     function openRemoteImages(itemId, itemName, imageType, fromPage) {
         if (connection.state !== ConnectionController.Authenticated || !connection.currentUserIsAdministrator)
@@ -1854,6 +1929,64 @@ Kirigami.ApplicationWindow {
         id: collectionDialogs
         connection: window.connection
         shell: window
+    }
+
+    RefreshMetadataDialog {
+        id: refreshMetadataDialog
+        connection: window.connection
+        shell: window
+    }
+
+    // The library that Edit Metadata… reads and its dialog, from the menu entry until the dialog closes: the details model and its listing channels go with them
+    Loader {
+        id: libraryMetadataEditor
+        property string libraryId: ""
+        active: false
+        sourceComponent: Item {
+            id: editorHost
+            readonly property ItemDetailsModel details: window.connection.createItemDetails(libraryMetadataEditor.libraryId, editorHost)
+
+            // The model starts reading when it is made, and a read it cannot send fails at once
+            function follow() {
+                const status = editorHost.details.status;
+                if (status === ItemDetailsModel.Ready) {
+                    libraryMetadataDialog.open();
+                } else if (status === ItemDetailsModel.NotFound || status === ItemDetailsModel.Failed) {
+                    window.showPassiveNotification(i18n("Could not read the library from the server: try again"));
+                    Qt.callLater(window.closeLibraryMetadataEditor);
+                }
+            }
+            Component.onCompleted: follow()
+
+            Connections {
+                target: editorHost.details
+                function onStatusChanged() {
+                    editorHost.follow();
+                }
+            }
+
+            EditMetadataDialog {
+                id: libraryMetadataDialog
+                connection: window.connection
+                details: editorHost.details
+                shell: window
+                library: true
+                onClosed: Qt.callLater(window.closeLibraryMetadataEditor)
+            }
+        }
+    }
+    // What the server answers to the dialog of a library, even when it was closed before the answer: no page tells it
+    Connections {
+        target: window.connection
+        enabled: libraryMetadataEditor.libraryId !== ""
+        function onItemUpdated(itemId) {
+            if (window.isEditedLibrary(itemId))
+                window.showPassiveNotification(i18n("Metadata saved"));
+        }
+        function onItemUpdateFailed(itemId, status) {
+            if (window.isEditedLibrary(itemId))
+                window.showPassiveNotification(i18n("The metadata could not be saved: check the connection to the server and try again"));
+        }
     }
 
     // Keeps a subtitle file added to the playing item on the server (the notification's Upload…)
@@ -1940,12 +2073,47 @@ Kirigami.ApplicationWindow {
     // Add to Playlist… of a video, from its card menu or its details page
     function addToPlaylist(itemId) {
         if (signedIn)
-            playlistDialogs.addTo(itemId);
+            playlistDialogs.addTo(itemId, false);
+    }
+    // Add to Playlist… of a library, from its tile menu or its page: its videos
+    function addLibraryToPlaylist(libraryId) {
+        if (signedIn)
+            playlistDialogs.addTo(libraryId, true);
     }
     // Add to Collection… of a movie or a show
     function addToCollection(itemId, itemName) {
         if (signedIn)
-            collectionDialogs.addTo(itemId, itemName);
+            collectionDialogs.addTo([itemId], itemName);
+    }
+    // The actions of a selection that ask first: the ids in the order they were selected
+    function addSelectionToPlaylist(itemIds) {
+        if (signedIn)
+            playlistDialogs.addItems(itemIds);
+    }
+    function addSelectionToCollection(itemIds) {
+        if (signedIn)
+            collectionDialogs.addTo(itemIds, "");
+    }
+    function refreshSelection(itemIds) {
+        if (connection.state === ConnectionController.Authenticated && connection.currentUserIsAdministrator)
+            refreshMetadataDialog.openForItems(itemIds);
+    }
+    // Select Items of a library tile: its page opens in the Select mode
+    function selectInLibrary(library) {
+        if (!signedIn || !library)
+            return;
+        if (library.tab)
+            openTab(library.tab, library.id);
+        else
+            openLibrary(library.id, library.name);
+        const page = pageStack.currentItem;
+        if (page?.objectName === "libraryPage")
+            page.startSelecting();
+    }
+    // Remove from Collection… of a card on a collection's page: a confirmation first
+    function removeFromCollection(itemId, collectionId) {
+        if (signedIn)
+            collectionDialogs.confirmRemove(itemId, collectionId);
     }
     // New Playlist… of the Playlists page: an empty playlist
     function newPlaylist() {
@@ -1982,19 +2150,29 @@ Kirigami.ApplicationWindow {
             connection.playlists.close();
     }
     function playlistPageGone() {
-        if (--playlistPages === 0)
+        if (--playlistPages === 0) {
             connection.playlistEntries.close();
+            connection.playlistSharing.close();
+        }
     }
 
     // Play and Shuffle of a playlist: the saved queue becomes it (one step its Undo takes back) and plays from `startAt`, its first item when empty
     function playPlaylist(playlistId, startAt, shuffled) {
+        return replaceQueue(startAt, false, () => connection.queue.replace(playlistId, shuffled));
+    }
+    // Shuffle of a library, or of every library of a type when `libraryId` is empty: the saved queue becomes one page of its videos in a random order (one step its Undo takes back) and plays from the top
+    function shuffleLibrary(libraryId, collectionType) {
+        return replaceQueue("", true, () => connection.queue.shuffleLibrary(libraryId, collectionType));
+    }
+    function replaceQueue(startAt, randomVideos, send) {
         if (!signedIn || !window.player || playlistWaiting || remotePlayWaiting)
             return false;
         playlistWaiting = true;
         playlistRequest++;
         playlistStartAt = startAt;
         playlistQueueBefore = connection.queue.count;
-        if (!connection.queue.replace(playlistId, shuffled)) {
+        playlistRandomVideos = randomVideos;
+        if (!send()) {
             playlistWaiting = false;
             return false;
         }
@@ -2013,7 +2191,8 @@ Kirigami.ApplicationWindow {
                 return;
             }
             window.playQueue(index);
-            const message = truncated ? i18np("Only the first %1 item went into the queue", "Only the first %1 items went into the queue", count) : i18n("The queue now holds the playlist");
+            const message = window.playlistRandomVideos ? i18np("The queue now holds %1 random video", "The queue now holds %1 random videos", count)
+                          : truncated ? i18np("Only the first %1 item went into the queue", "Only the first %1 items went into the queue", count) : i18n("The queue now holds the playlist");
             if (window.playlistQueueBefore > 0)
                 window.showPassiveNotification(message, "long", i18nc("@action:button takes the queue back", "Undo"), () => window.connection.queue.undo());
             else if (truncated)
@@ -2069,6 +2248,11 @@ Kirigami.ApplicationWindow {
         }
         function onQueueRequested(itemIds, next) {
             window.requestRemotePlay({ now: false, itemIds: itemIds, next: next, startIndex: 0, startTicks: 0 });
+        }
+        // A text another session sent for this screen, always framed as such: its header is a title the sender chose, which could pose as the server
+        function onMessageRequested(header, text) {
+            const message = header.length > 0 ? i18nc("@info %1 title the sending session gave its message, %2 message", "Message from another session (%1): %2", header, text) : i18nc("@info %1 message", "Message from another session: %1", text);
+            window.showPassiveNotification(window.plainNotificationText(message), "long");
         }
     }
 
@@ -2242,10 +2426,13 @@ Kirigami.ApplicationWindow {
     // A type that vanishes from the server while its tab shows sends the user home
     Connections {
         target: window.connection
-        // A menu left open over a session that ended would act on an item of the server the user left
+        // A menu or a dialog left open over a session that ended would act on an item of the server the user left
         function onStateChanged() {
             if (window.connection.state !== ConnectionController.Authenticated) {
                 cardMenu.close();
+                libraryMenu.close();
+                refreshMetadataDialog.close();
+                window.closeLibraryMetadataEditor();
                 window.endPlayback();
             }
         }
@@ -2255,9 +2442,54 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    // A favorite or watched-state write started from a card that the server refused
+    // The outcome of an action on a selection, wherever the user went meanwhile
+    Connections {
+        target: window.connection.bulk
+        function onFinished(action, succeeded, failed, forbidden) {
+            if (failed > 0) {
+                if (forbidden && action === BulkItemActions.AddToCollection)
+                    window.showPassiveNotification(i18n("The server did not allow changes to collections"));
+                else if (forbidden && action === BulkItemActions.Refresh)
+                    window.showPassiveNotification(i18n("The server did not allow a metadata refresh"));
+                else
+                    window.showPassiveNotification(i18np("%1 item could not be changed: check the connection to the server and try again", "%1 items could not be changed: check the connection to the server and try again", failed));
+                return;
+            }
+            switch (action) {
+            case BulkItemActions.MarkWatched:
+                window.showPassiveNotification(i18np("Marked %1 item as watched", "Marked %1 items as watched", succeeded));
+                break;
+            case BulkItemActions.MarkUnwatched:
+                window.showPassiveNotification(i18np("Marked %1 item as unwatched", "Marked %1 items as unwatched", succeeded));
+                break;
+            case BulkItemActions.AddFavorite:
+                window.showPassiveNotification(i18np("Added %1 item to the favorites", "Added %1 items to the favorites", succeeded));
+                break;
+            case BulkItemActions.RemoveFavorite:
+                window.showPassiveNotification(i18np("Removed %1 item from the favorites", "Removed %1 items from the favorites", succeeded));
+                break;
+            case BulkItemActions.Refresh:
+                window.showPassiveNotification(i18np("Metadata refresh requested for %1 item", "Metadata refresh requested for %1 items", succeeded));
+                break;
+            case BulkItemActions.AddToCollection:
+                window.showPassiveNotification(i18np("Added %1 item to the collection", "Added %1 items to the collection", succeeded));
+                break;
+            }
+        }
+    }
+
+    // A favorite or watched-state write started from a card that the server refused, and the outcome of a Group Versions of the selection bar
     Connections {
         target: window.connection
+        function onVersionsMerged(itemIds) {
+            window.showPassiveNotification(i18n("Versions grouped"));
+        }
+        function onVersionsMergeFailed(itemIds, status) {
+            if (status === 400)
+                window.showPassiveNotification(i18n("The server could not group these items as versions"));
+            else
+                window.showPassiveNotification(i18n("The versions could not be grouped: check the connection to the server and try again"));
+        }
         function onFavoriteUpdateFailed() {
             window.showPassiveNotification(i18n("Could not update Favorites. Check the connection and try again"));
         }

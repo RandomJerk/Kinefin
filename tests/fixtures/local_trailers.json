@@ -1,0 +1,18 @@
+[
+  {
+    "Name": "Arcturus Teaser",
+    "Id": "b3c3d3e3f3a30313233343536373839b",
+    "Type": "Trailer",
+    "MediaType": "Video",
+    "ExtraType": "Trailer",
+    "RunTimeTicks": 900000000
+  },
+  {
+    "Name": "Arcturus Trailer",
+    "Id": "c4d4e4f4a4b40414243444546474849c",
+    "Type": "Trailer",
+    "MediaType": "Video",
+    "ExtraType": "Trailer",
+    "RunTimeTicks": 1500000000
+  }
+]

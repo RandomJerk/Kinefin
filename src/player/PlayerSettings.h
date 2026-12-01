@@ -52,6 +52,10 @@ class PlayerSettings final : public QObject {
     [[nodiscard]] bool tlsVerify() const;
     [[nodiscard]] QString tlsCaFile() const;
 
+    // The mpv `audio-device` for the `audio.device` setting `wanted`: "auto" when it is empty, or when mpv's `audio-device-list` (`devices`, when known) does not have it
+    static QString availableAudioDevice(const QString &wanted, const QVariantList &devices);
+    // The mpv `hwdec` for the `video.hardwareDecoding` setting
+    static QString hwdecValue(const QString &setting);
     // The CA bundle paths tried by `autodetectCertBundle`, in order
     static QStringList certBundleCandidates();
     // The first of `candidates` that is a readable file, or empty

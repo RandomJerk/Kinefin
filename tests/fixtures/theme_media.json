@@ -1,0 +1,43 @@
+{
+  "ThemeVideosResult": {
+    "Items": [
+      {
+        "Name": "Opening Titles",
+        "Id": "a7b7c7d7e7f70717273747576777879a",
+        "Type": "Video",
+        "MediaType": "Video",
+        "RunTimeTicks": 900000000
+      }
+    ],
+    "TotalRecordCount": 1,
+    "StartIndex": 0,
+    "OwnerId": "aa11bb22cc33dd44ee55ff6677889900"
+  },
+  "ThemeSongsResult": {
+    "Items": [
+      {
+        "Name": "Main Theme",
+        "Id": "f8a8b8c8d8e80818283848586878889f",
+        "Type": "Audio",
+        "MediaType": "Audio",
+        "RunTimeTicks": 1800000000
+      },
+      {
+        "Name": "End Credits",
+        "Id": "09b9c9d9e9f90919293949596979899a",
+        "Type": "Audio",
+        "MediaType": "Audio",
+        "RunTimeTicks": 1200000000
+      }
+    ],
+    "TotalRecordCount": 2,
+    "StartIndex": 0,
+    "OwnerId": "aa11bb22cc33dd44ee55ff6677889900"
+  },
+  "SoundtrackSongsResult": {
+    "Items": [],
+    "TotalRecordCount": 0,
+    "StartIndex": 0,
+    "OwnerId": "00000000000000000000000000000000"
+  }
+}

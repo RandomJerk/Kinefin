@@ -374,6 +374,82 @@ Item {
 
         connection: root.connection
         maximumWidth: Math.min(Kirigami.Units.gridUnit * 34, root.shell.width - Kirigami.Units.largeSpacing * 2)
+        onMessageRequested: {
+            close();
+            sendMessageText.clear();
+            sendMessageDialog.open();
+        }
+    }
+
+    // The text for the screen of the session Send Message… chose; the model keeps that session while Remote Sessions is closed
+    Kirigami.PromptDialog {
+        id: sendMessageDialog
+        objectName: "sendMessageDialog"
+
+        readonly property RemoteSessionsModel remote: root.connection.remoteSessions
+        // Taken when the dialog opens: the model forgets the target once the message is answered, which can come while the dialog still closes
+        property string device: ""
+        readonly property bool acceptable: sendMessageText.text.trim().length > 0
+
+        function accept() {
+            if (!acceptable)
+                return;
+            close();
+            if (!remote.sendMessage(sendMessageText.text))
+                root.shell.showPassiveNotification(i18n("The message could not be sent: refresh the devices and try again"));
+        }
+
+        title: i18nc("@title:dialog %1 device", "Send Message to %1", device)
+        // The title names the device, which the session chose itself: shown as plain text
+        header: DialogTitleBar {
+            title: sendMessageDialog.title
+            onCloseRequested: sendMessageDialog.close()
+        }
+        standardButtons: Kirigami.Dialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                objectName: "sendMessageAction"
+                text: i18nc("@action:button", "Send")
+                icon.name: "mail-send"
+                enabled: sendMessageDialog.acceptable
+                onTriggered: sendMessageDialog.accept()
+            }
+        ]
+        onAboutToShow: device = root.shell.deviceLabel(remote.messageTargetName)
+        onOpened: sendMessageText.forceActiveFocus(Qt.PopupFocusReason)
+
+        QQC2.Label {
+            Layout.fillWidth: true
+            text: i18nc("@label:textbox", "Message:")
+        }
+        QQC2.TextField {
+            id: sendMessageText
+            objectName: "sendMessageText"
+            Layout.fillWidth: true
+            // JellyfinClient::MaxSessionMessageChars
+            maximumLength: 500
+            Accessible.name: i18n("Message")
+            onAccepted: sendMessageDialog.accept()
+        }
+    }
+
+    // A session that ended takes the message dialog with it, as it does Remote Sessions
+    Connections {
+        target: root.connection
+        function onStateChanged() {
+            if (root.connection.state !== ConnectionController.Authenticated)
+                sendMessageDialog.close();
+        }
+    }
+
+    Connections {
+        target: root.connection.remoteSessions
+        function onMessageSent(deviceName) {
+            root.shell.showPassiveNotification(i18nc("@info %1 device", "Message sent to %1", root.shell.plainNotificationText(root.shell.deviceLabel(deviceName))), "long", i18nc("@action:button", "Show Remote Sessions"), () => root.openRemoteSessions());
+        }
+        function onMessageFailed() {
+            root.shell.showPassiveNotification(i18n("The message could not be sent: refresh the devices and try again"));
+        }
     }
 
     QueueDialog {

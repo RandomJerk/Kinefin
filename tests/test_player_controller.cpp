@@ -42,6 +42,14 @@ const QString kMovie = QStringLiteral("f0e1d2c3b4a5968778695a4b3c2d1e0f");
 const QString kOtherMovie = QStringLiteral("0f1e2d3c4b5a69788796a5b4c3d2e1f0");
 const QString kThirdMovie = QStringLiteral("1f2e3d4c5b6a79887766a5b4c3d2e1f0");
 const QString kSeries = QStringLiteral("aa11bb22cc33dd44ee55ff6677889900");
+// The second part of a movie in two parts, as the additional_parts fixture lists it
+const QString kPart = QStringLiteral("a2b2c2d2e2f20212223242526272829a");
+// The trailer files of the local_trailers fixture
+const QString kTeaser = QStringLiteral("b3c3d3e3f3a30313233343536373839b");
+const QString kTrailer = QStringLiteral("c4d4e4f4a4b40414243444546474849c");
+// The intros of the intros fixture
+const QString kIdent = QStringLiteral("d5e5f5a5b5c50515253545556575859d");
+const QString kComingSoon = QStringLiteral("e6f6a6b6c6d60616263646566676869e");
 constexpr qint64 kSecond = 10'000'000;
 constexpr int kEpisodeChannel = 4096;
 
@@ -116,6 +124,15 @@ QJsonObject episodeObject(const QString &id, const QString &name, int season, in
 QByteArray toBody(const QJsonObject &object)
 {
     return QJsonDocument(object).toJson(QJsonDocument::Compact);
+}
+
+// The item reply of a movie the server keeps in `parts` files
+QByteArray movieInParts(const QString &id, const QString &name, int parts)
+{
+    return toBody({{QStringLiteral("Id"), id},
+                   {QStringLiteral("Name"), name},
+                   {QStringLiteral("Type"), QStringLiteral("Movie")},
+                   {QStringLiteral("PartCount"), parts}});
 }
 
 Kinefin::RendererInfo fakeRendererInfo(const FakeRenderer &fake)
@@ -249,6 +266,21 @@ QString askedVersion(const Chain &chain)
         .object()
         .value(QStringLiteral("MediaSourceId"))
         .toString();
+}
+
+// The cap the last PlaybackInfo request asked for, in bit/s
+qint64 askedCap(const Chain &chain)
+{
+    return QJsonDocument::fromJson(chain.server.lastPlaybackInfoBody)
+        .object()
+        .value(QStringLiteral("MaxStreamingBitrate"))
+        .toInteger();
+}
+
+// The intros the player asked the server for
+int introRequests(const Chain &chain)
+{
+    return int(chain.server.listingRoutes.value(QStringLiteral("Intros")).size());
 }
 
 // The Stopped reports the server received
@@ -987,13 +1019,16 @@ class TestPlayerController : public QObject {
             // The settings are applied by the play of an item, to an engine that is running
             QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
             QVERIFY(chain.controller.playItem(kMovie, 0));
-            // The render call sleeps until the frame is due, at most this long before it: the thread that draws the interface sleeps with it
+            // The render call sleeps until the frame is due, at most this long before it: the thread that draws the interface sleeps with it. The settings go to mpv once the intros are listed and the connection is measured
             const double expected = source == Source::MpvConf               ? 0.03
                                     : source == Source::ManualConfiguration ? 0.02
                                                                             : 0.01;
-            const double offset =
-                chain.engine()->mpvProperty(QStringLiteral("video-timing-offset")).toDouble();
-            QVERIFY2(qAbs(offset - expected) < 1e-9, qPrintable(QString::number(offset)));
+            const auto offset = [&chain] {
+                return chain.engine()
+                    ->mpvProperty(QStringLiteral("video-timing-offset"))
+                    .toDouble();
+            };
+            QTRY_VERIFY2(qAbs(offset() - expected) < 1e-9, qPrintable(QString::number(offset())));
         }
     }
 
@@ -1002,6 +1037,8 @@ class TestPlayerController : public QObject {
         Chain chain;
         QVERIFY(chain.ok);
         chain.server.trickplayMetadataBody = movieBody(kMovie, QStringLiteral("Big Movie"));
+        // The item's own source never comes, however long its intros and the measurement of the connection take: the refusal below is its only answer
+        chain.server.holdPlaybackInfo = true;
         QVERIFY(chain.controller.playItem(kMovie, 0));
         QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
         QTRY_COMPARE(chain.controller.title(), QStringLiteral("Big Movie"));
@@ -1046,6 +1083,8 @@ class TestPlayerController : public QObject {
         Chain chain;
         QVERIFY(chain.ok);
         chain.server.trickplayMetadataBody = movieBody(kMovie, QStringLiteral("Big Movie"));
+        // The item's own source never comes, however long its intros and the measurement of the connection take: the refusal below is its only answer
+        chain.server.holdPlaybackInfo = true;
         QVERIFY(chain.controller.playItem(kMovie, 0));
         QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
         QTRY_COMPARE(chain.controller.title(), QStringLiteral("Big Movie"));
@@ -2859,6 +2898,365 @@ class TestPlayerController : public QObject {
         chain.controller.stopCasting();
     }
 
+    // A movie in two parts plays both under its one queue row: each part is reported as its own item, with no Up Next card between them, and keeps the movie's title
+    void aMovieInPartsPlaysThemAllUnderItsQueueRow()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        const QHash<QString, QString> names{{kMovie, QStringLiteral("Arcturus")},
+                                            {kOtherMovie, QStringLiteral("Boreal")}};
+        for (const QString &id : {kMovie, kOtherMovie}) {
+            chain.server.itemsById.insert(id, movieBody(id, names.value(id)));
+            QSignalSpy added(&chain.queue, &Kinefin::PlayQueue::added);
+            QVERIFY(chain.queue.add(id, Kinefin::PlayQueue::Last));
+            QTRY_COMPARE(added.size(), 1);
+        }
+        chain.server.trickplayMetadataBody = movieInParts(kMovie, QStringLiteral("Arcturus"), 2);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playQueue(0));
+        // The parts asked for are those of the version that opened
+        QVERIFY(opensWithClip(chain, kMovie, 0, 30, kPlayVersion));
+        QTRY_COMPARE(chain.controller.partCount(), 2);
+        QCOMPARE(chain.controller.partNumber(), 1);
+        QVERIFY(
+            chain.server.lastListingRoute.value(QStringLiteral("AdditionalParts"))
+                .contains(QByteArray("/Videos/" + kPlayVersion.toLatin1() + "/AdditionalParts?")));
+        QVERIFY(chain.controller.hasNext());
+        // Near the end of the first part no card offers the next row of the queue
+        chain.playsAt(1795, 1800);
+        QVERIFY(!chain.controller.upNextShown());
+        QTRY_VERIFY(startReports(chain) == 1);
+        // Its end starts the second part, whose own name does not replace the movie's
+        chain.server.trickplayMetadataBody =
+            toBody({{QStringLiteral("Id"), kPart},
+                    {QStringLiteral("Name"), QStringLiteral("Arcturus part 2")},
+                    {QStringLiteral("Type"), QStringLiteral("Movie")}});
+        const int requests = chain.server.playbackInfoRequests;
+        Q_EMIT chain.engine()->streamEnded(QStringLiteral("eof"));
+        QCOMPARE(chain.controller.itemId(), kPart);
+        QVERIFY(opensWithClip(chain, kPart, requests, 31, kPart));
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kPart.toLatin1()));
+        QTRY_COMPARE(startReports(chain), 2);
+        const QJsonObject started = lastReport(chain, "/Sessions/Playing");
+        QCOMPARE(started.value(QStringLiteral("ItemId")).toString(), kPart);
+        QCOMPARE(started.value(QStringLiteral("PlaylistItemId")).toString(), kMovie);
+        QCOMPARE(chain.controller.currentIndex(), 0);
+        QCOMPARE(chain.controller.partNumber(), 2);
+        QTRY_VERIFY(chain.server.trickplayMetadataRoute.contains(kPart.toLatin1()));
+        QTRY_COMPARE(chain.controller.title(), QStringLiteral("Arcturus"));
+        // Past its last part the movie gives way to the next row
+        QVERIFY(chain.controller.hasNext());
+        QVERIFY(chain.controller.next());
+        QCOMPARE(chain.controller.itemId(), kOtherMovie);
+        QCOMPARE(chain.controller.currentIndex(), 1);
+        QCOMPARE(chain.controller.partCount(), 0);
+        chain.controller.stop();
+    }
+
+    // Next and Previous step between the parts of a movie played alone, and its parts follow one another with autoplay off
+    void nextAndPreviousStepBetweenTheParts()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.controller.setNextEpisodeAutoPlay(false);
+        chain.server.trickplayMetadataBody = movieInParts(kMovie, QStringLiteral("Arcturus"), 2);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QVERIFY(!chain.controller.hasNext());
+        QVERIFY(opensWithClip(chain, kMovie, 0, 30, kMovie));
+        QTRY_VERIFY(chain.controller.hasNext());
+        QVERIFY(!chain.controller.hasPrevious());
+        int requests = chain.server.playbackInfoRequests;
+        QVERIFY(chain.controller.next());
+        QCOMPARE(chain.controller.itemId(), kPart);
+        QVERIFY(opensWithClip(chain, kPart, requests, 31, kPart));
+        QVERIFY(!chain.controller.hasNext());
+        QVERIFY(chain.controller.hasPrevious());
+        requests = chain.server.playbackInfoRequests;
+        QVERIFY(chain.controller.previous());
+        QCOMPARE(chain.controller.itemId(), kMovie);
+        QVERIFY(opensWithClip(chain, kMovie, requests, 30, kMovie));
+        // The parts are listed once for the movie
+        QCOMPARE(chain.server.listingRoutes.value(QStringLiteral("AdditionalParts")).size(), 1);
+        QCOMPARE(chain.controller.partNumber(), 1);
+        // With autoplay off the end of the first part still starts the second
+        QSignalSpy finished(&chain.controller, &PlayerController::finished);
+        Q_EMIT chain.engine()->streamEnded(QStringLiteral("eof"));
+        QCOMPARE(chain.controller.itemId(), kPart);
+        QCOMPARE(finished.size(), 0);
+        chain.controller.stop();
+    }
+
+    // A group's item plays alone: its parts are never asked for
+    void aGroupItemPlaysNoParts()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.server.trickplayMetadataBody = movieInParts(kMovie, QStringLiteral("Arcturus"), 2);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        RoutingGroup group;
+        chain.controller.setGroupPlayback(&group);
+        QVERIFY(chain.controller.openGroupItem(kMovie, 0));
+        QVERIFY(opensWithClip(chain, kMovie, 0, 30, kMovie));
+        QTRY_VERIFY(chain.server.trickplayMetadataRequests > 0);
+        QTest::qWait(200);
+        QVERIFY(!chain.server.listingRoutes.contains(QStringLiteral("AdditionalParts")));
+        QCOMPARE(chain.controller.partCount(), 0);
+        QVERIFY(!chain.controller.hasNext());
+        chain.controller.stop();
+        chain.controller.setGroupPlayback(nullptr);
+    }
+
+    // Parts that cannot be listed are asked for once more; when that fails too, the movie ends after its first part with a notice
+    void partsThatCannotBeListedEndTheMovieWithANotice()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.controller.setPartsRetryDelay(50);
+        chain.server.listingStatus.insert(QStringLiteral("AdditionalParts"), 500);
+        chain.server.trickplayMetadataBody = movieInParts(kMovie, QStringLiteral("Arcturus"), 2);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QSignalSpy failed(&chain.controller, &PlayerController::nextPartFailed);
+        QSignalSpy finished(&chain.controller, &PlayerController::finished);
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QVERIFY(opensWithClip(chain, kMovie, 0, 30, kMovie));
+        QTRY_COMPARE(chain.server.listingRoutes.value(QStringLiteral("AdditionalParts")).size(), 2);
+        QTest::qWait(200);
+        QCOMPARE(chain.server.listingRoutes.value(QStringLiteral("AdditionalParts")).size(), 2);
+        QCOMPARE(failed.size(), 0);
+        QVERIFY(!chain.controller.hasNext());
+        Q_EMIT chain.engine()->streamEnded(QStringLiteral("eof"));
+        QCOMPARE(failed.size(), 1);
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(chain.controller.itemId().isEmpty());
+    }
+
+    // A sequence (the trailer files of an item) plays its items one after another, alone and from their start; in a group the group gets it as its queue
+    void aSequencePlaysItsItemsOneAfterAnother()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        QVERIFY(!chain.controller.playSequence({QStringLiteral("../x")}));
+        QVERIFY(!chain.controller.active());
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playSequence({kTeaser, kTrailer, kTeaser}));
+        QVERIFY(opensWithClip(chain, kTeaser, 0, 30, kTeaser));
+        QVERIFY(chain.controller.hasNext());
+        QCOMPARE(chain.controller.queueCount(), 0);
+        QCOMPARE(chain.controller.partCount(), 0);
+        const int requests = chain.server.playbackInfoRequests;
+        Q_EMIT chain.engine()->streamEnded(QStringLiteral("eof"));
+        QCOMPARE(chain.controller.itemId(), kTrailer);
+        QVERIFY(opensWithClip(chain, kTrailer, requests, 31, kTrailer));
+        QVERIFY(!chain.controller.hasNext());
+        QVERIFY(chain.controller.hasPrevious());
+        chain.controller.stop();
+        QTRY_VERIFY(!chain.controller.active());
+
+        RoutingGroup group;
+        chain.controller.setGroupPlayback(&group);
+        QVERIFY(chain.controller.playSequence({kTeaser, kTrailer, kTeaser}));
+        QCOMPARE(group.queues.size(), 1);
+        QCOMPARE(group.queues.constFirst(), (QStringList{kTeaser, kTrailer}));
+        QVERIFY(!chain.controller.active());
+        chain.controller.setGroupPlayback(nullptr);
+    }
+
+    // With Cinema Mode on (the default) a new playback plays the server's intros first, each its own item, and Next skips one; the feature then plays the version and the tracks the details page picked
+    void cinemaModePlaysTheIntrosBeforeTheFeature()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.server.listingFixtures.insert(QStringLiteral("Intros"), QStringLiteral("intros"));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItemWithStreams(kMovie, 0, 1, 2, kPlayVersion));
+        QTRY_COMPARE(introRequests(chain), 1);
+        QVERIFY(chain.server.listingRoutes.value(QStringLiteral("Intros"))
+                    .constFirst()
+                    .contains(QByteArray("/Items/" + kMovie.toLatin1() + "/Intros?")));
+        // The feature's source is never asked before its intros
+        QVERIFY(opensWithClip(chain, kIdent, 0, 30, kIdent));
+        QCOMPARE(chain.server.playbackInfoRequests, 1);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kIdent.toLatin1()));
+        QVERIFY(askedVersion(chain).isEmpty());
+        QVERIFY(!chain.server.lastPlaybackInfoBody.contains("\"AudioStreamIndex\":1"));
+        QCOMPARE(chain.controller.introNumber(), 1);
+        QCOMPARE(chain.controller.introCount(), 2);
+        QCOMPARE(chain.controller.partNumber(), 0);
+        QVERIFY(chain.controller.hasNext());
+        QVERIFY(!chain.controller.hasPrevious());
+        int requests = chain.server.playbackInfoRequests;
+        QVERIFY(chain.controller.next());
+        QCOMPARE(chain.controller.itemId(), kComingSoon);
+        QVERIFY(opensWithClip(chain, kComingSoon, requests, 31, kComingSoon));
+        QCOMPARE(chain.controller.introNumber(), 2);
+        QTRY_VERIFY(startReports(chain) == 2);
+        QCOMPARE(lastReport(chain, "/Sessions/Playing").value(QStringLiteral("ItemId")).toString(),
+                 kComingSoon);
+        // The end of the last intro starts the feature as the details page asked for it
+        requests = chain.server.playbackInfoRequests;
+        Q_EMIT chain.engine()->streamEnded(QStringLiteral("eof"));
+        QCOMPARE(chain.controller.itemId(), kMovie);
+        QTRY_COMPARE(chain.server.playbackInfoRequests, requests + 1);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kMovie.toLatin1()));
+        QCOMPARE(askedVersion(chain), kPlayVersion);
+        QVERIFY(chain.server.lastPlaybackInfoBody.contains("\"AudioStreamIndex\":1"));
+        QVERIFY(chain.server.lastPlaybackInfoBody.contains("\"SubtitleStreamIndex\":2"));
+        QCOMPARE(chain.controller.introNumber(), 0);
+        QVERIFY(!chain.controller.hasPrevious());
+        QCOMPARE(introRequests(chain), 1);
+        chain.controller.stop();
+    }
+
+    // An intro the server cannot open, or one that fails while it plays, gives way to what follows it: a broken intro never keeps the feature from playing
+    void anIntroThatFailsGivesWayToTheFeature()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.server.listingFixtures.insert(QStringLiteral("Intros"), QStringLiteral("intros"));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kIdent.toLatin1()));
+        Q_EMIT chain.client.playbackInfoFailed(kIdent, 500, QString());
+        QCOMPARE(chain.controller.itemId(), kComingSoon);
+        QVERIFY(chain.controller.loading());
+        QVERIFY(chain.controller.errorText().isEmpty());
+        QVERIFY(opensWithClip(chain, kComingSoon, 1, 31, kComingSoon));
+        QCOMPARE(chain.controller.introNumber(), 2);
+        const int requests = chain.server.playbackInfoRequests;
+        Q_EMIT chain.engine()->streamEnded(QStringLiteral("error"));
+        QCOMPARE(chain.controller.itemId(), kMovie);
+        QCOMPARE(chain.controller.introNumber(), 0);
+        QTRY_COMPARE(chain.server.playbackInfoRequests, requests + 1);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kMovie.toLatin1()));
+        chain.controller.stop();
+    }
+
+    // Only a new playback from the start asks for intros: not a resume, Next, a queue started past its first row, a group or a cast device, and never with Cinema Mode off
+    void introsAreAskedOnlyForANewPlaybackFromTheStart()
+    {
+        {
+            Chain chain;
+            QVERIFY(chain.ok);
+            const QHash<QString, QString> names{{kMovie, QStringLiteral("Arcturus")},
+                                                {kOtherMovie, QStringLiteral("Boreal")}};
+            for (const QString &id : {kMovie, kOtherMovie}) {
+                chain.server.itemsById.insert(id, movieBody(id, names.value(id)));
+                QSignalSpy added(&chain.queue, &Kinefin::PlayQueue::added);
+                QVERIFY(chain.queue.add(id, Kinefin::PlayQueue::Last));
+                QTRY_COMPARE(added.size(), 1);
+            }
+            QVERIFY(chain.controller.playItem(kMovie, 60 * kSecond));
+            QTRY_VERIFY(chain.server.trickplayMetadataRequests > 0);
+            QTest::qWait(100);
+            QCOMPARE(introRequests(chain), 0);
+            QVERIFY(chain.controller.playQueue(0));
+            QTRY_COMPARE(introRequests(chain), 1);
+            QVERIFY(chain.controller.next());
+            QCOMPARE(chain.controller.itemId(), kOtherMovie);
+            QVERIFY(chain.controller.playQueue(1));
+            QVERIFY(chain.controller.playItem(kOtherMovie, 0));
+            QTRY_COMPARE(introRequests(chain), 2);
+            QTest::qWait(100);
+            QCOMPARE(introRequests(chain), 2);
+            chain.controller.stop();
+        }
+        {
+            Chain chain;
+            QVERIFY(chain.ok);
+            RoutingGroup group;
+            chain.controller.setGroupPlayback(&group);
+            QVERIFY(chain.controller.playItem(kMovie, 0));
+            QCOMPARE(group.queues.size(), 1);
+            QVERIFY(chain.controller.openGroupItem(kMovie, 0));
+            QTRY_VERIFY(chain.server.trickplayMetadataRequests > 0);
+            QTest::qWait(100);
+            QCOMPARE(introRequests(chain), 0);
+            chain.controller.stop();
+            chain.controller.setGroupPlayback(nullptr);
+        }
+        {
+            Chain chain("[video]\ncinema_mode=false\n");
+            QVERIFY(chain.ok);
+            QVERIFY(chain.controller.playItem(kMovie, 0));
+            QTRY_VERIFY(chain.server.trickplayMetadataRequests > 0);
+            QTest::qWait(100);
+            QCOMPARE(introRequests(chain), 0);
+            chain.controller.stop();
+        }
+        {
+            Chain chain;
+            QVERIFY(chain.ok);
+            FakeRenderer fake;
+            QVERIFY(castMovie(chain, fake));
+            QCOMPARE(introRequests(chain), 0);
+            chain.controller.stopCasting();
+        }
+    }
+
+    // Intros the server does not list in time, or cannot list, are none: the feature plays
+    void aServerSlowToListItsIntrosPlaysTheFeature()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.controller.setIntroTimeout(300);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        chain.server.heldFamilies.insert(QStringLiteral("Intros"));
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(introRequests(chain), 1);
+        QCOMPARE(chain.server.playbackInfoRequests, 0);
+        QVERIFY(chain.controller.loading());
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kMovie.toLatin1()));
+        // The late answer changes nothing
+        chain.server.heldFamilies.clear();
+        chain.server.releaseHeld();
+        QTest::qWait(200);
+        QCOMPARE(chain.controller.itemId(), kMovie);
+        QCOMPARE(chain.server.playbackInfoRequests, 1);
+        QCOMPARE(chain.controller.introCount(), 0);
+        // A list that fails plays the feature at once
+        chain.server.listingStatus.insert(QStringLiteral("Intros"), 500);
+        QVERIFY(chain.controller.playItem(kOtherMovie, 0));
+        QTRY_COMPARE(introRequests(chain), 2);
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QVERIFY(chain.server.lastPlaybackInfoRoute.contains(kOtherMovie.toLatin1()));
+        chain.controller.stop();
+    }
+
+    // An episode started alone still lists its series once its intros are over
+    void anEpisodeAfterItsIntrosStillListsItsSeries()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.serveEpisodeThree();
+        chain.server.listingFixtures.insert(QStringLiteral("Intros"), QStringLiteral("intros"));
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(episodeId(3), 0));
+        QVERIFY(opensWithClip(chain, kIdent, 0, 30, kIdent));
+        int requests = chain.server.playbackInfoRequests;
+        QVERIFY(chain.controller.next());
+        QVERIFY(opensWithClip(chain, kComingSoon, requests, 31, kComingSoon));
+        const int listed = chain.episodeRequests();
+        requests = chain.server.playbackInfoRequests;
+        QVERIFY(chain.controller.next());
+        QCOMPARE(chain.controller.itemId(), episodeId(3));
+        QTRY_VERIFY(chain.episodeRequests() > listed);
+        QTRY_VERIFY(chain.controller.hasNext() && chain.controller.hasPrevious());
+        QTRY_COMPARE(chain.server.playbackInfoRequests, requests + 1);
+        chain.controller.stop();
+    }
+
     void streamIndexesSelectTracksOnlyInADirectPlay()
     {
         Chain chain;
@@ -3370,6 +3768,223 @@ class TestPlayerController : public QObject {
         QVERIFY(startsStarving(chain));
         QTest::qWait(700);
         QCOMPARE(chain.server.playbackInfoRequests, 0);
+    }
+
+    // Outside the server's network the first open of an item waits for the connection's measurement and asks for 70 % of it; the next item within the hour asks for the cap kept
+    void aMeasuredConnectionCapsTheFirstRequest()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.server.endpointInNetwork = false;
+        // 10 Mbit/s passes the first step and stops at the second
+        chain.controller.bandwidthTest().setRateOverride(10'000'000);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        QCOMPARE(chain.server.bitrateTestRoutes.size(), 2);
+        QVERIFY(chain.server.bitrateTestRoutes.at(0).endsWith("/Playback/BitrateTest?size=500000"));
+        QVERIFY(
+            chain.server.bitrateTestRoutes.at(1).endsWith("/Playback/BitrateTest?size=1000000"));
+        QCOMPARE(askedCap(chain), qint64(7'000'000));
+        // The Quality menu names the cap Automatic plays at
+        const QVariantMap automatic = chain.controller.qualitySteps().constFirst().toMap();
+        QCOMPARE(automatic.value(QStringLiteral("cap")).toLongLong(), 0);
+        QCOMPARE(automatic.value(QStringLiteral("text")).toString(),
+                 QStringLiteral("Automatic (7 Mbps)"));
+        QVERIFY(automatic.value(QStringLiteral("checked")).toBool());
+        QVERIFY(chain.controller.playItem(kOtherMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QCOMPARE(askedCap(chain), qint64(7'000'000));
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        QCOMPARE(chain.server.bitrateTestRoutes.size(), 2);
+    }
+
+    // The next part of a movie keeps the cap the part before opened with, even once the hour the measurement is kept has passed: no new measurement holds the seam
+    void theNextPartKeepsTheMeasuredCap()
+    {
+        qint64 now = 1'000'000;
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.controller.setBandwidthWarmUp(3'600'000);
+        chain.controller.bandwidthTest().setClock([&now] { return now; });
+        chain.controller.bandwidthTest().setRateOverride(10'000'000);
+        chain.server.endpointInNetwork = false;
+        chain.server.trickplayMetadataBody = movieInParts(kMovie, QStringLiteral("Arcturus"), 2);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QVERIFY(opensWithClip(chain, kMovie, 0, 30, kMovie));
+        QCOMPARE(askedCap(chain), qint64(7'000'000));
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        QTRY_VERIFY(chain.controller.hasNext());
+        now += Kinefin::BandwidthTest::KeepMs;
+        const int requests = chain.server.playbackInfoRequests;
+        Q_EMIT chain.engine()->streamEnded(QStringLiteral("eof"));
+        QCOMPARE(chain.controller.itemId(), kPart);
+        QTRY_COMPARE(chain.server.playbackInfoRequests, requests + 1);
+        QCOMPARE(askedCap(chain), qint64(7'000'000));
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        chain.controller.stop();
+    }
+
+    // Inside the server's network nothing is downloaded and there is no cap
+    void insideTheServersNetworkNothingIsMeasured()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        QCOMPARE(chain.server.bitrateTestRoutes.size(), 0);
+        QCOMPARE(askedCap(chain), qint64(1'000'000'000));
+        QCOMPARE(chain.controller.qualitySteps().constFirst().toMap().value(QStringLiteral("text")),
+                 QVariant(QStringLiteral("Automatic")));
+    }
+
+    // A measurement that does not end in time lets the item open unlimited after the budget, and is kept as it ended
+    void aSlowMeasurementGivesUpAfterItsBudget()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.server.endpointInNetwork = false;
+        chain.server.holdBitrateTest = true;
+        chain.controller.setBandwidthBudget(300);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QElapsedTimer clock;
+        clock.start();
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QVERIFY(clock.elapsed() >= 300);
+        QCOMPARE(chain.server.bitrateTestRoutes.size(), 1);
+        QCOMPARE(askedCap(chain), qint64(1'000'000'000));
+        QVERIFY(chain.controller.playItem(kOtherMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        QCOMPARE(chain.server.bitrateTestRoutes.size(), 1);
+    }
+
+    // Without Automatic quality's fallback, or in a group, nothing is measured
+    void noMeasurementWithTheSettingOffOrInAGroup()
+    {
+        {
+            Chain chain("[video]\nadaptive_bitrate=false\n");
+            QVERIFY(chain.ok);
+            chain.controller.setBandwidthWarmUp(3'600'000);
+            chain.server.endpointInNetwork = false;
+            QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+            chain.server.holdPlaybackInfo = true;
+            QVERIFY(chain.controller.playItem(kMovie, 0));
+            QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+            QCOMPARE(chain.server.endpointRoutes.size(), 0);
+            QCOMPARE(askedCap(chain), qint64(1'000'000'000));
+        }
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.controller.setBandwidthWarmUp(3'600'000);
+        chain.server.endpointInNetwork = false;
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        RoutingGroup group;
+        chain.controller.setGroupPlayback(&group);
+        QVERIFY(chain.controller.openGroupItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QCOMPARE(chain.server.endpointRoutes.size(), 0);
+        QCOMPARE(askedCap(chain), qint64(1'000'000'000));
+        chain.controller.setGroupPlayback(nullptr);
+    }
+
+    // A bit rate pinned in the Quality menu holds for the next item, which is not measured
+    void aPinnedQualityIsNeverMeasured()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.controller.setBandwidthWarmUp(3'600'000);
+        QVERIFY(startsStarving(chain));
+        stall(chain, false);
+        chain.controller.setQuality(8'000'000);
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        Q_EMIT chain.client.playbackInfoReady(lowerSource(chain, 8'000'000));
+        QTRY_COMPARE(chain.controller.manualQualityCap(), qint64(8'000'000));
+        chain.server.endpointInNetwork = false;
+        QVERIFY(chain.controller.playItem(kOtherMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 2);
+        QCOMPARE(askedCap(chain), qint64(8'000'000));
+        QCOMPARE(chain.server.endpointRoutes.size(), 0);
+    }
+
+    // jellyfin-web's warm-up: the connection is measured shortly after a sign-in, so the first play finds the cap kept
+    void aSignInMeasuresAheadOfThePlay()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.server.endpointInNetwork = false;
+        chain.controller.bandwidthTest().setRateOverride(10'000'000);
+        chain.controller.setBandwidthWarmUp(50);
+        QTRY_COMPARE(chain.server.bitrateTestRoutes.size(), 2);
+        QVERIFY(chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
+        chain.server.holdPlaybackInfo = true;
+        QVERIFY(chain.controller.playItem(kMovie, 0));
+        QTRY_COMPARE(chain.server.playbackInfoRequests, 1);
+        QCOMPARE(askedCap(chain), qint64(7'000'000));
+        QCOMPARE(chain.server.endpointRoutes.size(), 1);
+        QCOMPARE(chain.server.bitrateTestRoutes.size(), 2);
+    }
+
+    // A styled subtitle of a transcode waits for the fonts the server keeps with the file: they are written under generated names, one that is no font is left out, and their folder is mpv's font folder when the subtitle is added; another item takes the folder away and puts the earlier value back
+    void aStyledSubtitleWaitsForTheFontsOfItsTranscode()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        QString fontsBefore;
+        QVERIFY(playsStyledTranscode(chain, &fontsBefore));
+        QVERIFY(chain.server.attachmentRoutes.constFirst().endsWith(QByteArray(
+            "/Videos/" + kMovie.toLatin1() + '/' + kSourceId.toLatin1() + "/Attachments/0")));
+        QVERIFY(chain.controller.downloadSubtitle(kExternalIndex));
+        QTRY_COMPARE(chain.server.subtitleDownloadRequests, 1);
+        QTest::qWait(400);
+        QVERIFY(!hasSelectedSubtitle(chain));
+        chain.server.holdAttachments = false;
+        chain.server.releaseAttachments();
+        QTRY_VERIFY_WITH_TIMEOUT(hasSelectedSubtitle(chain), 10000);
+        QCOMPARE(chain.server.attachmentRoutes.size(), 4);
+        const QString folder =
+            chain.engine()->mpvProperty(QStringLiteral("sub-fonts-dir")).toString();
+        QVERIFY(!folder.isEmpty());
+        QVERIFY(folder != fontsBefore);
+        const QDir fonts(folder);
+        QCOMPARE(fonts.entryList(QDir::Files, QDir::Name),
+                 (QStringList{QStringLiteral("font-1.ttf"), QStringLiteral("font-2.otf"),
+                              QStringLiteral("font-3.ttc")}));
+        QFile first(fonts.filePath(QStringLiteral("font-1.ttf")));
+        QVERIFY(first.open(QIODevice::ReadOnly));
+        QCOMPARE(first.readAll(), chain.server.attachmentBodies.value(0));
+        // A folder of this user's only
+        QVERIFY(
+            !(QFileInfo(folder).permissions() & (QFileDevice::ReadOther | QFileDevice::ReadGroup)));
+        QVERIFY(chain.controller.playItem(kOtherMovie, 0));
+        QTRY_VERIFY(!QFileInfo::exists(folder));
+        QTRY_COMPARE(chain.engine()->mpvProperty(QStringLiteral("sub-fonts-dir")).toString(),
+                     fontsBefore);
+    }
+
+    // Fonts that do not come in time hold the subtitle back no longer than the wait, and the font folder stays as it was
+    void aStyledSubtitleGoesAheadAfterItsWait()
+    {
+        Chain chain;
+        QVERIFY(chain.ok);
+        chain.controller.setFontWait(300);
+        QString fontsBefore;
+        QVERIFY(playsStyledTranscode(chain, &fontsBefore));
+        QVERIFY(chain.controller.downloadSubtitle(kExternalIndex));
+        QTRY_VERIFY_WITH_TIMEOUT(hasSelectedSubtitle(chain), 10000);
+        QCOMPARE(chain.server.heldAttachmentCount(), 1);
+        QCOMPARE(chain.engine()->mpvProperty(QStringLiteral("sub-fonts-dir")).toString(),
+                 fontsBefore);
     }
 
     void secondarySubtitleShowsWithThePrimary()
@@ -4854,6 +5469,57 @@ class TestPlayerController : public QObject {
                                  .arg(index));
         return subtitle;
     }
+    // A transcode of kMovie with an ASS subtitle file at kExternalIndex and four font attachments (0 to 3), the body of that subtitle, and fonts made in code: TrueType, WOFF2 (left out), OpenType and a collection
+    static Kinefin::PlaybackSource styledTranscode(Chain &chain)
+    {
+        Kinefin::PlaybackSource source;
+        source.itemId = kMovie;
+        source.mediaSourceId = kSourceId;
+        source.playSessionId = QStringLiteral("s1");
+        source.method = Kinefin::PlaybackSource::Method::Transcode;
+        source.url = QUrl(TestWav::writeWavClip(chain.dir, 30));
+        Kinefin::ExternalSubtitle subtitle = externalSubtitle(chain);
+        subtitle.format = QStringLiteral("ass");
+        subtitle.url =
+            chain.server.url(QStringLiteral("/jellyfin/Videos/%1/%2/Subtitles/%3/0/Stream.ass")
+                                 .arg(kMovie, kSourceId)
+                                 .arg(kExternalIndex));
+        source.externalSubtitles = {subtitle};
+        for (int index = 0; index < 4; ++index)
+            source.fontAttachments.append(
+                {index,
+                 Kinefin::attachmentUrl(chain.client.serverUrl(), kMovie, kSourceId, index)});
+        chain.server.subtitleDownloadBody =
+            "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, "
+            "PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, "
+            "StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
+            "MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arcturus Sans,20,&H00FFFFFF,"
+            "&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1\n\n[Events]\n"
+            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+            "Dialogue: 0,0:00:00.00,0:00:05.00,Default,,0,0,0,,Hello\n";
+        chain.server.attachmentBodies = {{0, QByteArray::fromHex("00010000") + QByteArray(60, 'a')},
+                                         {1, QByteArray("wOF2") + QByteArray(60, 'b')},
+                                         {2, QByteArray("OTTO") + QByteArray(60, 'c')},
+                                         {3, QByteArray("ttcf") + QByteArray(60, 'd')}};
+        return source;
+    }
+    // The styled transcode plays, its first font held by the server; the value of mpv's font folder before it
+    static bool playsStyledTranscode(Chain &chain, QString *fontsBefore)
+    {
+        chain.server.holdPlaybackInfo = true;
+        chain.server.holdAttachments = true;
+        if (!chain.controller.playItem(kMovie, 0)
+            || !chain.engine()->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}))
+            return false;
+        *fontsBefore = chain.engine()->mpvProperty(QStringLiteral("sub-fonts-dir")).toString();
+        const Kinefin::PlaybackSource source = styledTranscode(chain);
+        if (source.url.isEmpty())
+            return false;
+        Q_EMIT chain.client.playbackInfoReady(source);
+        return QTest::qWaitFor([&chain] { return chain.controller.canSeek(); }, 10000)
+               && QTest::qWaitFor([&chain] { return chain.server.heldAttachmentCount() == 1; },
+                                  5000);
+    }
     static bool hasSelectedSubtitle(Chain &chain)
     {
         const QVariantList tracks = chain.controller.subtitleTracks();
@@ -5002,6 +5668,33 @@ class TestPlayerController : public QObject {
         source.media.targetBitrate = target;
         source.media.source.bitrate = kSourceBitrate;
         return source;
+    }
+
+    // Once the controller asked for the source of `itemId`, a generated clip of `seconds` is handed over in place of the server's, as version `sourceId`, and plays
+    static bool opensWithClip(Chain &chain, const QString &itemId, int requestsBefore, int seconds,
+                              const QString &sourceId)
+    {
+        if (!QTest::qWaitFor(
+                [&chain, requestsBefore] {
+                    return chain.server.playbackInfoRequests > requestsBefore;
+                },
+                10000))
+            return false;
+        Kinefin::PlaybackSource source;
+        source.itemId = itemId;
+        source.mediaSourceId = sourceId;
+        source.playSessionId = QStringLiteral("s1");
+        source.method = Kinefin::PlaybackSource::Method::Direct;
+        source.url = QUrl(TestWav::writeWavClip(chain.dir, seconds));
+        if (source.url.isEmpty())
+            return false;
+        Q_EMIT chain.client.playbackInfoReady(source);
+        return QTest::qWaitFor(
+            [&chain, &itemId] {
+                return chain.controller.itemId() == itemId && !chain.controller.loading()
+                       && chain.controller.canSeek();
+            },
+            10000);
     }
 
     // The item plays a generated clip, handed over as the source the server would have chosen with `method`

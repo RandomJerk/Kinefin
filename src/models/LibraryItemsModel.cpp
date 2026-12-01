@@ -214,6 +214,14 @@ LibraryItemsModel::LibraryItemsModel(JellyfinClient *client, int channel, QObjec
         // A 401, a disconnect, a server switch and a sign-out all end with this signal
         connect(m_client, &JellyfinClient::credentialsCleared, this, [this] { clear(); });
     }
+    // Every start of the list over (an open, a filter, a sort, a search, a reload) resets the model: a selection made over the rows that go means nothing over the new ones
+    connect(this, &QAbstractItemModel::modelReset, this, [this] {
+        if (m_selected.isEmpty())
+            return;
+        m_selected.clear();
+        m_selectionOrder.clear();
+        Q_EMIT selectionChanged();
+    });
 }
 
 std::optional<ItemQuery> LibraryItemsModel::browseQuery(const QString &collectionType)
@@ -948,9 +956,96 @@ QHash<int, QByteArray> LibraryItemsModel::roleNames() const
                                  {LoadedRole, "loaded"},
                                  {SeriesNameRole, "seriesName"},
                                  {SeasonNumberRole, "seasonNumber"},
-                                 {EpisodeNumberRole, "episodeNumber"}};
+                                 {EpisodeNumberRole, "episodeNumber"},
+                                 {SelectedRole, "selected"}};
     names.insert(cardRoleNames());
     return names;
+}
+
+namespace {
+QString selectionKey(const QString &itemId)
+{
+    return QString(itemId).remove(QLatin1Char('-')).toLower();
+}
+} // namespace
+
+QStringList LibraryItemsModel::selectedTypes() const
+{
+    QStringList types;
+    for (const Selected &item : m_selected) {
+        if (!types.contains(item.type))
+            types.append(item.type);
+    }
+    types.sort();
+    return types;
+}
+
+void LibraryItemsModel::select(const ItemSummary &item)
+{
+    const QString key = selectionKey(item.id);
+    m_selected.insert(key, {item.id, item.type});
+    m_selectionOrder.append(key);
+}
+
+bool LibraryItemsModel::toggleSelected(int row)
+{
+    const ItemSummary *item = residentItem(row);
+    if (!item)
+        return false;
+    const QString key = selectionKey(item->id);
+    if (m_selected.remove(key)) {
+        m_selectionOrder.removeOne(key);
+    } else {
+        if (m_selected.size() >= MaxSelection)
+            return false;
+        select(*item);
+    }
+    Q_EMIT dataChanged(index(row), index(row), {SelectedRole});
+    Q_EMIT selectionChanged();
+    return true;
+}
+
+bool LibraryItemsModel::selectAll()
+{
+    bool fits = true;
+    bool added = false;
+    forEachResidentItem([&](int, const ItemSummary &item) {
+        if (m_selected.contains(selectionKey(item.id)))
+            return;
+        if (m_selected.size() >= MaxSelection) {
+            fits = false;
+            return;
+        }
+        select(item);
+        added = true;
+    });
+    if (added)
+        announceSelection();
+    return fits;
+}
+
+void LibraryItemsModel::clearSelection()
+{
+    if (m_selected.isEmpty())
+        return;
+    m_selected.clear();
+    m_selectionOrder.clear();
+    announceSelection();
+}
+
+void LibraryItemsModel::announceSelection()
+{
+    if (rowCount() > 0)
+        Q_EMIT dataChanged(index(0), index(rowCount() - 1), {SelectedRole});
+    Q_EMIT selectionChanged();
+}
+
+QStringList LibraryItemsModel::selectedIds() const
+{
+    QStringList ids;
+    for (const QString &key : m_selectionOrder)
+        ids.append(m_selected.value(key).id);
+    return ids;
 }
 
 // The image of the chosen type, or the Primary when the item has none of it
@@ -980,6 +1075,8 @@ QVariant LibraryItemsModel::rowData(const ItemSummary &item, bool loaded, int ro
     switch (role) {
     case LoadedRole:
         return loaded;
+    case SelectedRole:
+        return loaded && m_selected.contains(selectionKey(item.id));
     case SeriesNameRole:
         return item.type == QLatin1String("Episode") ? item.seriesName : QString();
     case SeasonNumberRole:

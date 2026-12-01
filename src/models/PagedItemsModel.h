@@ -74,6 +74,11 @@ class PagedItemsModel : public QAbstractListModel {
     // Applies `change` to each resident row of an item and refreshes every role of it
     void updateResident(const QString &itemId, const std::function<void(ItemSummary &)> &change);
     bool pageInFlight() const { return m_inFlight >= 0; }
+    // The item of a row whose page is resident, null for a placeholder row; the page is neither asked for nor touched
+    const ItemSummary *residentItem(int row) const;
+    // Calls `visit` with every resident row and its item, in row order, without touching the pages
+    void
+    forEachResidentItem(const std::function<void(int row, const ItemSummary &item)> &visit) const;
     // The reply of the page in flight, or a failure of it
     void deliverPage(const QJsonArray &items, int total);
     void failPageInFlight();

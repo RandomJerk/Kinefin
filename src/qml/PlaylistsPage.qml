@@ -54,6 +54,14 @@ Kirigami.ScrollablePage {
         grid.forceActiveFocus(Qt.TabFocusReason);
     }
 
+    // The server's Playlists view, whose picture its Home tile shows
+    readonly property LibraryActions libraryActions: LibraryActions {
+        connection: page.connection
+        shell: page.shell
+        library: page.connection.libraries.find(entry => entry.collectionType === "playlists") ?? null
+        fromPage: page
+    }
+
     actions: [
         Kirigami.Action {
             objectName: "newPlaylistAction"
@@ -61,6 +69,14 @@ Kirigami.ScrollablePage {
             icon.name: "list-add"
             enabled: !page.playlists.writing
             onTriggered: page.Window.window.newPlaylist()
+        },
+        Kirigami.Action {
+            objectName: "playlistsEditImagesAction"
+            displayHint: Kirigami.DisplayHint.AlwaysHide
+            text: i18n("Edit Images…")
+            icon.name: "edit-image"
+            visible: page.libraryActions.canEditImages
+            onTriggered: page.libraryActions.editImages()
         }
     ]
 

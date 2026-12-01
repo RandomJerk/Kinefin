@@ -3,6 +3,82 @@
 // UI tests of the queue, playlists, cast, SyncPlay, remote sessions and remote input
 #include "UiHarness.h"
 
+namespace {
+// Opens Remote Sessions and waits for `rows` rows
+QObject *openRemoteSessions(const Ui &ui, int rows = 2)
+{
+    if (!QMetaObject::invokeMethod(ui.shellAction(QStringLiteral("remoteSessionsAction")),
+                                   "trigger"))
+        return nullptr;
+    QObject *dialog = ui.popup(QStringLiteral("remoteSessionsDialog"));
+    const bool shown =
+        dialog
+        && qWaitForScaled(
+            [&] {
+                return dialog->property("opened").toBool()
+                       && ui.itemsStartingWith(QStringLiteral("remoteSessionRow")).size() == rows;
+            },
+            10000);
+    return shown ? dialog : nullptr;
+}
+
+// The entry of a menu with this object name, null when it has none
+QQuickItem *menuEntry(const Ui &ui, const QString &menuName, const QString &entryName)
+{
+    for (QQuickItem *entry : ui.menuItems(menuName)) {
+        if (entry->objectName() == entryName)
+            return entry;
+    }
+    return nullptr;
+}
+
+const QString kSignedInUser = QStringLiteral("d5ed5d4e2e5447b58e9f2b6f7bd5c96a");
+const QString kOwnSession = QStringLiteral("c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1");
+const QString kPlayingSession = QStringLiteral("11111111222233334444555566667777");
+
+// The sessions fixture, with `watchers` as AdditionalUsers of its first session, and this device's own session with `ownWatchers`, so Remote Sessions has its This Device frame
+QByteArray sessionsWithWatchers(Ui &ui, const QJsonArray &watchers, const QJsonArray &ownWatchers)
+{
+    QJsonArray sessions = QJsonDocument::fromJson(fixture(QStringLiteral("sessions_list"))).array();
+    QJsonObject first = sessions.at(0).toObject();
+    first.insert(QStringLiteral("AdditionalUsers"), watchers);
+    sessions.replace(0, first);
+    sessions.append(
+        QJsonObject{{QStringLiteral("Id"), kOwnSession},
+                    {QStringLiteral("DeviceId"), ui.controller.playbackClient().deviceId()},
+                    {QStringLiteral("DeviceName"), QStringLiteral("This one")},
+                    {QStringLiteral("UserId"), kSignedInUser},
+                    {QStringLiteral("AdditionalUsers"), ownWatchers}});
+    return QJsonDocument(sessions).toJson(QJsonDocument::Compact);
+}
+
+QJsonObject watcher(const QString &id, const QString &name)
+{
+    return QJsonObject{{QStringLiteral("UserId"), id}, {QStringLiteral("UserName"), name}};
+}
+
+// The item with this name in the first row of Remote Sessions (the sessions fixture's playing session)
+QQuickItem *firstRowItem(const Ui &ui, const QString &name)
+{
+    const QList<QQuickItem *> rows = ui.itemsStartingWith(QStringLiteral("remoteSessionRow"));
+    return rows.isEmpty() ? nullptr : Ui::itemIn(rows.constFirst(), name);
+}
+
+// The one visible item whose name starts with `prefix`, null when there is none or more
+QQuickItem *visibleItem(const Ui &ui, const QString &prefix)
+{
+    QQuickItem *found = nullptr;
+    for (QQuickItem *candidate : ui.itemsStartingWith(prefix)) {
+        if (!candidate->isVisible())
+            continue;
+        if (found)
+            return nullptr;
+        found = candidate;
+    }
+    return found;
+}
+} // namespace
+
 class TestUiQueueRemote : public UiTestCase {
     Q_OBJECT
 
@@ -686,6 +762,409 @@ class TestUiQueueRemote : public UiTestCase {
             qAbs(dialog->property("height").toReal() - height) <= 1,
             qPrintable(
                 QStringLiteral("%1 -> %2").arg(height).arg(dialog->property("height").toReal())));
+    }
+
+    void theRemoteRowMenuOffersOnlyWhatTheSessionSupports()
+    {
+        Ui ui(m_home->path());
+        // Not an administrator, so both sessions, the user's own, have no Also Watching
+        ui.server.administrator = false;
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        QObject *dialog = openRemoteSessions(ui);
+        QVERIFY(dialog);
+        // The idle session lists no command: only the playing one has More Controls
+        QCOMPARE(ui.itemsStartingWith(QStringLiteral("remoteMoreButton")).size(), 2);
+        QCOMPARE(visibleItem(ui, QStringLiteral("remoteMoreButton")),
+                 firstRowItem(ui, QStringLiteral("remoteMoreButton")));
+        QVERIFY(ui.server.usersListRoutes.isEmpty());
+        QQuickItem *pause = nullptr;
+        QTRY_VERIFY((pause = ui.item(QStringLiteral("remotePauseButton")))
+                    && pause->hasActiveFocus());
+
+        // The Menu key opens the row's menu: the transport, the volume and the tracks it lists, no full screen
+        QObject *menu = ui.popup(QStringLiteral("remoteSessionMenu"));
+        QVERIFY(menu);
+        QTest::keyClick(ui.window, Qt::Key_Menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(ui.shownMenuNames(QStringLiteral("remoteSessionMenu")),
+                 (QStringList{
+                     QStringLiteral("remotePreviousItem"), QStringLiteral("remoteNextItem"),
+                     QStringLiteral("remoteRewindItem"), QStringLiteral("remoteFastForwardItem"),
+                     QStringLiteral("remoteMuteItem"), QStringLiteral("remoteVolumeUpItem"),
+                     QStringLiteral("remoteVolumeDownItem"), QStringLiteral("remoteAudioMenuEntry"),
+                     QStringLiteral("remoteSubtitlesMenuEntry"),
+                     QStringLiteral("remoteSendMessageItem")}));
+        QQuickItem *mute =
+            menuEntry(ui, QStringLiteral("remoteSessionMenu"), QStringLiteral("remoteMuteItem"));
+        QVERIFY(mute && !mute->property("checked").toBool());
+
+        // Escape closes the menu, not the dialog; Shift+F10 opens it again
+        QTest::keyClick(ui.window, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(dialog->property("opened").toBool());
+        QTRY_VERIFY(pause->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_F10, Qt::ShiftModifier);
+        QTRY_VERIFY(menu->property("opened").toBool());
+
+        // Mute sends Mute, as the session lists Mute and Unmute
+        QVERIFY(QMetaObject::invokeMethod(mute, "click"));
+        QTRY_COMPARE(ui.server.sessionCommandBodies.size(), 1);
+        QCOMPARE(QJsonDocument::fromJson(ui.server.sessionCommandBodies.constFirst())
+                     .object()
+                     .value(QStringLiteral("Name"))
+                     .toString(),
+                 QStringLiteral("Mute"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTRY_VERIFY(!ui.controller.remoteSessions()->commandPending());
+        QTRY_COMPARE(ui.controller.remoteSessions()->status(), Kinefin::RemoteSessionsModel::Ready);
+
+        // Next goes to the session's playstate route
+        QTest::keyClick(ui.window, Qt::Key_Menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(
+            menuEntry(ui, QStringLiteral("remoteSessionMenu"), QStringLiteral("remoteNextItem")),
+            "click"));
+        QTRY_COMPARE(ui.server.remoteCommandRoutes.size(), 1);
+        QVERIFY(ui.server.remoteCommandRoutes.constFirst().endsWith("/Playing/NextTrack"));
+    }
+
+    void theRemoteTracksMenuSetsTheAudioTrack()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        QVERIFY(openRemoteSessions(ui));
+        QObject *menu = ui.popup(QStringLiteral("remoteSessionMenu"));
+        QVERIFY(menu);
+        QQuickItem *more = firstRowItem(ui, QStringLiteral("remoteMoreButton"));
+        QVERIFY(more);
+        QVERIFY(QMetaObject::invokeMethod(more, "click"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+
+        // The current audio track is checked
+        const QList<QQuickItem *> audio = ui.menuItems(QStringLiteral("remoteAudioMenu"));
+        QCOMPARE(audio.size(), 2);
+        QCOMPARE(audio.at(0)->property("plainText").toString(),
+                 QStringLiteral("English - AAC - Stereo - Default"));
+        QVERIFY(audio.at(0)->property("checked").toBool());
+        QVERIFY(!audio.at(1)->property("checked").toBool());
+        // Subtitles: Off first, checked as none is on, then the tracks
+        const QList<QQuickItem *> subtitles = ui.menuItems(QStringLiteral("remoteSubtitlesMenu"));
+        QCOMPARE(subtitles.size(), 3);
+        QCOMPARE(subtitles.at(0)->objectName(), QStringLiteral("remoteSubtitlesOff"));
+        QVERIFY(subtitles.at(0)->property("checked").toBool());
+        QCOMPARE(subtitles.at(2)->property("plainText").toString(),
+                 QStringLiteral("Italiano - SUBRIP - External"));
+
+        QVERIFY(QMetaObject::invokeMethod(audio.at(1), "click"));
+        QTRY_COMPARE(ui.server.sessionCommandBodies.size(), 1);
+        QCOMPARE(QJsonDocument::fromJson(ui.server.sessionCommandBodies.constFirst()).object(),
+                 (QJsonObject{{QStringLiteral("Name"), QStringLiteral("SetAudioStreamIndex")},
+                              {QStringLiteral("Arguments"),
+                               QJsonObject{{QStringLiteral("Index"), QStringLiteral("2")}}}}));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+    }
+
+    void theRemoteSeekSliderSeeksOnReleaseAndAfterKeys()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        QVERIFY(openRemoteSessions(ui));
+        Kinefin::RemoteSessionsModel *remote = ui.controller.remoteSessions();
+        QTRY_COMPARE(remote->status(), Kinefin::RemoteSessionsModel::Ready);
+        // Only the playing session has a position line
+        QQuickItem *slider = visibleItem(ui, QStringLiteral("remoteSeekSlider"));
+        QVERIFY(slider);
+        QVERIFY(slider->isEnabled());
+        QCOMPARE(slider->property("to").toReal(), 10'800'000'000.0);
+        QVERIFY(slider->property("value").toReal() >= 3'200'000'000.0);
+        QVERIFY(ui.showsText(QStringLiteral("18:00")));
+        QCOMPARE(accessibleNameOf(slider), QStringLiteral("Position on Kinefin test"));
+
+        // Two key steps of ten seconds make one Seek, once the keys rest
+        slider->forceActiveFocus(Qt::TabFocusReason);
+        const qreal before = slider->property("value").toReal();
+        QTest::keyClick(ui.window, Qt::Key_Right);
+        QTest::keyClick(ui.window, Qt::Key_Right);
+        QCOMPARE(ui.server.remoteCommandRoutes.size(), 0);
+        QTRY_COMPARE(ui.server.remoteCommandRoutes.size(), 1);
+        QTest::qWait(600);
+        QCOMPARE(ui.server.remoteCommandRoutes.size(), 1);
+        const QByteArray keyed = ui.server.remoteCommandRoutes.constFirst();
+        QVERIFY2(keyed.contains("/Playing/Seek?"), keyed.constData());
+        const qint64 keyedTicks = FakeJellyfin::capturedListingQuery(keyed)
+                                      .queryItemValue(QStringLiteral("seekPositionTicks"))
+                                      .toLongLong();
+        QVERIFY2(keyedTicks >= qint64(before) + 200'000'000
+                     && keyedTicks <= qint64(before) + 230'000'000,
+                 keyed.constData());
+
+        // A press and a drag send nothing until the release
+        QTRY_VERIFY(!remote->commandPending());
+        QTRY_COMPARE(remote->status(), Kinefin::RemoteSessionsModel::Ready);
+        const QPoint middle =
+            slider->mapToScene(QPointF(slider->width() / 2, slider->height() / 2)).toPoint();
+        QTest::mousePress(ui.window, Qt::LeftButton, Qt::NoModifier, middle);
+        QTest::mouseMove(ui.window, middle + QPoint(20, 0));
+        QTest::qWait(200);
+        QCOMPARE(ui.server.remoteCommandRoutes.size(), 1);
+        QTest::mouseRelease(ui.window, Qt::LeftButton, Qt::NoModifier, middle + QPoint(20, 0));
+        QTRY_COMPARE(ui.server.remoteCommandRoutes.size(), 2);
+        const qint64 dragged =
+            FakeJellyfin::capturedListingQuery(ui.server.remoteCommandRoutes.at(1))
+                .queryItemValue(QStringLiteral("seekPositionTicks"))
+                .toLongLong();
+        QVERIFY2(dragged > 4'000'000'000LL && dragged < 8'000'000'000LL,
+                 ui.server.remoteCommandRoutes.at(1).constData());
+        // The slider stays where it was sent, not where the last answer had the session
+        QVERIFY(qAbs(slider->property("value").toReal() - qreal(dragged)) < 50'000'000);
+    }
+
+    void sendMessageClosesRemoteSessionsAndSendsTheText()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        QObject *remoteDialog = openRemoteSessions(ui);
+        QVERIFY(remoteDialog);
+        QObject *menu = ui.popup(QStringLiteral("remoteSessionMenu"));
+        QVERIFY(menu);
+        QVERIFY(QMetaObject::invokeMethod(firstRowItem(ui, QStringLiteral("remoteMoreButton")),
+                                          "click"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QQuickItem *entry = menuEntry(ui, QStringLiteral("remoteSessionMenu"),
+                                      QStringLiteral("remoteSendMessageItem"));
+        QVERIFY(entry && entry->isVisible());
+        QCOMPARE(entry->property("text").toString(), QStringLiteral("Send Message…"));
+        QVERIFY(QMetaObject::invokeMethod(entry, "click"));
+
+        // Remote Sessions gives way to the message dialog: one dialog at a time
+        QObject *messageDialog = ui.popup(QStringLiteral("sendMessageDialog"));
+        QVERIFY(messageDialog);
+        QTRY_VERIFY(messageDialog->property("opened").toBool());
+        QTRY_VERIFY(!remoteDialog->property("visible").toBool());
+        QCOMPARE(messageDialog->property("title").toString(),
+                 QStringLiteral("Send Message to Kinefin test"));
+        QQuickItem *field = ui.item(QStringLiteral("sendMessageText"));
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        QObject *send = ui.popup(QStringLiteral("sendMessageAction"));
+        QVERIFY(send);
+        QVERIFY(!send->property("enabled").toBool());
+        ui.type(QStringLiteral("   "));
+        QVERIFY(!send->property("enabled").toBool());
+        ui.type(QStringLiteral("Dinner is ready"));
+        QTRY_VERIFY(send->property("enabled").toBool());
+        QTest::keyClick(ui.window, Qt::Key_Return);
+
+        QTRY_COMPARE(ui.server.sessionMessageBodies.size(), 1);
+        QVERIFY(ui.server.sessionMessageRoutes.constFirst().endsWith(
+            "/Sessions/11111111222233334444555566667777/Message"));
+        QCOMPARE(QJsonDocument::fromJson(ui.server.sessionMessageBodies.constFirst())
+                     .object()
+                     .value(QStringLiteral("Text"))
+                     .toString(),
+                 QStringLiteral("Dinner is ready"));
+        QTRY_VERIFY(!messageDialog->property("visible").toBool());
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Message sent to Kinefin test")));
+    }
+
+    void aMessageFromAnotherSessionShowsAsPlainText()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        Kinefin::RemoteCommands *remote = ui.controller.remoteCommands();
+        QVERIFY(remote);
+        remote->handleGeneralCommand(
+            QStringLiteral("DisplayMessage"),
+            {{QStringLiteral("Header"), QStringLiteral("Alice")},
+             {QStringLiteral("Text"), QStringLiteral("<b>Dinner</b> is ready")}});
+        // Framed as a message, the sender's title in it, and the markup shows as the characters it is
+        QTRY_VERIFY(ui.showsText(
+            QStringLiteral("Message from another session (Alice): ‹b>Dinner‹/b> is ready")));
+    }
+
+    void alsoWatchingAddsTheUserAndShowsTheLine()
+    {
+        const QString viewer = QStringLiteral("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1");
+        const QString editor = QStringLiteral("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2");
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        ui.server.listingRawBody.insert(
+            QStringLiteral("Sessions"),
+            sessionsWithWatchers(ui, {}, {watcher(editor, QStringLiteral("Editor Two"))}));
+        QVERIFY(openRemoteSessions(ui));
+        Kinefin::RemoteSessionsModel *remote = ui.controller.remoteSessions();
+        // This Device, for an administrator, with who watches along on it
+        QQuickItem *own = ui.item(QStringLiteral("remoteOwnSession"));
+        QVERIFY(own);
+        QTRY_VERIFY(own->isVisible());
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Also watching: Editor Two")));
+
+        // A row's menu offers every user of the server but the session's own
+        QObject *menu = ui.popup(QStringLiteral("remoteSessionMenu"));
+        QVERIFY(menu);
+        QVERIFY(QMetaObject::invokeMethod(firstRowItem(ui, QStringLiteral("remoteMoreButton")),
+                                          "click"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QQuickItem *entry = menuEntry(ui, QStringLiteral("remoteSessionMenu"),
+                                      QStringLiteral("remoteAlsoWatchingMenuEntry"));
+        QVERIFY(entry && entry->isVisible());
+        QList<QQuickItem *> users;
+        QTRY_COMPARE((users = ui.menuItems(QStringLiteral("remoteAlsoWatchingMenu"))).size(), 3);
+        QCOMPARE(users.at(0)->objectName(), QStringLiteral("remoteWatchUsersFailed"));
+        QCOMPARE(users.at(1)->property("plainText").toString(), QStringLiteral("Viewer One"));
+        QCOMPARE(users.at(2)->property("plainText").toString(),
+                 QStringLiteral("<b>Editor</b> Two"));
+        QVERIFY(!users.at(1)->property("checked").toBool());
+
+        // Viewer One is added, and the row names them once the server lists them
+        ui.server.listingRawBody.insert(
+            QStringLiteral("Sessions"),
+            sessionsWithWatchers(ui, {watcher(viewer, QStringLiteral("Viewer One"))},
+                                 {watcher(editor, QStringLiteral("Editor Two"))}));
+        QVERIFY(QMetaObject::invokeMethod(users.at(1), "click"));
+        QTRY_COMPARE(ui.server.sessionUserRequests.size(), 1);
+        QCOMPARE(ui.server.sessionUserRequests.constFirst(),
+                 QByteArray(QByteArrayLiteral("POST /jellyfin/Sessions/"
+                                              "11111111222233334444555566667777/User/")
+                            + viewer.toLatin1()));
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Also watching: Viewer One")));
+        QTRY_VERIFY(!remote->commandPending());
+        QTRY_COMPARE(remote->status(), Kinefin::RemoteSessionsModel::Ready);
+
+        // This Device's button: Editor Two is checked, and a click takes them off
+        QObject *ownMenu = ui.popup(QStringLiteral("remoteOwnWatchMenu"));
+        QVERIFY(ownMenu);
+        QVERIFY(
+            QMetaObject::invokeMethod(ui.item(QStringLiteral("remoteOwnWatchButton")), "click"));
+        QTRY_VERIFY(ownMenu->property("opened").toBool());
+        const QList<QQuickItem *> ownUsers = ui.menuItems(QStringLiteral("remoteOwnWatchMenu"));
+        QCOMPARE(ownUsers.size(), 3);
+        QVERIFY(!ownUsers.at(1)->property("checked").toBool());
+        QVERIFY(ownUsers.at(2)->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(ownUsers.at(2), "click"));
+        QTRY_COMPARE(ui.server.sessionUserRequests.size(), 2);
+        QCOMPARE(ui.server.sessionUserRequests.at(1),
+                 QByteArray(QByteArrayLiteral("DELETE /jellyfin/Sessions/") + kOwnSession.toLatin1()
+                            + QByteArrayLiteral("/User/") + editor.toLatin1()));
+        QTRY_VERIFY(!ownMenu->property("visible").toBool());
+
+        // A refusal of the server says so in the dialog
+        QTRY_VERIFY(!remote->commandPending());
+        QTRY_COMPARE(remote->status(), Kinefin::RemoteSessionsModel::Ready);
+        ui.server.sessionUserStatus = 403;
+        QVERIFY(remote->setSessionUser(kPlayingSession, editor, true));
+        QTRY_VERIFY(ui.showsText(QStringLiteral("The server did not allow this change")));
+    }
+
+    void aUserCanAddOnlyThemselves()
+    {
+        const QString theirs = QStringLiteral("a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2");
+        Ui ui(m_home->path());
+        ui.server.administrator = false;
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        // Another user's session, which the server lets this user control, and this device's own
+        ui.server.listingRawBody.insert(
+            QStringLiteral("Sessions"),
+            QJsonDocument(
+                QJsonArray{
+                    QJsonObject{{QStringLiteral("Id"), theirs},
+                                {QStringLiteral("DeviceId"), QStringLiteral("tv")},
+                                {QStringLiteral("DeviceName"), QStringLiteral("Living room")},
+                                {QStringLiteral("UserId"),
+                                 QStringLiteral("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1")},
+                                {QStringLiteral("UserName"), QStringLiteral("Viewer One")}},
+                    QJsonObject{
+                        {QStringLiteral("Id"), kOwnSession},
+                        {QStringLiteral("DeviceId"), ui.controller.playbackClient().deviceId()},
+                        {QStringLiteral("UserId"), kSignedInUser}}})
+                .toJson(QJsonDocument::Compact));
+        QVERIFY(openRemoteSessions(ui, 1));
+        // No This Device frame and no users read: only an administrator adds others
+        QVERIFY(!ui.item(QStringLiteral("remoteOwnSession"))->isVisible());
+        QVERIFY(ui.server.usersListRoutes.isEmpty());
+
+        QObject *menu = ui.popup(QStringLiteral("remoteSessionMenu"));
+        QVERIFY(menu);
+        QVERIFY(QMetaObject::invokeMethod(firstRowItem(ui, QStringLiteral("remoteMoreButton")),
+                                          "click"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QCOMPARE(ui.shownMenuNames(QStringLiteral("remoteSessionMenu")),
+                 QStringList{QStringLiteral("remoteAlsoWatchingMenuEntry")});
+        const QList<QQuickItem *> users = ui.menuItems(QStringLiteral("remoteAlsoWatchingMenu"));
+        QCOMPARE(users.size(), 2);
+        QCOMPARE(users.at(1)->property("plainText").toString(), QStringLiteral("demo"));
+        QVERIFY(QMetaObject::invokeMethod(users.at(1), "click"));
+        QTRY_COMPARE(ui.server.sessionUserRequests.size(), 1);
+        QCOMPARE(ui.server.sessionUserRequests.constFirst(),
+                 QByteArray(QByteArrayLiteral("POST /jellyfin/Sessions/") + theirs.toLatin1()
+                            + QByteArrayLiteral("/User/") + kSignedInUser.toLatin1()));
+    }
+
+    void sessionUserNamesStayPlainText()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        ui.server.listingRawBody.insert(
+            QStringLiteral("Sessions"),
+            sessionsWithWatchers(ui,
+                                 {watcher(QStringLiteral("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"),
+                                          QStringLiteral("<i>Viewer</i> One"))},
+                                 {watcher(QStringLiteral("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2"),
+                                          QStringLiteral("<b>Editor</b> Two"))}));
+        QVERIFY(openRemoteSessions(ui));
+        QTRY_VERIFY(ui.item(QStringLiteral("remoteOwnSession"))->isVisible());
+        for (const QString &needle :
+             {QStringLiteral("<i>Viewer</i>"), QStringLiteral("<b>Editor</b>")}) {
+            int found = 0;
+            const QStringList problems = ui.notPlainText(needle, &found);
+            QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
+            QVERIFY2(found >= 1, qPrintable(needle));
+        }
+        // The names of the users' menu are the labels of their entries, in plain text
+        QTRY_COMPARE(ui.menuItems(QStringLiteral("remoteOwnWatchMenu")).size(), 3);
+        QQuickItem *editor = ui.menuItems(QStringLiteral("remoteOwnWatchMenu")).value(2);
+        QVERIFY(editor->property("text").toString().isEmpty());
+        int labels = 0;
+        for (QQuickItem *child : allItems(editor)) {
+            if (!child->property("text").toString().contains(QStringLiteral("<b>Editor</b>")))
+                continue;
+            ++labels;
+            QCOMPARE(child->property("textFormat").toInt(), int(Qt::PlainText));
+        }
+        QCOMPARE(labels, 1);
+    }
+
+    void remoteTrackNamesStayPlainText()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        QVERIFY(openRemoteSessions(ui));
+        QObject *menu = ui.popup(QStringLiteral("remoteSessionMenu"));
+        QVERIFY(menu);
+        QVERIFY(QMetaObject::invokeMethod(firstRowItem(ui, QStringLiteral("remoteMoreButton")),
+                                          "click"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        // The track name with markup is the label of its entry, in plain text; the entry's own text, which the style reads as markup, stays empty
+        QQuickItem *commentary = ui.menuItems(QStringLiteral("remoteAudioMenu")).value(1);
+        QVERIFY(commentary);
+        QVERIFY(commentary->property("text").toString().isEmpty());
+        int labels = 0;
+        for (QQuickItem *child : allItems(commentary)) {
+            if (!child->property("text").toString().contains(QStringLiteral("<b>Commentary</b>")))
+                continue;
+            ++labels;
+            QCOMPARE(child->property("textFormat").toInt(), int(Qt::PlainText));
+        }
+        QCOMPARE(labels, 1);
     }
 
     void theCardMenuPlayOnIsDisabledWhileFollowingAGroup()
@@ -1785,6 +2264,118 @@ class TestUiQueueRemote : public UiTestCase {
         QVERIFY(std::none_of(ui.server.playlistRequests.cbegin() + requests,
                              ui.server.playlistRequests.cend(),
                              [](const auto &request) { return request.method == "DELETE"; }));
+    }
+
+    // The owner shares a playlist from its page; a user it is open to for viewing only gets no Rename…, no Share… and no row edits, and the page says why
+    void aPlaylistIsSharedByItsOwnerAndOnlyViewedByOthers()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        const QString film = QStringLiteral("f3%1").arg(1, 30, 16, QLatin1Char('0'));
+        ui.server.itemsById.insert(
+            film, QJsonDocument(QJsonObject{{QStringLiteral("Id"), film},
+                                            {QStringLiteral("Name"), QStringLiteral("Film")},
+                                            {QStringLiteral("Type"), QStringLiteral("Movie")}})
+                      .toJson(QJsonDocument::Compact));
+        const QString mine = ui.server.seedPlaylist(QStringLiteral("Mine"), {film, film});
+        const QString theirs = ui.server.seedPlaylist(QStringLiteral("Theirs"), {film});
+        const QString editor = QStringLiteral("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2");
+        ui.server.playlistById(theirs)->ownerId = editor;
+        ui.server.playlistById(theirs)->openAccess = true;
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QObject *root = ui.engine.rootObjects().constFirst();
+        const auto openPlaylist = [&](const QString &id) {
+            return QMetaObject::invokeMethod(
+                root, "openPlaylist", Q_ARG(QVariant, id),
+                Q_ARG(QVariant, QVariant::fromValue<QObject *>(ui.currentDetails())),
+                Q_ARG(QVariant, QString()));
+        };
+
+        // The owner: Share… in the overflow, no read-only box, rows that move
+        QVERIFY(openPlaylist(mine));
+        QTRY_VERIFY(ui.currentDetails()->objectName() == QLatin1String("playlistPage"));
+        QQuickItem *page = ui.currentDetails();
+        QObject *share = page->findChild<QObject *>(QStringLiteral("sharePlaylistAction"));
+        QObject *rename = page->findChild<QObject *>(QStringLiteral("renamePlaylistAction"));
+        QVERIFY(share && rename);
+        QTRY_VERIFY(share->property("visible").toBool());
+        QTRY_VERIFY(share->property("enabled").toBool());
+        QVERIFY(rename->property("visible").toBool());
+        QVERIFY(!ui.item(QStringLiteral("playlistReadOnly"))->isVisible());
+
+        QVERIFY(QMetaObject::invokeMethod(share, "trigger"));
+        QObject *dialog = ui.popup(QStringLiteral("playlistShareDialog"));
+        QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+        QQuickItem *none = nullptr;
+        QTRY_VERIFY((none = ui.item(QStringLiteral("playlistShareNone"))) && none->isVisible());
+        // The users of the server load with the dialog: the signed-in user is not offered
+        QQuickItem *userBox = nullptr;
+        QTRY_VERIFY((userBox = ui.item(QStringLiteral("playlistShareUser")))
+                    && userBox->isVisible());
+        QTRY_COMPARE(userBox->property("count").toInt(), 2);
+        QVERIFY(userBox->setProperty("currentIndex", 0));
+        QCOMPARE(userBox->property("currentValue").toString(), editor);
+        QQuickItem *newCanEdit = ui.item(QStringLiteral("playlistShareNewCanEdit"));
+        QVERIFY(newCanEdit);
+        QVERIFY(QMetaObject::invokeMethod(newCanEdit, "toggle"));
+        QVERIFY(QMetaObject::invokeMethod(ui.item(QStringLiteral("playlistShareAdd")), "click"));
+        QTRY_COMPARE(ui.server.playlistById(mine)->shares.size(), 1);
+        QCOMPARE(ui.server.playlistById(mine)->shares.constFirst().userId, editor);
+        QVERIFY(ui.server.playlistById(mine)->shares.constFirst().canEdit);
+        // The row names the user as plain text, and the user is no longer offered
+        QTRY_VERIFY(ui.item(QStringLiteral("playlistShareRow_0")) != nullptr);
+        QTRY_COMPARE(userBox->property("count").toInt(), 1);
+        int found = 0;
+        QVERIFY(ui.notPlainText(QStringLiteral("<b>Editor</b> Two"), &found).isEmpty());
+        QVERIFY(found > 0);
+        QQuickItem *openToAll = ui.item(QStringLiteral("playlistSharePublic"));
+        QTRY_VERIFY(openToAll->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(openToAll, "toggle"));
+        QVERIFY(QMetaObject::invokeMethod(openToAll, "toggled"));
+        QTRY_VERIFY(ui.server.playlistById(mine)->openAccess);
+        QTRY_VERIFY(openToAll->property("checked").toBool());
+        QQuickItem *stop = nullptr;
+        QTRY_VERIFY((stop = ui.item(QStringLiteral("playlistShareStop_0"))) && stop->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(stop, "click"));
+        QTRY_VERIFY(ui.server.playlistById(mine)->shares.isEmpty());
+        QTRY_VERIFY(none->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+
+        // A playlist open to every user, owned by another one: viewing only
+        QVERIFY(QMetaObject::invokeMethod(root, "openPlaylists"));
+        QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("playlistsPage"));
+        QVERIFY(openPlaylist(theirs));
+        QTRY_VERIFY(ui.currentDetails()->objectName() == QLatin1String("playlistPage"));
+        page = ui.currentDetails();
+        QQuickItem *readOnly = nullptr;
+        QTRY_VERIFY((readOnly = Ui::itemIn(page, QStringLiteral("playlistReadOnly")))
+                    && readOnly->isVisible());
+        share = page->findChild<QObject *>(QStringLiteral("sharePlaylistAction"));
+        rename = page->findChild<QObject *>(QStringLiteral("renamePlaylistAction"));
+        QVERIFY(!share->property("visible").toBool());
+        QVERIFY(!rename->property("visible").toBool());
+        QVERIFY(!page->findChild<QObject *>(QStringLiteral("deletePlaylistAction"))
+                     ->property("visible")
+                     .toBool());
+        QVERIFY(!page->property("canEditRows").toBool());
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = Ui::itemIn(page, QStringLiteral("playlistRow_0"))) != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(page, "openMenu",
+                                          Q_ARG(QVariant, QVariant::fromValue<QObject *>(row)),
+                                          Q_ARG(QVariant, 0), Q_ARG(QVariant, 0)));
+        // The menu of this page: the one of the page before may still wait for its deletion
+        QObject *remove = page->findChild<QObject *>(QStringLiteral("playlistMenuRemove"));
+        QTRY_VERIFY(remove && remove->property("visible").toBool());
+        QVERIFY(!remove->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(
+            page->findChild<QObject *>(QStringLiteral("playlistMenu")), "close"));
+        QVERIFY(std::none_of(ui.server.playlistRequests.cbegin(), ui.server.playlistRequests.cend(),
+                             [&theirs](const auto &request) {
+                                 return request.method != "GET"
+                                        && request.route.contains(theirs.toUtf8());
+                             }));
     }
 
     void videosGoIntoPlaylistsFromTheirMenuTheirPageAndANewPlaylist()

@@ -48,10 +48,24 @@ Kirigami.ScrollablePage {
             (username.text.length > 0 ? password : username).forceActiveFocus(Qt.TabFocusReason);
     }
 
-    // A fresh login lists the users the server shows on its own sign-in screen
+    // A reset of one user's password ends here: the PIN is that user's password now
+    function signInWithPin(name, pin) {
+        username.text = name;
+        password.text = pin;
+        page.connection.login(name, pin);
+    }
+
+    ForgotPasswordDialog {
+        id: forgotPassword
+        connection: page.connection
+        onSignInRequested: (name, pin) => page.signInWithPin(name, pin)
+    }
+
+    // A fresh login lists the users the server shows on its own sign-in screen; Use Quick Connect waits for the server to say Quick Connect is on
     Component.onCompleted: {
         if (page.connection.loginUserName.length === 0)
             page.connection.loadPublicUsers();
+        page.connection.checkQuickConnect();
     }
 
     ColumnLayout {
@@ -328,6 +342,14 @@ Kirigami.ScrollablePage {
                     enabled: !page.signingIn && username.text.length > 0
                     onClicked: page.connection.login(username.text, password.text)
                 }
+                Controls.Button {
+                    objectName: "forgotPasswordButton"
+                    Layout.alignment: Qt.AlignHCenter
+                    flat: true
+                    text: i18nc("@action:button", "Forgot Password…")
+                    enabled: !page.signingIn
+                    onClicked: forgotPassword.openFor(username.text)
+                }
                 Controls.BusyIndicator {
                     Layout.alignment: Qt.AlignHCenter
                     FadeInOnShow {}
@@ -362,9 +384,11 @@ Kirigami.ScrollablePage {
                 rowSpacing: Kirigami.Units.smallSpacing
 
                 Controls.Button {
+                    objectName: "useQuickConnectButton"
                     Layout.fillWidth: true
                     text: i18n("Use Quick Connect")
                     icon.name: "smartphone"
+                    visible: page.connection.quickConnectAvailable
                     enabled: !page.signingIn
                     onClicked: page.connection.startQuickConnect()
                 }

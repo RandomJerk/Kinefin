@@ -18,6 +18,44 @@ Kirigami.AbstractCard {
     Accessible.name: library.name
     Accessible.description: library.browsable ? "" : i18n("Not supported yet")
 
+    // Opens the library menu of the window: at the given point of the tile, below the tile when none is given
+    function openMenu(x, y) {
+        if (x === undefined)
+            Window.window?.openLibraryMenuFrom?.(tile, library);
+        else
+            Window.window?.openLibraryMenu?.(tile, library, x, y);
+    }
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: eventPoint => tile.openMenu(eventPoint.position.x, eventPoint.position.y)
+    }
+
+    // A press held on a touch screen opens the menu as a right click does, and its lift opens nothing; handlers see the press before the tile, which tells a touch from a mouse. A connected pressAndHold makes the button drop the click of every held press, so a held mouse press clicks here when it ends on the tile
+    property bool touchPress: false
+    property bool mouseHeld: false
+    PointHandler {
+        acceptedDevices: PointerDevice.TouchScreen
+        onActiveChanged: if (active) tile.touchPress = true
+    }
+    onPressAndHold: {
+        if (touchPress)
+            openMenu(pressX, pressY);
+        else
+            mouseHeld = true;
+    }
+    onReleased: {
+        touchPress = false;
+        if (mouseHeld) {
+            mouseHeld = false;
+            tile.clicked();
+        }
+    }
+    onCanceled: {
+        touchPress = false;
+        mouseHeld = false;
+    }
+
     // The library name is server text: the tooltip shows it as plain text
     PlainToolTip {
         visible: (tile.hovered || tile.visualFocus) && image.status === Image.Ready

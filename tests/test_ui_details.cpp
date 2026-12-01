@@ -3,6 +3,9 @@
 // UI tests of the details pages (item, series, season, episode, collection and person) and of their edit dialogs
 #include "UiHarness.h"
 
+#include <QDesktopServices>
+#include <QScopeGuard>
+
 namespace {
 // The second source of the `movie_item_versions` fixture; the first one's id is the item's
 const QString kTheatricalSourceId = QStringLiteral("a1b2c3d4e5f60718293a4b5c6d7e8f90");
@@ -51,6 +54,16 @@ QStringList badgeCaptions(QQuickItem *page)
     return captions;
 }
 } // namespace
+
+// Takes the links the page opens in place of the browser (QDesktopServices's handler for a scheme)
+class LinkCatcher : public QObject {
+    Q_OBJECT
+  public Q_SLOTS:
+    void open(const QUrl &url) { urls.append(url); }
+
+  public:
+    QList<QUrl> urls;
+};
 
 class TestUiDetails : public UiTestCase {
     Q_OBJECT
@@ -1725,6 +1738,52 @@ class TestUiDetails : public UiTestCase {
                     != nullptr);
     }
 
+    // The card menu of a collection's own row takes the item out after a confirmation, with the collection permission only, and the page reads the collection again
+    void aCollectionPageRemovesAnItemWithThePermission()
+    {
+        for (const bool permitted : {false, true}) {
+            Ui ui(m_home->path());
+            ui.serveShow();
+            ui.server.canManageCollections = permitted;
+            QVERIFY(ui.load());
+            ui.window->setProperty("requestedItemId", kBoxSetId);
+            QVERIFY(ui.signIn());
+            QQuickItem *card = nullptr;
+            QTRY_VERIFY(
+                (card = Ui::itemIn(ui.currentDetails(), QStringLiteral("mediaCard_") + kMovieId))
+                != nullptr);
+            QCOMPARE(card->property("collectionId").toString(), kBoxSetId);
+            QVERIFY(QMetaObject::invokeMethod(card, "openMenu", Q_ARG(QVariant, 0),
+                                              Q_ARG(QVariant, 0), Q_ARG(QVariant, QVariant())));
+            QObject *menu = ui.popup(QStringLiteral("cardMenu"));
+            QTRY_VERIFY(menu && menu->property("opened").toBool());
+            QObject *remove = ui.popup(QStringLiteral("cardMenuRemoveFromCollection"));
+            QVERIFY(remove);
+            QCOMPARE(remove->property("visible").toBool(), permitted);
+            if (!permitted) {
+                QMetaObject::invokeMethod(menu, "close");
+                QVERIFY(ui.server.collectionRemoves.isEmpty());
+                continue;
+            }
+            const qsizetype reads = ui.server.listingRoutes.value(QStringLiteral("Items")).size();
+            QVERIFY(QMetaObject::invokeMethod(remove, "click"));
+            QObject *dialog = ui.popup(QStringLiteral("removeFromCollectionDialog"));
+            QTRY_VERIFY(dialog && dialog->property("opened").toBool());
+            QVERIFY(ui.server.collectionRemoves.isEmpty());
+            QObject *confirm =
+                dialog->findChild<QObject *>(QStringLiteral("removeFromCollectionConfirm"));
+            QVERIFY(confirm);
+            QVERIFY(QMetaObject::invokeMethod(confirm, "trigger"));
+            QTRY_COMPARE(ui.server.collectionRemoves.size(), 1);
+            const QUrl route(QString::fromLatin1(ui.server.collectionRemoves.constFirst()));
+            QVERIFY(route.path().endsWith(
+                QString(QStringLiteral("/Collections/") + kBoxSetId + QStringLiteral("/Items"))));
+            QCOMPARE(QUrlQuery(route).queryItemValue(QStringLiteral("ids")), kMovieId);
+            QTRY_VERIFY(ui.server.listingRoutes.value(QStringLiteral("Items")).size() > reads);
+            QTRY_VERIFY(ui.showsText(QStringLiteral("Removed from the collection"), false));
+        }
+    }
+
     void episodeTextIsPlainText()
     {
         Ui ui(m_home->path());
@@ -1961,11 +2020,306 @@ class TestUiDetails : public UiTestCase {
         QTRY_VERIFY(!stub.streamCalls.isEmpty());
         QCOMPARE(stub.streamCalls.constLast().id, kMovieId);
         QCOMPARE(stub.streamCalls.constLast().resumeTicks, 0);
-        // The trailer from the server is an action of the page; only https URLs survive the parser
+        // The trailer from the server is an action of the page; only https URLs survive the parser. With no trailer file it opens in the browser at once
         QObject *trailer = page->findChild<QObject *>(QStringLiteral("trailerAction"));
         QVERIFY(trailer);
         QTRY_VERIFY(trailer->property("visible").toBool());
         QCOMPARE(trailer->property("text").toString(), QStringLiteral("Play Trailer"));
+        LinkCatcher links;
+        QDesktopServices::setUrlHandler(QStringLiteral("https"), &links, "open");
+        const auto cleanup =
+            qScopeGuard([] { QDesktopServices::unsetUrlHandler(QStringLiteral("https")); });
+        QMetaObject::invokeMethod(trailer, "trigger");
+        QTRY_COMPARE(links.urls.size(), 1);
+        QCOMPARE(links.urls.constFirst(),
+                 QUrl(QStringLiteral("https://www.youtube.com/watch?v=abc")));
+        QVERIFY(ui.server.listingRoutes.value(QStringLiteral("LocalTrailers")).isEmpty());
+        QVERIFY(stub.sequenceCalls.isEmpty());
+    }
+
+    // The trailer files of an item play in the player, one after another; when they cannot be listed or played the remote trailer opens in the browser, and without one a notification says so
+    void theTrailerFilesPlayInThePlayer()
+    {
+        QuickPlayStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QJsonObject movie = QJsonDocument::fromJson(ui.server.itemsById.value(kMovieId)).object();
+        movie.insert(QStringLiteral("LocalTrailerCount"), 2);
+        ui.server.itemsById.insert(kMovieId, QJsonDocument(movie).toJson(QJsonDocument::Compact));
+        QVERIFY(ui.load());
+        QObject *root = ui.engine.rootObjects().constFirst();
+        QVERIFY(root->setProperty("player", QVariant::fromValue<QObject *>(&stub)));
+        QVERIFY(ui.signIn());
+        LinkCatcher links;
+        QDesktopServices::setUrlHandler(QStringLiteral("https"), &links, "open");
+        const auto cleanup =
+            qScopeGuard([] { QDesktopServices::unsetUrlHandler(QStringLiteral("https")); });
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        // The count alone shows the action, with no remote trailer
+        QObject *trailer = page->findChild<QObject *>(QStringLiteral("trailerAction"));
+        QVERIFY(trailer);
+        QTRY_VERIFY(trailer->property("visible").toBool());
+        QVERIFY(ui.server.listingRoutes.value(QStringLiteral("LocalTrailers")).isEmpty());
+        // It waits for the list, then plays it whole
+        QMetaObject::invokeMethod(trailer, "trigger");
+        QVERIFY(!trailer->property("enabled").toBool());
+        QTRY_COMPARE(stub.sequenceCalls.size(), 1);
+        QCOMPARE(stub.sequenceCalls.constFirst(),
+                 (QStringList{QStringLiteral("b3c3d3e3f3a30313233343536373839b"),
+                              QStringLiteral("c4d4e4f4a4b40414243444546474849c")}));
+        QTRY_VERIFY(trailer->property("enabled").toBool());
+        QVERIFY(links.urls.isEmpty());
+        // The stub refuses every play, which is said like a list that fails
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Could not load the trailer"), false));
+        // A list that fails, with no remote trailer either, is said
+        ui.server.listingStatus.insert(QStringLiteral("LocalTrailers"), 500);
+        QMetaObject::invokeMethod(trailer, "trigger");
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Could not load the trailer"), false));
+        QCOMPARE(stub.sequenceCalls.size(), 1);
+        QVERIFY(links.urls.isEmpty());
+        // With a remote trailer the failure opens it in the browser
+        movie.insert(
+            QStringLiteral("RemoteTrailers"),
+            QJsonArray{QJsonObject{
+                {QStringLiteral("Name"), QStringLiteral("Official")},
+                {QStringLiteral("Url"), QStringLiteral("https://www.youtube.com/watch?v=abc")}}});
+        ui.server.itemsById.insert(kMovieId, QJsonDocument(movie).toJson(QJsonDocument::Compact));
+        QVERIFY(QMetaObject::invokeMethod(page, "refreshPage"));
+        QObject *details = page->property("details").value<QObject *>();
+        QVERIFY(details);
+        QTRY_COMPARE(details->property("trailers").toList().size(), 1);
+        QTRY_VERIFY(trailer->property("enabled").toBool());
+        QMetaObject::invokeMethod(trailer, "trigger");
+        QTRY_COMPARE(links.urls.size(), 1);
+        QCOMPARE(stub.sequenceCalls.size(), 1);
+        // Files the player refuses open it as well
+        ui.server.listingStatus.remove(QStringLiteral("LocalTrailers"));
+        QTRY_VERIFY(trailer->property("enabled").toBool());
+        QMetaObject::invokeMethod(trailer, "trigger");
+        QTRY_COMPARE(stub.sequenceCalls.size(), 2);
+        QTRY_COMPARE(links.urls.size(), 2);
+    }
+
+    // With Theme Songs on, a page plays its item's inherited themes from the static audio stream, a page of the same owner lets them go on, and they stop a moment after the owner's last page left
+    void aThemeSongGoesOnAcrossTheSeriesPagesAndStopsWhenTheyGo()
+    {
+        Ui ui(m_home->path());
+        ui.serveShow();
+        ui.settings.setValue(QStringLiteral("library"), QStringLiteral("themeSongs"), true);
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *series = openDetails(ui, kSeriesId);
+        QVERIFY(series);
+        QTRY_COMPARE(ui.server.audioStreamRoutes.size(), 1);
+        QVERIFY(ui.server.audioStreamRoutes.constFirst().contains(
+            "/Audio/f8a8b8c8d8e80818283848586878889f/stream?static=true"));
+        // The token rides only in the header
+        QVERIFY(ui.server.audioStreamAuthorizations.constFirst().contains("Token="));
+        QVERIFY(!ui.server.audioStreamRoutes.constFirst().contains("Token"));
+        QVERIFY(!ui.server.audioStreamRoutes.constFirst().contains("api_key"));
+        QTRY_VERIFY(ui.themeMedia.playing());
+        QCOMPARE(ui.themeMedia.ownerId(), kSeriesId);
+        QVERIFY(ui.themeMedia.page() == series);
+        QObject *stop = series->findChild<QObject *>(QStringLiteral("stopThemeAction"));
+        QVERIFY(stop);
+        QTRY_VERIFY(stop->property("visible").toBool());
+        QCOMPARE(stop->property("text").toString(), QStringLiteral("Stop Theme Song"));
+
+        // The season inherits the series' themes: the song goes on, with no second stream
+        QQuickItem *season = openDetails(ui, kSeasonId);
+        QVERIFY(season);
+        QTRY_VERIFY(ui.server.listingRoutes.value(QStringLiteral("ThemeMedia")).size() >= 2);
+        QTRY_VERIFY(ui.themeMedia.page() == season);
+        QTest::qWait(Kinefin::ThemeMediaController::LeaveGraceMs + 300);
+        QVERIFY(ui.themeMedia.playing());
+        QCOMPARE(ui.server.audioStreamRoutes.size(), 1);
+        QObject *seasonStop = season->findChild<QObject *>(QStringLiteral("stopThemeAction"));
+        QVERIFY(seasonStop);
+        QTRY_VERIFY(seasonStop->property("visible").toBool());
+
+        // Back to Home: nothing of the owner shows any more
+        auto *stack = ui.window->property("pageStack").value<QObject *>();
+        QVERIFY(stack);
+        QVERIFY(QMetaObject::invokeMethod(stack, "pop", Q_ARG(QVariant, QVariant())));
+        QVERIFY(QMetaObject::invokeMethod(stack, "pop", Q_ARG(QVariant, QVariant())));
+        QTRY_VERIFY(ui.item(QStringLiteral("itemDetailsPage")) == nullptr);
+        QTRY_VERIFY(!ui.themeMedia.playing());
+        QCOMPARE(ui.server.audioStreamRoutes.size(), 1);
+        // Theme songs are never reported
+        QVERIFY(ui.server.reportLog.isEmpty());
+    }
+
+    // A playback stops the theme song, Stop Theme Song silences its owner until another owner's plays, and the switch going off stops it
+    void theThemeSongStopsForAPlaybackItsStopActionAndTheSwitch()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.serveShow();
+        ui.serveMovie();
+        ui.settings.setValue(QStringLiteral("library"), QStringLiteral("themeSongs"), true);
+        QVERIFY(ui.load());
+        QObject *root = ui.engine.rootObjects().constFirst();
+        QVERIFY(root->setProperty("player", QVariant::fromValue<QObject *>(&stub)));
+        QVERIFY(ui.signIn());
+        QVERIFY(openDetails(ui, kSeriesId));
+        QTRY_VERIFY(ui.themeMedia.playing());
+        // The stream reached the server before the playback starts
+        QTRY_COMPARE(ui.server.audioStreamRoutes.size(), 1);
+        // Something plays, even paused: the theme stops and nothing starts while it lasts
+        stub.active = true;
+        stub.paused = true;
+        Q_EMIT stub.changed();
+        QTRY_VERIFY(!ui.themeMedia.playing());
+        QVERIFY(ui.themeMedia.blocked());
+        QVERIFY(openDetails(ui, kSeasonId));
+        QTest::qWait(300);
+        QVERIFY(!ui.themeMedia.playing());
+        QCOMPARE(ui.server.audioStreamRoutes.size(), 1);
+        stub.active = false;
+        Q_EMIT stub.changed();
+        QTRY_VERIFY(!ui.themeMedia.blocked());
+
+        // The next page of the owner plays it again; Stop Theme Song silences that owner on its other pages
+        QQuickItem *episode = openDetails(ui, kEpisodeId);
+        QVERIFY(episode);
+        QTRY_VERIFY(ui.themeMedia.playing());
+        QTRY_COMPARE(ui.server.audioStreamRoutes.size(), 2);
+        QObject *stop = episode->findChild<QObject *>(QStringLiteral("stopThemeAction"));
+        QVERIFY(stop);
+        QTRY_VERIFY(stop->property("visible").toBool());
+        QMetaObject::invokeMethod(stop, "trigger");
+        QTRY_VERIFY(!ui.themeMedia.playing());
+        QVERIFY(!stop->property("visible").toBool());
+        const qsizetype themeReads =
+            ui.server.listingRoutes.value(QStringLiteral("ThemeMedia")).size();
+        QVERIFY(openDetails(ui, kSeriesId));
+        QTRY_VERIFY(ui.server.listingRoutes.value(QStringLiteral("ThemeMedia")).size()
+                    > themeReads);
+        QTest::qWait(300);
+        QVERIFY(!ui.themeMedia.playing());
+        QCOMPARE(ui.server.audioStreamRoutes.size(), 2);
+
+        // Another owner plays, which ends the silence; the switch going off stops it at once
+        QJsonObject other =
+            QJsonDocument::fromJson(fixture(QStringLiteral("theme_media"))).object();
+        QJsonObject songs = other.value(QStringLiteral("ThemeSongsResult")).toObject();
+        songs.insert(QStringLiteral("OwnerId"), kMovieId);
+        other.insert(QStringLiteral("ThemeSongsResult"), songs);
+        ui.server.listingRawBody.insert(QStringLiteral("ThemeMedia"),
+                                        QJsonDocument(other).toJson(QJsonDocument::Compact));
+        QVERIFY(openDetails(ui, kMovieId));
+        QTRY_VERIFY(ui.themeMedia.playing());
+        QCOMPARE(ui.themeMedia.ownerId(), kMovieId);
+        QTRY_COMPARE(ui.server.audioStreamRoutes.size(), 3);
+        ui.settings.setValue(QStringLiteral("library"), QStringLiteral("themeSongs"), false);
+        QTRY_VERIFY(!ui.themeMedia.playing());
+        QVERIFY(ui.server.reportLog.isEmpty());
+    }
+
+    // With Theme Videos on, the video takes the place of the songs and of the backdrop, moves to the backdrop of the next page of the same owner, and Stop Theme Video takes it away
+    void aThemeVideoPlaysInTheBackdropAndMovesToThePageOfTheSameOwner()
+    {
+        Ui ui(m_home->path());
+        ui.serveShow();
+        // A stream the video opens waits: offscreen, an item opens one only where its renderer comes up
+        ui.server.holdStreams = true;
+        ui.settings.setValue(QStringLiteral("library"), QStringLiteral("themeSongs"), true);
+        ui.settings.setValue(QStringLiteral("library"), QStringLiteral("themeVideos"), true);
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *series = openDetails(ui, kSeriesId);
+        QVERIFY(series);
+        QTRY_COMPARE(ui.themeMedia.kind(), QStringLiteral("video"));
+        QCOMPARE(ui.themeMedia.ownerId(), kSeriesId);
+        QVERIFY(ui.themeMedia.videoPage() == series);
+        QTRY_VERIFY(Ui::itemIn(series, QStringLiteral("themeVideo")) != nullptr);
+        QVERIFY(ui.server.audioStreamRoutes.isEmpty());
+        QObject *stop = series->findChild<QObject *>(QStringLiteral("stopThemeAction"));
+        QVERIFY(stop);
+        QTRY_VERIFY(stop->property("visible").toBool());
+        QCOMPARE(stop->property("text").toString(), QStringLiteral("Stop Theme Video"));
+
+        // The season of the same series takes the video into its own backdrop
+        QQuickItem *season = openDetails(ui, kSeasonId);
+        QVERIFY(season);
+        QTRY_VERIFY(ui.themeMedia.videoPage() == season);
+        QTRY_VERIFY(Ui::itemIn(season, QStringLiteral("themeVideo")) != nullptr);
+        QTRY_VERIFY(Ui::itemIn(series, QStringLiteral("themeVideo")) == nullptr);
+        QCOMPARE(ui.themeMedia.kind(), QStringLiteral("video"));
+        for (const QByteArray &route : std::as_const(ui.server.streamRoutes)) {
+            QVERIFY(route.contains("/Videos/a7b7c7d7e7f70717273747576777879a/stream?static=true"));
+            QVERIFY(!route.contains("Token"));
+        }
+        for (const QByteArray &authorization : std::as_const(ui.server.streamAuthorizations))
+            QVERIFY(authorization.contains("Token="));
+
+        QObject *seasonStop = season->findChild<QObject *>(QStringLiteral("stopThemeAction"));
+        QVERIFY(seasonStop);
+        QTRY_VERIFY(seasonStop->property("visible").toBool());
+        QMetaObject::invokeMethod(seasonStop, "trigger");
+        QTRY_VERIFY(!ui.themeMedia.playing());
+        QTRY_VERIFY(Ui::itemIn(season, QStringLiteral("themeVideo")) == nullptr);
+        QVERIFY(ui.server.audioStreamRoutes.isEmpty());
+        QVERIFY(ui.server.reportLog.isEmpty());
+    }
+
+    // A page without a backdrop has nowhere to show a theme video: its songs play, and the switch going off stops a video
+    void aPageWithoutABackdropPlaysTheThemeSongsInstead()
+    {
+        Ui ui(m_home->path());
+        ui.serveShow();
+        ui.serveMovie();
+        ui.server.holdStreams = true;
+        QJsonObject movie = QJsonDocument::fromJson(ui.server.itemsById.value(kMovieId)).object();
+        movie.remove(QStringLiteral("BackdropImageTags"));
+        movie.remove(QStringLiteral("ParentBackdropImageTags"));
+        ui.server.itemsById.insert(kMovieId, QJsonDocument(movie).toJson(QJsonDocument::Compact));
+        ui.settings.setValue(QStringLiteral("library"), QStringLiteral("themeSongs"), true);
+        ui.settings.setValue(QStringLiteral("library"), QStringLiteral("themeVideos"), true);
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        QTRY_COMPARE(ui.themeMedia.kind(), QStringLiteral("song"));
+        QTRY_COMPARE(ui.server.audioStreamRoutes.size(), 1);
+        QVERIFY(Ui::itemIn(page, QStringLiteral("themeVideo")) == nullptr);
+        QObject *stop = page->findChild<QObject *>(QStringLiteral("stopThemeAction"));
+        QVERIFY(stop);
+        QTRY_VERIFY(stop->property("visible").toBool());
+        QCOMPARE(stop->property("text").toString(), QStringLiteral("Stop Theme Song"));
+        // A page with a backdrop plays the video; the switch going off stops it
+        QQuickItem *series = openDetails(ui, kSeriesId);
+        QVERIFY(series);
+        QTRY_COMPARE(ui.themeMedia.kind(), QStringLiteral("video"));
+        ui.settings.setValue(QStringLiteral("library"), QStringLiteral("themeVideos"), false);
+        QTRY_VERIFY(!ui.themeMedia.playing());
+        QTRY_VERIFY(Ui::itemIn(series, QStringLiteral("themeVideo")) == nullptr);
+    }
+
+    // A page of an item without themes stops the song of another owner, and with the switch off no page asks for themes
+    void aPageWithoutThemesStopsTheSongAndTheSwitchOffAsksForNone()
+    {
+        Ui ui(m_home->path());
+        ui.serveShow();
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QVERIFY(openDetails(ui, kSeriesId));
+        QTest::qWait(300);
+        QVERIFY(ui.server.listingRoutes.value(QStringLiteral("ThemeMedia")).isEmpty());
+        QVERIFY(!ui.themeMedia.playing());
+        ui.settings.setValue(QStringLiteral("library"), QStringLiteral("themeSongs"), true);
+        QVERIFY(openDetails(ui, kSeasonId));
+        QTRY_VERIFY(ui.themeMedia.playing());
+        QTRY_COMPARE(ui.server.audioStreamRoutes.size(), 1);
+        ui.server.listingRawBody.insert(
+            QStringLiteral("ThemeMedia"),
+            QByteArrayLiteral(
+                "{\"ThemeVideosResult\":{\"Items\":[]},\"ThemeSongsResult\":{\"Items\":[]}}"));
+        QVERIFY(openDetails(ui, kMovieId));
+        QTRY_VERIFY(!ui.themeMedia.playing());
+        QCOMPARE(ui.server.audioStreamRoutes.size(), 1);
     }
 
     void theDetailsPageCopiesTheStreamUrlAndRefreshesMetadata()
@@ -1994,12 +2348,65 @@ class TestUiDetails : public UiTestCase {
         QTRY_VERIFY(QGuiApplication::clipboard()->text().contains(
             QStringLiteral("/Videos/") + kMovieId + QStringLiteral("/stream?static=true")));
         QVERIFY(!QGuiApplication::clipboard()->text().contains(QStringLiteral("api_key")));
-        // The refresh goes to the server with a full metadata and image refresh
+        // Refresh Metadata… asks how first: an item starts from the missing metadata, with no note about a library
         QTRY_VERIFY(refresh->property("visible").toBool());
+        QCOMPARE(refresh->property("text").toString(), QStringLiteral("Refresh Metadata…"));
         QVERIFY(QMetaObject::invokeMethod(refresh, "trigger"));
-        QTRY_VERIFY(!ui.server.refreshRequests.isEmpty());
-        QVERIFY(ui.server.refreshRequests.constLast().contains("metadataRefreshMode=FullRefresh"));
-        QVERIFY(ui.server.refreshRequests.constLast().contains("imageRefreshMode=FullRefresh"));
+        QObject *dialog = ui.popup(QStringLiteral("refreshMetadataDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        const auto checked = [&ui](const QString &name) {
+            const QQuickItem *found = ui.item(name);
+            return found && found->property("checked").toBool();
+        };
+        QVERIFY(checked(QStringLiteral("refreshModeMissing")));
+        QVERIFY(!checked(QStringLiteral("refreshModeScan")));
+        QVERIFY(!checked(QStringLiteral("refreshModeReplaceAll")));
+        const QQuickItem *note = ui.item(QStringLiteral("refreshMetadataLibraryNote"));
+        QVERIFY(note);
+        QVERIFY(!note->isVisible());
+        QQuickItem *scan = ui.item(QStringLiteral("refreshModeScan"));
+        QQuickItem *replaceAll = ui.item(QStringLiteral("refreshModeReplaceAll"));
+        QQuickItem *images = ui.item(QStringLiteral("refreshReplaceImages"));
+        QQuickItem *trickplay = ui.item(QStringLiteral("refreshReplaceTrickplay"));
+        QVERIFY(scan && replaceAll && images && trickplay);
+        QVERIFY(images->isEnabled() && trickplay->isEnabled());
+        // A scan replaces no image: both boxes give way until a full refresh is chosen again
+        ui.clickCenter(scan);
+        QTRY_VERIFY(!images->isEnabled());
+        QVERIFY(!trickplay->isEnabled());
+        ui.clickCenter(replaceAll);
+        QTRY_VERIFY(images->isEnabled());
+        QVERIFY(checked(QStringLiteral("refreshModeReplaceAll")));
+        QVERIFY(!checked(QStringLiteral("refreshModeScan")));
+        ui.clickCenter(images);
+        QTRY_VERIFY(images->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(ui.popup(QStringLiteral("refreshMetadataConfirm")),
+                                          "trigger"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_COMPARE(ui.server.refreshRequests.size(), 1);
+        const QByteArray route = ui.server.refreshRequests.constLast();
+        QVERIFY(route.contains(QByteArray("/Items/" + kMovieId.toUtf8() + "/Refresh?")));
+        const QUrlQuery query = FakeJellyfin::capturedListingQuery(route);
+        QCOMPARE(query.queryItemValue(QStringLiteral("metadataRefreshMode")),
+                 QStringLiteral("FullRefresh"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("imageRefreshMode")),
+                 QStringLiteral("FullRefresh"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("replaceAllMetadata")),
+                 QStringLiteral("true"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("replaceAllImages")), QStringLiteral("true"));
+        QCOMPARE(query.queryItemValue(QStringLiteral("regenerateTrickplay")),
+                 QStringLiteral("false"));
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Metadata refresh requested")));
+        // Opened again, it starts over from the missing metadata with no image replaced
+        QVERIFY(QMetaObject::invokeMethod(refresh, "trigger"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(checked(QStringLiteral("refreshModeMissing")));
+        QVERIFY(!checked(QStringLiteral("refreshModeReplaceAll")));
+        QVERIFY(!images->property("checked").toBool());
+        QTest::keyClick(ui.window, Qt::Key_Escape);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(ui.server.refreshRequests.size(), 1);
     }
 
     void theDetailsPageAddsAMovieToACollection()
@@ -2099,6 +2506,17 @@ class TestUiDetails : public UiTestCase {
         QTRY_COMPARE(box->height(), boxHeight);
         QVERIFY(year->mapToScene(QPointF(0, 0)).y()
                 >= box->mapToScene(QPointF(0, box->height())).y() - 1);
+        // Tab leaves the overview for Year instead of typing a tab, and Backtab goes back to Name
+        const QString typed = overview->property("text").toString();
+        overview->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(overview->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Tab);
+        QTRY_VERIFY(year->hasActiveFocus());
+        overview->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(overview->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Backtab, Qt::ShiftModifier);
+        QTRY_VERIFY(name->hasActiveFocus());
+        QCOMPARE(overview->property("text").toString(), typed);
         name->setProperty("text", QStringLiteral("Arcturus Restored"));
         year->setProperty("value", 2013);
         QObject *dialog = ui.popup(QStringLiteral("editMetadataDialog"));
@@ -2175,6 +2593,152 @@ class TestUiDetails : public UiTestCase {
         genres->setProperty("text", many.mid(0, 20).join(QStringLiteral(", ")));
         QTRY_VERIFY(!warning->isVisible());
         QTRY_VERIFY(dialog->property("acceptable").toBool());
+    }
+
+    // Once the server's ratings arrive the rating is a list of None, the server's names and the item's own rating; the pick is what the dialog posts, and None posts an empty rating
+    void theEditMetadataDialogPicksTheRatingFromTheServerList()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        ui.server.editableItems.insert(kMovieId, ui.server.itemsById.value(kMovieId));
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        QObject *edit = page->findChild<QObject *>(QStringLiteral("editMetadataAction"));
+        QVERIFY(edit);
+        QTRY_VERIFY(edit->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(edit, "trigger"));
+        QQuickItem *choice = nullptr;
+        QTRY_VERIFY((choice = ui.item(QStringLiteral("editMetadataRatingChoice"))) != nullptr
+                    && choice->isVisible());
+        QCOMPARE(ui.server.metadataEditorRequests.size(), 1);
+        QQuickItem *field = ui.item(QStringLiteral("editMetadataRating"));
+        QVERIFY(field && !field->isVisible());
+        QCOMPARE(
+            choiceTexts(choice),
+            (QStringList{QStringLiteral("None"), QStringLiteral("G"), QStringLiteral("PG"),
+                         QStringLiteral("R"), QStringLiteral("NC-17"), QStringLiteral("PG-13")}));
+        QCOMPARE(choice->property("currentIndex").toInt(), 5);
+        QObject *dialog = ui.popup(QStringLiteral("editMetadataDialog"));
+        QVERIFY(dialog);
+        QVERIFY(!dialog->property("acceptable").toBool());
+        choice->setProperty("currentIndex", 3);
+        QTRY_VERIFY(dialog->property("acceptable").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "save"));
+        QTRY_COMPARE(ui.server.itemUpdates.size(), 1);
+        QCOMPARE(QJsonDocument::fromJson(ui.server.itemUpdates.constLast())
+                     .object()
+                     .value(QStringLiteral("OfficialRating"))
+                     .toString(),
+                 QStringLiteral("R"));
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+
+        // Each opening reads the list again, and the None row clears the rating
+        QVERIFY(QMetaObject::invokeMethod(edit, "trigger"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTRY_COMPARE(ui.server.metadataEditorRequests.size(), 2);
+        QTRY_VERIFY(choice->isVisible());
+        QObject *popup = choice->property("popup").value<QObject *>();
+        QVERIFY(popup);
+        QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QQuickItem *none = nullptr;
+        QTRY_VERIFY((none = ui.item(QStringLiteral("editMetadataRatingChoice_0"))) != nullptr);
+        QCOMPARE(none->property("text").toString(), QStringLiteral("None"));
+        QVERIFY(QMetaObject::invokeMethod(none, "click"));
+        QTRY_COMPARE(choice->property("currentIndex").toInt(), 0);
+        QTRY_VERIFY(dialog->property("acceptable").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "save"));
+        QTRY_COMPARE(ui.server.itemUpdates.size(), 2);
+        const QJsonObject cleared =
+            QJsonDocument::fromJson(ui.server.itemUpdates.constLast()).object();
+        QVERIFY(cleared.contains(QStringLiteral("OfficialRating")));
+        QCOMPARE(cleared.value(QStringLiteral("OfficialRating")).toString(), QString());
+    }
+
+    // A rating the server's list lacks is a row of its own and stays picked: opening and saving another change leaves it as it was
+    void theEditMetadataDialogKeepsARatingTheListLacks()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        ui.server.editableItems.insert(kMovieId, ui.server.itemsById.value(kMovieId));
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        QObject *edit = page->findChild<QObject *>(QStringLiteral("editMetadataAction"));
+        QVERIFY(edit);
+        QTRY_VERIFY(edit->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(edit, "trigger"));
+        QQuickItem *choice = nullptr;
+        QTRY_VERIFY((choice = ui.item(QStringLiteral("editMetadataRatingChoice"))) != nullptr
+                    && choice->isVisible());
+        QCOMPARE(choice->property("currentText").toString(), QStringLiteral("PG-13"));
+        QCOMPARE(choiceTexts(choice).count(QStringLiteral("PG-13")), 1);
+        QObject *dialog = ui.popup(QStringLiteral("editMetadataDialog"));
+        QVERIFY(dialog);
+        QCOMPARE(dialog->property("ratingValue").toString(), QStringLiteral("PG-13"));
+        QVERIFY(!dialog->property("changed").toBool());
+        QQuickItem *name = ui.item(QStringLiteral("editMetadataName"));
+        QVERIFY(name);
+        name->setProperty("text", QStringLiteral("Arcturus Restored"));
+        QTRY_VERIFY(dialog->property("acceptable").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "save"));
+        QTRY_COMPARE(ui.server.itemUpdates.size(), 1);
+        const QJsonObject posted =
+            QJsonDocument::fromJson(ui.server.itemUpdates.constLast()).object();
+        QCOMPARE(posted.value(QStringLiteral("Name")).toString(),
+                 QStringLiteral("Arcturus Restored"));
+        QCOMPARE(posted.value(QStringLiteral("OfficialRating")).toString(),
+                 QStringLiteral("PG-13"));
+    }
+
+    // Without the server's list (a refusal, or a list with no rating) the rating stays a text field, and what is typed there is posted
+    void theEditMetadataDialogFallsBackToTheTextFieldWhenTheListFails()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        ui.server.editableItems.insert(kMovieId, ui.server.itemsById.value(kMovieId));
+        ui.server.metadataEditorStatus = 403;
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        QObject *edit = page->findChild<QObject *>(QStringLiteral("editMetadataAction"));
+        QVERIFY(edit);
+        QTRY_VERIFY(edit->property("visible").toBool());
+        QObject *dialog = nullptr;
+        for (const QByteArray &body :
+             {QByteArray(), QByteArrayLiteral("{\"ParentalRatingOptions\":[]}")}) {
+            ui.server.metadataEditorStatus = body.isEmpty() ? 403 : 200;
+            ui.server.metadataEditorBody = body;
+            const qsizetype requests = ui.server.metadataEditorRequests.size();
+            QVERIFY(QMetaObject::invokeMethod(edit, "trigger"));
+            QTRY_VERIFY((dialog = ui.popup(QStringLiteral("editMetadataDialog"))) != nullptr
+                        && dialog->property("opened").toBool());
+            QTRY_COMPARE(ui.server.metadataEditorRequests.size(), requests + 1);
+            QTRY_VERIFY(!dialog->property("ratingsWanted").toBool());
+            QQuickItem *field = ui.item(QStringLiteral("editMetadataRating"));
+            QQuickItem *choice = ui.item(QStringLiteral("editMetadataRatingChoice"));
+            QVERIFY(field && choice);
+            QVERIFY(field->isVisible());
+            QVERIFY(!choice->isVisible());
+            QCOMPARE(field->property("text").toString(), QStringLiteral("PG-13"));
+            if (body.isEmpty())
+                QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            else
+                field->setProperty("text", QStringLiteral("TV-MA"));
+            QTRY_VERIFY(body.isEmpty() ? !dialog->property("opened").toBool()
+                                       : dialog->property("acceptable").toBool());
+        }
+        QVERIFY(QMetaObject::invokeMethod(dialog, "save"));
+        QTRY_COMPARE(ui.server.itemUpdates.size(), 1);
+        QCOMPARE(QJsonDocument::fromJson(ui.server.itemUpdates.constLast())
+                     .object()
+                     .value(QStringLiteral("OfficialRating"))
+                     .toString(),
+                 QStringLiteral("TV-MA"));
     }
 
     // The page names what it could not read: the seasons of a series, and a failed write of the watched state
@@ -2311,6 +2875,9 @@ class TestUiDetails : public UiTestCase {
         QTRY_VERIFY(!ui.server.remoteSearchBodies.isEmpty());
         QVERIFY(ui.server.remoteSearchBodies.constLast().contains("Arcturus"));
         QVERIFY(ui.server.remoteSearchBodies.constLast().contains("\"Year\":2012"));
+        QCOMPARE(ui.server.remoteSearchRoutes.constLast(),
+                 QByteArrayLiteral("/jellyfin/Items/RemoteSearch/Movie"));
+        QTRY_VERIFY(ui.item(QStringLiteral("identifyYear"))->isVisible());
         // The name fills the row it shares with Search
         QQuickItem *name = ui.item(QStringLiteral("identifyName"));
         QQuickItem *search = ui.item(QStringLiteral("identifySearch"));
@@ -2339,6 +2906,174 @@ class TestUiDetails : public UiTestCase {
         QVERIFY(QMetaObject::invokeMethod(applyButton, "click"));
         QTRY_VERIFY(!ui.server.remoteSearchApplies.isEmpty());
         QVERIFY(ui.server.remoteSearchApplies.constLast().contains("\"Tmdb\":\"123\""));
+    }
+
+    // A collection is identified on its own route by its name alone: the dialog has no year, and an applied match reads the page again
+    void theDetailsPageIdentifiesACollection()
+    {
+        Ui ui(m_home->path());
+        ui.serveShow();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kBoxSetId);
+        QVERIFY(page);
+        QObject *identify = page->findChild<QObject *>(QStringLiteral("identifyAction"));
+        QVERIFY(identify);
+        QTRY_VERIFY(identify->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(identify, "trigger"));
+        QTRY_COMPARE(ui.server.remoteSearchRoutes.size(), 1);
+        QCOMPARE(ui.server.remoteSearchRoutes.constLast(),
+                 QByteArrayLiteral("/jellyfin/Items/RemoteSearch/BoxSet"));
+        const QJsonObject info = QJsonDocument::fromJson(ui.server.remoteSearchBodies.constLast())
+                                     .object()
+                                     .value(QStringLiteral("SearchInfo"))
+                                     .toObject();
+        QCOMPARE(info.value(QStringLiteral("Name")).toString(),
+                 QStringLiteral("Semaphore Collection"));
+        QVERIFY(!info.contains(QStringLiteral("Year")));
+        QQuickItem *year = ui.item(QStringLiteral("identifyYear"));
+        QVERIFY(year);
+        QVERIFY(!year->isVisible());
+        QObject *dialog = page->findChild<QObject *>(QStringLiteral("identifyDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(ui.item(QStringLiteral("identifyRow_0")) != nullptr);
+        QTRY_VERIFY(!dialog->property("searching").toBool());
+        const QByteArray detailsQuery = QByteArray("ids=") + kBoxSetId.toLatin1();
+        const auto detailsReads = [&] {
+            return std::count_if(
+                ui.server.itemsRoutes.cbegin(), ui.server.itemsRoutes.cend(),
+                [&](const QByteArray &route) { return route.contains(detailsQuery); });
+        };
+        const auto readsBefore = detailsReads();
+        QVERIFY(QMetaObject::invokeMethod(dialog, "applyResult", Q_ARG(QVariant, 0)));
+        QTRY_COMPARE(ui.server.remoteSearchApplies.size(), 1);
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        QTRY_VERIFY(detailsReads() > readsBefore);
+    }
+
+    // An administrator identifies a person from the person page, by name alone, on the Person route
+    void aPersonPageIdentifiesThePerson()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QVERIFY(openDetails(ui, kMovieId));
+        const QString personId = QStringLiteral("a1b2c3d4e5f60718293a4b5c6d7e8f01");
+        QVERIFY(
+            QMetaObject::invokeMethod(ui.window, "openPerson", Q_ARG(QVariant, personId),
+                                      Q_ARG(QVariant, QStringLiteral("Mira Vale")),
+                                      Q_ARG(QVariant, QVariant::fromValue(ui.currentDetails()))));
+        QQuickItem *personPage = nullptr;
+        QTRY_VERIFY((personPage = ui.item(QStringLiteral("personPage"))) != nullptr);
+        QObject *identify =
+            personPage->findChild<QObject *>(QStringLiteral("identifyPersonAction"));
+        QVERIFY(identify);
+        QTRY_VERIFY(identify->property("visible").toBool());
+        QCOMPARE(identify->property("text").toString(), QStringLiteral("Identify…"));
+        QVERIFY(QMetaObject::invokeMethod(identify, "trigger"));
+        QTRY_COMPARE(ui.server.remoteSearchRoutes.size(), 1);
+        QCOMPARE(ui.server.remoteSearchRoutes.constLast(),
+                 QByteArrayLiteral("/jellyfin/Items/RemoteSearch/Person"));
+        const QJsonObject body =
+            QJsonDocument::fromJson(ui.server.remoteSearchBodies.constLast()).object();
+        QCOMPARE(body.value(QStringLiteral("ItemId")).toString(), personId);
+        const QJsonObject info = body.value(QStringLiteral("SearchInfo")).toObject();
+        QCOMPARE(info.value(QStringLiteral("Name")).toString(), QStringLiteral("Mira Vale"));
+        QVERIFY(!info.contains(QStringLiteral("Year")));
+        QCOMPARE(ui.server.metadataEditorRequests.constLast(),
+                 "/jellyfin/Items/" + personId.toLatin1() + "/MetadataEditor");
+        QObject *dialog = personPage->findChild<QObject *>(QStringLiteral("identifyDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        // The details page below has a dialog of its own: this one's items are looked for inside it
+        auto *content = dialog->property("contentItem").value<QQuickItem *>();
+        QQuickItem *dialogRoot = content ? content->parentItem() : nullptr;
+        QVERIFY(dialogRoot);
+        QQuickItem *year = Ui::itemIn(dialogRoot, QStringLiteral("identifyYear"));
+        QVERIFY(year);
+        QVERIFY(!year->isVisible());
+        QTRY_VERIFY(Ui::itemIn(dialogRoot, QStringLiteral("identifyRow_0")) != nullptr);
+        QTRY_VERIFY(!dialog->property("searching").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "applyResult", Q_ARG(QVariant, 0)));
+        QTRY_COMPARE(ui.server.remoteSearchApplies.size(), 1);
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        // The page stays, with the name it was opened with
+        QCOMPARE(ui.currentDetails(), personPage);
+    }
+
+    // The provider row lists the server's providers, a kind other than the item's in parentheses, and an id typed there searches with no name
+    void theIdentifyDialogSearchesByProviderId()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        QObject *identify = page->findChild<QObject *>(QStringLiteral("identifyAction"));
+        QVERIFY(identify);
+        QTRY_VERIFY(identify->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(identify, "trigger"));
+        QObject *dialog = page->findChild<QObject *>(QStringLiteral("identifyDialog"));
+        QVERIFY(dialog);
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = ui.item(QStringLiteral("identifyProviderRow"))) != nullptr
+                    && row->isVisible());
+        QQuickItem *box = ui.item(QStringLiteral("identifyProvider"));
+        QQuickItem *id = ui.item(QStringLiteral("identifyProviderId"));
+        QQuickItem *name = ui.item(QStringLiteral("identifyName"));
+        QQuickItem *search = ui.item(QStringLiteral("identifySearch"));
+        QVERIFY(box && id && name && search);
+        QCOMPARE(choiceTexts(box),
+                 (QStringList{QStringLiteral("TheMovieDb"), QStringLiteral("IMDb"),
+                              QStringLiteral("TheMovieDb Box Set (Collection)"),
+                              QStringLiteral("MusicBrainz Album")}));
+        QTRY_VERIFY(!dialog->property("searching").toBool());
+        QCOMPARE(ui.server.remoteSearchBodies.size(), 1);
+        box->setProperty("currentIndex", 1);
+        name->setProperty("text", QString());
+        QTRY_VERIFY(!search->property("enabled").toBool());
+        id->setProperty("text", QStringLiteral(" tt0123456 "));
+        QTRY_VERIFY(search->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(search, "click"));
+        QTRY_COMPARE(ui.server.remoteSearchBodies.size(), 2);
+        const QJsonObject info = QJsonDocument::fromJson(ui.server.remoteSearchBodies.constLast())
+                                     .object()
+                                     .value(QStringLiteral("SearchInfo"))
+                                     .toObject();
+        QVERIFY(!info.contains(QStringLiteral("Name")));
+        QCOMPARE(info.value(QStringLiteral("ProviderIds")).toObject(),
+                 (QJsonObject{{QStringLiteral("Imdb"), QStringLiteral("tt0123456")}}));
+    }
+
+    // Without the server's providers the dialog has no provider row, and a search needs a name again
+    void theProviderRowHidesWithoutAList()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        ui.server.metadataEditorStatus = 403;
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        QObject *identify = page->findChild<QObject *>(QStringLiteral("identifyAction"));
+        QVERIFY(identify);
+        QTRY_VERIFY(identify->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(identify, "trigger"));
+        QObject *dialog = page->findChild<QObject *>(QStringLiteral("identifyDialog"));
+        QVERIFY(dialog);
+        QTRY_COMPARE(ui.server.metadataEditorRequests.size(), 1);
+        QTRY_VERIFY(!dialog->property("providersWanted").toBool());
+        QTRY_VERIFY(!dialog->property("searching").toBool());
+        QQuickItem *row = ui.item(QStringLiteral("identifyProviderRow"));
+        QQuickItem *name = ui.item(QStringLiteral("identifyName"));
+        QQuickItem *search = ui.item(QStringLiteral("identifySearch"));
+        QVERIFY(row && name && search);
+        QVERIFY(!row->isVisible());
+        QVERIFY(search->property("enabled").toBool());
+        name->setProperty("text", QString());
+        QTRY_VERIFY(!search->property("enabled").toBool());
     }
 
     // The soft fade behind the title follows the text: a window wider than the reading column moves both alike, and the fade's middle stays over the text
@@ -3102,7 +3837,7 @@ class TestUiDetails : public UiTestCase {
     void theDetailsPageHidesAdministratorActions()
     {
         Ui ui(m_home->path());
-        ui.serveMovie();
+        ui.serveMovie(QStringLiteral("movie_item_grouped_versions"));
         ui.server.administrator = false;
         QVERIFY(ui.load());
         QVERIFY(ui.signIn());
@@ -3117,8 +3852,9 @@ class TestUiDetails : public UiTestCase {
         QTRY_VERIFY(ui.showsText(QStringLiteral("Cast and Crew")));
         QQuickItem *page = ui.item(QStringLiteral("itemDetailsPage"));
         QVERIFY(page);
-        for (const char *name : {"refreshMetadataAction", "editMetadataAction", "identifyAction",
-                                 "editImagesAction", "editSubtitlesAction", "deleteMediaAction"}) {
+        for (const char *name :
+             {"refreshMetadataAction", "editMetadataAction", "identifyAction", "editImagesAction",
+              "editSubtitlesAction", "splitVersionsAction", "deleteMediaAction"}) {
             QObject *action = page->findChild<QObject *>(QString::fromLatin1(name));
             QVERIFY2(action, name);
             QTRY_VERIFY2(!action->property("visible").toBool(), name);
@@ -3132,6 +3868,94 @@ class TestUiDetails : public UiTestCase {
         QVERIFY(!shown("overflowSeparatorDelete"));
         QTRY_VERIFY(shown("addToPlaylistAction"));
         QTRY_VERIFY(shown("copyStreamUrlAction"));
+        // A person page has no edits either
+        QVERIFY(QMetaObject::invokeMethod(
+            ui.window, "openPerson",
+            Q_ARG(QVariant, QStringLiteral("a1b2c3d4e5f60718293a4b5c6d7e8f01")),
+            Q_ARG(QVariant, QStringLiteral("Mira Vale")),
+            Q_ARG(QVariant, QVariant::fromValue(page))));
+        QQuickItem *personPage = nullptr;
+        QTRY_VERIFY((personPage = ui.item(QStringLiteral("personPage"))) != nullptr);
+        for (const char *name : {"editPersonImagesAction", "identifyPersonAction"}) {
+            QObject *action = personPage->findChild<QObject *>(QString::fromLatin1(name));
+            QVERIFY2(action, name);
+            QVERIFY2(!action->property("visible").toBool(), name);
+        }
+    }
+
+    // Versions Group Versions linked are split from the Edit submenu after a confirmation, and the page reads the item again; a refusal is told
+    void theDetailsPageSplitsGroupedVersions()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie(QStringLiteral("movie_item_grouped_versions"));
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        QObject *split = page->findChild<QObject *>(QStringLiteral("splitVersionsAction"));
+        QVERIFY(split);
+        QTRY_VERIFY(split->property("visible").toBool());
+        QCOMPARE(split->property("text").toString(), QStringLiteral("Split Versions…"));
+        // In the Edit submenu, between Edit Subtitles… and Refresh Metadata…
+        QObject *editMenu = page->findChild<QObject *>(QStringLiteral("serverEditMenuAction"));
+        QVERIFY(editMenu);
+        QStringList entries;
+        QQmlListReference children(editMenu, "children");
+        for (qsizetype i = 0; i < children.count(); ++i)
+            entries << children.at(i)->objectName();
+        QCOMPARE(entries.indexOf(QStringLiteral("splitVersionsAction")),
+                 entries.indexOf(QStringLiteral("editSubtitlesAction")) + 1);
+        QCOMPARE(entries.indexOf(QStringLiteral("refreshMetadataAction")),
+                 entries.indexOf(QStringLiteral("splitVersionsAction")) + 1);
+        const QByteArray detailsQuery = QByteArray("ids=") + kMovieId.toLatin1();
+        const auto detailsReads = [&] {
+            return std::count_if(
+                ui.server.itemsRoutes.cbegin(), ui.server.itemsRoutes.cend(),
+                [&](const QByteArray &route) { return route.contains(detailsQuery); });
+        };
+        const auto readsBefore = detailsReads();
+        QVERIFY(QMetaObject::invokeMethod(split, "trigger"));
+        QObject *dialog = ui.popup(QStringLiteral("splitVersionsDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(ui.server.versionWrites.isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "confirm"));
+        QTRY_COMPARE(ui.server.versionWrites.size(), 1);
+        QCOMPARE(ui.server.versionWrites.constFirst(),
+                 "DELETE /jellyfin/Videos/" + kMovieId.toLatin1() + "/AlternateSources");
+        QTRY_VERIFY(detailsReads() > readsBefore);
+        QTRY_VERIFY(ui.showsText(QStringLiteral("Versions split")));
+        ui.server.versionWriteStatus = 403;
+        QVERIFY(QMetaObject::invokeMethod(split, "trigger"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "confirm"));
+        QTRY_COMPARE(ui.server.versionWrites.size(), 2);
+        QTRY_VERIFY(
+            ui.showsText(QStringLiteral("The server did not allow splitting these versions")));
+    }
+
+    // Versions the server found by their file names cannot be split, and an item with one version has nothing to split
+    void splitVersionsIsNotOfferedForFileNameVersions_data()
+    {
+        QTest::addColumn<QString>("fixtureName");
+        QTest::newRow("file-name versions") << QStringLiteral("movie_item_versions");
+        QTest::newRow("one version") << QStringLiteral("movie_item");
+    }
+
+    void splitVersionsIsNotOfferedForFileNameVersions()
+    {
+        QFETCH(QString, fixtureName);
+        Ui ui(m_home->path());
+        ui.serveMovie(fixtureName);
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        QObject *edit = page->findChild<QObject *>(QStringLiteral("editSubtitlesAction"));
+        QObject *split = page->findChild<QObject *>(QStringLiteral("splitVersionsAction"));
+        QVERIFY(edit && split);
+        QTRY_VERIFY(edit->property("visible").toBool());
+        QVERIFY(!split->property("visible").toBool());
     }
 
     void theDetailsPageDeletesMediaAfterTheServerAgrees()
@@ -3823,6 +4647,73 @@ class TestUiDetails : public UiTestCase {
         QCOMPARE(ui.currentDetails(), page);
     }
 
+    void aMovieListsItsCollections()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        // The collection itself behind the details route
+        ui.serveShow();
+        QJsonObject collections =
+            QJsonDocument::fromJson(fixture(QStringLiteral("item_collections"))).object();
+        QJsonArray entries = collections.value(QStringLiteral("Items")).toArray();
+        QJsonObject hostile = entries.at(1).toObject();
+        hostile.insert(QStringLiteral("Name"), QStringLiteral("<b>Harbour</b> Lights"));
+        entries.replace(1, hostile);
+        collections.insert(QStringLiteral("Items"), entries);
+        ui.server.listingRawBody.insert(QStringLiteral("ItemCollections"),
+                                        QJsonDocument(collections).toJson(QJsonDocument::Compact));
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        const auto headingShown = [page] {
+            for (QQuickItem *each : allItems(page)) {
+                if (each->isVisible()
+                    && each->property("text").toString() == QLatin1String("Collections"))
+                    return true;
+            }
+            return false;
+        };
+
+        // The row lists the collections of the movie, their names as plain text
+        QQuickItem *row = nullptr;
+        QTRY_VERIFY((row = Ui::itemIn(page, QStringLiteral("itemCollectionsRow"))) != nullptr
+                    && row->isVisible());
+        QTRY_COMPARE(row->property("count").toInt(), 2);
+        QVERIFY(headingShown());
+        QTRY_VERIFY(Ui::itemIn(page, QStringLiteral("mediaCard_") + kBoxSetId) != nullptr);
+        int found = 0;
+        QTRY_VERIFY(ui.showsText(QStringLiteral("<b>Harbour</b> Lights")));
+        QVERIFY(ui.notPlainText(QStringLiteral("<b>Harbour</b>"), &found).isEmpty());
+        QVERIFY(found >= 1);
+        const QList<QByteArray> routes =
+            ui.server.listingRoutes.value(QStringLiteral("ItemCollections"));
+        QCOMPARE(routes.size(), 1);
+        QVERIFY(routes.constFirst().contains(
+            QByteArray(QByteArrayLiteral("/Items/") + kMovieId.toLatin1() + "/Collections?")));
+
+        // A movie in no collection has no row and no heading
+        ui.server.listingRawBody.insert(QStringLiteral("ItemCollections"), envelope(QJsonArray()));
+        QVERIFY(QMetaObject::invokeMethod(page, "refreshPage"));
+        QTRY_VERIFY(!row->isVisible());
+        QVERIFY(!headingShown());
+
+        // Back in a collection, a card opens the collection's own page
+        ui.server.listingRawBody.remove(QStringLiteral("ItemCollections"));
+        ui.server.listingFixtures.insert(QStringLiteral("ItemCollections"),
+                                         QStringLiteral("item_collections"));
+        QVERIFY(QMetaObject::invokeMethod(page, "refreshPage"));
+        QTRY_VERIFY(row->isVisible());
+        QVERIFY(headingShown());
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = Ui::itemIn(page, QStringLiteral("mediaCard_") + kBoxSetId)) != nullptr
+                    && card->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(card, "clicked"));
+        QTRY_VERIFY(ui.currentDetails() != nullptr
+                    && ui.currentDetails()->property("itemId").toString() == kBoxSetId);
+        QTRY_VERIFY(ui.showsText(QStringLiteral("In This Collection")));
+    }
+
     void downloadPassesOnlyAnExplicitVersion_data()
     {
         QTest::addColumn<int>("pick");
@@ -4011,18 +4902,19 @@ class TestUiDetails : public UiTestCase {
             names << actions.at(i)->objectName();
             texts << actions.at(i)->property("text").toString();
         }
-        // The bar keeps Cast, Download (the Download… menu of a series or a season), the favorite toggle, the watched state and Media Info; the ⋮ menu has Trailer, the queue entries, Add to Playlist and Collection, Stop Automatic Downloads, the Edit submenu and Copy Stream URL, then Delete Media behind a separator (the favorite action is objectName toggleFavoriteAction; Play from Beginning is a hero button, not an action of the page)
+        // The bar keeps Cast, Download (the Download… menu of a series or a season), the favorite toggle, the watched state and Media Info; the ⋮ menu has Trailer, Stop Theme Song, the queue entries, Add to Playlist and Collection, Stop Automatic Downloads, the Edit submenu and Copy Stream URL, then Delete Media behind a separator (the favorite action is objectName toggleFavoriteAction; Play from Beginning is a hero button, not an action of the page)
         QCOMPARE(
             names,
             (QStringList{
                 QStringLiteral("playOnAction"), QStringLiteral("downloadAction"),
                 QStringLiteral("downloadMenuAction"), QStringLiteral("toggleFavoriteAction"),
                 QStringLiteral("togglePlayedAction"), QStringLiteral("mediaInfoAction"),
-                QStringLiteral("trailerAction"), QStringLiteral("playNextAction"),
-                QStringLiteral("addToQueueAction"), QStringLiteral("addToPlaylistAction"),
-                QStringLiteral("addToCollectionAction"), QStringLiteral("stopDownloadsAction"),
-                QStringLiteral("serverEditMenuAction"), QStringLiteral("copyStreamUrlAction"),
-                QStringLiteral("overflowSeparatorDelete"), QStringLiteral("deleteMediaAction")}));
+                QStringLiteral("trailerAction"), QStringLiteral("stopThemeAction"),
+                QStringLiteral("playNextAction"), QStringLiteral("addToQueueAction"),
+                QStringLiteral("addToPlaylistAction"), QStringLiteral("addToCollectionAction"),
+                QStringLiteral("stopDownloadsAction"), QStringLiteral("serverEditMenuAction"),
+                QStringLiteral("copyStreamUrlAction"), QStringLiteral("overflowSeparatorDelete"),
+                QStringLiteral("deleteMediaAction")}));
         // The entries show for an administrator, the Edit submenu with the entries it holds
         for (const char *name :
              {"addToPlaylistAction", "addToCollectionAction", "serverEditMenuAction",
@@ -4043,6 +4935,7 @@ class TestUiDetails : public UiTestCase {
             childNames("serverEditMenuAction"),
             (QStringList{QStringLiteral("editMetadataAction"), QStringLiteral("identifyAction"),
                          QStringLiteral("editImagesAction"), QStringLiteral("editSubtitlesAction"),
+                         QStringLiteral("splitVersionsAction"),
                          QStringLiteral("refreshMetadataAction")}));
         const auto textOf = [page](const char *name) {
             return page->findChild<QObject *>(QString::fromLatin1(name))

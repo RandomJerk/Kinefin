@@ -57,6 +57,10 @@ Loader {
                     return i18n("In the full player. A double click toggles full screen whether this is on or off");
                 case "newBadge":
                     return i18n("Items added within the last 7 days are marked New until they are played");
+                case "themeSongs":
+                    return i18n("Plays the item’s theme songs while its details page is open");
+                case "themeVideos":
+                    return i18n("Plays the item’s theme video in place of its backdrop while its details page is open");
                 case "ignoreSSLErrors":
                     return row.forced ? i18n("On for this run: Kinefin was started with --ignore-certificate-errors")
                                       : i18n("Accepts invalid server certificates. Unsafe on networks you do not trust");
@@ -64,6 +68,10 @@ Loader {
                     return i18n("Writes a .nfo and a poster next to each exported file");
                 case "night_mode":
                     return i18n("Quiet dialogue louder and loud scenes quieter. Audio passthrough is off while it is on");
+                case "cinema_mode":
+                    return i18n("Plays the intros the server offers before a video you start from the beginning. The server needs an intros plugin");
+                case "adaptive_bitrate":
+                    return i18n("Measures the connection before playing from outside the server’s network, and lowers the quality when the stream keeps stalling");
                 case "exportOnCompletion":
                     return i18n("Disabled until a persistent folder is granted on this system");
                 case "deleteWatched":

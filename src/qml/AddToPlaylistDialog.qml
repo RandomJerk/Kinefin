@@ -5,7 +5,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-// The playlist a video goes into: New Playlist… first, then the user's playlists by name, read again whenever the dialog opens. A pick closes the dialog; the add skips a video already in the playlist and its outcome is a notification
+// The playlist a video, the videos of a selection or the videos of a library go into: New Playlist… first, then the user's playlists by name, read again whenever the dialog opens. A pick closes the dialog; the add skips a video already in the playlist and its outcome is a notification
 Kirigami.Dialog {
     id: dialog
     objectName: "addToPlaylistDialog"
@@ -14,12 +14,16 @@ Kirigami.Dialog {
     // The window counts the readers of the playlists list and shows the notifications
     required property var shell
     property string itemId: ""
+    // The videos of a selection, in place of `itemId`
+    property var itemIds: []
+    // `itemId` is a library: its videos go into the playlist
+    property bool library: false
 
     readonly property PlaylistsController playlists: connection.playlists
     readonly property bool loading: playlists.status === PlaylistsController.Loading
     readonly property bool failed: playlists.status === PlaylistsController.Failed
 
-    signal newPlaylistRequested(string itemId)
+    signal newPlaylistRequested(string itemId, bool library)
 
     title: i18nc("@title:window", "Add to Playlist")
     preferredWidth: Kirigami.Units.gridUnit * 22
@@ -53,13 +57,17 @@ Kirigami.Dialog {
     function pick(playlistId) {
         close();
         // Refused at once: another add is on its way, or the session is gone
-        if (!playlists.add(playlistId, itemId))
+        if (library && !playlists.addLibrary(playlistId, itemId))
+            shell.showPassiveNotification(i18n("The library could not be added to the playlist: wait for the changes on their way and try again"));
+        else if (!library && itemIds.length > 0 && !playlists.add(playlistId, itemIds))
+            shell.showPassiveNotification(i18n("The selected items could not be added to the playlist: wait for the changes on their way and try again"));
+        else if (!library && itemIds.length === 0 && !playlists.add(playlistId, [itemId]))
             shell.showPassiveNotification(i18n("The video could not be added to the playlist: wait for the changes on their way and try again"));
     }
 
     function requestNewPlaylist() {
         close();
-        newPlaylistRequested(itemId);
+        newPlaylistRequested(itemId, library);
     }
 
     ListView {
@@ -106,6 +114,14 @@ Kirigami.Dialog {
                 visible: dialog.failed && list.count > 0
                 type: Kirigami.MessageType.Warning
                 text: i18n("The playlists could not be read again: the list may be out of date")
+            }
+            MessageBox {
+                objectName: "addToPlaylistLibraryNote"
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                visible: dialog.library
+                type: Kirigami.MessageType.Information
+                text: i18np("Up to %1 video of the library is added: the ones already in the playlist are skipped", "Up to %1 videos of the library are added: the ones already in the playlist are skipped", dialog.playlists.maxAddIds)
             }
             Controls.ItemDelegate {
                 objectName: "addToNewPlaylist"

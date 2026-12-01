@@ -194,7 +194,7 @@ ItemDetailsModel::ItemDetailsModel(JellyfinClient *client, const QString &itemId
                                    QObject *parent)
     : QObject(parent), m_client(client), m_itemId(itemId), m_channel(channel),
       m_similar(client, false, this), m_below(client, channel + BelowChannelOffset, this),
-      m_specialFeatures(client, true, this)
+      m_specialFeatures(client, true, this), m_collections(client, false, this)
 {
     if (m_client) {
         connect(m_client, &JellyfinClient::itemsReady, this, &ItemDetailsModel::onItemsReady);
@@ -202,6 +202,23 @@ ItemDetailsModel::ItemDetailsModel(JellyfinClient *client, const QString &itemId
                 &ItemDetailsModel::onSimilarReady);
         connect(m_client, &JellyfinClient::specialFeaturesReady, this,
                 &ItemDetailsModel::onSpecialFeaturesReady);
+        connect(m_client, &JellyfinClient::itemCollectionsReady, this,
+                &ItemDetailsModel::onCollectionsReady);
+        connect(m_client, &JellyfinClient::localTrailersReady, this,
+                [this](const QJsonArray &items, int channel) {
+                    if (channel != m_channel || !std::exchange(m_localTrailersLoading, false))
+                        return;
+                    QStringList ids;
+                    for (const QJsonValue &value : items) {
+                        const QString id = value.toObject().value(QStringLiteral("Id")).toString();
+                        if (isValidJellyfinId(id) && ids.size() < MaxLocalTrailers)
+                            ids.append(id);
+                    }
+                    if (ids.isEmpty())
+                        Q_EMIT localTrailersFailed();
+                    else
+                        Q_EMIT localTrailersReady(ids);
+                });
         connect(m_client, &JellyfinClient::listingFailed, this, &ItemDetailsModel::onListingFailed);
         connect(m_client, &JellyfinClient::itemFavoriteUpdated, this,
                 [this](const QString &id, bool favorite) {
@@ -336,20 +353,22 @@ bool ItemDetailsModel::canMarkPlayed() const
 
 bool ItemDetailsModel::hasSimilar() const
 {
-    // The server answers an empty envelope for these: no request
-    return m_details.type != QLatin1String("Episode") && m_details.type != QLatin1String("Season");
+    // No request where the server answers an empty envelope (an episode, a season) or where no row shows them (a library, read only for its Edit Metadata dialog)
+    return m_details.type != QLatin1String("Episode") && m_details.type != QLatin1String("Season")
+           && m_details.type != QLatin1String("CollectionFolder");
 }
 
 void ItemDetailsModel::reload()
 {
     ItemQuery query;
     query.itemIds = {m_itemId};
-    query.fields = {QStringLiteral("Overview"),       QStringLiteral("Genres"),
-                    QStringLiteral("People"),         QStringLiteral("Chapters"),
-                    QStringLiteral("MediaSources"),   QStringLiteral("Taglines"),
-                    QStringLiteral("OriginalTitle"),  QStringLiteral("Studios"),
-                    QStringLiteral("CanDownload"),    QStringLiteral("CanDelete"),
-                    QStringLiteral("RemoteTrailers"), QStringLiteral("SpecialFeatureCount")};
+    query.fields = {QStringLiteral("Overview"),         QStringLiteral("Genres"),
+                    QStringLiteral("People"),           QStringLiteral("Chapters"),
+                    QStringLiteral("MediaSources"),     QStringLiteral("Taglines"),
+                    QStringLiteral("OriginalTitle"),    QStringLiteral("Studios"),
+                    QStringLiteral("CanDownload"),      QStringLiteral("CanDelete"),
+                    QStringLiteral("RemoteTrailers"),   QStringLiteral("SpecialFeatureCount"),
+                    QStringLiteral("LocalTrailerCount")};
     m_reloadOverlapsFavoriteWrite = m_favoriteBusy;
     m_reloadOverlapsPlayedWrite = m_playedBusy;
     setStatus(Loading);
@@ -398,6 +417,14 @@ bool ItemDetailsModel::togglePlayed()
     return true;
 }
 
+bool ItemDetailsModel::requestLocalTrailers()
+{
+    if (!m_client || m_status != Ready || m_details.localTrailerCount <= 0)
+        return false;
+    m_localTrailersLoading = m_client->fetchLocalTrailers(m_itemId, m_channel);
+    return m_localTrailersLoading;
+}
+
 void ItemDetailsModel::requestSimilar()
 {
     if (!hasSimilar()) {
@@ -426,6 +453,21 @@ void ItemDetailsModel::requestSpecialFeatures()
     m_specialFeaturesLoading = m_client && m_client->fetchSpecialFeatures(m_itemId, m_channel);
 }
 
+void ItemDetailsModel::requestCollections()
+{
+    const bool wanted = m_details.type == QLatin1String("Movie")
+                        || m_details.type == QLatin1String("Series")
+                        || m_details.type == QLatin1String("Video");
+    if (!wanted) {
+        m_collectionsLoading = false;
+        m_collections.setItems({});
+        return;
+    }
+    // The old row stays until the answer replaces it
+    m_collectionsLoading =
+        m_client && m_client->fetchItemCollections(m_itemId, ItemRowModel::MaxItems, m_channel);
+}
+
 void ItemDetailsModel::onItemsReady(const QJsonArray &items, int, int channel)
 {
     if (channel != m_channel || m_status != Loading)
@@ -436,6 +478,8 @@ void ItemDetailsModel::onItemsReady(const QJsonArray &items, int, int channel)
         m_similar.setItems({});
         m_specialFeaturesLoading = false;
         m_specialFeatures.setItems({});
+        m_collectionsLoading = false;
+        m_collections.setItems({});
         m_below.clear();
         Q_EMIT detailsChanged();
         setSimilarStatus(Idle);
@@ -464,6 +508,7 @@ void ItemDetailsModel::onItemsReady(const QJsonArray &items, int, int channel)
     m_below.load(m_details);
     requestSimilar();
     requestSpecialFeatures();
+    requestCollections();
 }
 
 void ItemDetailsModel::onSimilarReady(const QJsonArray &items, int, int channel)
@@ -482,6 +527,14 @@ void ItemDetailsModel::onSpecialFeaturesReady(const QJsonArray &items, int chann
     m_specialFeatures.setItems(items);
 }
 
+void ItemDetailsModel::onCollectionsReady(const QJsonArray &items, int, int channel)
+{
+    if (channel != m_channel || !m_collectionsLoading)
+        return;
+    m_collectionsLoading = false;
+    m_collections.setItems(items);
+}
+
 void ItemDetailsModel::onListingFailed(const QString &family, int, const QString &, int channel)
 {
     if (channel != m_channel)
@@ -492,6 +545,11 @@ void ItemDetailsModel::onListingFailed(const QString &family, int, const QString
         setSimilarStatus(Failed);
     else if (family == QLatin1String("SpecialFeatures"))
         m_specialFeaturesLoading = false;
+    else if (family == QLatin1String("ItemCollections"))
+        m_collectionsLoading = false;
+    else if (family == QLatin1String("LocalTrailers")
+             && std::exchange(m_localTrailersLoading, false))
+        Q_EMIT localTrailersFailed();
 }
 
 void ItemDetailsModel::clear()
@@ -510,6 +568,9 @@ void ItemDetailsModel::clear()
     m_similar.setItems({});
     m_specialFeaturesLoading = false;
     m_specialFeatures.setItems({});
+    m_collectionsLoading = false;
+    m_collections.setItems({});
+    m_localTrailersLoading = false;
     m_below.clear();
     Q_EMIT detailsChanged();
     setSimilarStatus(Idle);
@@ -643,6 +704,7 @@ QVariantList ItemDetailsModel::mediaSources() const
                                   {QStringLiteral("container"), source.container},
                                   {QStringLiteral("size"), source.size},
                                   {QStringLiteral("bitrate"), source.bitrate},
+                                  {QStringLiteral("grouping"), source.grouping},
                                   {QStringLiteral("resolution"), resolution},
                                   {QStringLiteral("badges"), sourceBadges(source)},
                                   {QStringLiteral("video"), video},

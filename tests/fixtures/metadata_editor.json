@@ -1,0 +1,29 @@
+{
+  "ParentalRatingOptions": [
+    { "Name": "G", "Value": 0, "RatingScore": { "Score": 0 } },
+    { "Name": "PG", "Value": 10, "RatingScore": { "Score": 10 } },
+    { "Name": " R ", "Value": 17, "RatingScore": { "Score": 17 } },
+    { "Name": "PG", "Value": 10, "RatingScore": { "Score": 10 } },
+    { "Name": "A rating whose name runs on far longer than any real rating name is", "Value": 18 },
+    { "Name": "TV\u0007MA", "Value": 17 },
+    { "Name": "", "Value": 0 },
+    { "Value": 5 },
+    { "Name": "NC-17", "Value": 17 }
+  ],
+  "Countries": [
+    { "Name": "US", "DisplayName": "United States", "TwoLetterISORegionName": "US", "ThreeLetterISORegionName": "USA" }
+  ],
+  "Cultures": [
+    { "Name": "English", "DisplayName": "English", "TwoLetterISOLanguageName": "en", "ThreeLetterISOLanguageName": "eng" }
+  ],
+  "ExternalIdInfos": [
+    { "Name": "TheMovieDb", "Key": "Tmdb", "Type": "Movie" },
+    { "Name": "IMDb", "Key": "Imdb", "Type": null },
+    { "Name": "TheMovieDb Box Set", "Key": "TmdbCollection", "Type": "BoxSet" },
+    { "Name": "Broken", "Key": "x y", "Type": "Movie" },
+    { "Name": "TheMovieDb again", "Key": "Tmdb", "Type": "Movie" },
+    { "Name": "MusicBrainz Album", "Key": "MusicBrainzAlbum", "Type": "Album" }
+  ],
+  "ContentType": null,
+  "ContentTypeOptions": []
+}

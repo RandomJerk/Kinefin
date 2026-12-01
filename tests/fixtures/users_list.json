@@ -1,0 +1,36 @@
+[
+  {
+    "Name": "demo",
+    "Id": "d5ed5d4e2e5447b58e9f2b6f7bd5c96a",
+    "HasPassword": true,
+    "Policy": { "IsAdministrator": false, "IsHidden": false, "IsDisabled": false, "EnableCollectionManagement": false },
+    "Configuration": { "SubtitleLanguagePreference": "ita", "AudioLanguagePreference": "ita" }
+  },
+  {
+    "Name": "Viewer One",
+    "Id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+    "HasPassword": true,
+    "Policy": { "IsAdministrator": false, "IsHidden": true, "IsDisabled": false },
+    "Configuration": {}
+  },
+  {
+    "Name": "<b>Editor</b> Two",
+    "Id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2",
+    "PrimaryImageTag": "tag-two",
+    "HasPassword": false,
+    "Policy": { "IsAdministrator": true, "IsHidden": false, "IsDisabled": false },
+    "Configuration": {}
+  },
+  {
+    "Name": "Broken\nName",
+    "Id": "ccccccccccccccccccccccccccccccc3",
+    "Policy": {},
+    "Configuration": {}
+  },
+  {
+    "Name": "No Id",
+    "Id": "../escape",
+    "Policy": {},
+    "Configuration": {}
+  }
+]

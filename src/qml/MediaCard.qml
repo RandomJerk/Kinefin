@@ -53,6 +53,11 @@ Controls.ItemDelegate {
     property bool cardLayout: true
     // False for a card whose item has no card menu (a network)
     property bool hasMenu: true
+    // The collection whose page lists the card, for the Remove from Collection… entry of its menu
+    property string collectionId: ""
+    // The Select mode of a library list: a check box over the poster shows whether the item is in the selection, and a click on the card or on the box is the owner's to toggle it
+    property bool selectable: false
+    property bool inSelection: false
     // The focus ring waits for a user move in a view that starts with a current card (the library grids)
     property bool focusVisible: true
 
@@ -125,6 +130,31 @@ Controls.ItemDelegate {
         }
     }
 
+    // A press held on a touch screen opens the menu as a right click does, and its lift opens nothing; handlers see the press before the card, which tells a touch from a mouse. A connected pressAndHold makes the button drop the click of every held press, so a held mouse press clicks here when it ends on the card
+    property bool touchPress: false
+    property bool mouseHeld: false
+    PointHandler {
+        acceptedDevices: PointerDevice.TouchScreen
+        onActiveChanged: if (active) card.touchPress = true
+    }
+    onPressAndHold: {
+        if (touchPress)
+            openMenu(pressX, pressY);
+        else
+            mouseHeld = true;
+    }
+    onReleased: {
+        touchPress = false;
+        if (mouseHeld) {
+            mouseHeld = false;
+            card.clicked();
+        }
+    }
+    onCanceled: {
+        touchPress = false;
+        mouseHeld = false;
+    }
+
     // A click makes this tile the current one and gives its view the focus, so the focus comes back to this tile after Back
     function makeCurrent() {
         const view = ListView.view ?? GridView.view;
@@ -172,6 +202,8 @@ Controls.ItemDelegate {
 
     padding: Kirigami.Units.smallSpacing
     Accessible.ignored: !loaded
+    Accessible.checkable: selectable
+    Accessible.checked: selectable && inSelection
     Accessible.name: countsLine.length > 0 ? name + ", " + countsLine : (spokenSubtitle.length > 0 ? name + ", " + spokenSubtitle : (year > 0 ? name + " (" + year + ")" : name))
     Accessible.description: description
 
@@ -281,6 +313,32 @@ Controls.ItemDelegate {
                     margins: Kirigami.Units.smallSpacing
                 }
                 spacing: Kirigami.Units.smallSpacing
+
+                Loader {
+                    active: card.selectable && card.loaded
+                    visible: active
+                    // On a plate of the window's colour: the box stays readable on any poster
+                    sourceComponent: Rectangle {
+                        width: selectBox.implicitWidth + Kirigami.Units.smallSpacing
+                        height: selectBox.implicitHeight + Kirigami.Units.smallSpacing
+                        radius: Kirigami.Units.cornerRadius
+                        color: Kirigami.Theme.backgroundColor
+
+                        Controls.CheckBox {
+                            id: selectBox
+                            objectName: "cardSelect"
+                            anchors.centerIn: parent
+                            focusPolicy: Qt.NoFocus
+                            checked: card.inSelection
+                            Accessible.name: i18nc("@action:button %1 is an item name", "Select %1", card.name)
+                            // The card's click toggles the selection; the box then shows what the list holds
+                            onToggled: {
+                                card.clicked();
+                                checked = Qt.binding(() => card.inSelection);
+                            }
+                        }
+                    }
+                }
 
                 Loader {
                     active: card.showsNew

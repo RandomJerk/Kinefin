@@ -19,6 +19,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <QUrlQuery>
 #include <QtTest>
 
@@ -462,6 +463,192 @@ class TestJellyfinClient : public QObject {
         QCOMPARE(server.subtitleDownloadRequests, count + 1);
     }
 
+    // A subtitle font comes only from the server's own attachment route, never through a redirect, and within its size cap
+    void attachmentDownloadStaysOnTheServer()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        const QUrl allowed = server.url(
+            QStringLiteral("/jellyfin/Videos/%1/%2/Attachments/3").arg(kPlayItem, kPlayVersion));
+        server.attachmentBodies.insert(3, QByteArray::fromHex("00010000") + QByteArray(60, 'f'));
+        QSignalSpy downloaded(&client, &Kinefin::JellyfinClient::attachmentDownloaded);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::attachmentFailed);
+        QVERIFY(client.downloadAttachment(allowed));
+        QTRY_COMPARE(downloaded.size(), 1);
+        QCOMPARE(downloaded.constFirst().at(0).toUrl(), allowed);
+        QCOMPARE(downloaded.constFirst().at(1).toByteArray(), server.attachmentBodies.value(3));
+        QCOMPARE(server.attachmentRoutes.size(), 1);
+        // Another host, a query, a path outside the attachments or the server's videos: no request
+        QVERIFY(!client.downloadAttachment(
+            QUrl(QStringLiteral("https://evil.invalid/jellyfin/Videos/a/b/Attachments/3"))));
+        QUrl withQuery = allowed;
+        withQuery.setQuery(QStringLiteral("api_key=x"));
+        QVERIFY(!client.downloadAttachment(withQuery));
+        QVERIFY(!client.downloadAttachment(
+            server.url(QStringLiteral("/jellyfin/Videos/%1/%2/Subtitles/3/0/Stream.ass")
+                           .arg(kPlayItem, kPlayVersion))));
+        QVERIFY(!client.downloadAttachment(
+            server.url(QStringLiteral("/jellyfin/Users/Attachments/3"))));
+        QCOMPARE(server.attachmentRoutes.size(), 1);
+        server.redirectAttachments = true;
+        QVERIFY(client.downloadAttachment(allowed));
+        QTRY_COMPARE(failed.size(), 1);
+        server.redirectAttachments = false;
+        server.attachmentBodies.insert(
+            3, QByteArray(Kinefin::JellyfinClient::MaxAttachmentBytes + 1, 'f'));
+        QVERIFY(client.downloadAttachment(allowed));
+        QTRY_COMPARE(failed.size(), 2);
+        server.attachmentBodies.remove(3);
+        QVERIFY(client.downloadAttachment(allowed));
+        QTRY_COMPARE(failed.size(), 3);
+        QCOMPARE(downloaded.size(), 1);
+        // A newer download replaces one still on its way, which then says nothing
+        server.holdAttachments = true;
+        QVERIFY(client.downloadAttachment(allowed));
+        QVERIFY(client.downloadAttachment(allowed));
+        client.cancelAttachment();
+        QTest::qWait(300);
+        QCOMPARE(failed.size(), 3);
+        QCOMPARE(downloaded.size(), 1);
+        // A 401 ends the session
+        server.holdAttachments = false;
+        QSignalSpy cleared(&client, &Kinefin::JellyfinClient::credentialsCleared);
+        server.attachmentStatus = 401;
+        QVERIFY(client.downloadAttachment(allowed));
+        QTRY_COMPARE(cleared.size(), 1);
+        QCOMPARE(failed.size(), 3);
+        QVERIFY(!client.downloadAttachment(allowed));
+    }
+
+    // The server's view of this device's network: JSON booleans only, anything else is a failure
+    void endpointInfoTakesBooleansOnly()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy ready(&client, &Kinefin::JellyfinClient::endpointInfoReady);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::endpointInfoFailed);
+        server.endpointInNetwork = false;
+        QVERIFY(client.fetchEndpointInfo());
+        QTRY_COMPARE(ready.size(), 1);
+        QCOMPARE(ready.constFirst().at(0).toBool(), false);
+        QCOMPARE(ready.constFirst().at(1).toBool(), false);
+        QCOMPARE(server.endpointRoutes.size(), 1);
+        QVERIFY(server.endpointRoutes.constFirst().endsWith("/jellyfin/System/Endpoint"));
+        server.endpointRawBody = QByteArrayLiteral("{\"IsLocal\":\"false\",\"IsInNetwork\":1}");
+        QVERIFY(client.fetchEndpointInfo());
+        QTRY_COMPARE(failed.size(), 1);
+        server.endpointRawBody.clear();
+        server.endpointStatus = 500;
+        QVERIFY(client.fetchEndpointInfo());
+        QTRY_COMPARE(failed.size(), 2);
+        QCOMPARE(ready.size(), 1);
+        // A 401 ends the session with no signal of its own
+        QSignalSpy cleared(&client, &Kinefin::JellyfinClient::credentialsCleared);
+        server.endpointStatus = 401;
+        QVERIFY(client.fetchEndpointInfo());
+        QTRY_COMPARE(cleared.size(), 1);
+        QCOMPARE(failed.size(), 2);
+        QVERIFY(!client.fetchEndpointInfo());
+    }
+
+    // The bit rate test's body is counted as it arrives, a little longer than asked as the server's pooled buffer sends it, and never parsed
+    void aBitrateTestCountsTheBody()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy measured(&client, &Kinefin::JellyfinClient::downloadMeasured);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::downloadMeasureFailed);
+        QVERIFY(!client.measureDownload(0));
+        QVERIFY(!client.measureDownload(Kinefin::JellyfinClient::MaxBitrateTestBytes + 1));
+        QCOMPARE(server.bitrateTestRoutes.size(), 0);
+        server.bitrateTestExtra = 24'288;
+        QVERIFY(client.measureDownload(500'000));
+        QTRY_COMPARE(measured.size(), 1);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(measured.constFirst().at(0).toLongLong(), qint64(524'288));
+        QVERIFY(measured.constFirst().at(1).toLongLong() >= 0);
+        QCOMPARE(server.bitrateTestRoutes, QList<QByteArray>{QByteArrayLiteral(
+                                               "/jellyfin/Playback/BitrateTest?size=500000")});
+    }
+
+    // A body shorter than asked, one longer than twice the size, a server error and one that never ends all fail; a newer test drops the older one silently
+    void aBitrateTestFailsOnAWrongBody()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy measured(&client, &Kinefin::JellyfinClient::downloadMeasured);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::downloadMeasureFailed);
+        server.bitrateTestExtra = -1;
+        QVERIFY(client.measureDownload(100'000));
+        QTRY_COMPARE(failed.size(), 1);
+        server.bitrateTestExtra = 100'000 + 64 * 1024 + 1;
+        QVERIFY(client.measureDownload(100'000));
+        QTRY_COMPARE(failed.size(), 2);
+        server.bitrateTestExtra = 0;
+        server.bitrateTestStatus = 500;
+        QVERIFY(client.measureDownload(100'000));
+        QTRY_COMPARE(failed.size(), 3);
+        server.bitrateTestStatus = 0;
+        server.holdBitrateTest = true;
+        client.setBandwidthStepTimeout(300);
+        QVERIFY(client.measureDownload(100'000));
+        QTRY_COMPARE(failed.size(), 4);
+        // Superseded or cancelled: no signal for it
+        QVERIFY(client.measureDownload(100'000));
+        QVERIFY(client.measureDownload(100'000));
+        client.cancelBandwidthTest();
+        QTest::qWait(600);
+        QCOMPARE(failed.size(), 4);
+        QCOMPARE(measured.size(), 0);
+    }
+
+    // A step that runs out of time measures the part of the body that arrived: a connection too slow for the step gets a rate, not a failure
+    void aBitrateTestThatRunsOutOfTimeMeasuresWhatArrived()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy measured(&client, &Kinefin::JellyfinClient::downloadMeasured);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::downloadMeasureFailed);
+        server.bitrateTestStallAfter = 40'000;
+        client.setBandwidthStepTimeout(300);
+        QVERIFY(client.measureDownload(100'000));
+        QTRY_COMPARE(measured.size(), 1);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(measured.constFirst().at(0).toLongLong(), qint64(40'000));
+        QVERIFY(measured.constFirst().at(1).toLongLong() >= 0);
+        // The headers alone measure nothing
+        server.bitrateTestStallAfter = 0;
+        QVERIFY(client.measureDownload(100'000));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(measured.size(), 1);
+    }
+
+    void aBitrateTestEndsTheSessionOnA401()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy cleared(&client, &Kinefin::JellyfinClient::credentialsCleared);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::downloadMeasureFailed);
+        server.bitrateTestStatus = 401;
+        QVERIFY(client.measureDownload(500'000));
+        QTRY_COMPARE(cleared.size(), 1);
+        QVERIFY(!client.isAuthenticated());
+        QCOMPARE(failed.size(), 0);
+        QVERIFY(!client.measureDownload(500'000));
+    }
+
     void remoteSearchRejectsAnOversizedReply()
     {
         FakeJellyfin server;
@@ -524,6 +711,55 @@ class TestJellyfinClient : public QObject {
             kPlayItem, QVariantMap{{QStringLiteral("Name"), QStringLiteral("Refused")}}));
         QTRY_COMPARE(updateFailed.size(), 1);
         QCOMPARE(updateFailed.constFirst().at(1).toInt(), 403);
+    }
+
+    // Each choice of the Refresh Metadata dialog sends jellyfin-web's query; a scan replaces no image whatever is asked, and one refresh is in flight at a time
+    void refreshItemSendsTheQueryOfEachMode()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy refreshed(&client, &Kinefin::JellyfinClient::itemRefreshFinished);
+        using Mode = Kinefin::JellyfinClient::RefreshMode;
+        struct Case {
+            Mode mode = Mode::Missing;
+            bool replaceImages = false;
+            bool regenerateTrickplay = false;
+            QString refreshMode;
+            QString replaceAllMetadata;
+            QString replaceAllImages;
+            QString trickplay;
+        };
+        const QString yes = QStringLiteral("true");
+        const QString no = QStringLiteral("false");
+        const QString full = QStringLiteral("FullRefresh");
+        const QList<Case> cases{
+            {Mode::Scan, true, true, QStringLiteral("Default"), no, no, no},
+            {Mode::Missing, false, false, full, no, no, no},
+            {Mode::Missing, true, false, full, no, yes, no},
+            {Mode::ReplaceAll, false, true, full, yes, no, yes},
+        };
+        for (const Case &each : cases) {
+            const qsizetype before = refreshed.size();
+            QVERIFY(client.refreshItem(kPlayItem, each.mode, each.replaceImages,
+                                       each.regenerateTrickplay));
+            QVERIFY(!client.refreshItem(kPlayItem));
+            QTRY_COMPARE(refreshed.size(), before + 1);
+            QCOMPARE(refreshed.constLast().at(0).toString(), kPlayItem);
+            QVERIFY(refreshed.constLast().at(1).toBool());
+            const QByteArray route = server.refreshRequests.constLast();
+            QVERIFY(route.contains(QByteArray("/Items/" + kPlayItem.toUtf8() + "/Refresh?")));
+            const QUrlQuery query = FakeJellyfin::capturedListingQuery(route);
+            QCOMPARE(query.queryItemValue(QStringLiteral("metadataRefreshMode")), each.refreshMode);
+            QCOMPARE(query.queryItemValue(QStringLiteral("imageRefreshMode")), each.refreshMode);
+            QCOMPARE(query.queryItemValue(QStringLiteral("replaceAllMetadata")),
+                     each.replaceAllMetadata);
+            QCOMPARE(query.queryItemValue(QStringLiteral("replaceAllImages")),
+                     each.replaceAllImages);
+            QCOMPARE(query.queryItemValue(QStringLiteral("regenerateTrickplay")), each.trickplay);
+        }
+        QCOMPARE(server.refreshRequests.size(), cases.size());
     }
 
     // 12.4 copies every field of the posted item, a missing one as empty: the update reads the item through the documented route and posts it whole, edits merged in and People left out
@@ -670,6 +906,327 @@ class TestJellyfinClient : public QObject {
         QCOMPARE(results.at(0).toMap().value(QStringLiteral("imageUrl")).toUrl().host(),
                  QStringLiteral("image.tmdb.org"));
         QVERIFY(!results.at(1).toMap().value(QStringLiteral("imageUrl")).toUrl().isValid());
+    }
+
+    void remoteSearchPostsToTheRouteOfTheType_data()
+    {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<bool>("sendsYear");
+        QTest::newRow("movie") << QStringLiteral("Movie") << true;
+        QTest::newRow("series") << QStringLiteral("Series") << true;
+        QTest::newRow("collection") << QStringLiteral("BoxSet") << false;
+        QTest::newRow("person") << QStringLiteral("Person") << false;
+    }
+
+    // Each kind of item has its own route, and only a movie or a series is searched by year
+    void remoteSearchPostsToTheRouteOfTheType()
+    {
+        QFETCH(QString, type);
+        QFETCH(bool, sendsYear);
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy finished(&client, &Kinefin::JellyfinClient::remoteSearchFinished);
+        QVERIFY(client.remoteSearch(kPlayItem, type, QStringLiteral("Arcturus"), 2012));
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(server.remoteSearchRoutes,
+                 QList<QByteArray>{"/jellyfin/Items/RemoteSearch/" + type.toLatin1()});
+        const QJsonObject body =
+            QJsonDocument::fromJson(server.remoteSearchBodies.constLast()).object();
+        const QJsonObject info = body.value(QStringLiteral("SearchInfo")).toObject();
+        QCOMPARE(info.value(QStringLiteral("Name")).toString(), QStringLiteral("Arcturus"));
+        QCOMPARE(info.contains(QStringLiteral("Year")), sendsYear);
+        QVERIFY(!info.contains(QStringLiteral("ProviderIds")));
+        QCOMPARE(body.value(QStringLiteral("ItemId")).toString(), kPlayItem);
+    }
+
+    // An episode, a season or no type at all has no search, and nothing reaches the server
+    void remoteSearchRefusesAnotherType()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        for (const QString &type : {QStringLiteral("Episode"), QStringLiteral("Season"),
+                                    QStringLiteral("Video"), QString()})
+            QVERIFY2(!client.remoteSearch(kPlayItem, type, QStringLiteral("Arcturus"), 2012),
+                     qPrintable(type));
+        QTest::qWait(100);
+        QVERIFY(server.remoteSearchRoutes.isEmpty());
+    }
+
+    // The ids typed for the providers go into SearchInfo as they are, next to the name
+    void remoteSearchSendsTheProviderIds()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy finished(&client, &Kinefin::JellyfinClient::remoteSearchFinished);
+        QVERIFY(client.remoteSearch(
+            kPlayItem, QStringLiteral("Movie"), QStringLiteral("Arcturus"), 2012,
+            QVariantMap{{QStringLiteral("Imdb"), QStringLiteral("tt0123456")}}));
+        QTRY_COMPARE(finished.size(), 1);
+        const QJsonObject info = QJsonDocument::fromJson(server.remoteSearchBodies.constLast())
+                                     .object()
+                                     .value(QStringLiteral("SearchInfo"))
+                                     .toObject();
+        QCOMPARE(info.value(QStringLiteral("ProviderIds")).toObject(),
+                 (QJsonObject{{QStringLiteral("Imdb"), QStringLiteral("tt0123456")}}));
+        QCOMPARE(info.value(QStringLiteral("Name")).toString(), QStringLiteral("Arcturus"));
+    }
+
+    // A search by provider id needs no name, and then sends none; with neither there is no search
+    void remoteSearchWithAnIdNeedsNoName()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy finished(&client, &Kinefin::JellyfinClient::remoteSearchFinished);
+        QVERIFY(!client.remoteSearch(kPlayItem, QStringLiteral("Person"), QStringLiteral("  "), 0));
+        QVERIFY(client.remoteSearch(kPlayItem, QStringLiteral("Person"), QStringLiteral("  "), 0,
+                                    QVariantMap{{QStringLiteral("Tmdb"), QStringLiteral("31")}}));
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(server.remoteSearchBodies.size(), 1);
+        const QJsonObject info = QJsonDocument::fromJson(server.remoteSearchBodies.constLast())
+                                     .object()
+                                     .value(QStringLiteral("SearchInfo"))
+                                     .toObject();
+        QVERIFY(!info.contains(QStringLiteral("Name")));
+        QCOMPARE(info.value(QStringLiteral("ProviderIds")).toObject().value(QStringLiteral("Tmdb")),
+                 QJsonValue(QStringLiteral("31")));
+    }
+
+    // A provider key the server could not have sent, an empty or overlong id and too many ids are refused without a request
+    void remoteSearchRefusesBadProviderIds()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QVariantMap many;
+        for (int i = 0; i < 9; ++i)
+            many.insert(QStringLiteral("P%1").arg(i), QStringLiteral("1"));
+        const QList<QVariantMap> refused{
+            QVariantMap{{QStringLiteral("x y"), QStringLiteral("1")}},
+            QVariantMap{{QStringLiteral("Imdb"), QString(129, QLatin1Char('1'))}},
+            QVariantMap{{QStringLiteral("Imdb"), QString()}},
+            many,
+        };
+        for (const QVariantMap &ids : refused)
+            QVERIFY(!client.remoteSearch(kPlayItem, QStringLiteral("Movie"),
+                                         QStringLiteral("Arcturus"), 2012, ids));
+        QTest::qWait(100);
+        QVERIFY(server.remoteSearchRoutes.isEmpty());
+        // At the limits the search goes out
+        QSignalSpy finished(&client, &Kinefin::JellyfinClient::remoteSearchFinished);
+        QVERIFY(client.remoteSearch(
+            kPlayItem, QStringLiteral("Movie"), QStringLiteral("Arcturus"), 2012,
+            QVariantMap{{QStringLiteral("Imdb"), QString(128, QLatin1Char('1'))}}));
+        QTRY_COMPARE(finished.size(), 1);
+    }
+
+    // The ratings keep the server's order without duplicates, and a name that is empty, too long or not one line is dropped; the providers need a valid key once each, and a kind outside the video ones reads as none
+    void parsesTheMetadataEditorOptions()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy ready(&client, &Kinefin::JellyfinClient::metadataEditorReady);
+        QVERIFY(!client.fetchMetadataEditor(QStringLiteral("bad/id")));
+        QVERIFY(client.fetchMetadataEditor(kPlayItem));
+        // One read per item in flight
+        QVERIFY(!client.fetchMetadataEditor(kPlayItem));
+        QTRY_COMPARE(ready.size(), 1);
+        QCOMPARE(server.metadataEditorRequests,
+                 QList<QByteArray>{"/jellyfin/Items/" + kPlayItem.toLatin1() + "/MetadataEditor"});
+        QCOMPARE(ready.constFirst().at(0).toString(), kPlayItem);
+        QCOMPARE(ready.constFirst().at(1).toStringList(),
+                 (QStringList{QStringLiteral("G"), QStringLiteral("PG"), QStringLiteral("R"),
+                              QStringLiteral("NC-17")}));
+        const QVariantList providers = ready.constFirst().at(2).toList();
+        QCOMPARE(providers.size(), 4);
+        const auto provider = [&providers](int index, const char *field) {
+            return providers.at(index).toMap().value(QString::fromLatin1(field)).toString();
+        };
+        QCOMPARE(provider(0, "key"), QStringLiteral("Tmdb"));
+        QCOMPARE(provider(0, "name"), QStringLiteral("TheMovieDb"));
+        QCOMPARE(provider(0, "type"), QStringLiteral("Movie"));
+        QCOMPARE(provider(1, "key"), QStringLiteral("Imdb"));
+        QCOMPARE(provider(1, "type"), QString());
+        QCOMPARE(provider(2, "key"), QStringLiteral("TmdbCollection"));
+        QCOMPARE(provider(2, "type"), QStringLiteral("BoxSet"));
+        QCOMPARE(provider(3, "key"), QStringLiteral("MusicBrainzAlbum"));
+        QCOMPARE(provider(3, "type"), QString());
+        // The caps hold on a long list
+        QJsonArray ratings;
+        QJsonArray infos;
+        for (int i = 0; i < Kinefin::MaxRatingOptions + 10; ++i) {
+            ratings.append(QJsonObject{{QStringLiteral("Name"), QStringLiteral("R%1").arg(i)}});
+            infos.append(QJsonObject{{QStringLiteral("Name"), QStringLiteral("P%1").arg(i)},
+                                     {QStringLiteral("Key"), QStringLiteral("P%1").arg(i)}});
+        }
+        server.metadataEditorBody =
+            QJsonDocument(QJsonObject{{QStringLiteral("ParentalRatingOptions"), ratings},
+                                      {QStringLiteral("ExternalIdInfos"), infos}})
+                .toJson(QJsonDocument::Compact);
+        QVERIFY(client.fetchMetadataEditor(kPlayItem));
+        QTRY_COMPARE(ready.size(), 2);
+        QCOMPARE(ready.constLast().at(1).toStringList().size(), Kinefin::MaxRatingOptions);
+        QCOMPARE(ready.constLast().at(2).toList().size(), Kinefin::MaxProviderOptions);
+    }
+
+    void metadataEditorIsNotRequestedWithoutAdministrator()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.administrator = false;
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QVERIFY(!client.isAdministrator());
+        QVERIFY(!client.fetchMetadataEditor(kPlayItem));
+        QTest::qWait(100);
+        QVERIFY(server.metadataEditorRequests.isEmpty());
+    }
+
+    // A refusal, a server error and a reply that is no object fail; a 401 ends the session instead
+    void aFailedMetadataEditorReadFails()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy ready(&client, &Kinefin::JellyfinClient::metadataEditorReady);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::metadataEditorFailed);
+        QSignalSpy expired(&client, &Kinefin::JellyfinClient::sessionExpired);
+        for (const int status : {403, 500}) {
+            server.metadataEditorStatus = status;
+            QVERIFY(client.fetchMetadataEditor(kPlayItem));
+            QTRY_COMPARE(failed.size(), 1);
+            QCOMPARE(failed.constFirst().at(0).toString(), kPlayItem);
+            QCOMPARE(failed.takeFirst().at(1).toInt(), status);
+        }
+        server.metadataEditorStatus = 200;
+        server.metadataEditorBody = QByteArrayLiteral("[]");
+        QVERIFY(client.fetchMetadataEditor(kPlayItem));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.takeFirst().at(1).toInt(), 200);
+        QCOMPARE(ready.size(), 0);
+        QVERIFY(client.isAuthenticated());
+        server.metadataEditorStatus = 401;
+        QVERIFY(client.fetchMetadataEditor(kPlayItem));
+        QTRY_COMPARE(expired.size(), 1);
+        QVERIFY(!client.isAuthenticated());
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(ready.size(), 0);
+    }
+
+    // Split Versions deletes the item's alternate sources, one version write at a time; a refusal carries its status and a 401 ends the session
+    void splitVersionsDeletesTheAlternateSources()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy split(&client, &Kinefin::JellyfinClient::versionsSplit);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::versionsSplitFailed);
+        QSignalSpy expired(&client, &Kinefin::JellyfinClient::sessionExpired);
+        QVERIFY(!client.splitVersions(QStringLiteral("bad/id")));
+        QVERIFY(client.splitVersions(kPlayItem));
+        QVERIFY(!client.splitVersions(kPlayVersion));
+        QTRY_COMPARE(split.size(), 1);
+        QCOMPARE(split.constFirst().at(0).toString(), kPlayItem);
+        QCOMPARE(server.versionWrites,
+                 QList<QByteArray>{"DELETE /jellyfin/Videos/" + kPlayItem.toLatin1()
+                                   + "/AlternateSources"});
+        server.versionWriteStatus = 403;
+        QVERIFY(client.splitVersions(kPlayItem));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().at(0).toString(), kPlayItem);
+        QCOMPARE(failed.constFirst().at(1).toInt(), 403);
+        QVERIFY(client.isAuthenticated());
+        server.versionWriteStatus = 401;
+        QVERIFY(client.splitVersions(kPlayItem));
+        QTRY_COMPARE(expired.size(), 1);
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(split.size(), 1);
+    }
+
+    // Group Versions posts 2 to 8 ids in one comma-separated query, shares the one version write with Split Versions, and refuses a list it could not send whole
+    void mergeVersionsPostsTheIds()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy merged(&client, &Kinefin::JellyfinClient::versionsMerged);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::versionsMergeFailed);
+        QSignalSpy expired(&client, &Kinefin::JellyfinClient::sessionExpired);
+        QStringList nine;
+        for (int i = 0; i < Kinefin::MaxMergeVersions + 1; ++i)
+            nine << QString::number(i + 1).rightJustified(32, QLatin1Char('0'));
+        const QString dashed = QStringLiteral("c7dd3b1a-c7dd-3b1a-9d42-f2ab74f8a1b9");
+        const QList<QStringList> refused{
+            QStringList{kPlayItem},
+            nine,
+            QStringList{kPlayItem, dashed},
+            QStringList{kPlayItem, QStringLiteral("bad/id")},
+            QStringList{},
+        };
+        for (const QStringList &ids : refused)
+            QVERIFY2(!client.mergeVersions(ids), qPrintable(ids.join(QLatin1Char(','))));
+        const QStringList pair{kPlayItem, kPlayVersion};
+        QVERIFY(client.mergeVersions(pair));
+        // One version write at a time, a split included
+        QVERIFY(!client.splitVersions(kPlayItem));
+        QVERIFY(!client.mergeVersions(nine.mid(0, 2)));
+        QTRY_COMPARE(merged.size(), 1);
+        QCOMPARE(merged.constFirst().at(0).toStringList(), pair);
+        QCOMPARE(server.versionWrites.size(), 1);
+        QVERIFY(
+            server.versionWrites.constFirst().startsWith("POST /jellyfin/Videos/MergeVersions?"));
+        const QUrl route(QString::fromLatin1(server.versionWrites.constFirst().mid(5)));
+        QCOMPARE(QUrlQuery(route).queryItemValue(QStringLiteral("ids")),
+                 pair.join(QLatin1Char(',')));
+        // At the limit the call goes out; the server's 400 (fewer than two videos) is a failure with its status
+        server.versionWriteStatus = 400;
+        QVERIFY(client.mergeVersions(nine.mid(0, Kinefin::MaxMergeVersions)));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().at(0).toStringList().size(), Kinefin::MaxMergeVersions);
+        QCOMPARE(failed.constFirst().at(1).toInt(), 400);
+        server.versionWriteStatus = 401;
+        QVERIFY(client.mergeVersions(pair));
+        QTRY_COMPARE(expired.size(), 1);
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(merged.size(), 1);
+        QVERIFY(!client.mergeVersions(pair));
+    }
+
+    void mergeVersionsNeedsAnAdministrator()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.administrator = false;
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QVERIFY(!client.mergeVersions(QStringList{kPlayItem, kPlayVersion}));
+        QTest::qWait(100);
+        QVERIFY(server.versionWrites.isEmpty());
+    }
+
+    void splitVersionsNeedsAnAdministrator()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.administrator = false;
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QVERIFY(!client.splitVersions(kPlayItem));
+        QTest::qWait(100);
+        QVERIFY(server.versionWrites.isEmpty());
     }
 
     void remoteImageProvidersAreValidated()
@@ -1661,6 +2218,538 @@ class TestJellyfinClient : public QObject {
         QVERIFY(client.authenticate(QStringLiteral("fixture-user"),
                                     QStringLiteral("fixture-password")));
         QTRY_COMPARE(loggedIn.size(), 1);
+    }
+
+    // `GET /QuickConnect/Enabled` answers a bare boolean without credentials: only a clear `true` turns Quick Connect on, a failed request or any other body reads as off
+    void quickConnectEnabledIsABareBoolean()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QSignalSpy ready(&client, &Kinefin::JellyfinClient::serverReady);
+        QSignalSpy enabled(&client, &Kinefin::JellyfinClient::quickConnectEnabledReady);
+        QVERIFY(!client.fetchQuickConnectEnabled());
+        QVERIFY(prepare(client, server));
+        QVERIFY(!client.fetchQuickConnectEnabled());
+        QTRY_COMPARE(ready.size(), 1);
+        const auto answer = [&] {
+            enabled.clear();
+            return client.fetchQuickConnectEnabled()
+                   && QTest::qWaitFor([&] { return enabled.size() == 1; }, 5000)
+                   && enabled.constFirst().constFirst().toBool();
+        };
+        QVERIFY(answer());
+        QCOMPARE(server.quickEnabledRequests, 1);
+        QVERIFY(!server.lastQuickEnabledAuth.contains("Token="));
+        server.disableQuickConnect = true;
+        QVERIFY(!answer());
+        QCOMPARE(enabled.size(), 1);
+        for (const QByteArray &body : {QByteArray("  true\n"), QByteArray("true")}) {
+            server.quickConnectEnabledRawBody = body;
+            QVERIFY(answer());
+        }
+        for (const QByteArray &body :
+             {QByteArray("\"true\""), QByteArray("True"), QByteArray("{\"Enabled\":true}"),
+              QByteArray("true true"), QByteArray("1"), QByteArray(QByteArray(17, ' ') + "true")}) {
+            server.quickConnectEnabledRawBody = body;
+            QVERIFY2(!answer(), body.constData());
+            QCOMPARE(enabled.size(), 1);
+        }
+        server.quickConnectEnabledRawBody.clear();
+        server.disableQuickConnect = false;
+        server.quickConnectEnabledStatus = 500;
+        QVERIFY(!answer());
+        QCOMPARE(enabled.size(), 1);
+        server.quickConnectEnabledStatus = 200;
+
+        // A newer call supersedes a pending one: only its answer arrives
+        server.holdQuickConnectEnabled = true;
+        enabled.clear();
+        QVERIFY(client.fetchQuickConnectEnabled());
+        QTRY_COMPARE(server.heldCount(), 1);
+        server.holdQuickConnectEnabled = false;
+        QVERIFY(client.fetchQuickConnectEnabled());
+        QTRY_COMPARE(enabled.size(), 1);
+        QVERIFY(enabled.constFirst().constFirst().toBool());
+        server.releaseHeld();
+        QTest::qWait(100);
+        QCOMPARE(enabled.size(), 1);
+
+        // Signed in it still asks without the token; a disconnect ends it without a signal
+        QVERIFY(client.authenticate(QStringLiteral("fixture-user"),
+                                    QStringLiteral("fixture-password")));
+        QTRY_VERIFY(client.isAuthenticated());
+        QVERIFY(answer());
+        QVERIFY(!server.lastQuickEnabledAuth.contains("Token="));
+        enabled.clear();
+        QVERIFY(client.fetchQuickConnectEnabled());
+        client.disconnectFromServer();
+        QTest::qWait(100);
+        QCOMPARE(enabled.size(), 0);
+        QVERIFY(!client.fetchQuickConnectEnabled());
+    }
+
+    // Approving another device's code sends the digits alone, with the token in the header and no userId (the server takes the caller); a code that is not 6 to 16 digits never leaves, and one approval is out at a time
+    void quickConnectAuthorizeSendsOnlyTheDigits()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(!client.authorizeQuickConnect(QStringLiteral("123456")));
+        QVERIFY(login(client, server));
+        QSignalSpy authorized(&client, &Kinefin::JellyfinClient::quickConnectAuthorized);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::quickConnectAuthorizeFailed);
+        for (const QString &bad :
+             {QString(), QStringLiteral("12345"), QStringLiteral("12345678901234567"),
+              QStringLiteral("12345a"), QStringLiteral("123-456"), QStringLiteral("１２３４５６"),
+              QStringLiteral("123456&userId=x")})
+            QVERIFY2(!client.authorizeQuickConnect(bad), qPrintable(bad));
+        QVERIFY(client.authorizeQuickConnect(QStringLiteral(" 123 456\t")));
+        QVERIFY(!client.authorizeQuickConnect(QStringLiteral("654321")));
+        QTRY_COMPARE(authorized.size(), 1);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(server.quickConnectAuthorizeRoutes,
+                 QList<QByteArray>{"/jellyfin/QuickConnect/Authorize?code=123456"});
+        QVERIFY(client.isAuthenticated());
+
+        // A 200 that is not a bare true is no approval
+        for (const QByteArray &body : {QByteArray("false"), QByteArray("{\"ok\":true}")}) {
+            server.quickConnectAuthorizeRawBody = body;
+            failed.clear();
+            QVERIFY(client.authorizeQuickConnect(QStringLiteral("123456")));
+            QTRY_COMPARE(failed.size(), 1);
+            QCOMPARE(failed.constFirst().constFirst().toInt(), 200);
+        }
+        QCOMPARE(authorized.size(), 1);
+        server.quickConnectAuthorizeRawBody.clear();
+        // An unknown code, one used already, a user who may not: failures with their status, the session stays
+        for (const int status : {403, 404, 500}) {
+            server.quickConnectAuthorizeStatus = status;
+            failed.clear();
+            QVERIFY(client.authorizeQuickConnect(QStringLiteral("123456")));
+            QTRY_COMPARE(failed.size(), 1);
+            QCOMPARE(failed.constFirst().constFirst().toInt(), status);
+            QVERIFY(client.isAuthenticated());
+        }
+        // The session ending drops an approval in flight without a signal
+        server.quickConnectAuthorizeStatus = 200;
+        failed.clear();
+        QVERIFY(client.authorizeQuickConnect(QStringLiteral("123456")));
+        client.disconnectFromServer();
+        QTest::qWait(100);
+        QCOMPARE(failed.size(), 0);
+        QCOMPARE(authorized.size(), 1);
+    }
+
+    // 12.4 answers 401 to an approval while Quick Connect is off: the session is checked again and ends only when `/Users/Me` refuses the token too
+    void quickConnectAuthorizeUnauthorizedRechecksTheSession()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::quickConnectAuthorizeFailed);
+        QSignalSpy expired(&client, &Kinefin::JellyfinClient::sessionExpired);
+        server.disableQuickConnect = true;
+        const int checks = server.usersMeRequests;
+        QVERIFY(client.authorizeQuickConnect(QStringLiteral("123456")));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().constFirst().toInt(), 401);
+        QTRY_COMPARE(server.usersMeRequests, checks + 1);
+        QTest::qWait(100);
+        QVERIFY(client.isAuthenticated());
+        QCOMPARE(expired.size(), 0);
+        // The token is gone on the server: the check ends the session
+        server.denyUsersMe = true;
+        QVERIFY(client.authorizeQuickConnect(QStringLiteral("123456")));
+        QTRY_COMPARE(expired.size(), 1);
+        QCOMPARE(failed.size(), 2);
+        QVERIFY(!client.isAuthenticated());
+    }
+
+    // Forgot password before sign-in: the name, then the PIN, each sent with the device identity and no token; the PIN is trimmed and otherwise sent as typed, and the users it reset come back
+    void forgotPasswordGoesFromTheNameToThePin()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(!client.requestPasswordReset(QStringLiteral("demo")));
+        QSignalSpy ready(&client, &Kinefin::JellyfinClient::serverReady);
+        QSignalSpy started(&client, &Kinefin::JellyfinClient::passwordResetStarted);
+        QSignalSpy startFailed(&client, &Kinefin::JellyfinClient::passwordResetStartFailed);
+        QSignalSpy redeemed(&client, &Kinefin::JellyfinClient::passwordResetPinRedeemed);
+        QSignalSpy pinFailed(&client, &Kinefin::JellyfinClient::passwordResetPinFailed);
+        QVERIFY(prepare(client, server));
+        QTRY_COMPARE(ready.size(), 1);
+        for (const QString &bad : {QString(), QStringLiteral("  "), QString(129, QLatin1Char('a'))})
+            QVERIFY(!client.requestPasswordReset(bad));
+        QVERIFY(client.requestPasswordReset(QStringLiteral("demo")));
+        QVERIFY(!client.requestPasswordReset(QStringLiteral("demo")));
+        QVERIFY(!client.redeemPasswordResetPin(QStringLiteral("1A-2B-3C-4D")));
+        QTRY_COMPARE(started.size(), 1);
+        QCOMPARE(startFailed.size(), 0);
+        QCOMPARE(started.constFirst().at(0).toString(), QStringLiteral("PinCode"));
+        QCOMPARE(started.constFirst().at(1).toString(),
+                 QStringLiteral("/var/lib/jellyfin/"
+                                "passwordreset9f3a2c1e-5b7d-4e60-8a19-2d4c6f8e0b13.json"));
+        QCOMPARE(started.constFirst().at(2).toDateTime(),
+                 QDateTime(QDate(2026, 11, 30), QTime(12, 30), QTimeZone::UTC));
+        QCOMPARE(server.forgotPasswordBodies,
+                 QList<QByteArray>{QByteArray("{\"EnteredUsername\":\"demo\"}")});
+        QVERIFY(server.lastPasswordResetAuth.contains("DeviceId=\"stable-test-id\""));
+        QVERIFY(!server.lastPasswordResetAuth.contains("Token="));
+
+        for (const QString &bad : {QString(), QStringLiteral("   "), QString(65, QLatin1Char('1')),
+                                   QStringLiteral("1A-2B\n3C-4D")})
+            QVERIFY2(!client.redeemPasswordResetPin(bad), qPrintable(bad));
+        QVERIFY(client.redeemPasswordResetPin(QStringLiteral("1a-2b-3c-4d")));
+        QTRY_COMPARE(pinFailed.size(), 1);
+        QCOMPARE(pinFailed.constFirst().constFirst().toInt(), 404);
+        QVERIFY(client.redeemPasswordResetPin(QStringLiteral("  1A-2B-3C-4D ")));
+        QTRY_COMPARE(redeemed.size(), 1);
+        QCOMPARE(redeemed.constFirst().constFirst().toStringList(),
+                 QStringList{QStringLiteral("demo")});
+        QCOMPARE(server.resetPinBodies.constLast(), QByteArray("{\"Pin\":\"1A-2B-3C-4D\"}"));
+        QVERIFY(!server.lastPasswordResetAuth.contains("Token="));
+        QVERIFY(!client.isAuthenticated());
+
+        // The users reset: names that are not valid are dropped and the list is capped; none at all, an unclear answer or Success false is a failure
+        QJsonArray names{QStringLiteral("bad\nname")};
+        for (int i = 0; i < 25; ++i)
+            names.append(QStringLiteral("user%1").arg(i));
+        server.resetPinRawBody = QJsonDocument(QJsonObject{{QStringLiteral("Success"), true},
+                                                           {QStringLiteral("UsersReset"), names}})
+                                     .toJson(QJsonDocument::Compact);
+        QVERIFY(client.redeemPasswordResetPin(QStringLiteral("1A-2B-3C-4D")));
+        QTRY_COMPARE(redeemed.size(), 2);
+        const QStringList capped = redeemed.constLast().constFirst().toStringList();
+        QCOMPARE(capped.size(), Kinefin::JellyfinClient::MaxResetUsers);
+        QCOMPARE(capped.constFirst(), QStringLiteral("user0"));
+        const QList<std::pair<QByteArray, int>> failures{
+            {"{\"Success\":false,\"UsersReset\":[]}", 404},
+            {"{\"Success\":true,\"UsersReset\":[]}", 200},
+            {"{\"UsersReset\":[\"demo\"]}", 200},
+            {"[\"demo\"]", 200}};
+        for (const auto &[body, status] : failures) {
+            server.resetPinRawBody = body;
+            pinFailed.clear();
+            QVERIFY(client.redeemPasswordResetPin(QStringLiteral("1A-2B-3C-4D")));
+            QTRY_COMPARE(pinFailed.size(), 1);
+            QCOMPARE(pinFailed.constFirst().constFirst().toInt(), status);
+        }
+        QCOMPARE(redeemed.size(), 2);
+
+        // Signed in, neither call goes out
+        QVERIFY(client.authenticate(QStringLiteral("fixture-user"),
+                                    QStringLiteral("fixture-password")));
+        QTRY_VERIFY(client.isAuthenticated());
+        QVERIFY(!client.requestPasswordReset(QStringLiteral("demo")));
+        QVERIFY(!client.redeemPasswordResetPin(QStringLiteral("1A-2B-3C-4D")));
+    }
+
+    // What the server says to do comes through only as one of the three actions: an unknown one, a PinCode without a usable path (too long, with a control character, or an address that would be opened) and every other answer fail closed
+    void forgotPasswordAnswersFailClosed()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QSignalSpy ready(&client, &Kinefin::JellyfinClient::serverReady);
+        QSignalSpy started(&client, &Kinefin::JellyfinClient::passwordResetStarted);
+        QSignalSpy startFailed(&client, &Kinefin::JellyfinClient::passwordResetStartFailed);
+        QVERIFY(prepare(client, server));
+        QTRY_COMPARE(ready.size(), 1);
+        const auto answer = [](const QJsonObject &reply) {
+            return QJsonDocument(reply).toJson(QJsonDocument::Compact);
+        };
+        const auto pinCode = [&](const QString &path) {
+            return answer({{QStringLiteral("Action"), QStringLiteral("PinCode")},
+                           {QStringLiteral("PinFile"), path},
+                           {QStringLiteral("PinExpirationDate"), QStringLiteral("soon")}});
+        };
+        const QList<std::pair<QByteArray, QString>> cases{
+            {answer({{QStringLiteral("Action"), QStringLiteral("ContactAdmin")}}),
+             QStringLiteral("ContactAdmin")},
+            {answer({{QStringLiteral("Action"), QStringLiteral("InNetworkRequired")}}),
+             QStringLiteral("InNetworkRequired")},
+            {answer({{QStringLiteral("Action"), QStringLiteral("OpenThis")}}),
+             QStringLiteral("ContactAdmin")},
+            {answer({{QStringLiteral("Action"), 1}}), QStringLiteral("ContactAdmin")},
+            {pinCode(QStringLiteral("https://reset.example.org/pin")),
+             QStringLiteral("ContactAdmin")},
+            {pinCode(QStringLiteral("HTTP://reset.example.org/pin")),
+             QStringLiteral("ContactAdmin")},
+            {pinCode(QString(1025, QLatin1Char('a'))), QStringLiteral("ContactAdmin")},
+            {pinCode(QStringLiteral("/tmp/pin\t.json")), QStringLiteral("ContactAdmin")},
+            {pinCode(QStringLiteral("/tmp/") + QChar(0x202E) + QStringLiteral("nosj.nip")),
+             QStringLiteral("ContactAdmin")},
+            {pinCode(QString()), QStringLiteral("ContactAdmin")},
+            {pinCode(QStringLiteral("C:\\ProgramData\\Jellyfin\\pin.json")),
+             QStringLiteral("PinCode")}};
+        for (const auto &[body, action] : cases) {
+            server.forgotPasswordRawBody = body;
+            started.clear();
+            QVERIFY(client.requestPasswordReset(QStringLiteral("demo")));
+            QTRY_COMPARE(started.size(), 1);
+            QCOMPARE(started.constFirst().at(0).toString(), action);
+            if (action != QLatin1String("PinCode"))
+                QVERIFY(started.constFirst().at(1).toString().isEmpty());
+            // An expiry that does not parse is no expiry
+            QVERIFY(!started.constFirst().at(2).toDateTime().isValid());
+        }
+        QCOMPARE(started.constFirst().at(1).toString(),
+                 QStringLiteral("C:\\ProgramData\\Jellyfin\\pin.json"));
+        QCOMPARE(startFailed.size(), 0);
+        server.forgotPasswordRawBody = "[]";
+        QVERIFY(client.requestPasswordReset(QStringLiteral("demo")));
+        QTRY_COMPARE(startFailed.size(), 1);
+        QCOMPARE(startFailed.constFirst().constFirst().toInt(), 200);
+        server.forgotPasswordStatus = 500;
+        QVERIFY(client.requestPasswordReset(QStringLiteral("demo")));
+        QTRY_COMPARE(startFailed.size(), 2);
+        QCOMPARE(startFailed.constLast().constFirst().toInt(), 500);
+    }
+
+    // The PIN becomes a password: like a sign-in, neither call goes out over plain HTTP to another host without the user's opt-in
+    void forgotPasswordNeedsATransportThatMayCarryCredentials()
+    {
+        const QHostAddress lan = otherHostAddress();
+        if (lan.isNull())
+            QSKIP("no non-loopback IPv4 address on this machine");
+        FakeJellyfin server;
+        QVERIFY(server.listen(QHostAddress::AnyIPv4));
+        Kinefin::JellyfinClient client;
+        QSignalSpy ready(&client, &Kinefin::JellyfinClient::serverReady);
+        QSignalSpy started(&client, &Kinefin::JellyfinClient::passwordResetStarted);
+        QVERIFY(client.setDeviceIdentity(QStringLiteral("Kinefin test"),
+                                         QStringLiteral("stable-test-id"),
+                                         QStringLiteral("0.0.1")));
+        QVERIFY(client.connectToServer(QUrl(
+            QStringLiteral("http://%1:%2/jellyfin").arg(lan.toString()).arg(server.url().port()))));
+        QTRY_COMPARE(ready.size(), 1);
+        QVERIFY(!client.requestPasswordReset(QStringLiteral("demo")));
+        QVERIFY(!client.redeemPasswordResetPin(QStringLiteral("1A-2B-3C-4D")));
+        QVERIFY(server.forgotPasswordBodies.isEmpty() && server.resetPinBodies.isEmpty());
+        client.setAllowInsecureHttp(true);
+        QVERIFY(client.requestPasswordReset(QStringLiteral("demo")));
+        QTRY_COMPARE(started.size(), 1);
+    }
+
+    // A password change names the own user, so the server checks the current password of an administrator too, and sends both values in the body only; a 403 (a wrong current password) keeps the session, a 401 ends it
+    void changePasswordSendsTheOwnUserAndBothPasswords()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(!client.changePassword(QStringLiteral("old"), QStringLiteral("new")));
+        QVERIFY(login(client, server));
+        QSignalSpy changed(&client, &Kinefin::JellyfinClient::passwordChanged);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::passwordChangeFailed);
+        QSignalSpy expired(&client, &Kinefin::JellyfinClient::sessionExpired);
+        QVERIFY(client.changePassword(QStringLiteral("old pw"), QStringLiteral("n3w&pw")));
+        QVERIFY(!client.changePassword(QStringLiteral("old pw"), QStringLiteral("n3w&pw")));
+        QTRY_COMPARE(changed.size(), 1);
+        QCOMPARE(server.passwordChanges.size(), 1);
+        QCOMPARE(server.passwordChanges.constFirst().first,
+                 QByteArray("/jellyfin/Users/Password?userId=d5ed5d4e2e5447b58e9f2b6f7bd5c96a"));
+        const QJsonObject body =
+            QJsonDocument::fromJson(server.passwordChanges.constFirst().second).object();
+        QCOMPARE(body.value(QStringLiteral("CurrentPw")).toString(), QStringLiteral("old pw"));
+        QCOMPARE(body.value(QStringLiteral("NewPw")).toString(), QStringLiteral("n3w&pw"));
+        QCOMPARE(body.size(), 2);
+        QVERIFY(!server.passwordChanges.constFirst().first.contains("pw"));
+
+        for (const int status : {400, 403, 404}) {
+            server.passwordChangeStatus = status;
+            failed.clear();
+            QVERIFY(client.changePassword(QStringLiteral("wrong"), QStringLiteral("new")));
+            QTRY_COMPARE(failed.size(), 1);
+            QCOMPARE(failed.constFirst().constFirst().toInt(), status);
+            QVERIFY(client.isAuthenticated());
+        }
+        // A 200 is no 204
+        server.passwordChangeStatus = 200;
+        failed.clear();
+        QVERIFY(client.changePassword(QStringLiteral("old"), QStringLiteral("new")));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(expired.size(), 0);
+        server.passwordChangeStatus = 401;
+        failed.clear();
+        QVERIFY(client.changePassword(QStringLiteral("old"), QStringLiteral("new")));
+        QTRY_COMPARE(expired.size(), 1);
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().constFirst().toInt(), 401);
+        QVERIFY(!client.isAuthenticated());
+    }
+
+    // Who may change the password: an administrator, or a user with EnableUserPreferenceAccess; an administrator needs a new password, and a value past the cap never leaves
+    void changePasswordFollowsThePolicy()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.administrator = false;
+        server.canEditProfile = false;
+        server.hasPasswordRaw = QJsonValue(QJsonValue::Undefined);
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QVERIFY(!client.canEditProfile());
+        // Absent, the user is taken to have a password
+        QVERIFY(client.hasPassword());
+        QVERIFY(!client.changePassword(QStringLiteral("old"), QStringLiteral("new")));
+
+        // The flag and the password state come with every re-check of the session
+        server.canEditProfile = true;
+        server.hasPasswordRaw.reset();
+        server.hasPassword = false;
+        QSignalSpy refreshed(&client, &Kinefin::JellyfinClient::userProfileRefreshed);
+        QVERIFY(client.verifySession());
+        QTRY_COMPARE(refreshed.size(), 1);
+        QVERIFY(client.canEditProfile());
+        QVERIFY(!client.hasPassword());
+        QSignalSpy changed(&client, &Kinefin::JellyfinClient::passwordChanged);
+        // A user that is not an administrator may set an empty password
+        QVERIFY(client.changePassword(QString(), QString()));
+        QTRY_COMPARE(changed.size(), 1);
+        const QString tooLong(Kinefin::JellyfinClient::MaxPasswordChars + 1, QLatin1Char('x'));
+        QVERIFY(!client.changePassword(QString(), tooLong));
+        QVERIFY(!client.changePassword(tooLong, QStringLiteral("new")));
+
+        // An administrator without the flag may, but not to an empty password
+        server.administrator = true;
+        server.canEditProfile = false;
+        QVERIFY(client.verifySession());
+        QTRY_COMPARE(refreshed.size(), 2);
+        QVERIFY(client.isAdministrator());
+        QVERIFY(!client.canEditProfile());
+        QVERIFY(!client.changePassword(QStringLiteral("old"), QString()));
+        QVERIFY(client.changePassword(QStringLiteral("old"), QStringLiteral("new")));
+        QTRY_COMPARE(changed.size(), 2);
+        QCOMPARE(server.passwordChanges.size(), 2);
+
+        // Gone with the session
+        client.forgetSession();
+        QVERIFY(!client.canEditProfile());
+        QVERIFY(client.hasPassword());
+        QVERIFY(!client.changePassword(QStringLiteral("old"), QStringLiteral("new")));
+    }
+
+    // The own picture goes up as the base64 of the file with its image type, to the own user, and comes down again; each write is followed by a session check that brings the new avatar tag
+    void userImageUploadSendsBase64AndRefreshesTheTag()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.users = {{kAliceId, "tokenalice", QStringLiteral("Alice"), {}}};
+        Kinefin::JellyfinClient client;
+        QVERIFY(loginAs(client, server, QStringLiteral("Alice")));
+        QVERIFY(client.userImageTag().isEmpty());
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile file(dir.filePath(QStringLiteral("me.png")));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(kTinyPng) == kTinyPng.size());
+        file.close();
+        const QUrl picture = QUrl::fromLocalFile(file.fileName());
+        QSignalSpy changed(&client, &Kinefin::JellyfinClient::userImageChanged);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::userImageChangeFailed);
+        QSignalSpy refreshed(&client, &Kinefin::JellyfinClient::userProfileRefreshed);
+        QVERIFY(client.uploadUserImage(picture));
+        QVERIFY(!client.uploadUserImage(picture));
+        QVERIFY(!client.deleteUserImage());
+        QTRY_COMPARE(changed.size(), 1);
+        QCOMPARE(server.userImageWrites, QList<QByteArray>{"POST /jellyfin/UserImage?userId="
+                                                           + kAliceId.toLatin1() + "|image/png"});
+        QCOMPARE(server.userImageUploadBodies, QList<QByteArray>{kTinyPng});
+        QTRY_COMPARE(refreshed.size(), 1);
+        QCOMPARE(refreshed.constFirst().at(2).toString(), QStringLiteral("avatar1"));
+        QCOMPARE(client.userImageTag(), QStringLiteral("avatar1"));
+
+        QVERIFY(client.deleteUserImage());
+        QTRY_COMPARE(changed.size(), 2);
+        QCOMPARE(server.userImageWrites.constLast(),
+                 "DELETE /jellyfin/UserImage?userId=" + kAliceId.toLatin1() + '|');
+        QTRY_COMPARE(refreshed.size(), 2);
+        QVERIFY(client.userImageTag().isEmpty());
+        QCOMPARE(failed.size(), 0);
+    }
+
+    // What is not a local JPEG, PNG or WebP never leaves, nor does any write without the right to change the profile; a refusal keeps the picture and a 401 ends the session
+    void userImageWritesAreCheckedAndFailuresKeepThePicture()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.administrator = false;
+        server.canEditProfile = false;
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto write = [&](const QString &name, const QByteArray &bytes) {
+            QFile file(dir.filePath(name));
+            if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size())
+                return QUrl();
+            return QUrl::fromLocalFile(file.fileName());
+        };
+        const QUrl picture = write(QStringLiteral("me.png"), kTinyPng);
+        QVERIFY(!picture.isEmpty());
+        QVERIFY(!client.uploadUserImage(picture));
+        QVERIFY(!client.deleteUserImage());
+
+        server.canEditProfile = true;
+        QSignalSpy refreshed(&client, &Kinefin::JellyfinClient::userProfileRefreshed);
+        QVERIFY(client.verifySession());
+        QTRY_COMPARE(refreshed.size(), 1);
+        for (const QUrl &bad :
+             {write(QStringLiteral("notes.png"), QByteArray("not an image at all")),
+              write(QStringLiteral("empty.png"), QByteArray()),
+              QUrl::fromLocalFile(dir.filePath(QStringLiteral("missing.png"))),
+              QUrl(QStringLiteral("https://example.org/me.png"))})
+            QVERIFY2(!client.uploadUserImage(bad), qPrintable(bad.toString()));
+        QVERIFY(server.userImageWrites.isEmpty());
+
+        QSignalSpy changed(&client, &Kinefin::JellyfinClient::userImageChanged);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::userImageChangeFailed);
+        server.userImageWriteStatus = 500;
+        QVERIFY(client.uploadUserImage(picture));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().constFirst().toInt(), 500);
+        QVERIFY(server.userImageTag.isEmpty());
+        QCOMPARE(changed.size(), 0);
+        QSignalSpy expired(&client, &Kinefin::JellyfinClient::sessionExpired);
+        server.userImageWriteStatus = 401;
+        QVERIFY(client.deleteUserImage());
+        QTRY_COMPARE(expired.size(), 1);
+        QTRY_COMPARE(failed.size(), 2);
+        QCOMPARE(failed.constLast().constFirst().toInt(), 401);
+        QVERIFY(!client.isAuthenticated());
+    }
+
+    // A session check that left before the write cannot carry the new tag: one more follows once it lands
+    void userImageRechecksAfterACheckOnItsWay()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile file(dir.filePath(QStringLiteral("me.png")));
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write(kTinyPng) == kTinyPng.size());
+        file.close();
+        QSignalSpy changed(&client, &Kinefin::JellyfinClient::userImageChanged);
+        QSignalSpy refreshed(&client, &Kinefin::JellyfinClient::userProfileRefreshed);
+        server.holdUsersMe = true;
+        QVERIFY(client.verifySession());
+        QTRY_COMPARE(server.heldCount(), 1);
+        server.holdUsersMe = false;
+        const int checks = server.usersMeRequests;
+        QVERIFY(client.uploadUserImage(QUrl::fromLocalFile(file.fileName())));
+        QTRY_COMPARE(changed.size(), 1);
+        QTest::qWait(100);
+        QCOMPARE(server.usersMeRequests, checks);
+        QCOMPARE(refreshed.size(), 0);
+        server.releaseHeld();
+        QTRY_COMPARE(refreshed.size(), 1);
+        QCOMPARE(server.usersMeRequests, checks + 1);
+        QCOMPARE(client.userImageTag(), QStringLiteral("avatar1"));
     }
 
     void malformedQuickConnectCodeFailsClosed()
@@ -2870,6 +3959,12 @@ class TestJellyfinClient : public QObject {
         movies.includeItemTypes = QStringLiteral("Movie,Series");
         QVERIFY(fetch(movies));
         QVERIFY(!wire(QStringLiteral("Items")).hasQueryItem(isMissing));
+        // Videos of any type, as a library's Shuffle asks for, can be episodes
+        Kinefin::ItemQuery videos;
+        videos.parentId = series;
+        videos.mediaTypes = QStringLiteral("Video");
+        QVERIFY(fetch(videos));
+        QCOMPARE(wire(QStringLiteral("Items")).queryItemValue(isMissing), QStringLiteral("false"));
         Kinefin::ItemQuery byIds;
         byIds.itemIds = {series};
         byIds.includeItemTypes = QStringLiteral("Episode");
@@ -3203,6 +4298,281 @@ class TestJellyfinClient : public QObject {
         QCOMPARE(failures.size(), 1);
     }
 
+    void itemCollectionsAreAnEnvelopeOnTheirChannel()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.listingFixtures.insert(QStringLiteral("ItemCollections"),
+                                      QStringLiteral("item_collections"));
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy collections(&client, &Kinefin::JellyfinClient::itemCollectionsReady);
+        QSignalSpy failures(&client, &Kinefin::JellyfinClient::listingFailed);
+        const QString movie = QStringLiteral("f0e1d2c3b4a5968778695a4b3c2d1e0f");
+        QVERIFY(client.fetchItemCollections(movie, 100, 70000));
+        QTRY_COMPARE(collections.size(), 1);
+        QCOMPARE(collections.constFirst().at(1).toInt(), 2);
+        QCOMPARE(collections.constFirst().at(2).toInt(), 70000);
+        const QJsonArray items = collections.constFirst().constFirst().value<QJsonArray>();
+        QCOMPARE(items.size(), 2);
+        QCOMPARE(items.at(0).toObject().value(QStringLiteral("Type")).toString(),
+                 QStringLiteral("BoxSet"));
+        // The route of the item, with the cap and the user and nothing else
+        const QByteArray route = server.lastListingRoute.value(QStringLiteral("ItemCollections"));
+        QVERIFY(route.contains(
+            QByteArray(QByteArrayLiteral("/Items/") + movie.toLatin1() + "/Collections?")));
+        const QUrlQuery wire = FakeJellyfin::capturedListingQuery(route);
+        QCOMPARE(wire.queryItems().size(), 2);
+        QCOMPARE(wire.queryItemValue(QStringLiteral("limit")), QStringLiteral("100"));
+        QCOMPARE(wire.queryItemValue(QStringLiteral("userId")), client.userId());
+        QVERIFY(!route.contains("token"));
+        QVERIFY(!client.fetchItemCollections(QStringLiteral("bad id"), 100, 70000));
+        QVERIFY(!client.fetchItemCollections(movie, 0, 70000));
+
+        // A bare array is not the envelope the route answers, and a failed request names its family and channel
+        server.listingRawBody.insert(QStringLiteral("ItemCollections"), QByteArrayLiteral("[]"));
+        QVERIFY(client.fetchItemCollections(movie, 100, 70002));
+        QTRY_COMPARE(failures.size(), 1);
+        QCOMPARE(failures.constFirst().at(0).toString(), QStringLiteral("ItemCollections"));
+        QCOMPARE(failures.constFirst().at(3).toInt(), 70002);
+        server.listingRawBody.remove(QStringLiteral("ItemCollections"));
+        server.listingStatus.insert(QStringLiteral("ItemCollections"), 404);
+        QVERIFY(client.fetchItemCollections(movie, 100, 70002));
+        QTRY_COMPARE(failures.size(), 2);
+        QCOMPARE(failures.constLast().at(0).toString(), QStringLiteral("ItemCollections"));
+        QCOMPARE(failures.constLast().at(1).toInt(), 404);
+        QCOMPARE(collections.size(), 1);
+
+        // A released channel answers nobody
+        server.listingStatus.remove(QStringLiteral("ItemCollections"));
+        server.holdListings = true;
+        QVERIFY(client.fetchItemCollections(movie, 100, 70004));
+        QTRY_COMPARE(server.listingRoutes.value(QStringLiteral("ItemCollections")).size(), 4);
+        client.releaseListingChannel(70004);
+        server.holdListings = false;
+        server.releaseHeld();
+        QTest::qWait(200);
+        QCOMPARE(collections.size(), 1);
+        QCOMPARE(failures.size(), 2);
+    }
+
+    void additionalPartsAreAnEnvelopeOnTheirChannel()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy parts(&client, &Kinefin::JellyfinClient::additionalPartsReady);
+        QSignalSpy failures(&client, &Kinefin::JellyfinClient::listingFailed);
+        const QString movie = QStringLiteral("f0e1d2c3b4a5968778695a4b3c2d1e0f");
+        QVERIFY(client.fetchAdditionalParts(movie, 4097));
+        QTRY_COMPARE(parts.size(), 1);
+        QCOMPARE(parts.constFirst().at(1).toInt(), 1);
+        QCOMPARE(parts.constFirst().at(2).toInt(), 4097);
+        const QJsonArray items = parts.constFirst().constFirst().value<QJsonArray>();
+        QCOMPARE(items.size(), 1);
+        QCOMPARE(items.at(0).toObject().value(QStringLiteral("Id")).toString(),
+                 QStringLiteral("a2b2c2d2e2f20212223242526272829a"));
+        // The route of the item, with the user and nothing else
+        const QByteArray route = server.lastListingRoute.value(QStringLiteral("AdditionalParts"));
+        QVERIFY(route.contains(
+            QByteArray(QByteArrayLiteral("/Videos/") + movie.toLatin1() + "/AdditionalParts?")));
+        const QUrlQuery wire = FakeJellyfin::capturedListingQuery(route);
+        QCOMPARE(wire.queryItems().size(), 1);
+        QCOMPARE(wire.queryItemValue(QStringLiteral("userId")), client.userId());
+        QVERIFY(!client.fetchAdditionalParts(QStringLiteral("bad id"), 4097));
+
+        // A bare array is not the envelope the route answers, and a failed request names its family and channel
+        server.listingRawBody.insert(QStringLiteral("AdditionalParts"), QByteArrayLiteral("[]"));
+        QVERIFY(client.fetchAdditionalParts(movie, 4097));
+        QTRY_COMPARE(failures.size(), 1);
+        QCOMPARE(failures.constFirst().at(0).toString(), QStringLiteral("AdditionalParts"));
+        QCOMPARE(failures.constFirst().at(3).toInt(), 4097);
+
+        // A released channel answers nobody
+        server.listingRawBody.remove(QStringLiteral("AdditionalParts"));
+        server.holdListings = true;
+        QVERIFY(client.fetchAdditionalParts(movie, 4097));
+        QTRY_COMPARE(server.listingRoutes.value(QStringLiteral("AdditionalParts")).size(), 3);
+        client.releaseListingChannel(4097);
+        server.holdListings = false;
+        server.releaseHeld();
+        QTest::qWait(200);
+        QCOMPARE(parts.size(), 1);
+        QCOMPARE(failures.size(), 1);
+    }
+
+    void introsAreAnEnvelopeOnTheirChannel()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy intros(&client, &Kinefin::JellyfinClient::introsReady);
+        QSignalSpy failures(&client, &Kinefin::JellyfinClient::listingFailed);
+        const QString movie = QStringLiteral("f0e1d2c3b4a5968778695a4b3c2d1e0f");
+        // A server without an intros plugin answers an empty list
+        QVERIFY(client.fetchIntros(movie, 4097));
+        QTRY_COMPARE(intros.size(), 1);
+        QCOMPARE(intros.constFirst().at(1).toInt(), 0);
+        QVERIFY(intros.constFirst().constFirst().value<QJsonArray>().isEmpty());
+        server.listingFixtures.insert(QStringLiteral("Intros"), QStringLiteral("intros"));
+        QVERIFY(client.fetchIntros(movie, 4097));
+        QTRY_COMPARE(intros.size(), 2);
+        QCOMPARE(intros.constLast().at(1).toInt(), 2);
+        QCOMPARE(intros.constLast().at(2).toInt(), 4097);
+        const QJsonArray items = intros.constLast().constFirst().value<QJsonArray>();
+        QCOMPARE(items.size(), 2);
+        QCOMPARE(items.at(0).toObject().value(QStringLiteral("Id")).toString(),
+                 QStringLiteral("d5e5f5a5b5c50515253545556575859d"));
+        // The route of the item, with the user and nothing else
+        const QByteArray route = server.lastListingRoute.value(QStringLiteral("Intros"));
+        QVERIFY(route.contains(
+            QByteArray(QByteArrayLiteral("/Items/") + movie.toLatin1() + "/Intros?")));
+        const QUrlQuery wire = FakeJellyfin::capturedListingQuery(route);
+        QCOMPARE(wire.queryItems().size(), 1);
+        QCOMPARE(wire.queryItemValue(QStringLiteral("userId")), client.userId());
+        QVERIFY(!client.fetchIntros(QStringLiteral("bad id"), 4097));
+
+        // A bare array is not the envelope the route answers
+        server.listingRawBody.insert(QStringLiteral("Intros"), QByteArrayLiteral("[]"));
+        QVERIFY(client.fetchIntros(movie, 4097));
+        QTRY_COMPARE(failures.size(), 1);
+        QCOMPARE(failures.constFirst().at(0).toString(), QStringLiteral("Intros"));
+        QCOMPARE(failures.constFirst().at(3).toInt(), 4097);
+        QCOMPARE(intros.size(), 2);
+    }
+
+    // The themes of an item come inherited and shuffled, as one object parsed into ids and owners on the caller's channel
+    void themeMediaAsksForInheritedShuffledThemes()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(!client.fetchThemeMedia(QStringLiteral("11aa22bb33cc44dd55ee66ff778899aa"), 4098));
+        QVERIFY(login(client, server));
+        QSignalSpy themes(&client, &Kinefin::JellyfinClient::themeMediaReady);
+        QSignalSpy failures(&client, &Kinefin::JellyfinClient::listingFailed);
+        const QString season = QStringLiteral("11aa22bb33cc44dd55ee66ff778899aa");
+        const QString series = QStringLiteral("aa11bb22cc33dd44ee55ff6677889900");
+        QVERIFY(client.fetchThemeMedia(season, 4098));
+        QTRY_COMPARE(themes.size(), 1);
+        QCOMPARE(themes.constFirst().at(0).toString(), season);
+        QCOMPARE(themes.constFirst().at(2).toInt(), 4098);
+        const auto media = themes.constFirst().at(1).value<Kinefin::ThemeMedia>();
+        QCOMPARE(media.songIds, (QStringList{QStringLiteral("f8a8b8c8d8e80818283848586878889f"),
+                                             QStringLiteral("09b9c9d9e9f90919293949596979899a")}));
+        QCOMPARE(media.songOwnerId, series);
+        QCOMPARE(media.videoIds, QStringList{QStringLiteral("a7b7c7d7e7f70717273747576777879a")});
+        QCOMPARE(media.videoOwnerId, series);
+        const QByteArray route = server.lastListingRoute.value(QStringLiteral("ThemeMedia"));
+        QVERIFY(route.contains(
+            QByteArray(QByteArrayLiteral("/Items/") + season.toLatin1() + "/ThemeMedia?")));
+        const QUrlQuery wire = FakeJellyfin::capturedListingQuery(route);
+        QCOMPARE(wire.queryItems().size(), 3);
+        QCOMPARE(wire.queryItemValue(QStringLiteral("userId")), client.userId());
+        QCOMPARE(wire.queryItemValue(QStringLiteral("inheritFromParent")), QStringLiteral("true"));
+        QCOMPARE(wire.queryItemValue(QStringLiteral("sortBy")), QStringLiteral("Random"));
+        QVERIFY(!client.fetchThemeMedia(QStringLiteral("bad id"), 4098));
+
+        // An array is not the object the route answers, and a failed request names its family and channel
+        server.listingRawBody.insert(QStringLiteral("ThemeMedia"), QByteArrayLiteral("[]"));
+        QVERIFY(client.fetchThemeMedia(season, 4098));
+        QTRY_COMPARE(failures.size(), 1);
+        QCOMPARE(failures.constFirst().at(0).toString(), QStringLiteral("ThemeMedia"));
+        QCOMPARE(failures.constFirst().at(3).toInt(), 4098);
+        QCOMPARE(themes.size(), 1);
+
+        // A released channel answers nobody
+        server.listingRawBody.remove(QStringLiteral("ThemeMedia"));
+        server.holdListings = true;
+        QVERIFY(client.fetchThemeMedia(season, 4098));
+        QTRY_COMPARE(server.listingRoutes.value(QStringLiteral("ThemeMedia")).size(), 3);
+        client.releaseListingChannel(4098);
+        server.holdListings = false;
+        server.releaseHeld();
+        QTest::qWait(200);
+        QCOMPARE(themes.size(), 1);
+        QCOMPARE(failures.size(), 1);
+    }
+
+    // The parser keeps distinct valid ids up to the cap and an owner only when it is a valid id
+    void parseThemeMediaKeepsValidIdsAndOwners()
+    {
+        const QString owner = QStringLiteral("aa11bb22cc33dd44ee55ff6677889900");
+        QJsonArray songs{QJsonObject{{QStringLiteral("Id"), QStringLiteral("../escape")}},
+                         QJsonObject{{QStringLiteral("Id"), 42}}, QStringLiteral("not an object")};
+        for (int i = 0; i < Kinefin::MaxThemeMediaIds + 10; ++i) {
+            const QString id = QStringLiteral("%1").arg(i + 1, 32, 16, QLatin1Char('0'));
+            songs.append(QJsonObject{{QStringLiteral("Id"), id}});
+            songs.append(QJsonObject{{QStringLiteral("Id"), id}});
+        }
+        const QJsonObject reply{
+            {QStringLiteral("ThemeSongsResult"),
+             QJsonObject{{QStringLiteral("Items"), songs}, {QStringLiteral("OwnerId"), owner}}},
+            {QStringLiteral("ThemeVideosResult"),
+             QJsonObject{{QStringLiteral("Items"), QJsonArray{}},
+                         {QStringLiteral("OwnerId"), QStringLiteral("not an id")}}}};
+        const Kinefin::ThemeMedia media = Kinefin::parseThemeMedia(reply);
+        QCOMPARE(media.songIds.size(), Kinefin::MaxThemeMediaIds);
+        QCOMPARE(media.songIds.constFirst(), QStringLiteral("%1").arg(1, 32, 16, QLatin1Char('0')));
+        QCOMPARE(media.songIds.constLast(),
+                 QStringLiteral("%1").arg(Kinefin::MaxThemeMediaIds, 32, 16, QLatin1Char('0')));
+        QCOMPARE(media.songOwnerId, owner);
+        QVERIFY(media.videoIds.isEmpty());
+        QVERIFY(media.videoOwnerId.isEmpty());
+        // A reply without the results has no themes
+        const Kinefin::ThemeMedia none = Kinefin::parseThemeMedia(QJsonObject{});
+        QVERIFY(none.songIds.isEmpty() && none.videoIds.isEmpty());
+        QVERIFY(none.songOwnerId.isEmpty() && none.videoOwnerId.isEmpty());
+    }
+
+    void localTrailersAreABareArrayOnTheirChannel()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy trailers(&client, &Kinefin::JellyfinClient::localTrailersReady);
+        QSignalSpy failures(&client, &Kinefin::JellyfinClient::listingFailed);
+        const QString movie = QStringLiteral("f0e1d2c3b4a5968778695a4b3c2d1e0f");
+        QVERIFY(client.fetchLocalTrailers(movie, 70000));
+        QTRY_COMPARE(trailers.size(), 1);
+        QCOMPARE(trailers.constFirst().at(1).toInt(), 70000);
+        const QJsonArray items = trailers.constFirst().constFirst().value<QJsonArray>();
+        QCOMPARE(items.size(), 2);
+        QCOMPARE(items.at(0).toObject().value(QStringLiteral("Id")).toString(),
+                 QStringLiteral("b3c3d3e3f3a30313233343536373839b"));
+        // The route of the item, with the user and nothing else
+        const QByteArray route = server.lastListingRoute.value(QStringLiteral("LocalTrailers"));
+        QVERIFY(route.contains(
+            QByteArray(QByteArrayLiteral("/Items/") + movie.toLatin1() + "/LocalTrailers?")));
+        const QUrlQuery wire = FakeJellyfin::capturedListingQuery(route);
+        QCOMPARE(wire.queryItems().size(), 1);
+        QCOMPARE(wire.queryItemValue(QStringLiteral("userId")), client.userId());
+        QVERIFY(!client.fetchLocalTrailers(QStringLiteral("bad id"), 70000));
+
+        // An envelope is not the bare array the route answers, and a failed request names its family and channel
+        server.listingRawBody.insert(QStringLiteral("LocalTrailers"),
+                                     QByteArrayLiteral("{\"Items\":[],\"TotalRecordCount\":0}"));
+        QVERIFY(client.fetchLocalTrailers(movie, 70002));
+        QTRY_COMPARE(failures.size(), 1);
+        QCOMPARE(failures.constFirst().at(0).toString(), QStringLiteral("LocalTrailers"));
+        QCOMPARE(failures.constFirst().at(3).toInt(), 70002);
+
+        // A released channel answers nobody
+        server.listingRawBody.remove(QStringLiteral("LocalTrailers"));
+        server.holdListings = true;
+        QVERIFY(client.fetchLocalTrailers(movie, 70004));
+        QTRY_COMPARE(server.listingRoutes.value(QStringLiteral("LocalTrailers")).size(), 3);
+        client.releaseListingChannel(70004);
+        server.holdListings = false;
+        server.releaseHeld();
+        QTest::qWait(200);
+        QCOMPARE(trailers.size(), 1);
+        QCOMPARE(failures.size(), 1);
+    }
+
     void sessionListingsOnTwoChannelsLeaveEachOtherAlone()
     {
         FakeJellyfin server;
@@ -3283,6 +4653,173 @@ class TestJellyfinClient : public QObject {
         QCOMPARE(failed.constFirst().at(0).toString(), session);
         QCOMPARE(failed.constFirst().at(1).toInt(), 404);
         QCOMPARE(succeeded.size(), 2);
+    }
+
+    void sessionCommandsSendStringArgumentsAndOnlyAllowedNames()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy succeeded(&client, &Kinefin::JellyfinClient::sessionCommandSucceeded);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::sessionCommandFailed);
+        const QString session = QStringLiteral("11111111222233334444555566667777");
+        QVERIFY(client.sendSessionCommand(session, QStringLiteral("SetSubtitleStreamIndex"),
+                                          {{QStringLiteral("Index"), -1}}));
+        QTRY_COMPARE(succeeded.size(), 1);
+        QCOMPARE(succeeded.constFirst().at(0).toString(), session);
+        QCOMPARE(succeeded.constFirst().at(1).toString(), QStringLiteral("SetSubtitleStreamIndex"));
+        const QByteArray route = server.sessionCommandRoutes.constFirst();
+        QCOMPARE(route, QByteArray(QByteArrayLiteral("/jellyfin/Sessions/") + session.toLatin1()
+                                   + QByteArrayLiteral("/Command")));
+        // The arguments are strings, as the server's GeneralCommand has them
+        QCOMPARE(QJsonDocument::fromJson(server.sessionCommandBodies.constFirst()).object(),
+                 (QJsonObject{{QStringLiteral("Name"), QStringLiteral("SetSubtitleStreamIndex")},
+                              {QStringLiteral("Arguments"),
+                               QJsonObject{{QStringLiteral("Index"), QStringLiteral("-1")}}}}));
+        // The token rides in the header, never in the URL or the body
+        QVERIFY(server.sessionCommandAuthorizations.constFirst().contains(kTokenField));
+        QVERIFY(!route.contains(kFixtureToken));
+        QVERIFY(!server.sessionCommandBodies.constFirst().contains(kFixtureToken));
+
+        QVERIFY(client.sendSessionCommand(session, QStringLiteral("VolumeUp")));
+        QTRY_COMPARE(succeeded.size(), 2);
+        QCOMPARE(QJsonDocument::fromJson(server.sessionCommandBodies.at(1)).object(),
+                 (QJsonObject{{QStringLiteral("Name"), QStringLiteral("VolumeUp")},
+                              {QStringLiteral("Arguments"), QJsonObject()}}));
+
+        // Refused without a request: a name off the list, a bad id, an argument a command does not take, an index out of range or missing
+        QVERIFY(!client.sendSessionCommand(session, QStringLiteral("DisplayMessage")));
+        QVERIFY(!client.sendSessionCommand(session, QStringLiteral("SendString")));
+        QVERIFY(!client.sendSessionCommand(QStringLiteral("../bad"), QStringLiteral("Mute")));
+        QVERIFY(!client.sendSessionCommand(session, QStringLiteral("Mute"),
+                                           {{QStringLiteral("Index"), 1}}));
+        QVERIFY(!client.sendSessionCommand(session, QStringLiteral("SetAudioStreamIndex")));
+        QVERIFY(!client.sendSessionCommand(session, QStringLiteral("SetAudioStreamIndex"),
+                                           {{QStringLiteral("Index"), -1}}));
+        QVERIFY(!client.sendSessionCommand(session, QStringLiteral("SetAudioStreamIndex"),
+                                           {{QStringLiteral("Index"), 1025}}));
+        QVERIFY(!client.sendSessionCommand(session, QStringLiteral("SetSubtitleStreamIndex"),
+                                           {{QStringLiteral("Index"), -2}}));
+        QVERIFY(!client.sendSessionCommand(
+            session, QStringLiteral("SetAudioStreamIndex"),
+            {{QStringLiteral("Index"), 1}, {QStringLiteral("Volume"), 5}}));
+        QTest::qWait(100);
+        QCOMPARE(server.sessionCommandRoutes.size(), 2);
+
+        // A refusal of the server is a failure with its status
+        server.sessionCommandStatus = 403;
+        QVERIFY(client.sendSessionCommand(session, QStringLiteral("ToggleFullscreen")));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().at(1).toString(), QStringLiteral("ToggleFullscreen"));
+        QCOMPARE(failed.constFirst().at(2).toInt(), 403);
+        QVERIFY(client.isAuthenticated());
+    }
+
+    void aMessageForAnotherSessionCarriesTheUserNameAndTheTrimmedText()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy sent(&client, &Kinefin::JellyfinClient::sessionMessageSent);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::sessionMessageFailed);
+        const QString session = QStringLiteral("11111111222233334444555566667777");
+        QVERIFY(!client.userName().isEmpty());
+        QVERIFY(client.sendSessionMessage(session, QStringLiteral("  Dinner is ready \n")));
+        QTRY_COMPARE(sent.size(), 1);
+        QCOMPARE(sent.constFirst().at(0).toString(), session);
+        QCOMPARE(server.sessionMessageRoutes.constFirst(),
+                 QByteArray(QByteArrayLiteral("/jellyfin/Sessions/") + session.toLatin1()
+                            + QByteArrayLiteral("/Message")));
+        // The header names the sender; no timeout, so the other app keeps it until dismissed
+        QCOMPARE(QJsonDocument::fromJson(server.sessionMessageBodies.constFirst()).object(),
+                 (QJsonObject{{QStringLiteral("Header"), client.userName()},
+                              {QStringLiteral("Text"), QStringLiteral("Dinner is ready")}}));
+
+        // The longest text goes; a longer one, a blank one or a bad id never leaves
+        QVERIFY(client.sendSessionMessage(session, QString(500, QLatin1Char('a'))));
+        QTRY_COMPARE(sent.size(), 2);
+        QVERIFY(!client.sendSessionMessage(session, QString(501, QLatin1Char('a'))));
+        QVERIFY(!client.sendSessionMessage(session, QStringLiteral(" \n\t ")));
+        QVERIFY(!client.sendSessionMessage(QStringLiteral("../bad"), QStringLiteral("Hi")));
+        QTest::qWait(100);
+        QCOMPARE(server.sessionMessageRoutes.size(), 2);
+
+        server.sessionMessageStatus = 404;
+        QVERIFY(client.sendSessionMessage(session, QStringLiteral("Hi")));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().at(1).toInt(), 404);
+    }
+
+    void aUserWhoWatchesAlongIsAddedAndRemovedOnTheSessionsUserRoute()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy changed(&client, &Kinefin::JellyfinClient::sessionUserChanged);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::sessionUserChangeFailed);
+        const QString session = QStringLiteral("11111111222233334444555566667777");
+        const QString user = QStringLiteral("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1");
+        const QByteArray route =
+            QByteArray(QByteArrayLiteral("/jellyfin/Sessions/") + session.toLatin1()
+                       + QByteArrayLiteral("/User/") + user.toLatin1());
+        QVERIFY(client.setSessionUser(session, user, true));
+        QTRY_COMPARE(changed.size(), 1);
+        QCOMPARE(changed.constFirst().at(0).toString(), session);
+        QCOMPARE(changed.constFirst().at(1).toString(), user);
+        QVERIFY(changed.constFirst().at(2).toBool());
+        QVERIFY(client.setSessionUser(session, user, false));
+        QTRY_COMPARE(changed.size(), 2);
+        QVERIFY(!changed.at(1).at(2).toBool());
+        QCOMPARE(server.sessionUserRequests,
+                 (QList<QByteArray>{QByteArrayLiteral("POST ") + route,
+                                    QByteArrayLiteral("DELETE ") + route}));
+
+        // Neither id reaches the path unless it is a Jellyfin id
+        QVERIFY(!client.setSessionUser(QStringLiteral("../bad"), user, true));
+        QVERIFY(!client.setSessionUser(session, QStringLiteral("x/y"), true));
+        QVERIFY(!client.setSessionUser(session, QString(), false));
+        QTest::qWait(100);
+        QCOMPARE(server.sessionUserRequests.size(), 2);
+
+        // A refusal is a failure with its status; a 403 keeps the session
+        server.sessionUserStatus = 403;
+        QVERIFY(client.setSessionUser(session, user, true));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().at(3).toInt(), 403);
+        QVERIFY(client.isAuthenticated());
+    }
+
+    void aRemoteSeekCarriesItsPositionInTheQueryOnly()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy succeeded(&client, &Kinefin::JellyfinClient::sessionPlaystateSucceeded);
+        const QString session = QStringLiteral("11111111222233334444555566667777");
+        QVERIFY(client.sendSessionPlaystate(session, QStringLiteral("Seek"), 1'234'500'000));
+        QTRY_COMPARE(succeeded.size(), 1);
+        QCOMPARE(succeeded.constFirst().at(1).toString(), QStringLiteral("Seek"));
+        const QByteArray route = server.remoteCommandRoutes.constFirst();
+        QCOMPARE(route,
+                 QByteArray(QByteArrayLiteral("/jellyfin/Sessions/") + session.toLatin1()
+                            + QByteArrayLiteral("/Playing/Seek?seekPositionTicks=1234500000")));
+        QVERIFY(server.remoteCommandAuthorizations.constFirst().contains(kTokenField));
+        QVERIFY(client.sendSessionPlaystate(session, QStringLiteral("FastForward")));
+        QTRY_COMPARE(succeeded.size(), 2);
+        QVERIFY(server.remoteCommandRoutes.at(1).endsWith("/Playing/FastForward"));
+
+        // A Seek needs a position within a day, and nothing else takes one
+        QVERIFY(!client.sendSessionPlaystate(session, QStringLiteral("Seek")));
+        QVERIFY(!client.sendSessionPlaystate(session, QStringLiteral("Seek"),
+                                             Kinefin::JellyfinClient::MaxSessionSeekTicks + 1));
+        QVERIFY(!client.sendSessionPlaystate(session, QStringLiteral("Pause"), 0));
+        QVERIFY(!client.sendSessionPlaystate(session, QStringLiteral("PlayPause")));
+        QTest::qWait(100);
+        QCOMPARE(server.remoteCommandRoutes.size(), 2);
     }
 
     void aTypedTermReachesTheServerPercentEncoded()
@@ -4720,6 +6257,139 @@ class TestJellyfinClient : public QObject {
         client.disconnectFromServer();
     }
 
+    // A remove sends the ids comma-joined as a DELETE and takes the collection's one write slot, which an add shares
+    void removingFromACollectionSharesTheCollectionsWriteSlot()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        const QString collection = QStringLiteral("aaaabbbbccccddddeeeeffff00001111");
+        const QString first = QStringLiteral("11112222333344445555666677778888");
+        const QString second = QStringLiteral("99990000aaaabbbbccccddddeeeeffff");
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy removed(&client, &Kinefin::JellyfinClient::collectionItemsRemoved);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::collectionItemsRemoveFailed);
+        QSignalSpy added(&client, &Kinefin::JellyfinClient::collectionItemsAdded);
+
+        QVERIFY(client.removeFromCollection(collection, {first, second}));
+        QVERIFY(!client.removeFromCollection(collection, {first}));
+        QVERIFY(!client.addToCollection(collection, {first}));
+        QTRY_COMPARE(removed.size(), 1);
+        QCOMPARE(removed.constFirst().at(0).toString(), collection);
+        QCOMPARE(removed.constFirst().at(1).toStringList(), (QStringList{first, second}));
+        QCOMPARE(server.collectionRemoves.size(), 1);
+        const QUrl route(QString::fromLatin1(server.collectionRemoves.constFirst()));
+        QVERIFY2(route.path().endsWith(QString(QStringLiteral("/Collections/") + collection
+                                               + QStringLiteral("/Items"))),
+                 qPrintable(route.path()));
+        QCOMPARE(QUrlQuery(route).queryItemValue(QStringLiteral("ids")),
+                 QString(first + QLatin1Char(',') + second));
+        QVERIFY(server.collectionAdds.isEmpty());
+
+        // The slot is free again; another collection never waits on this one
+        QVERIFY(client.addToCollection(collection, {first}));
+        QVERIFY(client.removeFromCollection(QStringLiteral("cccc1111dddd2222eeee3333ffff4444"),
+                                            {second}));
+        QTRY_COMPARE(added.size(), 1);
+        QTRY_COMPARE(removed.size(), 2);
+
+        // Refused without a request: no ids, more than one write's worth, a malformed id
+        QVERIFY(!client.removeFromCollection(collection, {}));
+        QStringList many;
+        for (int i = 0; i < Kinefin::MaxPlaylistWriteIds + 1; ++i)
+            many.append(QStringLiteral("%1").arg(i, 32, 16, QLatin1Char('0')));
+        QVERIFY(!client.removeFromCollection(collection, many));
+        QVERIFY(!client.removeFromCollection(collection, {QStringLiteral("../x")}));
+        QVERIFY(!client.removeFromCollection(QStringLiteral("bad id"), {first}));
+        QCOMPARE(server.collectionRemoves.size(), 2);
+
+        // A refusal carries its status and keeps the session; a 401 ends it with no failure signal
+        server.collectionRemoveStatus = 403;
+        QVERIFY(client.removeFromCollection(collection, {first}));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().at(2).toInt(), 403);
+        QCOMPARE(failed.constFirst().at(1).toStringList(), QStringList{first});
+        QVERIFY(client.isAuthenticated());
+        QSignalSpy expired(&client, &Kinefin::JellyfinClient::sessionExpired);
+        server.collectionRemoveStatus = 401;
+        QVERIFY(client.removeFromCollection(collection, {first}));
+        QTRY_COMPARE(expired.size(), 1);
+        QVERIFY(!client.isAuthenticated());
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(removed.size(), 2);
+    }
+
+    // An add carries up to one write's worth of ids, comma-joined, and its outcome names them all
+    void addingToACollectionSendsSeveralIdsInOneWrite()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        const QString collection = QStringLiteral("aaaabbbbccccddddeeeeffff00001111");
+        const QStringList ids = manyIds(Kinefin::MaxPlaylistWriteIds);
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        QSignalSpy added(&client, &Kinefin::JellyfinClient::collectionItemsAdded);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::collectionItemsAddFailed);
+        QVERIFY(!client.addToCollection(collection, {}));
+        QVERIFY(!client.addToCollection(collection, manyIds(Kinefin::MaxPlaylistWriteIds + 1)));
+        QVERIFY(!client.addToCollection(collection, {kItemA, QStringLiteral("a b")}));
+        QVERIFY(client.addToCollection(collection, ids));
+        QTRY_COMPARE(added.size(), 1);
+        QCOMPARE(added.constFirst().at(1).toStringList(), ids);
+        QCOMPARE(server.collectionAdds.size(), 1);
+        const QUrl route(QString::fromLatin1(server.collectionAdds.constFirst()));
+        QCOMPARE(QUrlQuery(route).queryItemValue(QStringLiteral("ids")),
+                 ids.join(QLatin1Char(',')));
+        server.collectionAddStatus = 403;
+        QVERIFY(client.addToCollection(collection, {kItemA, kItemB}));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().at(1).toStringList(), (QStringList{kItemA, kItemB}));
+        QCOMPARE(failed.constFirst().at(2).toInt(), 403);
+    }
+
+    // Collection writes need `Policy.EnableCollectionManagement`, read at sign-in and at every re-check; an administrator without it gets nothing more
+    void collectionWritesNeedThePolicy()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        const QString collection = QStringLiteral("aaaabbbbccccddddeeeeffff00001111");
+        const QString item = QStringLiteral("11112222333344445555666677778888");
+        Kinefin::JellyfinClient client;
+        QVERIFY(!client.canManageCollections());
+        server.canManageCollections = false;
+        server.administrator = true;
+        QVERIFY(login(client, server));
+        QVERIFY(client.isAdministrator());
+        QVERIFY(!client.canManageCollections());
+        QVERIFY(!client.removeFromCollection(collection, {item}));
+        QVERIFY(!client.addToCollection(collection, {item}));
+        QVERIFY(!client.createCollection(QStringLiteral("Saga"), {item}));
+
+        // Granted on the server: the next re-check of the session lets the writes through
+        server.canManageCollections = true;
+        QSignalSpy refreshed(&client, &Kinefin::JellyfinClient::userProfileRefreshed);
+        QVERIFY(client.verifySession());
+        QTRY_COMPARE(refreshed.size(), 1);
+        QVERIFY(client.canManageCollections());
+        QSignalSpy removed(&client, &Kinefin::JellyfinClient::collectionItemsRemoved);
+        QVERIFY(client.removeFromCollection(collection, {item}));
+        QTRY_COMPARE(removed.size(), 1);
+
+        // A value that is not a bool counts as no, and a session that ends takes it along
+        server.canManageCollectionsRaw = QStringLiteral("yes");
+        QVERIFY(client.verifySession());
+        QTRY_COMPARE(refreshed.size(), 2);
+        QVERIFY(!client.canManageCollections());
+        server.canManageCollectionsRaw.reset();
+        QVERIFY(client.verifySession());
+        QTRY_COMPARE(refreshed.size(), 3);
+        QVERIFY(client.canManageCollections());
+        client.forgetSession();
+        QVERIFY(!client.canManageCollections());
+        QVERIFY(server.collectionRemoves.size() == 1 && server.collectionAdds.isEmpty()
+                && server.collectionCreates.isEmpty());
+    }
+
     // 12.4 lists a downloaded file only after its queued refresh: the client waits for the item to show it before saying it is there
     void aDownloadedSubtitleIsAnnouncedOnceTheServerListsIt()
     {
@@ -4836,6 +6506,24 @@ class TestJellyfinClient : public QObject {
         QVERIFY(client.downloadUrl(QString()).isEmpty());
         client.forgetSession();
         QVERIFY(client.downloadUrl(kPlayItem).isEmpty());
+    }
+
+    // The theme songs' stream: static, with no token and no other parameter
+    void audioStreamUrlNeedsAnAuthenticatedSession()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(client.audioStreamUrl(kPlayItem).isEmpty());
+        QVERIFY(login(client, server));
+        const QUrl url = client.audioStreamUrl(kPlayItem);
+        QVERIFY(url.isValid());
+        QVERIFY(url.path().endsWith(QStringLiteral("/Audio/%1/stream").arg(kPlayItem)));
+        QCOMPARE(url.query(), QStringLiteral("static=true"));
+        QCOMPARE(url.host(), client.serverUrl().host());
+        QVERIFY(client.audioStreamUrl(QStringLiteral("../escape")).isEmpty());
+        client.forgetSession();
+        QVERIFY(client.audioStreamUrl(kPlayItem).isEmpty());
     }
 
     void subtitleFileUrlIsBuiltOnlyForValidInput()
@@ -5830,6 +7518,7 @@ class TestJellyfinClient : public QObject {
             QVERIFY2(!client.renamePlaylist(id, QStringLiteral("Name")), qPrintable(id));
             QVERIFY2(!client.deletePlaylist(id), qPrintable(id));
             QVERIFY2(!client.fetchPlaylistEntries(id, 0, 10), qPrintable(id));
+            QVERIFY2(!client.fetchPlaylist(id), qPrintable(id));
         }
         for (const QString &name : badNames) {
             QVERIFY2(!client.createPlaylist(name, {kItemA}), qPrintable(name));
@@ -5855,6 +7544,7 @@ class TestJellyfinClient : public QObject {
         QVERIFY(!offline.renamePlaylist(playlist, QStringLiteral("Name")));
         QVERIFY(!offline.deletePlaylist(playlist));
         QVERIFY(!offline.fetchPlaylistEntries(playlist, 0, 10));
+        QVERIFY(!offline.fetchPlaylist(playlist));
 
         // The session is still good, and a request sent before the check above would have arrived by now
         QSignalSpy views(&client, &Kinefin::JellyfinClient::userViewsReady);
@@ -6050,6 +7740,336 @@ class TestJellyfinClient : public QObject {
                 QCOMPARE(idAt(page.at(0).value<QJsonArray>(), 0), manyIds(3).at(1));
             }
         }
+    }
+
+    void playlistReadCarriesTheAccessTheSharesAndTheItemIds()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        const QString playlist =
+            server.seedPlaylist(QStringLiteral("Mine"), {kItemA, kDashedItem, kItemA});
+        server.playlistById(playlist)->openAccess = true;
+        server.playlistById(playlist)->shares = {{kItemC, true}, {kItemB, false}};
+        QSignalSpy ready(&client, &Kinefin::JellyfinClient::playlistReady);
+        QSignalSpy failures(&client, &Kinefin::JellyfinClient::listingFailed);
+        QVERIFY(client.fetchPlaylist(playlist, 7));
+        QTRY_COMPARE(ready.size(), 1);
+        const QList<QVariant> answer = ready.takeFirst();
+        QCOMPARE(answer.at(0).toString(), playlist);
+        QVERIFY(answer.at(1).toBool());
+        const QVariantList shares = answer.at(2).toList();
+        QCOMPARE(shares.size(), 2);
+        QCOMPARE(shares.at(0).toMap().value(QStringLiteral("userId")).toString(), kItemC);
+        QVERIFY(shares.at(0).toMap().value(QStringLiteral("canEdit")).toBool());
+        QCOMPARE(shares.at(1).toMap().value(QStringLiteral("userId")).toString(), kItemB);
+        QVERIFY(!shares.at(1).toMap().value(QStringLiteral("canEdit")).toBool());
+        QCOMPARE(answer.at(3).toStringList(), (QStringList{kItemA, kDashedItem, kItemA}));
+        QCOMPARE(answer.at(4).toInt(), 7);
+        // One request with no query: the server takes the user from the token, which stays in the header
+        const auto &request = server.playlistRequests.constLast();
+        QCOMPARE(request.method, QByteArrayLiteral("GET"));
+        QVERIFY2(request.route.endsWith(QByteArray("/jellyfin/Playlists/" + playlist.toUtf8())),
+                 request.route.constData());
+        QVERIFY(tokenOnlyInTheHeader(server));
+        QVERIFY(server.listingRoutes.value(QStringLiteral("Items")).isEmpty());
+
+        // A playlist the user may not view, and an unknown one, are a 404 of the Playlist family on the channel
+        server.playlistById(playlist)->openAccess = false;
+        server.playlistById(playlist)->shares.clear();
+        server.playlistById(playlist)->ownerId = kItemB;
+        for (const QString &id : {playlist, kItemC}) {
+            QVERIFY(client.fetchPlaylist(id, 9));
+            QTRY_COMPARE(failures.size(), 1);
+            const QList<QVariant> failure = failures.takeFirst();
+            QCOMPARE(failure.at(0).toString(), QStringLiteral("Playlist"));
+            QCOMPARE(failure.at(1).toInt(), 404);
+            QCOMPARE(failure.at(3).toInt(), 9);
+        }
+        QCOMPARE(ready.size(), 0);
+        QVERIFY(client.isAuthenticated());
+    }
+
+    void playlistReadKeepsTheValidSharesUpToTheCapAndTheValidIds()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        const QString playlist = server.seedPlaylist(QStringLiteral("Mine"), {kItemA});
+        const QStringList users = manyIds(Kinefin::MaxPlaylistShares + 10);
+        QJsonArray shares{QJsonObject{{QStringLiteral("UserId"), QStringLiteral("a/b")},
+                                      {QStringLiteral("CanEdit"), true}},
+                          QJsonObject{{QStringLiteral("UserId"), kItemB},
+                                      {QStringLiteral("CanEdit"), QStringLiteral("true")}},
+                          QJsonObject{{QStringLiteral("CanEdit"), false}},
+                          QStringLiteral("not a share"), 5};
+        for (const QString &user : users)
+            shares.append(
+                QJsonObject{{QStringLiteral("UserId"), user}, {QStringLiteral("CanEdit"), false}});
+        const QJsonArray itemIds{
+            kItemA,       QStringLiteral("a b"),      5,
+            QJsonValue(), QStringLiteral("../Users"), QString(65, QLatin1Char('a')),
+            kDashedItem};
+        server.playlistRawBody = QJsonDocument(QJsonObject{{QStringLiteral("OpenAccess"), false},
+                                                           {QStringLiteral("Shares"), shares},
+                                                           {QStringLiteral("ItemIds"), itemIds}})
+                                     .toJson(QJsonDocument::Compact);
+        QSignalSpy ready(&client, &Kinefin::JellyfinClient::playlistReady);
+        QVERIFY(client.fetchPlaylist(playlist));
+        QTRY_COMPARE(ready.size(), 1);
+        const QVariantList kept = ready.constFirst().at(2).toList();
+        QCOMPARE(kept.size(), Kinefin::MaxPlaylistShares);
+        QCOMPARE(kept.constFirst().toMap().value(QStringLiteral("userId")).toString(),
+                 users.constFirst());
+        QCOMPARE(kept.constLast().toMap().value(QStringLiteral("userId")).toString(),
+                 users.at(Kinefin::MaxPlaylistShares - 1));
+        QCOMPARE(ready.constFirst().at(3).toStringList(), (QStringList{kItemA, kDashedItem}));
+    }
+
+    void playlistReadRefusesAReplyWithoutItsFields()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        const QString playlist = server.seedPlaylist(QStringLiteral("Mine"), {kItemA});
+        QSignalSpy ready(&client, &Kinefin::JellyfinClient::playlistReady);
+        QSignalSpy failures(&client, &Kinefin::JellyfinClient::listingFailed);
+        const QList<QByteArray> bodies{
+            R"({"Shares":[],"ItemIds":[]})",
+            R"({"OpenAccess":"false","Shares":[],"ItemIds":[]})",
+            R"({"OpenAccess":null,"Shares":[],"ItemIds":[]})",
+            R"({"OpenAccess":false,"ItemIds":[]})",
+            R"({"OpenAccess":false,"Shares":{},"ItemIds":[]})",
+            R"({"OpenAccess":false,"Shares":[]})",
+            R"({"OpenAccess":false,"Shares":[],"ItemIds":"aaaa0000aaaa0000aaaa0000aaaa0001"})",
+            R"([])",
+            "not json"};
+        for (const QByteArray &body : bodies) {
+            server.playlistRawBody = body;
+            QVERIFY(client.fetchPlaylist(playlist, 4));
+            QTRY_COMPARE(failures.size(), 1);
+            const QList<QVariant> failure = failures.takeFirst();
+            QCOMPARE(failure.at(0).toString(), QStringLiteral("Playlist"));
+            QCOMPARE(failure.at(1).toInt(), 200);
+            QCOMPARE(failure.at(3).toInt(), 4);
+        }
+        QCOMPARE(ready.size(), 0);
+    }
+
+    void playlistReadIsDroppedWithItsReleasedChannel()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        const QString playlist = server.seedPlaylist(QStringLiteral("Mine"), {kItemA});
+        QSignalSpy ready(&client, &Kinefin::JellyfinClient::playlistReady);
+        QSignalSpy failures(&client, &Kinefin::JellyfinClient::listingFailed);
+        server.holdPlaylistEntries = true;
+        QVERIFY(client.fetchPlaylist(playlist, 5122));
+        QTRY_COMPARE(server.heldPlaylistEntriesCount(), 1);
+        client.releaseListingChannel(5122);
+        server.holdPlaylistEntries = false;
+        server.releasePlaylistEntries();
+        QTest::qWait(200);
+        QCOMPARE(ready.size() + failures.size(), 0);
+        // The released channel is usable again
+        QVERIFY(client.fetchPlaylist(playlist, 5122));
+        QTRY_COMPARE(ready.size(), 1);
+    }
+
+    // The owner reads every share; anyone else gets 403, keeps the session and reads only a share of their own
+    void playlistSharesAnswerTheOwnerAndAUserTheirOwnShare()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        const QString playlist = server.seedPlaylist(QStringLiteral("Mine"), {kItemA});
+        server.playlistById(playlist)->shares = {{kItemB, true}, {kItemC, false}};
+        QSignalSpy users(&client, &Kinefin::JellyfinClient::playlistUsersReady);
+        QSignalSpy user(&client, &Kinefin::JellyfinClient::playlistUserReady);
+        QSignalSpy failures(&client, &Kinefin::JellyfinClient::listingFailed);
+        QVERIFY(client.fetchPlaylistUsers(playlist, 5124));
+        QTRY_COMPARE(users.size(), 1);
+        QCOMPARE(users.constFirst().at(0).toString(), playlist);
+        const QVariantList shares = users.constFirst().at(1).toList();
+        QCOMPARE(shares.size(), 2);
+        QCOMPARE(shares.at(0).toMap().value(QStringLiteral("userId")).toString(), kItemB);
+        QVERIFY(shares.at(0).toMap().value(QStringLiteral("canEdit")).toBool());
+        QVERIFY(!shares.at(1).toMap().value(QStringLiteral("canEdit")).toBool());
+        QCOMPARE(users.constFirst().at(2).toInt(), 5124);
+        QVERIFY(server.playlistRequests.constLast().route.endsWith(
+            QByteArray("/jellyfin/Playlists/" + playlist.toUtf8() + "/Users")));
+        QVERIFY(tokenOnlyInTheHeader(server));
+
+        // Owned by someone else: the list is refused, the user's own share answers
+        server.playlistById(playlist)->ownerId = kItemB;
+        server.playlistById(playlist)->shares = {{client.userId(), true}};
+        QVERIFY(client.fetchPlaylistUsers(playlist, 5124));
+        QTRY_COMPARE(failures.size(), 1);
+        QCOMPARE(failures.constFirst().at(0).toString(), QStringLiteral("PlaylistUsers"));
+        QCOMPARE(failures.constFirst().at(1).toInt(), 403);
+        QVERIFY(client.isAuthenticated());
+        QVERIFY(client.fetchPlaylistUser(playlist, client.userId(), 5124));
+        QTRY_COMPARE(user.size(), 1);
+        QCOMPARE(user.constFirst().at(1).toString(), client.userId());
+        QVERIFY(user.constFirst().at(2).toBool());
+        QVERIFY(server.playlistRequests.constLast().route.endsWith(
+            QByteArray("/Playlists/" + playlist.toUtf8() + "/Users/" + client.userId().toUtf8())));
+        // No share of one's own on a playlist open to all is a failure of its own family, and so is a reply without a bool CanEdit
+        server.playlistById(playlist)->shares.clear();
+        server.playlistById(playlist)->openAccess = true;
+        QVERIFY(client.fetchPlaylistUser(playlist, client.userId(), 5124));
+        QTRY_COMPARE(failures.size(), 2);
+        QCOMPARE(failures.constLast().at(0).toString(), QStringLiteral("PlaylistUser"));
+        QCOMPARE(failures.constLast().at(1).toInt(), 404);
+        QCOMPARE(user.size(), 1);
+        QVERIFY(!client.fetchPlaylistUser(playlist, QStringLiteral("../Users"), 5124));
+        QVERIFY(!client.fetchPlaylistUsers(QStringLiteral("a b"), 5124));
+        QVERIFY(client.isAuthenticated());
+    }
+
+    void playlistSharesKeepTheValidEntriesUpToTheCap()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        const QString playlist = server.seedPlaylist(QStringLiteral("Mine"), {kItemA});
+        QList<FakeJellyfin::FakePlaylistShare> shares{{QStringLiteral("a/b"), true}};
+        const QStringList many = manyIds(Kinefin::MaxPlaylistShares + 5);
+        for (const QString &id : many)
+            shares.append({id, false});
+        server.playlistById(playlist)->shares = shares;
+        QSignalSpy users(&client, &Kinefin::JellyfinClient::playlistUsersReady);
+        QVERIFY(client.fetchPlaylistUsers(playlist, 5124));
+        QTRY_COMPARE(users.size(), 1);
+        const QVariantList kept = users.constFirst().at(1).toList();
+        QCOMPARE(kept.size(), Kinefin::MaxPlaylistShares);
+        QCOMPARE(kept.constFirst().toMap().value(QStringLiteral("userId")).toString(),
+                 many.constFirst());
+    }
+
+    // The sharing writes: their routes and bodies, the one-write-per-playlist rule they share with the others, and their refused input
+    void playlistSharingWritesSendTheirBodies()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(login(client, server));
+        const QString playlist = server.seedPlaylist(QStringLiteral("Mine"), {kItemA});
+        QSignalSpy done(&client, &Kinefin::JellyfinClient::playlistWriteSucceeded);
+        QSignalSpy failed(&client, &Kinefin::JellyfinClient::playlistWriteFailed);
+
+        QVERIFY(client.sharePlaylist(playlist, kItemB, true));
+        QVERIFY(!client.renamePlaylist(playlist, QStringLiteral("Other")));
+        QVERIFY(!client.setPlaylistPublic(playlist, true));
+        QTRY_COMPARE(done.size(), 1);
+        QCOMPARE(done.constFirst().at(0).value<PlaylistOp>(), PlaylistOp::Share);
+        auto request = server.playlistRequests.constLast();
+        QCOMPARE(request.method, QByteArrayLiteral("POST"));
+        QVERIFY(request.route.endsWith(
+            QByteArray("/jellyfin/Playlists/" + playlist.toUtf8() + "/Users/" + kItemB.toUtf8())));
+        QVERIFY(QJsonDocument::fromJson(request.body).object()
+                == (QJsonObject{{QStringLiteral("CanEdit"), true}}));
+        QCOMPARE(server.playlistById(playlist)->shares.size(), 1);
+        QVERIFY(server.playlistById(playlist)->shares.constFirst().canEdit);
+
+        QVERIFY(client.setPlaylistPublic(playlist, true));
+        QTRY_COMPARE(done.size(), 2);
+        QCOMPARE(done.constLast().at(0).value<PlaylistOp>(), PlaylistOp::SetPublic);
+        request = server.playlistRequests.constLast();
+        QCOMPARE(request.method, QByteArrayLiteral("POST"));
+        QVERIFY(request.route.endsWith(QByteArray("/jellyfin/Playlists/" + playlist.toUtf8())));
+        QVERIFY(QJsonDocument::fromJson(request.body).object()
+                == (QJsonObject{{QStringLiteral("IsPublic"), true}}));
+        QVERIFY(server.playlistById(playlist)->openAccess);
+        QCOMPARE(server.playlistById(playlist)->name, QStringLiteral("Mine"));
+
+        QVERIFY(client.unsharePlaylist(playlist, kItemB));
+        QTRY_COMPARE(done.size(), 3);
+        QCOMPARE(done.constLast().at(0).value<PlaylistOp>(), PlaylistOp::Unshare);
+        request = server.playlistRequests.constLast();
+        QCOMPARE(request.method, QByteArrayLiteral("DELETE"));
+        QVERIFY(request.route.endsWith(
+            QByteArray("/Playlists/" + playlist.toUtf8() + "/Users/" + kItemB.toUtf8())));
+        QVERIFY(server.playlistById(playlist)->shares.isEmpty());
+        QVERIFY(tokenOnlyInTheHeader(server));
+
+        // A refusal carries its status and keeps the session
+        server.playlistById(playlist)->ownerId = kItemC;
+        QVERIFY(client.sharePlaylist(playlist, kItemB, false));
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(failed.constFirst().at(0).value<PlaylistOp>(), PlaylistOp::Share);
+        QCOMPARE(failed.constFirst().at(2).toInt(), 403);
+        QVERIFY(client.isAuthenticated());
+
+        const int sent = int(server.playlistRequests.size());
+        QVERIFY(!client.sharePlaylist(playlist, QStringLiteral("../x"), true));
+        QVERIFY(!client.unsharePlaylist(QStringLiteral("a b"), kItemB));
+        QVERIFY(!client.setPlaylistPublic(QStringLiteral(""), true));
+        QCOMPARE(int(server.playlistRequests.size()), sent);
+    }
+
+    // `GET /Users` keeps the id and a valid name of each user and nothing else, up to the cap
+    void serverUsersKeepOnlyTheirIdAndAValidName()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        Kinefin::JellyfinClient client;
+        QVERIFY(!client.fetchUsers(5124));
+        QVERIFY(login(client, server));
+        QSignalSpy ready(&client, &Kinefin::JellyfinClient::usersReady);
+        QSignalSpy failures(&client, &Kinefin::JellyfinClient::listingFailed);
+        QVERIFY(client.fetchUsers(5124));
+        QTRY_COMPARE(ready.size(), 1);
+        QCOMPARE(ready.constFirst().at(1).toInt(), 5124);
+        const QVariantList users = ready.constFirst().at(0).toList();
+        QCOMPARE(users.size(), 3);
+        QCOMPARE(
+            users.at(0).toMap(),
+            (QVariantMap{{QStringLiteral("id"), QStringLiteral("d5ed5d4e2e5447b58e9f2b6f7bd5c96a")},
+                         {QStringLiteral("name"), QStringLiteral("demo")}}));
+        // A hidden user is listed; markup in a name is kept as text, the view shows it plain
+        QCOMPARE(users.at(1).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Viewer One"));
+        QCOMPARE(users.at(2).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("<b>Editor</b> Two"));
+        QCOMPARE(users.at(2).toMap().keys(),
+                 (QStringList{QStringLiteral("id"), QStringLiteral("name")}));
+        QCOMPARE(server.usersListRoutes.size(), 1);
+        QCOMPARE(QUrlQuery(QUrl(QString::fromLatin1(server.usersListRoutes.constFirst())))
+                     .queryItemValue(QStringLiteral("isDisabled")),
+                 QStringLiteral("false"));
+        QVERIFY(server.usersListRoutes.constFirst().startsWith("/jellyfin/Users?"));
+        QVERIFY(!server.usersListRoutes.constFirst().contains(kFixtureToken));
+
+        // Past the cap the rest is dropped
+        QJsonArray many;
+        for (const QString &id : manyIds(Kinefin::MaxServerUsers + 3))
+            many.append(QJsonObject{{QStringLiteral("Id"), id}, {QStringLiteral("Name"), id}});
+        server.usersListRawBody = QJsonDocument(many).toJson(QJsonDocument::Compact);
+        QVERIFY(client.fetchUsers(5124));
+        QTRY_COMPARE(ready.size(), 2);
+        QCOMPARE(ready.constLast().at(0).toList().size(), Kinefin::MaxServerUsers);
+
+        // Not an array, then a refusal: failures of the Users family on the channel, the session stays
+        server.usersListRawBody = QByteArrayLiteral("{}");
+        QVERIFY(client.fetchUsers(5124));
+        QTRY_COMPARE(failures.size(), 1);
+        server.usersListRawBody.clear();
+        server.usersListStatus = 500;
+        QVERIFY(client.fetchUsers(5124));
+        QTRY_COMPARE(failures.size(), 2);
+        QCOMPARE(failures.constLast().at(0).toString(), QStringLiteral("Users"));
+        QCOMPARE(failures.constLast().at(1).toInt(), 500);
+        QCOMPARE(failures.constLast().at(3).toInt(), 5124);
+        QVERIFY(client.isAuthenticated());
+        QCOMPARE(ready.size(), 2);
     }
 
     void playlistCopiesOfAnItemShareOneEntryId()

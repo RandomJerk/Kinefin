@@ -951,6 +951,200 @@ class TestUiSignIn : public UiTestCase {
         QTRY_VERIFY(ui.item(QStringLiteral("loginPage")) == nullptr);
     }
 
+    // The sign-in asks the server whether Quick Connect is on, without credentials, and offers Use Quick Connect only after a clear yes: off, or an answer that is not one, hides it
+    void theSignInHidesQuickConnectWhenTheServerHasItOff()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        ui.server.disableQuickConnect = true;
+        ui.controller.connectTo(address(ui.server));
+        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
+        QQuickItem *button = ui.item(QStringLiteral("useQuickConnectButton"));
+        QVERIFY(button);
+        QTRY_COMPARE(ui.server.quickEnabledRequests, 1);
+        QVERIFY(!ui.server.lastQuickEnabledAuth.contains("Token="));
+        QTest::qWait(200);
+        QVERIFY(!ui.controller.quickConnectAvailable());
+        QVERIFY(!button->isVisible());
+        QVERIFY(ui.item(QStringLiteral("usernameField"))->isVisible());
+        QTRY_VERIFY(ui.layoutProblems().isEmpty());
+        // On: the button comes with the next answer
+        ui.server.disableQuickConnect = false;
+        ui.controller.checkQuickConnect();
+        QTRY_VERIFY(button->isVisible());
+        QVERIFY(ui.controller.quickConnectAvailable());
+        // An answer that is not a boolean counts as off
+        ui.server.quickConnectEnabledRawBody = "{\"Enabled\":true}";
+        ui.controller.checkQuickConnect();
+        QTRY_VERIFY(!button->isVisible());
+        // Leaving the server forgets the answer: the next sign-in asks again
+        ui.server.quickConnectEnabledRawBody.clear();
+        ui.controller.checkQuickConnect();
+        QTRY_VERIFY(ui.controller.quickConnectAvailable());
+        ui.controller.cancel();
+        QVERIFY(!ui.controller.quickConnectAvailable());
+        const int asked = ui.server.quickEnabledRequests;
+        ui.controller.connectTo(address(ui.server));
+        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
+        QTRY_VERIFY(ui.server.quickEnabledRequests > asked);
+        QTRY_VERIFY(ui.item(QStringLiteral("useQuickConnectButton"))
+                    && ui.item(QStringLiteral("useQuickConnectButton"))->isVisible());
+    }
+
+    // Forgot Password… starts from the name typed on the page, shows where the server wrote the PIN (server text, plain) and until when it is valid, and after the reset of one user signs in with the PIN, which is that user's password now
+    void forgotPasswordGoesFromTheNameToThePinAndSignsIn()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        const QString path = QStringLiteral("/srv/") + kHostileName + QStringLiteral("/pin.json");
+        ui.server.forgotPasswordRawBody =
+            QJsonDocument(QJsonObject{{QStringLiteral("Action"), QStringLiteral("PinCode")},
+                                      {QStringLiteral("PinFile"), path},
+                                      {QStringLiteral("PinExpirationDate"),
+                                       QStringLiteral("2026-11-30T12:30:00.0000000Z")}})
+                .toJson(QJsonDocument::Compact);
+        ui.controller.connectTo(address(ui.server));
+        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
+        ui.item(QStringLiteral("usernameField"))->setProperty("text", QStringLiteral("demo"));
+        QQuickItem *forgot = ui.item(QStringLiteral("forgotPasswordButton"));
+        QVERIFY(forgot && forgot->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(forgot, "click"));
+        QObject *dialog = ui.popup(QStringLiteral("forgotPasswordDialog"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QQuickItem *name = ui.item(QStringLiteral("forgotPasswordUserField"));
+        QCOMPARE(name->property("text").toString(), QStringLiteral("demo"));
+        QTRY_VERIFY(name->hasActiveFocus());
+        QQuickItem *request = nullptr;
+        QTRY_VERIFY((request = footerButtonOf(ui, QStringLiteral("forgotPasswordDialog"),
+                                              QStringLiteral("forgotPasswordRequestPin")))
+                    && request->isVisible() && request->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(request, "click"));
+        QTRY_COMPARE(dialog->property("step").toString(), QStringLiteral("pin"));
+        QCOMPARE(ui.server.forgotPasswordBodies,
+                 QList<QByteArray>{QByteArray("{\"EnteredUsername\":\"demo\"}")});
+        QVERIFY(!ui.server.lastPasswordResetAuth.contains("Token="));
+        QTRY_VERIFY(ui.item(QStringLiteral("forgotPasswordPinFile"))->isVisible());
+        QVERIFY(!name->isVisible());
+        QVERIFY(ui.item(QStringLiteral("forgotPasswordExpiry"))->isVisible());
+        int found = 0;
+        const QStringList notPlain = ui.notPlainText(path, &found);
+        QVERIFY(found >= 1);
+        QVERIFY2(notPlain.isEmpty(), qPrintable(notPlain.join(QLatin1Char('\n'))));
+        QQuickItem *pin = ui.item(QStringLiteral("forgotPasswordPinField"));
+        QTRY_VERIFY(pin->hasActiveFocus());
+        pin->setProperty("text", QStringLiteral("1A-2B-3C-4D"));
+        QQuickItem *reset = footerButtonOf(ui, QStringLiteral("forgotPasswordDialog"),
+                                           QStringLiteral("forgotPasswordReset"));
+        QTRY_VERIFY(reset && reset->isVisible() && reset->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(reset, "click"));
+        QTRY_COMPARE(dialog->property("step").toString(), QStringLiteral("done"));
+        QCOMPARE(ui.item(QStringLiteral("forgotPasswordResult"))->property("text").toString(),
+                 QStringLiteral("The password of demo is now the PIN. Sign in with it, then "
+                                "choose a new password in Settings, Profile, if the server "
+                                "allows it"));
+        QQuickItem *signIn = nullptr;
+        QTRY_VERIFY((signIn = footerButtonOf(ui, QStringLiteral("forgotPasswordDialog"),
+                                             QStringLiteral("forgotPasswordSignIn")))
+                    && signIn->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(signIn, "click"));
+        QTRY_COMPARE(ui.controller.state(), ConnectionController::Authenticated);
+        const QJsonObject login = QJsonDocument::fromJson(ui.server.lastLoginBody).object();
+        QCOMPARE(login.value(QStringLiteral("Username")).toString(), QStringLiteral("demo"));
+        QCOMPARE(login.value(QStringLiteral("Pw")).toString(), QStringLiteral("1A-2B-3C-4D"));
+        QTRY_VERIFY(ui.item(QStringLiteral("homePage")) != nullptr);
+    }
+
+    // What the server says instead of a PIN shows as the dialog's end, never as an address to open: ask the administrator, or try from the server's network
+    void forgotPasswordAsksForTheAdministrator()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        ui.controller.connectTo(address(ui.server));
+        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
+        QObject *dialog = ui.popup(QStringLiteral("forgotPasswordDialog"));
+        QVERIFY(dialog);
+        const QList<std::pair<QJsonObject, QString>> cases{
+            {{{QStringLiteral("Action"), QStringLiteral("ContactAdmin")}},
+             QStringLiteral("Ask the administrator of the server to reset your password")},
+            {{{QStringLiteral("Action"), QStringLiteral("PinCode")},
+              {QStringLiteral("PinFile"), QStringLiteral("https://reset.example.org/pin")}},
+             QStringLiteral("Ask the administrator of the server to reset your password")},
+            {{{QStringLiteral("Action"), QStringLiteral("InNetworkRequired")}},
+             QStringLiteral("Try again from a device on the same network as the server")}};
+        for (const auto &[reply, text] : cases) {
+            ui.server.forgotPasswordRawBody = QJsonDocument(reply).toJson(QJsonDocument::Compact);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "openFor",
+                                              Q_ARG(QString, QStringLiteral("demo"))));
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QObject *request = ui.popup(QStringLiteral("forgotPasswordRequestPin"));
+            QVERIFY(request);
+            QTRY_VERIFY(request->property("enabled").toBool());
+            QVERIFY(QMetaObject::invokeMethod(request, "trigger"));
+            QQuickItem *result = ui.item(QStringLiteral("forgotPasswordResult"));
+            QTRY_VERIFY(result->isVisible());
+            QCOMPARE(result->property("text").toString(), text);
+            QVERIFY(!ui.item(QStringLiteral("forgotPasswordPinField"))->isVisible());
+            QVERIFY(!ui.item(QStringLiteral("forgotPasswordPinFile"))->isVisible());
+            QCOMPARE(dialog->property("step").toString() == QLatin1String("network"),
+                     text.startsWith(QLatin1String("Try again")));
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+        }
+        QCOMPARE(ui.controller.state(), ConnectionController::NeedsLogin);
+    }
+
+    // A wrong PIN says so and keeps the PIN step; a PIN that resets several users names them all (server text, plain) and leaves the sign-in to the user
+    void aWrongPinSaysSo()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        ui.controller.connectTo(address(ui.server));
+        QVERIFY(ui.reach(ConnectionController::NeedsLogin, QStringLiteral("loginPage")));
+        QObject *dialog = ui.popup(QStringLiteral("forgotPasswordDialog"));
+        QVERIFY(dialog);
+        QVERIFY(
+            QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QString, QStringLiteral("demo"))));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(ui.popup(QStringLiteral("forgotPasswordRequestPin")),
+                                          "trigger"));
+        QTRY_COMPARE(dialog->property("step").toString(), QStringLiteral("pin"));
+        QQuickItem *pin = ui.item(QStringLiteral("forgotPasswordPinField"));
+        QObject *reset = ui.popup(QStringLiteral("forgotPasswordReset"));
+        QQuickItem *error = ui.item(QStringLiteral("forgotPasswordError"));
+        QVERIFY(pin && reset && error);
+        QVERIFY(!error->isVisible());
+        pin->setProperty("text", QStringLiteral("00-00-00-00"));
+        QTRY_VERIFY(reset->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(reset, "trigger"));
+        QTRY_VERIFY(error->isVisible());
+        QCOMPARE(error->property("text").toString(),
+                 QStringLiteral("The PIN is wrong or has expired"));
+        QCOMPARE(dialog->property("step").toString(), QStringLiteral("pin"));
+        QVERIFY(pin->isVisible());
+        // Right, for two users at once
+        ui.server.resetPinRawBody =
+            QJsonDocument(QJsonObject{{QStringLiteral("Success"), true},
+                                      {QStringLiteral("UsersReset"),
+                                       QJsonArray{QStringLiteral("demo"), kHostileName}}})
+                .toJson(QJsonDocument::Compact);
+        pin->setProperty("text", QStringLiteral("1A-2B-3C-4D"));
+        QTRY_VERIFY(reset->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(reset, "trigger"));
+        QTRY_COMPARE(dialog->property("step").toString(), QStringLiteral("done"));
+        QVERIFY(!error->isVisible());
+        QCOMPARE(ui.item(QStringLiteral("forgotPasswordResult"))->property("text").toString(),
+                 QStringLiteral("The password of these users is now the PIN: demo, ") + kHostileName
+                     + QStringLiteral(". Sign in with it, then choose a new password in Settings, "
+                                      "Profile, if the server allows it"));
+        int found = 0;
+        const QStringList notPlain = ui.notPlainText(kHostileName, &found);
+        QVERIFY(found >= 1);
+        QVERIFY2(notPlain.isEmpty(), qPrintable(notPlain.join(QLatin1Char('\n'))));
+        QVERIFY(!ui.popup(QStringLiteral("forgotPasswordSignIn"))->property("visible").toBool());
+        QCOMPARE(ui.controller.state(), ConnectionController::NeedsLogin);
+    }
+
     // The libraries that never answer do not keep a session off Home for ever: the wait ends at its deadline and Home shows without them. The next session waits again, the end of the first one's wait is not the end of every wait
     void aSessionWhoseLibrariesNeverAnswerOpensHomeAtTheDeadline()
     {

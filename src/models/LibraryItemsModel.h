@@ -57,6 +57,10 @@ class LibraryItemsModel final : public PagedItemsModel {
     Q_PROPERTY(bool resolvingFacets READ resolvingFacets NOTIFY resolvingFacetsChanged)
     // Whether the last request was refused because the query is longer than MaxItemsQueryChars (a search term or a saved view past the budget the filter editor keeps): the list is Failed and retry() does nothing, only a shorter query (clearFilters(), a shorter search term) helps
     Q_PROPERTY(bool queryTooLong READ queryTooLong NOTIFY queryTooLongChanged)
+    // The items selected for an action on several of them (the `selected` role of their rows), kept by item id: a selected row whose page leaves memory stays selected, and the selection is dropped whenever the list starts over (another scope, filter, sort, search or a reload). At most `maxSelection` items; `selectedTypes` holds each item type of the selection once, sorted
+    Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
+    Q_PROPERTY(QStringList selectedTypes READ selectedTypes NOTIFY selectionChanged)
+    Q_PROPERTY(int maxSelection READ maxSelection CONSTANT)
 
   public:
     enum SortKey { Name, DateAdded, ReleaseDate, CommunityRating, DatePlayed, Runtime };
@@ -77,7 +81,8 @@ class LibraryItemsModel final : public PagedItemsModel {
         // The series of an episode (empty for anything else) and the season and episode numbers (-1 when the item has none)
         SeriesNameRole,
         SeasonNumberRole,
-        EpisodeNumberRole
+        EpisodeNumberRole,
+        SelectedRole
     };
 
     // The order, filters and view options of a view: what the browse state store keeps per scope. `sortBy` is a wire token of librarySortKeys(); `viewMode` is "grid" or "list"; `imageType` is Primary, Banner, Disc, Logo or Thumb. A value the model does not accept is replaced by the default when applied. Two equal states are the same view
@@ -112,6 +117,7 @@ class LibraryItemsModel final : public PagedItemsModel {
     static constexpr int ShowsChannel = 7;
     // The width requested for a poster: the tiles show at most about this many device pixels
     static constexpr int ImageWidth = 400;
+    static constexpr int MaxSelection = 500;
 
     LibraryItemsModel(JellyfinClient *client, int channel, QObject *parent = nullptr);
 
@@ -211,6 +217,17 @@ class LibraryItemsModel final : public PagedItemsModel {
     // With Random sorting, asks for a new page of random items; the filters stay. Nothing otherwise
     Q_INVOKABLE void reshuffle();
 
+    int selectedCount() const { return int(m_selected.size()); }
+    QStringList selectedTypes() const;
+    static int maxSelection() { return MaxSelection; }
+    // Selects the item of a loaded row, or takes it out of the selection; false, changing nothing, for a row that is not loaded and for one more item than `maxSelection`
+    Q_INVOKABLE bool toggleSelected(int row);
+    // Selects the items of every row in memory, in row order, up to `maxSelection`; false when the cap left some out
+    Q_INVOKABLE bool selectAll();
+    Q_INVOKABLE void clearSelection();
+    // The ids of the selection in the order they were selected
+    Q_INVOKABLE QStringList selectedIds() const;
+
     QHash<int, QByteArray> roleNames() const override;
 
   Q_SIGNALS:
@@ -232,6 +249,7 @@ class LibraryItemsModel final : public PagedItemsModel {
     void queryTooLongChanged();
     // The user changed the sort, direction, filters or view options (not an open(), a resolution or prune of values the server no longer lists or a search term)
     void viewStateEdited();
+    void selectionChanged();
 
   protected:
     bool sendPage(int start, int limit) override;
@@ -305,5 +323,15 @@ class LibraryItemsModel final : public PagedItemsModel {
     QString m_appliedTerm;
     QTimer m_searchDebounce;
     FilterOptionsModel m_filterOptions;
+    struct Selected {
+        QString id;
+        QString type;
+    };
+    // By dashless lower-case id, in the order of selection
+    QList<QString> m_selectionOrder;
+    QHash<QString, Selected> m_selected;
+    void select(const ItemSummary &item);
+    // Every row's `selected` may have changed
+    void announceSelection();
 };
 } // namespace Kinefin

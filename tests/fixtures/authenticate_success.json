@@ -8,6 +8,7 @@
       "EnableMediaPlayback": true,
       "EnableContentDownloading": true,
       "EnableSubtitleManagement": false,
+      "EnableCollectionManagement": false,
       "EnableSyncTranscoding": true,
       "AuthenticationProviderId": "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider",
       "PasswordResetProviderId": "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider"

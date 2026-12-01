@@ -27,8 +27,25 @@ Kirigami.ScrollablePage {
             visible: page.connection.currentUserIsAdministrator
             // A person has a Primary image only
             onTriggered: page.Window.window.openEditImages(page.personId, page.personName, page, ["Primary"])
+        },
+        Kirigami.Action {
+            objectName: "identifyPersonAction"
+            text: i18n("Identify…")
+            icon.name: "edit-find"
+            visible: page.connection.currentUserIsAdministrator
+            onTriggered: identifyDialog.open()
         }
     ]
+
+    // The page's title is the name it was opened with: a name the match changes shows the next time the person opens
+    IdentifyDialog {
+        id: identifyDialog
+        connection: page.connection
+        itemId: page.personId
+        itemType: "Person"
+        itemName: page.personName
+        shell: page.Window.window
+    }
 
     // The model belongs to the page: the last one to go releases the listing channel
     Component.onDestruction: model.close()

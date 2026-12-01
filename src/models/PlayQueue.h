@@ -70,6 +70,8 @@ class PlayQueue final : public QAbstractListModel {
     Q_INVOKABLE bool add(const QString &itemId, Kinefin::PlayQueue::Placement placement);
     // The whole queue becomes what the item stands for (a playlist in its order), as one step Undo takes back; `shuffled` puts the rows in a random order once (the player's Shuffle stays as it is). Same refusals as add; the outcome comes as `replaced`, `addFailed` or `nothingToAdd`
     Q_INVOKABLE bool replace(const QString &itemId, bool shuffled);
+    // Shuffle of a library: the whole queue becomes one page (`PageSize`) of the library's videos in a random order, as one step Undo takes back. With no library id it spans every library of `collectionType`: the movies of "movies", the episodes of "tvshows". Same refusals as add, and an invalid id or another type without one; the outcome comes as `replaced`, `addFailed` or `nothingToAdd`
+    Q_INVOKABLE bool shuffleLibrary(const QString &libraryId, const QString &collectionType);
     // Another session's PlayNow: the queue becomes the given items, each once, in the given order (only the first `MaxEntries` are read; the playable videos among them join, the rest is skipped). One id is what `replace(id, false)` does, except that a playable video leaves the queue untouched and comes as `videoAlone` for the caller to play on its own. Same refusals as add, and an empty list or an invalid id; the outcome comes as `replaced`, `videoAlone`, `addFailed` or `nothingToAdd`. Like addFromRemote, it keeps the Undo snapshot of the queue the user last shaped: one Undo brings that back after any number of remote edits
     Q_INVOKABLE bool replaceWith(const QStringList &itemIds);
     // Another session's PlayNext or PlayLast: the given items join as one batch (one id expands as add() does; several are read as replaceWith reads them, videos only), with replaceWith's refusals and Undo rule; the outcome comes as `added`, `addFailed` or `nothingToAdd`
@@ -127,7 +129,7 @@ class PlayQueue final : public QAbstractListModel {
     void saveFailed();
 
   private:
-    enum class Stage { Item, Items, NextUp, Episodes, Children, PlaylistEntries };
+    enum class Stage { Item, Items, NextUp, Episodes, Children, PlaylistEntries, Library };
     struct Operation {
         bool active = false;
         Placement placement = Last;

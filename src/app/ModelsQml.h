@@ -4,6 +4,7 @@
 
 #include "DownloadsController.h"
 #include "RemoteCommands.h"
+#include "models/BulkItemActions.h"
 #include "models/CollectionsModel.h"
 #include "models/DownloadsModel.h"
 #include "models/EditImagesModel.h"
@@ -20,6 +21,7 @@
 #include "models/PersonItemsModel.h"
 #include "models/PlayQueue.h"
 #include "models/PlaylistEntriesModel.h"
+#include "models/PlaylistSharingModel.h"
 #include "models/PlaylistsController.h"
 #include "models/RecommendationRowsModel.h"
 #include "models/RemoteImagesModel.h"
@@ -250,6 +252,20 @@ struct PlaylistEntriesModelForeign {
     Q_GADGET
     QML_FOREIGN(Kinefin::PlaylistEntriesModel)
     QML_NAMED_ELEMENT(PlaylistEntriesModel)
+    QML_UNCREATABLE("Created by the application")
+};
+
+struct PlaylistSharingModelForeign {
+    Q_GADGET
+    QML_FOREIGN(Kinefin::PlaylistSharingModel)
+    QML_NAMED_ELEMENT(PlaylistSharingModel)
+    QML_UNCREATABLE("Created by the application")
+};
+
+struct BulkItemActionsForeign {
+    Q_GADGET
+    QML_FOREIGN(Kinefin::BulkItemActions)
+    QML_NAMED_ELEMENT(BulkItemActions)
     QML_UNCREATABLE("Created by the application")
 };
 

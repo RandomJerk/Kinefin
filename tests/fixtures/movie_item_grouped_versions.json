@@ -1,0 +1,222 @@
+{
+  "Items": [
+    {
+      "Name": "Arcturus (2012)",
+      "Id": "f0e1d2c3b4a5968778695a4b3c2d1e0f",
+      "Type": "Movie",
+      "Container": "mkv",
+      "ProductionYear": 2012,
+      "RunTimeTicks": 10800000000,
+      "Overview": "A survey ship answers a distress call nobody sent — in widescreen.",
+      "Genres": [
+        "Science Fiction",
+        "Mystery"
+      ],
+      "CommunityRating": 7.1,
+      "CriticRating": 88,
+      "OfficialRating": "PG-13",
+      "PremiereDate": "2012-06-15T00:00:00.0000000Z",
+      "GenreItems": [
+        {
+          "Name": "Science Fiction",
+          "Id": "d1d2d3d4d5d6d7d8d9dadbdcdddedfe0"
+        },
+        {
+          "Name": "Mystery",
+          "Id": "d1d2d3d4d5d6d7d8d9dadbdcdddedfe1"
+        }
+      ],
+      "Studios": [
+        {
+          "Name": "Vega Pictures",
+          "Id": "e1e2e3e4e5e6e7e8e9eaebecedeeefe0"
+        }
+      ],
+      "UserData": {
+        "Key": "arcturus",
+        "Played": false,
+        "PlaybackPositionTicks": 2340000000,
+        "PlayCount": 0
+      },
+      "ImageTags": {
+        "Primary": "arcturus-primary",
+        "Logo": "arcturus-logo"
+      },
+      "MediaSources": [
+        {
+          "Id": "f0e1d2c3b4a5968778695a4b3c2d1e0f",
+          "Path": "/data/arcturus/Arcturus.2012.2160p.mkv",
+          "Type": "Default",
+          "Container": "mkv",
+          "Size": 62500000000,
+          "SupportsDirectPlay": true,
+          "SupportsDirectStream": true,
+          "SupportsTranscoding": true,
+          "Name": "Director's Cut",
+          "Bitrate": 48000000,
+          "MediaStreams": [
+            {
+              "Type": "Video",
+              "Index": 0,
+              "Codec": "hevc",
+              "Width": 3840,
+              "Height": 2160,
+              "VideoRangeType": "HDR10",
+              "BitRate": 46000000,
+              "IsDefault": true,
+              "DisplayTitle": "4K HEVC HDR10"
+            },
+            {
+              "Type": "Audio",
+              "Index": 1,
+              "Codec": "eac3",
+              "Language": "eng",
+              "Channels": 6,
+              "ChannelLayout": "5.1",
+              "BitRate": 640000,
+              "IsDefault": true,
+              "DisplayTitle": "English EAC3 5.1"
+            },
+            {
+              "Type": "Audio",
+              "Index": 4,
+              "Codec": "ac3",
+              "Language": "ita",
+              "Channels": 6,
+              "ChannelLayout": "5.1",
+              "BitRate": 448000,
+              "DisplayTitle": "Italian AC3 5.1"
+            },
+            {
+              "Type": "Subtitle",
+              "Index": 2,
+              "Codec": "subrip",
+              "Language": "ita",
+              "IsForced": false,
+              "IsExternal": false,
+              "DisplayTitle": "Italian SRT"
+            },
+            {
+              "Type": "Subtitle",
+              "Index": 5,
+              "Codec": "subrip",
+              "Language": "eng",
+              "IsForced": false,
+              "IsExternal": false,
+              "DisplayTitle": "English SRT"
+            }
+          ]
+        },
+        {
+          "Id": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "Path": "/data/arcturus/Arcturus.2012.1080p.mp4",
+          "Type": "Grouping",
+          "Container": "mp4",
+          "Size": 10148168896,
+          "SupportsDirectPlay": true,
+          "SupportsDirectStream": true,
+          "SupportsTranscoding": true,
+          "Name": "Theatrical Cut",
+          "Bitrate": 7500000,
+          "MediaStreams": [
+            {
+              "Type": "Video",
+              "Index": 0,
+              "Codec": "h264",
+              "Width": 1920,
+              "Height": 1080,
+              "VideoRangeType": "SDR",
+              "BitRate": 6800000,
+              "IsDefault": true,
+              "DisplayTitle": "1080p H264"
+            },
+            {
+              "Type": "Audio",
+              "Index": 1,
+              "Codec": "aac",
+              "Language": "eng",
+              "Channels": 2,
+              "ChannelLayout": "stereo",
+              "BitRate": 192000,
+              "IsDefault": true,
+              "DisplayTitle": "English AAC 2.0"
+            },
+            {
+              "Type": "Subtitle",
+              "Index": 2,
+              "Codec": "subrip",
+              "Language": "fra",
+              "IsForced": false,
+              "IsExternal": false,
+              "DisplayTitle": "French SRT"
+            },
+            {
+              "Type": "Subtitle",
+              "Index": 3,
+              "Codec": "subrip",
+              "Language": "eng",
+              "IsForced": false,
+              "IsExternal": false,
+              "DisplayTitle": "English SRT"
+            }
+          ]
+        }
+      ],
+      "Taglines": [
+        "In widescreen."
+      ],
+      "BackdropImageTags": [
+        "arcturus-backdrop"
+      ],
+      "People": [
+        {
+          "Name": "Mira Vale",
+          "Id": "a1b2c3d4e5f60718293a4b5c6d7e8f01",
+          "Role": "Captain Sol",
+          "Type": "Actor",
+          "PrimaryImageTag": "mira-primary"
+        },
+        {
+          "Name": "Tomas Reyes",
+          "Id": "a1b2c3d4e5f60718293a4b5c6d7e8f02",
+          "Role": "Navigator",
+          "Type": "Actor"
+        },
+        {
+          "Name": "Odd Id",
+          "Id": "../x",
+          "Role": "Extra",
+          "Type": "Actor",
+          "PrimaryImageTag": "odd"
+        },
+        {
+          "Name": "Ines Okafor",
+          "Id": "a1b2c3d4e5f60718293a4b5c6d7e8f03",
+          "Type": "Director",
+          "PrimaryImageTag": "ines-primary"
+        },
+        {
+          "Name": "Pavel Lund",
+          "Id": "a1b2c3d4e5f60718293a4b5c6d7e8f04",
+          "Type": "Writer"
+        }
+      ],
+      "Chapters": [
+        {
+          "Name": "Distress Call",
+          "StartPositionTicks": 0
+        },
+        {
+          "Name": "The Ship",
+          "StartPositionTicks": 9000000000
+        },
+        {
+          "Name": "Silence",
+          "StartPositionTicks": 54000000000
+        }
+      ]
+    }
+  ],
+  "StartIndex": 0,
+  "TotalRecordCount": 1
+}

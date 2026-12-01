@@ -67,6 +67,8 @@ struct SourceSummary {
     QString etag;
     qint64 size = 0;
     qint64 bitrate = 0;
+    // The source's `Type` is "Grouping": a version Group Versions linked to the item, which Split Versions can take apart again (versions found by file name are "Default")
+    bool grouping = false;
     QList<StreamSummary> streams;
 };
 
@@ -80,6 +82,7 @@ struct ItemDetails {
     static constexpr int MaxPeople = 100;
     static constexpr int MaxTrailers = 8;
     static constexpr int MaxChapters = 200;
+    // Group Versions joins at most this many items (MaxMergeVersions in JellyfinClient.h)
     static constexpr int MaxSources = 8;
     static constexpr int MaxStreams = 64;
 
@@ -115,6 +118,8 @@ struct ItemDetails {
     bool canDelete = false;
     // The extras the server counts for the item (`SpecialFeatureCount`, sent only when asked for), 0 when absent
     int specialFeatureCount = 0;
+    // The trailer files the server keeps with the item (`LocalTrailerCount`, sent only when asked for), 0 when absent
+    int localTrailerCount = 0;
     qreal playedPercentage = 0;
     int unplayedCount = -1;
     qint64 resumePositionTicks = 0;

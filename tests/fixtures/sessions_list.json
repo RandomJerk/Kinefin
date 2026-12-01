@@ -11,19 +11,30 @@
     "PlayableMediaTypes": ["Video"],
     "SupportsMediaControl": true,
     "SupportsRemoteControl": true,
+    "SupportedCommands": ["MoveUp", "VolumeUp", "VolumeDown", "Mute", "Unmute", "SetAudioStreamIndex", "SetSubtitleStreamIndex", "DisplayContent", "DisplayMessage", "TakeScreenshot"],
     "NowPlayingItem": {
       "Name": "Arcturus (2012)",
       "Id": "f0e1d2c3b4a5968778695a4b3c2d1e0f",
       "SeriesName": null,
       "RunTimeTicks": 10800000000,
       "Type": "Movie",
-      "PlaySessionId": "3000000000000000000000000000feed"
+      "PlaySessionId": "3000000000000000000000000000feed",
+      "MediaStreams": [
+        { "Type": "Video", "Index": 0, "DisplayTitle": "1080p H264" },
+        { "Type": "Audio", "Index": 1, "DisplayTitle": "English - AAC - Stereo - Default" },
+        { "Type": "Audio", "Index": 2, "DisplayTitle": "<b>Commentary</b> - AC3 - 5.1" },
+        { "Type": "Subtitle", "Index": 3, "DisplayTitle": "English - SUBRIP" },
+        { "Type": "Subtitle", "Index": 4, "DisplayTitle": "Italiano - SUBRIP - External" }
+      ]
     },
     "PlayState": {
       "PositionTicks": 3200000000,
       "CanSeek": true,
       "IsPaused": false,
       "IsMuted": false,
+      "VolumeLevel": 80,
+      "AudioStreamIndex": 1,
+      "SubtitleStreamIndex": -1,
       "PlayMethod": "DirectPlay"
     },
     "TranscodingInfo": null,

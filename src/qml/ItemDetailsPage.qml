@@ -205,18 +205,59 @@ Kirigami.ScrollablePage {
         enabled: page.playAction.enabled
         onTriggered: page.Window.window.playItemWithStreams(page.playsEpisodes ? page.startEpisode.itemId : page.details.itemId, 0, page.audioStreamIndex, page.subtitleStreamIndex, page.playsEpisodes ? "" : page.playSourceId)
     }
-    // The first remote trailer the server offers, in the browser: only https URLs are kept by the parser
+    // The trailer files the server keeps play in the player, one after another; without them, or when they cannot be listed or played, the first remote trailer the server offers opens in the browser
+    property bool trailerLoading: false
     readonly property Kirigami.Action trailerAction: Kirigami.Action {
         objectName: "trailerAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
         text: i18n("Play Trailer")
         icon.name: "camera-video-symbolic"
-        visible: page.details.status === ItemDetailsModel.Ready && page.details.trailers.length > 0
+        visible: page.details.status === ItemDetailsModel.Ready && (page.details.localTrailerCount > 0 || page.details.trailers.length > 0)
+        enabled: !page.trailerLoading
         onTriggered: {
-            if (page.details.trailers.length === 0)
-                return;
-            if (!Qt.openUrlExternally(page.details.trailers[0].url))
-                page.Window.window.showPassiveNotification(i18n("Could not open the trailer in the browser"));
+            if (page.details.localTrailerCount > 0 && page.details.requestLocalTrailers())
+                page.trailerLoading = true;
+            else
+                page.openRemoteTrailer();
+        }
+    }
+    // The theme songs or video of the item while the page is in view (Settings, Library); the window's one controller decides what plays and when it stops, and a video needs the backdrop to play in
+    readonly property bool themeShown: page.inView && page.details.type.length > 0
+    onThemeShownChanged: {
+        const theme = page.Window.window?.themeMedia;
+        if (!theme)
+            return;
+        if (page.themeShown)
+            theme.show(page.details.itemId, page.details.type, page, page.details.backdropUrl.toString().length > 0);
+        else
+            theme.leave(page);
+    }
+    // Stops the theme that plays for this page, which a page of the same owner may have started; that owner's themes stay silent until another owner's play
+    readonly property Kirigami.Action stopThemeAction: Kirigami.Action {
+        objectName: "stopThemeAction"
+        displayHint: Kirigami.DisplayHint.AlwaysHide
+        text: page.Window.window?.themeMedia?.kind === "video" ? i18n("Stop Theme Video") : i18n("Stop Theme Song")
+        icon.name: "media-playback-stop"
+        visible: !!page.Window.window?.themeMedia?.playing && page.Window.window.themeMedia.page === page
+        onTriggered: page.Window.window.themeMedia.stopForOwner()
+    }
+    // Only https URLs are kept by the parser
+    function openRemoteTrailer() {
+        if (page.details.trailers.length === 0)
+            page.Window.window.showPassiveNotification(i18n("Could not load the trailer: check the connection to the server and try again"));
+        else if (!Qt.openUrlExternally(page.details.trailers[0].url))
+            page.Window.window.showPassiveNotification(i18n("Could not open the trailer in the browser"));
+    }
+    Connections {
+        target: page.details
+        function onLocalTrailersReady(ids) {
+            page.trailerLoading = false;
+            if (!page.Window.window.playSequence(ids))
+                page.openRemoteTrailer();
+        }
+        function onLocalTrailersFailed() {
+            page.trailerLoading = false;
+            page.openRemoteTrailer();
         }
     }
     // The token-free static stream URL of the selected version, for an external player; the Authorization header carries the token
@@ -239,16 +280,11 @@ Kirigami.ScrollablePage {
     }
     readonly property Kirigami.Action refreshMetadataAction: Kirigami.Action {
         objectName: "refreshMetadataAction"
-        text: i18n("Refresh Metadata")
+        text: i18n("Refresh Metadata…")
         icon.name: "view-refresh"
         visible: page.details.status === ItemDetailsModel.Ready
                  && page.connection.currentUserIsAdministrator
-        onTriggered: {
-            if (page.connection.refreshItem(page.details.itemId))
-                page.Window.window.showPassiveNotification(i18n("Metadata refresh requested"));
-            else
-                page.Window.window.showPassiveNotification(i18n("Could not request a metadata refresh"));
-        }
+        onTriggered: page.Window.window.refreshMetadata(page.details.itemId, false)
     }
     readonly property Kirigami.Action editMetadataAction: Kirigami.Action {
         objectName: "editMetadataAction"
@@ -265,7 +301,7 @@ Kirigami.ScrollablePage {
         icon.name: "edit-find"
         visible: page.details.status === ItemDetailsModel.Ready
                  && page.connection.currentUserIsAdministrator
-                 && (page.details.type === "Movie" || page.details.type === "Series")
+                 && ["Movie", "Series", "BoxSet"].indexOf(page.details.type) >= 0
         onTriggered: identifyDialog.open()
     }
     readonly property Kirigami.Action editImagesAction: Kirigami.Action {
@@ -285,6 +321,17 @@ Kirigami.ScrollablePage {
                  && page.connection.currentUserIsAdministrator
                  && ["Movie", "Episode", "Video"].indexOf(page.details.type) >= 0
         onTriggered: editSubtitlesDialog.open()
+    }
+    // Only versions Group Versions linked can be taken apart: the versions the server found by their file names cannot
+    readonly property Kirigami.Action splitVersionsAction: Kirigami.Action {
+        objectName: "splitVersionsAction"
+        text: i18n("Split Versions…")
+        icon.name: "view-split-left-right"
+        visible: page.details.status === ItemDetailsModel.Ready
+                 && page.connection.currentUserIsAdministrator
+                 && ["Movie", "Episode", "Video"].indexOf(page.details.type) >= 0
+                 && page.details.mediaSources.some(source => source.grouping)
+        onTriggered: splitVersionsDialog.open()
     }
     readonly property Kirigami.Action playNextAction: Kirigami.Action {
         objectName: "playNextAction"
@@ -313,13 +360,14 @@ Kirigami.ScrollablePage {
         visible: page.details.status === ItemDetailsModel.Ready && page.details.playable
         onTriggered: page.Window.window.addToPlaylist(page.details.itemId)
     }
-    // A movie or a whole series joins a collection; episodes belong to their series
+    // A movie or a whole series joins a collection; episodes belong to their series. Only with the collection permission, which administrators need too
     readonly property Kirigami.Action addToCollectionAction: Kirigami.Action {
         objectName: "addToCollectionAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
         text: i18nc("@action:inmenu", "Add to Collection…")
         icon.name: "folder-new"
         visible: page.details.status === ItemDetailsModel.Ready && (page.details.type === "Movie" || page.details.type === "Series")
+                 && page.connection.currentUserCanManageCollections
         onTriggered: page.Window.window.addToCollection(page.details.itemId, page.details.name)
     }
     // A destructive write: administrators only, and only when the server itself says CanDelete
@@ -435,10 +483,10 @@ Kirigami.ScrollablePage {
         displayHint: Kirigami.DisplayHint.AlwaysHide
         text: i18nc("@action:inmenu submenu of the details menu", "Edit")
         icon.name: "document-edit"
-        visible: page.editMetadataAction.visible || page.identifyAction.visible || page.editImagesAction.visible || page.editSubtitlesAction.visible || page.refreshMetadataAction.visible
-        children: [page.editMetadataAction, page.identifyAction, page.editImagesAction, page.editSubtitlesAction, page.refreshMetadataAction]
+        visible: page.editMetadataAction.visible || page.identifyAction.visible || page.editImagesAction.visible || page.editSubtitlesAction.visible || page.splitVersionsAction.visible || page.refreshMetadataAction.visible
+        children: [page.editMetadataAction, page.identifyAction, page.editImagesAction, page.editSubtitlesAction, page.splitVersionsAction, page.refreshMetadataAction]
     }
-    readonly property bool overflowHasEntries: trailerAction.visible || playNextAction.visible || addToQueueAction.visible || stopDownloadsAction.visible || addToPlaylistAction.visible || addToCollectionAction.visible || serverEditMenuAction.visible || copyStreamUrlAction.visible
+    readonly property bool overflowHasEntries: trailerAction.visible || stopThemeAction.visible || playNextAction.visible || addToQueueAction.visible || stopDownloadsAction.visible || addToPlaylistAction.visible || addToCollectionAction.visible || serverEditMenuAction.visible || copyStreamUrlAction.visible
     readonly property Kirigami.Action separatorDelete: Kirigami.Action {
         objectName: "overflowSeparatorDelete"
         separator: true
@@ -661,7 +709,7 @@ Kirigami.ScrollablePage {
         }
     }
 
-    actions: [page.playOnAction, page.downloadAction, page.downloadMenuAction, page.favoriteAction, page.togglePlayedAction, page.mediaInfoAction, page.trailerAction, page.playNextAction, page.addToQueueAction, page.addToPlaylistAction, page.addToCollectionAction, page.stopDownloadsAction, page.serverEditMenuAction, page.copyStreamUrlAction, page.separatorDelete, page.deleteMediaAction]
+    actions: [page.playOnAction, page.downloadAction, page.downloadMenuAction, page.favoriteAction, page.togglePlayedAction, page.mediaInfoAction, page.trailerAction, page.stopThemeAction, page.playNextAction, page.addToQueueAction, page.addToPlaylistAction, page.addToCollectionAction, page.stopDownloadsAction, page.serverEditMenuAction, page.copyStreamUrlAction, page.separatorDelete, page.deleteMediaAction]
     // The row of the page carries the way back and the actions, as on the Movies and Shows tabs; the hero names the item
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     // Without Kirigami's title row the page names itself to a screen reader
@@ -866,13 +914,8 @@ Kirigami.ScrollablePage {
         Accessible.ignored: true
     }
 
-    // A refresh that failed after the request was accepted: the action's notification already said it started
     Connections {
         target: page.connection
-        function onItemRefreshFinished(itemId, ok, status) {
-            if (!ok && itemId === page.details.itemId && page.Window.window)
-                page.Window.window.showPassiveNotification(i18n("The metadata refresh failed"));
-        }
         function onItemDeleted(itemId) {
             if (!page.sameId(itemId, page.details.itemId))
                 return;
@@ -898,6 +941,30 @@ Kirigami.ScrollablePage {
             if (page.sameId(itemId, page.details.itemId))
                 page.Window.window.showPassiveNotification(i18n("The metadata could not be saved: check the connection to the server and try again"));
         }
+        function onVersionsSplit(itemId) {
+            if (!page.sameId(itemId, page.details.itemId))
+                return;
+            page.details.reload();
+            page.Window.window.showPassiveNotification(i18n("Versions split"));
+        }
+        function onVersionsSplitFailed(itemId, status) {
+            if (!page.sameId(itemId, page.details.itemId))
+                return;
+            if (status === 403)
+                page.Window.window.showPassiveNotification(i18n("The server did not allow splitting these versions"));
+            else
+                page.Window.window.showPassiveNotification(i18n("The versions could not be split: check the connection to the server and try again"));
+        }
+        // An item grouped with others gains their versions, or becomes one of them
+        function onVersionsMerged(itemIds) {
+            if (itemIds.some(id => page.sameId(id, page.details.itemId)))
+                page.details.reload();
+        }
+        // A card taken out of this collection leaves its row
+        function onCollectionItemsRemoved(collectionId, itemIds) {
+            if (page.sameId(collectionId, page.details.itemId))
+                page.details.reload();
+        }
         // The poster, the backdrop, the logo and the cast photos (their Primary image) follow what the Edit Images pages above this one write
         function onItemImageUpdated(itemId, imageType, index) {
             if (page.sameId(itemId, page.details.itemId) || (imageType === "Primary" && page.details.people.some(person => page.sameId(itemId, person.id))))
@@ -915,8 +982,12 @@ Kirigami.ScrollablePage {
     IdentifyDialog {
         id: identifyDialog
         connection: page.connection
-        details: page.details
+        itemId: page.details.itemId
+        itemType: page.details.type
+        itemName: page.details.name
+        itemYear: page.details.year
         shell: page.Window.window
+        onMatchApplied: page.details.reload()
     }
 
     EditSubtitlesDialog {
@@ -951,6 +1022,35 @@ Kirigami.ScrollablePage {
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
             text: i18n("Delete this item from the server? The file is removed and cannot be recovered")
+        }
+    }
+
+    Kirigami.PromptDialog {
+        id: splitVersionsDialog
+        objectName: "splitVersionsDialog"
+
+        function confirm() {
+            close();
+            if (!page.connection.splitVersions(page.details.itemId))
+                page.Window.window.showPassiveNotification(i18n("The versions could not be split: wait for the changes on their way and try again"));
+        }
+
+        title: i18n("Split Versions")
+        standardButtons: Kirigami.Dialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                objectName: "splitVersionsConfirm"
+                text: i18nc("@action:button", "Split")
+                icon.name: "view-split-left-right"
+                onTriggered: splitVersionsDialog.confirm()
+            }
+        ]
+
+        Controls.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: i18n("Split the versions of this item into separate items? Group Versions joins them again")
         }
     }
 
@@ -1129,6 +1229,22 @@ Kirigami.ScrollablePage {
                                     opacity = status === Image.Ready ? 1 : 0;
                                 }
                                 Accessible.ignored: true
+                            }
+
+                            // The theme video in place of the picture, faded in over it from its first frame, under the fade the text sits on
+                            Loader {
+                                anchors.fill: parent
+                                active: page.Window.window?.themeMedia?.kind === "video" && page.Window.window.themeMedia.videoPage === page
+                                sourceComponent: ThemeVideoItem {
+                                    id: themeVideo
+                                    objectName: "themeVideo"
+                                    controller: page.Window.window?.themeMedia ?? null
+                                    opacity: themeVideo.showing ? 1 : 0
+                                    Behavior on opacity {
+                                        NumberAnimation { duration: Kirigami.Units.veryLongDuration * 2; easing.type: Easing.InOutQuad }
+                                    }
+                                    Accessible.ignored: true
+                                }
                             }
 
                             // The image fades into the window colour; the text over it sits on the nearly opaque part
@@ -2129,6 +2245,7 @@ Kirigami.ScrollablePage {
                             focusPolicy: Qt.NoFocus
                             landscape: page.childModel.items.landscape
                             loaded: true
+                            collectionId: page.details.itemId
                             highlighted: ListView.isCurrentItem && ListView.view.activeFocus
                             onClicked: page.Window.window.openItem(itemId, page)
                         }
@@ -2166,6 +2283,33 @@ Kirigami.ScrollablePage {
                             subtitle: page.extraTypeText(extraType)
                             highlighted: ListView.isCurrentItem && ListView.view.activeFocus
                             onClicked: page.Window.window.playItem(itemId, resumeTicks)
+                        }
+                    }
+
+                    // The collections the item belongs to: only when the server lists any; a failed request adds no message box
+                    Kirigami.Heading {
+                        Layout.fillWidth: true
+                        visible: page.details.collections.count > 0
+                        level: 2
+                        text: i18nc("@title heading of the collections an item belongs to", "Collections")
+                    }
+
+                    CardRow {
+                        visible: page.details.collections.count > 0
+                        model: page.details.collections
+                        listObjectName: "itemCollectionsRow"
+                        cardHeight: page.posterCardHeight
+                        accessibleName: i18nc("@title heading of the collections an item belongs to", "Collections")
+                        pageFlickable: page.flickable
+
+                        delegate: MediaCard {
+                            width: page.posterCardWidth
+                            height: page.posterCardHeight
+                            // The list is the one tab stop of its row
+                            focusPolicy: Qt.NoFocus
+                            loaded: true
+                            highlighted: ListView.isCurrentItem && ListView.view.activeFocus
+                            onClicked: page.Window.window.openItem(itemId, page)
                         }
                     }
 

@@ -8,7 +8,9 @@
 
 #include "api/MediaSourceSelection.h"
 
+using Kinefin::attachmentUrl;
 using Kinefin::castSubtitleUrl;
+using Kinefin::fontFileKind;
 using Kinefin::isTextSubtitleCodec;
 using Kinefin::isValidJellyfinId;
 using Kinefin::pickStream;
@@ -587,6 +589,100 @@ class TestMediaSourceSelection : public QObject {
         QCOMPARE(played.source->method, Kinefin::PlaybackSource::Method::Direct);
         QCOMPARE(played.source->externalSubtitles.size(), 1);
         QCOMPARE(played.source->externalSubtitles.constFirst().index, 0);
+    }
+
+    // A transcode with an ASS subtitle file brings the fonts the server keeps with the source: font types only, by index, at the route built from the ids
+    void aStyledSubtitleOfATranscodeBringsItsFonts()
+    {
+        const auto selection = selectPlaybackSource(
+            fixture(QStringLiteral("playbackinfo_transcode_ass")), kItem, kPrefixedBase, kToken);
+        QVERIFY(selection.source);
+        QCOMPARE(selection.source->method, Kinefin::PlaybackSource::Method::Transcode);
+        QCOMPARE(selection.source->externalSubtitles.size(), 1);
+        QCOMPARE(selection.source->externalSubtitles.constFirst().format, QStringLiteral("ass"));
+        const QList<Kinefin::FontAttachment> fonts = selection.source->fontAttachments;
+        // Not the picture, not WOFF2, not an index past 4095; the MIME type in any case
+        QCOMPARE(fonts.size(), 3);
+        QCOMPARE(fonts.at(0).index, 3);
+        QCOMPARE(fonts.at(1).index, 4);
+        QCOMPARE(fonts.at(2).index, 7);
+        // The server's file name and delivery URL are never used
+        QCOMPARE(fonts.at(0).url.toString(),
+                 QStringLiteral("https://jf.example:8920/jellyfin/Videos/%1/%2/Attachments/3")
+                     .arg(kItem, kSourceId));
+        for (const Kinefin::FontAttachment &font : fonts) {
+            QVERIFY(!font.url.hasQuery());
+            QVERIFY(!font.url.toString().contains(QLatin1String("elsewhere")));
+            QVERIFY(!font.url.toString().contains(QLatin1String("Arcturus")));
+        }
+    }
+
+    // A direct play has the fonts in its file, a SubRip file needs none, and a hostile list is capped
+    void fontsComeOnlyWithAStyledSubtitleOfATranscode()
+    {
+        const QJsonObject json = fixture(QStringLiteral("playbackinfo_transcode_ass"));
+        const QJsonObject transcode =
+            json.value(QStringLiteral("MediaSources")).toArray().at(0).toObject();
+        QJsonObject direct = transcode;
+        direct.insert(QStringLiteral("SupportsDirectPlay"), true);
+        const auto played = select(response({direct}));
+        QVERIFY(played.source);
+        QCOMPARE(played.source->method, Kinefin::PlaybackSource::Method::Direct);
+        QVERIFY(played.source->fontAttachments.isEmpty());
+
+        QJsonObject subRip = transcode;
+        QJsonArray streams = subRip.value(QStringLiteral("MediaStreams")).toArray();
+        QJsonObject text = streams.at(2).toObject();
+        text.insert(QStringLiteral("DeliveryUrl"),
+                    text.value(QStringLiteral("DeliveryUrl"))
+                        .toString()
+                        .replace(QStringLiteral("Stream.ass"), QStringLiteral("Stream.srt")));
+        streams.replace(2, text);
+        subRip.insert(QStringLiteral("MediaStreams"), streams);
+        const auto plain = select(response({subRip}));
+        QVERIFY(plain.source);
+        QCOMPARE(plain.source->externalSubtitles.size(), 1);
+        QVERIFY(plain.source->fontAttachments.isEmpty());
+
+        QJsonObject many = transcode;
+        QJsonArray attachments;
+        for (int index = 0; index < 100; ++index)
+            attachments.append(
+                QJsonObject{{QStringLiteral("Index"), index},
+                            {QStringLiteral("MimeType"), QStringLiteral("font/ttf")}});
+        many.insert(QStringLiteral("MediaAttachments"), attachments);
+        const auto capped = select(response({many}));
+        QVERIFY(capped.source);
+        QCOMPARE(capped.source->fontAttachments.size(), Kinefin::MaxFontAttachments);
+    }
+
+    void attachmentUrlIsBuiltOnlyFromValidIds()
+    {
+        const QUrl base(QStringLiteral("https://jf.example/jellyfin/"));
+        const QString item = QStringLiteral("0123456789abcdef0123456789abcdef");
+        const QString source = QStringLiteral("fedcba9876543210fedcba9876543210");
+        QCOMPARE(attachmentUrl(base, item, source, 0).toString(),
+                 QStringLiteral("https://jf.example/jellyfin/Videos/%1/%2/Attachments/0")
+                     .arg(item, source));
+        QVERIFY(!attachmentUrl(base, item, source, 4095).isEmpty());
+        QVERIFY(attachmentUrl(base, item, source, 4096).isEmpty());
+        QVERIFY(attachmentUrl(base, item, source, -1).isEmpty());
+        QVERIFY(attachmentUrl(base, QStringLiteral("../x"), source, 0).isEmpty());
+        QVERIFY(attachmentUrl(base, item, QStringLiteral("a/b"), 0).isEmpty());
+    }
+
+    // Only TrueType, OpenType and collections are written for the subtitle renderer; WOFF and anything else are refused
+    void fontFileKindReadsTheMagic()
+    {
+        QCOMPARE(fontFileKind(QByteArray::fromHex("0001000000120100")), QStringLiteral("ttf"));
+        QCOMPARE(fontFileKind("true\x00\x0a"), QStringLiteral("ttf"));
+        QCOMPARE(fontFileKind("OTTO\x00\x0b"), QStringLiteral("otf"));
+        QCOMPARE(fontFileKind("ttcf\x00\x01"), QStringLiteral("ttc"));
+        QVERIFY(fontFileKind("wOFF\x00\x01").isEmpty());
+        QVERIFY(fontFileKind("wOF2\x00\x01").isEmpty());
+        QVERIFY(fontFileKind(QByteArray::fromHex("000100")).isEmpty());
+        QVERIFY(fontFileKind(QByteArrayView()).isEmpty());
+        QVERIFY(fontFileKind("<html>").isEmpty());
     }
 
     void rejectsUnsafeExternalSubtitles()

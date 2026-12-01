@@ -160,6 +160,25 @@ class TestSettingsParity : public QObject {
                 && !clickToPlayPause->label.isEmpty());
         QCOMPARE(clickToPlayPause->type, SettingDefinition::Type::Bool);
         QCOMPARE(clickToPlayPause->defaultValue, QVariant(true));
+        // Cinema Mode, jellyfin-web's per-device switch: on, as there, beside Skip Intros Automatically
+        const auto *skipIntros =
+            Kinefin::findSetting(QStringLiteral("video"), QStringLiteral("skip_intros"));
+        const auto *cinemaMode =
+            Kinefin::findSetting(QStringLiteral("video"), QStringLiteral("cinema_mode"));
+        QVERIFY(skipIntros && cinemaMode && !cinemaMode->hidden && !cinemaMode->label.isEmpty());
+        QCOMPARE(cinemaMode->type, SettingDefinition::Type::Bool);
+        QCOMPARE(cinemaMode->defaultValue, QVariant(true));
+        QCOMPARE(QString::fromUtf8(cinemaMode->group.untranslatedText()),
+                 QString::fromUtf8(skipIntros->group.untranslatedText()));
+        // Theme Songs and Theme Videos, jellyfin-web's per-device switches: off, as there, in a card of their own after the New badge
+        for (const QString &key : {QStringLiteral("themeSongs"), QStringLiteral("themeVideos")}) {
+            const auto *theme = Kinefin::findSetting(QStringLiteral("library"), key);
+            QVERIFY2(theme && !theme->hidden && !theme->label.isEmpty(), qPrintable(key));
+            QCOMPARE(theme->type, SettingDefinition::Type::Bool);
+            QCOMPARE(theme->defaultValue, QVariant(false));
+            QCOMPARE(QString::fromUtf8(theme->group.untranslatedText()),
+                     QStringLiteral("Details Pages"));
+        }
         // The color scheme of the interface: follows the desktop until the user picks one
         const auto *colorScheme =
             Kinefin::findSetting(QStringLiteral("main"), QStringLiteral("colorScheme"));

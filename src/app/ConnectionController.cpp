@@ -3,6 +3,7 @@
 #include "ConnectionController.h"
 
 #include "api/MediaSourceSelection.h"
+#include "models/ItemSummary.h"
 
 #include <QDateTime>
 #include <QDesktopServices>
@@ -92,6 +93,12 @@ QString singleLine(const QString &name)
         clean.append(control ? QLatin1Char(' ') : c);
     }
     return clean.simplified();
+}
+
+// The key of a collection add made here, see m_collectionRequests
+QString collectionAddKey(const QString &collectionId)
+{
+    return QStringLiteral("add:") + QString(collectionId).remove(QLatin1Char('-')).toLower();
 }
 
 // The libraries a tab lists: movies and shows
@@ -407,13 +414,28 @@ ConnectionController::ConnectionController(const QString &profileId, const QStri
     connect(&m_client, &JellyfinClient::itemRefreshFinished, this,
             &ConnectionController::itemRefreshFinished);
     connect(&m_client, &JellyfinClient::collectionCreated, this,
-            &ConnectionController::collectionCreated);
-    connect(&m_client, &JellyfinClient::collectionCreateFailed, this,
-            &ConnectionController::collectionCreateFailed);
+            [this](const QString &collectionId, const QString &name) {
+                if (m_collectionRequests.remove(QStringLiteral("create")))
+                    Q_EMIT collectionCreated(collectionId, name);
+            });
+    connect(&m_client, &JellyfinClient::collectionCreateFailed, this, [this](int status) {
+        if (m_collectionRequests.remove(QStringLiteral("create")))
+            Q_EMIT collectionCreateFailed(status);
+    });
     connect(&m_client, &JellyfinClient::collectionItemsAdded, this,
-            &ConnectionController::collectionItemsAdded);
+            [this](const QString &collectionId, const QStringList &itemIds) {
+                if (m_collectionRequests.remove(collectionAddKey(collectionId)))
+                    Q_EMIT collectionItemsAdded(collectionId, itemIds);
+            });
     connect(&m_client, &JellyfinClient::collectionItemsAddFailed, this,
-            &ConnectionController::collectionItemsAddFailed);
+            [this](const QString &collectionId, const QStringList &itemIds, int status) {
+                if (m_collectionRequests.remove(collectionAddKey(collectionId)))
+                    Q_EMIT collectionItemsAddFailed(collectionId, itemIds, status);
+            });
+    connect(&m_client, &JellyfinClient::collectionItemsRemoved, this,
+            &ConnectionController::collectionItemsRemoved);
+    connect(&m_client, &JellyfinClient::collectionItemsRemoveFailed, this,
+            &ConnectionController::collectionItemsRemoveFailed);
     connect(&m_client, &JellyfinClient::itemDeleted, this, &ConnectionController::itemDeleted);
     connect(&m_client, &JellyfinClient::itemDeleteFailed, this,
             &ConnectionController::itemDeleteFailed);
@@ -428,8 +450,27 @@ ConnectionController::ConnectionController(const QString &profileId, const QStri
             &ConnectionController::remoteSearchApplied);
     connect(&m_client, &JellyfinClient::remoteSearchApplyFailed, this,
             &ConnectionController::remoteSearchApplyFailed);
-    connect(&m_client, &JellyfinClient::itemImageUpdated, this,
-            &ConnectionController::itemImageUpdated);
+    connect(&m_client, &JellyfinClient::metadataEditorReady, this,
+            &ConnectionController::metadataEditorReady);
+    connect(&m_client, &JellyfinClient::metadataEditorFailed, this,
+            &ConnectionController::metadataEditorFailed);
+    connect(&m_client, &JellyfinClient::versionsSplit, this, &ConnectionController::versionsSplit);
+    connect(&m_client, &JellyfinClient::versionsSplitFailed, this,
+            &ConnectionController::versionsSplitFailed);
+    connect(&m_client, &JellyfinClient::versionsMerged, this,
+            &ConnectionController::versionsMerged);
+    connect(&m_client, &JellyfinClient::versionsMergeFailed, this,
+            &ConnectionController::versionsMergeFailed);
+    // The tile of a library carries the tag of its picture: a new one is read with the libraries
+    connect(
+        &m_client, &JellyfinClient::itemImageUpdated, this,
+        [this](const QString &itemId, const QString &imageType, int index) {
+            if (std::any_of(m_libraries.cbegin(), m_libraries.cend(), [&](const QVariant &entry) {
+                    return sameItemId(entry.toMap().value(QStringLiteral("id")).toString(), itemId);
+                }))
+                reloadLibraries();
+            Q_EMIT itemImageUpdated(itemId, imageType, index);
+        });
     connect(&m_client, &JellyfinClient::itemImageUpdateFailed, this,
             &ConnectionController::itemImageUpdateFailed);
     connect(&m_client, &JellyfinClient::itemSubtitleUpdated, this,
@@ -439,6 +480,7 @@ ConnectionController::ConnectionController(const QString &profileId, const QStri
     connect(&m_client, &JellyfinClient::credentialsCleared, this, [this] {
         m_cardFavoriteRequests.clear();
         m_cardPlayedRequests.clear();
+        m_collectionRequests.clear();
     });
     // The favorites are scanned over the libraries the server lists, whatever the Home preferences hide; the model drops its snapshot when the list changes, and a lost session empties the list
     connect(this, &ConnectionController::librariesChanged, this,
@@ -509,6 +551,28 @@ ConnectionController::ConnectionController(const QString &profileId, const QStri
         Q_EMIT quickConnectCodeChanged();
         m_quickConnectTimer.start();
     });
+    connect(&m_client, &JellyfinClient::quickConnectEnabledReady, this,
+            [this](bool enabled) { setQuickConnectAvailable(enabled); });
+    connect(&m_client, &JellyfinClient::quickConnectAuthorized, this,
+            &ConnectionController::quickConnectAuthorized);
+    connect(&m_client, &JellyfinClient::quickConnectAuthorizeFailed, this,
+            &ConnectionController::quickConnectAuthorizeFailed);
+    connect(&m_client, &JellyfinClient::passwordResetStarted, this,
+            &ConnectionController::passwordResetStarted);
+    connect(&m_client, &JellyfinClient::passwordResetStartFailed, this,
+            &ConnectionController::passwordResetStartFailed);
+    connect(&m_client, &JellyfinClient::passwordResetPinRedeemed, this,
+            &ConnectionController::passwordResetPinRedeemed);
+    connect(&m_client, &JellyfinClient::passwordResetPinFailed, this,
+            &ConnectionController::passwordResetPinFailed);
+    connect(&m_client, &JellyfinClient::passwordChanged, this,
+            &ConnectionController::passwordChanged);
+    connect(&m_client, &JellyfinClient::passwordChangeFailed, this,
+            &ConnectionController::passwordChangeFailed);
+    connect(&m_client, &JellyfinClient::userImageChanged, this,
+            &ConnectionController::userImageChanged);
+    connect(&m_client, &JellyfinClient::userImageChangeFailed, this,
+            &ConnectionController::userImageChangeFailed);
     refreshServers();
 }
 
@@ -787,6 +851,7 @@ void ConnectionController::onServerReady()
     m_serverUrl = base.toString();
     Q_EMIT serverUrlChanged();
     m_publicSource.clear();
+    setQuickConnectAvailable(false);
     refreshUsers();
     // Plain HTTP to another host asks first. A saved server (the same address and public id, for as long as one of its users is saved) skips it: the sign-in that saved it was confirmed, so this tells apart another server at the same address but not one that repeats the id (see SECURITY.md). An address whose scheme was guessed always asks, or blocking HTTPS would downgrade a saved host unnoticed
     if (base.scheme() != QLatin1String("http") || isLoopbackHost(base))
@@ -892,6 +957,41 @@ void ConnectionController::cancelQuickConnect()
     m_client.cancelQuickConnect();
     clearQuickConnect();
     setState(NeedsLogin);
+}
+
+void ConnectionController::checkQuickConnect()
+{
+    m_client.fetchQuickConnectEnabled();
+}
+
+bool ConnectionController::authorizeQuickConnect(const QString &code)
+{
+    return m_client.authorizeQuickConnect(code);
+}
+
+bool ConnectionController::requestPasswordReset(const QString &username)
+{
+    return m_state == NeedsLogin && m_client.requestPasswordReset(username);
+}
+
+bool ConnectionController::redeemPasswordResetPin(const QString &pin)
+{
+    return m_state == NeedsLogin && m_client.redeemPasswordResetPin(pin);
+}
+
+bool ConnectionController::changePassword(const QString &current, const QString &newPassword)
+{
+    return m_client.changePassword(current, newPassword);
+}
+
+bool ConnectionController::uploadUserImage(const QUrl &fileUrl)
+{
+    return m_client.uploadUserImage(fileUrl);
+}
+
+bool ConnectionController::deleteUserImage()
+{
+    return m_client.deleteUserImage();
 }
 
 void ConnectionController::cancel()
@@ -1276,20 +1376,60 @@ QUrl ConnectionController::streamUrl(const QString &itemId, const QString &media
     return m_state == Authenticated ? m_client.streamUrl(itemId, mediaSourceId) : QUrl();
 }
 
-bool ConnectionController::refreshItem(const QString &itemId)
+namespace {
+// Nothing for a number from QML that names no mode
+std::optional<JellyfinClient::RefreshMode>
+toClientRefreshMode(ConnectionController::RefreshMode mode)
 {
-    return m_state == Authenticated && m_client.refreshItem(itemId);
+    switch (mode) {
+    case ConnectionController::RefreshScan:
+        return JellyfinClient::RefreshMode::Scan;
+    case ConnectionController::RefreshMissing:
+        return JellyfinClient::RefreshMode::Missing;
+    case ConnectionController::RefreshReplaceAll:
+        return JellyfinClient::RefreshMode::ReplaceAll;
+    }
+    return std::nullopt;
+}
+} // namespace
+
+bool ConnectionController::refreshItem(const QString &itemId, RefreshMode mode, bool replaceImages,
+                                       bool regenerateTrickplay)
+{
+    const std::optional<JellyfinClient::RefreshMode> clientMode = toClientRefreshMode(mode);
+    return clientMode && m_state == Authenticated
+           && m_client.refreshItem(itemId, *clientMode, replaceImages, regenerateTrickplay);
+}
+
+bool ConnectionController::refreshItems(const QStringList &itemIds, RefreshMode mode,
+                                        bool replaceImages, bool regenerateTrickplay)
+{
+    const std::optional<JellyfinClient::RefreshMode> clientMode = toClientRefreshMode(mode);
+    return clientMode && m_state == Authenticated
+           && m_bulk.refresh(itemIds, *clientMode, replaceImages, regenerateTrickplay);
 }
 
 bool ConnectionController::createCollection(const QString &name, const QString &itemId)
 {
-    return m_state == Authenticated && isValidJellyfinId(itemId)
-           && m_client.createCollection(name, QStringList{itemId});
+    if (m_state != Authenticated || !isValidJellyfinId(itemId)
+        || !m_client.createCollection(name, QStringList{itemId}))
+        return false;
+    m_collectionRequests.insert(QStringLiteral("create"));
+    return true;
 }
 
 bool ConnectionController::addToCollection(const QString &collectionId, const QString &itemId)
 {
-    return m_state == Authenticated && m_client.addToCollection(collectionId, itemId);
+    if (m_state != Authenticated || !m_client.addToCollection(collectionId, QStringList{itemId}))
+        return false;
+    m_collectionRequests.insert(collectionAddKey(collectionId));
+    return true;
+}
+
+bool ConnectionController::removeFromCollection(const QString &collectionId,
+                                                const QStringList &itemIds)
+{
+    return m_state == Authenticated && m_client.removeFromCollection(collectionId, itemIds);
 }
 
 bool ConnectionController::deleteItem(const QString &itemId)
@@ -1303,14 +1443,30 @@ bool ConnectionController::updateItem(const QString &itemId, const QVariantMap &
 }
 
 bool ConnectionController::remoteSearch(const QString &itemId, const QString &type,
-                                        const QString &name, int year)
+                                        const QString &name, int year,
+                                        const QVariantMap &providerIds)
 {
-    return m_state == Authenticated && m_client.remoteSearch(itemId, type, name, year);
+    return m_state == Authenticated && m_client.remoteSearch(itemId, type, name, year, providerIds);
 }
 
 bool ConnectionController::applyRemoteSearch(const QString &itemId, const QVariantMap &result)
 {
     return m_state == Authenticated && m_client.applyRemoteSearch(itemId, result);
+}
+
+bool ConnectionController::fetchMetadataEditor(const QString &itemId)
+{
+    return m_state == Authenticated && m_client.fetchMetadataEditor(itemId);
+}
+
+bool ConnectionController::splitVersions(const QString &itemId)
+{
+    return m_state == Authenticated && m_client.splitVersions(itemId);
+}
+
+bool ConnectionController::mergeVersions(const QStringList &itemIds)
+{
+    return m_state == Authenticated && m_client.mergeVersions(itemIds);
 }
 
 bool ConnectionController::uploadImage(const QString &itemId, const QString &imageType, int index,
@@ -1904,6 +2060,8 @@ void ConnectionController::setState(State state)
     }
     if (state == Idle || state == Connecting)
         m_publicSource.clear();
+    if (state == Idle)
+        setQuickConnectAvailable(false);
     if (state == Idle || state == Authenticated)
         setLoginUserName({});
     // The origin first: the avatars bind to the users the moment they change, and a request made before the origin is set is refused
@@ -1970,6 +2128,14 @@ void ConnectionController::clearQuickConnect()
         return;
     m_quickConnectCode.clear();
     Q_EMIT quickConnectCodeChanged();
+}
+
+void ConnectionController::setQuickConnectAvailable(bool available)
+{
+    if (m_quickConnectAvailable == available)
+        return;
+    m_quickConnectAvailable = available;
+    Q_EMIT quickConnectAvailableChanged();
 }
 
 void ConnectionController::refreshServers()
@@ -2044,10 +2210,25 @@ void ConnectionController::refreshCurrentUserId()
 void ConnectionController::refreshCurrentUserIsAdministrator()
 {
     const bool administrator = m_client.isAdministrator();
-    if (administrator == m_currentUserIsAdministrator)
-        return;
-    m_currentUserIsAdministrator = administrator;
-    Q_EMIT currentUserIsAdministratorChanged();
+    if (administrator != m_currentUserIsAdministrator) {
+        m_currentUserIsAdministrator = administrator;
+        Q_EMIT currentUserIsAdministratorChanged();
+    }
+    const bool collections = m_client.canManageCollections();
+    if (collections != m_currentUserCanManageCollections) {
+        m_currentUserCanManageCollections = collections;
+        Q_EMIT currentUserCanManageCollectionsChanged();
+    }
+    const QString name = m_client.isAuthenticated() ? m_client.userName() : QString();
+    const bool canEditProfile = administrator || m_client.canEditProfile();
+    const bool hasPassword = m_client.hasPassword();
+    if (name != m_currentUserName || canEditProfile != m_currentUserCanEditProfile
+        || hasPassword != m_currentUserHasPassword) {
+        m_currentUserName = name;
+        m_currentUserCanEditProfile = canEditProfile;
+        m_currentUserHasPassword = hasPassword;
+        Q_EMIT currentUserAccountChanged();
+    }
 }
 
 void ConnectionController::setLoginUserName(const QString &name)

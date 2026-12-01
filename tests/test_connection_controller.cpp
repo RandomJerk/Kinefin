@@ -969,6 +969,32 @@ class TestConnectionController : public QObject {
         QVERIFY(origin->get().isEmpty());
     }
 
+    // The tile of a library carries the tag of its picture: a change to the picture of a library lists the libraries again, a change to another item's does not
+    void aNewPictureOfALibraryListsTheLibrariesAgain()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        auto controller = makeController();
+        controller->connectTo(address(server));
+        QTRY_VERIFY(controller->state() == ConnectionController::NeedsLogin);
+        controller->login(QStringLiteral("fixture-user"), QStringLiteral("fixture-password"));
+        QTRY_COMPARE(controller->libraries().size(), 3);
+        QSignalSpy updated(controller.get(), &ConnectionController::itemImageUpdated);
+        const int listed = server.viewRequests;
+        QVERIFY(controller->deleteImage(QStringLiteral("f0e1d2c3b4a5968778695a4b3c2d1e0f"),
+                                        QStringLiteral("Primary"), -1));
+        QTRY_COMPARE(updated.size(), 1);
+        QTest::qWait(100);
+        QCOMPARE(server.viewRequests, listed);
+        const QString library =
+            controller->libraries().constFirst().toMap().value(QStringLiteral("id")).toString();
+        QVERIFY(controller->deleteImage(library, QStringLiteral("Primary"), -1));
+        QTRY_COMPARE(updated.size(), 2);
+        QCOMPARE(updated.at(1).at(0).toString(), library);
+        QTRY_COMPARE(server.viewRequests, listed + 1);
+        QTRY_COMPARE(controller->libraries().size(), 3);
+    }
+
     void openLibraryOnlyAcceptsBrowsableListedLibraries()
     {
         FakeJellyfin server;
@@ -3471,6 +3497,51 @@ class TestConnectionController : public QObject {
         controller->signOut();
         QVERIFY(!controller->currentUserIsAdministrator());
         QCOMPARE(changed.size(), 6);
+    }
+
+    void currentUserCanManageCollectionsFollowsTheSession()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.canManageCollections = false;
+        auto controller = makeController();
+        QSignalSpy changed(controller.get(),
+                           &ConnectionController::currentUserCanManageCollectionsChanged);
+        QVERIFY(!controller->currentUserCanManageCollections());
+        controller->connectTo(address(server));
+        QTRY_VERIFY(controller->state() == ConnectionController::NeedsLogin);
+        controller->login(QStringLiteral("fixture-user"), QStringLiteral("fixture-password"));
+        QTRY_VERIFY(controller->state() == ConnectionController::Authenticated);
+        QVERIFY(!controller->currentUserCanManageCollections());
+        QVERIFY(!controller->removeFromCollection(
+            QStringLiteral("aaaabbbbccccddddeeeeffff00001111"),
+            {QStringLiteral("11112222333344445555666677778888")}));
+        QCOMPARE(changed.size(), 0);
+        controller->signOut();
+
+        // With the policy the flag comes with the session, and a restored one has it once the re-check answered
+        server.canManageCollections = true;
+        controller->connectTo(address(server));
+        QTRY_VERIFY(controller->state() == ConnectionController::NeedsLogin);
+        controller->login(QStringLiteral("fixture-user"), QStringLiteral("fixture-password"));
+        QTRY_VERIFY(controller->state() == ConnectionController::Authenticated);
+        QVERIFY(controller->currentUserCanManageCollections());
+        QCOMPARE(changed.size(), 1);
+        QSignalSpy removed(controller.get(), &ConnectionController::collectionItemsRemoved);
+        QVERIFY(
+            controller->removeFromCollection(QStringLiteral("aaaabbbbccccddddeeeeffff00001111"),
+                                             {QStringLiteral("11112222333344445555666677778888")}));
+        QTRY_COMPARE(removed.size(), 1);
+        controller->cancel();
+        QVERIFY(!controller->currentUserCanManageCollections());
+        QCOMPARE(changed.size(), 2);
+        controller->start();
+        QTRY_VERIFY(controller->state() == ConnectionController::Authenticated);
+        QTRY_VERIFY(controller->currentUserCanManageCollections());
+        QCOMPARE(changed.size(), 3);
+        controller->signOut();
+        QVERIFY(!controller->currentUserCanManageCollections());
+        QCOMPARE(changed.size(), 4);
     }
 
     // The wallet read of a connection that was cancelled must not move the next one

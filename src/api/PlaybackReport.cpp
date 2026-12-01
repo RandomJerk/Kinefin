@@ -77,6 +77,7 @@ const QStringList &supportedGeneralCommands()
                                       QStringLiteral("ToggleFullscreen"),
                                       QStringLiteral("SetRepeatMode"),
                                       QStringLiteral("SetShuffleQueue"),
+                                      QStringLiteral("DisplayMessage"),
                                       QStringLiteral("PlayState"),
                                       QStringLiteral("Play"),
                                       QStringLiteral("PlayNext")};

@@ -62,6 +62,25 @@ PlayerSettings::PlayerSettings(ClientSettings &settings, PlaybackEngine &engine,
             });
 }
 
+QString PlayerSettings::availableAudioDevice(const QString &wanted, const QVariantList &devices)
+{
+    if (wanted.isEmpty() || wanted == QLatin1String("auto"))
+        return QStringLiteral("auto");
+    const bool available =
+        devices.isEmpty()
+        || std::any_of(devices.cbegin(), devices.cend(), [&wanted](const QVariant &entry) {
+               return entry.toMap().value(QStringLiteral("name")).toString() == wanted;
+           });
+    return available ? wanted : QStringLiteral("auto");
+}
+
+QString PlayerSettings::hwdecValue(const QString &setting)
+{
+    return setting == QLatin1String("disabled") ? QStringLiteral("no")
+           : setting == QLatin1String("copy")   ? QStringLiteral("auto-copy")
+                                                : QStringLiteral("auto");
+}
+
 QStringList PlayerSettings::certBundleCandidates()
 {
     return {QStringLiteral("/etc/ssl/certs/ca-certificates.crt"),
@@ -162,22 +181,13 @@ void PlayerSettings::applyAudio()
     };
     const QString type = v("devicetype").toString();
     m_engine.setMpvProperty(QStringLiteral("audio-exclusive"), mpvBool(v("exclusive").toBool()));
-    QString device = v("device").toString();
-    if (device.isEmpty())
-        device = QStringLiteral("auto");
-    if (device != QLatin1String("auto")) {
-        const QVariantList devices =
-            m_engine.mpvProperty(QStringLiteral("audio-device-list")).toList();
-        if (!devices.isEmpty()) {
-            const bool available =
-                std::any_of(devices.cbegin(), devices.cend(), [&device](const QVariant &entry) {
-                    return entry.toMap().value(QStringLiteral("name")).toString() == device;
-                });
-            if (!available)
-                device = QStringLiteral("auto");
-        }
-    }
-    m_engine.setMpvProperty(QStringLiteral("audio-device"), device);
+    const QString device = v("device").toString();
+    const bool chosen = !device.isEmpty() && device != QLatin1String("auto");
+    m_engine.setMpvProperty(
+        QStringLiteral("audio-device"),
+        availableAudioDevice(
+            device, chosen ? m_engine.mpvProperty(QStringLiteral("audio-device-list")).toList()
+                           : QVariantList()));
     const bool normalize = v("normalize").toBool();
     m_engine.setMpvProperty(QStringLiteral("audio-normalize-downmix"), mpvBool(normalize));
     // Not a setting: a constant kept for parity with upstream's downmix
@@ -243,11 +253,7 @@ void PlayerSettings::applyVideo()
     const auto v = [this](const char *key) {
         return m_settings.value(QStringLiteral("video"), QString::fromLatin1(key));
     };
-    const QString hw = v("hardwareDecoding").toString();
-    m_engine.setMpvProperty(QStringLiteral("hwdec"),
-                            hw == QLatin1String("disabled") ? QStringLiteral("no")
-                            : hw == QLatin1String("copy")   ? QStringLiteral("auto-copy")
-                                                            : QStringLiteral("auto"));
+    m_engine.setMpvProperty(QStringLiteral("hwdec"), hwdecValue(v("hardwareDecoding").toString()));
     m_engine.setMpvProperty(QStringLiteral("deinterlace"), mpvBool(v("deinterlace").toBool()));
     const QString forcedVo = v("debug.force_vo").toString().trimmed();
     if (!forcedVo.isEmpty())

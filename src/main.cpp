@@ -20,6 +20,7 @@
 #include "integration/SuspendInhibitor.h"
 #include "player/MpvConfValidator.h"
 #include "player/PlayerController.h"
+#include "player/ThemeMediaController.h"
 #include "settings/ClientSettings.h"
 #include "settings/KeychainTokenStore.h"
 #include "settings/ProfileIdentity.h"
@@ -398,6 +399,8 @@ int main(int argc, char *argv[])
                      &Kinefin::PlayerController::forgetStoredUser);
     QObject::connect(&connection, &Kinefin::ConnectionController::storedServerForgotten, &player,
                      &Kinefin::PlayerController::forgetStoredServer);
+    // The theme songs of the details pages; Main.qml says when they must stop
+    Kinefin::ThemeMediaController themeMedia(connection.playbackClient(), settings);
 
     const auto imageOrigin = std::make_shared<Kinefin::ImageOrigin>();
     connection.setImageOrigin(imageOrigin);
@@ -452,6 +455,7 @@ int main(int argc, char *argv[])
          {QStringLiteral("settings"), QVariant::fromValue(&settings)},
          {QStringLiteral("player"), QVariant::fromValue(&player)},
          {QStringLiteral("syncPlay"), QVariant::fromValue(&syncPlay)},
+         {QStringLiteral("themeMedia"), QVariant::fromValue(&themeMedia)},
          {QStringLiteral("remoteInput"), QVariant::fromValue(&remoteInput)},
          {QStringLiteral("gamepad"), QVariant::fromValue(&gamepad)},
          {QStringLiteral("startupWindowMode"), windowMode},

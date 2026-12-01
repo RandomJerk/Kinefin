@@ -17,6 +17,8 @@ Item {
     property string emptyText: ""
     // Whether the page has filters the filtered-empty placeholder can clear
     property bool canClear: false
+    // The Select mode: a click, Return or Space puts the item in the selection of the list or takes it out instead of opening it
+    property bool selecting: false
 
     // Set once the content is built: a change of `listModel` before that is only its first binding (an onChanged handler fires for it), which must not scroll away from a position the page restores
     property bool ready: false
@@ -29,6 +31,8 @@ Item {
     }
 
     signal clearRequested
+    // A selection already at its cap refused one more item
+    signal selectionCapped
 
     readonly property bool listMode: listModel.viewMode === "list"
     readonly property var view: loader.item
@@ -196,10 +200,16 @@ Item {
         }
     }
 
-    // The keys of the view: Return, Enter and Space open the current item, Menu and Shift+F10 open its menu
+    // The keys of the view: Return, Enter and Space open the current item (in the Select mode they toggle it), Menu and Shift+F10 open its menu
     function openCurrent() {
         if (view?.currentItem?.enabled)
-            ownerPage.Window.window.openItem(view.currentItem.itemId, ownerPage);
+            activate(view.currentIndex, view.currentItem.itemId);
+    }
+    function activate(row, itemId) {
+        if (!selecting)
+            ownerPage.Window.window.openItem(itemId, ownerPage);
+        else if (!listModel.toggleSelected(row) && listModel.selectedCount >= listModel.maxSelection)
+            selectionCapped();
     }
     function openCurrentMenu() {
         if (view?.currentItem?.enabled)
@@ -293,6 +303,7 @@ Item {
                 required property string seriesName
                 required property int seasonNumber
                 required property int episodeNumber
+                required property bool selected
 
                 width: grid.cellWidth - grid.gutter
                 height: grid.cellHeight - grid.gutter
@@ -318,7 +329,9 @@ Item {
                     const label = EpisodeLabel.spoken(seasonNumber, episodeNumber);
                     return seriesName.length > 0 ? i18nc("series name and episode label", "%1 · %2", seriesName, label) : label;
                 }
-                onClicked: content.ownerPage.Window.window.openItem(itemId, content.ownerPage)
+                selectable: content.selecting
+                inSelection: selected
+                onClicked: content.activate(index, itemId)
             }
         }
     }
@@ -359,6 +372,8 @@ Item {
             Keys.onPressed: event => { content.userMoved = true; content.handleKey(event); }
 
             delegate: ItemListRow {
+                required property bool selected
+
                 width: ListView.view ? ListView.view.width : implicitWidth
                 // The rows have trailing items (favorite, rating, watched, unplayed count, menu): alternate colours help follow a row across
                 Kirigami.StyleHints.useAlternateBackgroundColor: true
@@ -366,7 +381,9 @@ Item {
                 focusPolicy: Qt.NoFocus
                 focusVisible: content.userMoved
                 highlighted: ListView.isCurrentItem && list.activeFocus && content.userMoved
-                onClicked: content.ownerPage.Window.window.openItem(itemId, content.ownerPage)
+                selectable: content.selecting
+                inSelection: selected
+                onClicked: content.activate(index, itemId)
             }
         }
     }

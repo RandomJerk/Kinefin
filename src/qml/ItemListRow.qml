@@ -35,6 +35,9 @@ Controls.ItemDelegate {
     required property string seriesName
     required property int seasonNumber
     required property int episodeNumber
+    // The Select mode of a library list: a check box at the start of the row shows whether the item is in the selection, and a click on the row or on the box is the owner's to toggle it
+    property bool selectable: false
+    property bool inSelection: false
 
     readonly property string countsLine: seasonCount > 0 && episodeCount > 0 ? i18nc("seasons and episodes of a series", "%1 · %2", i18np("%1 season", "%1 seasons", seasonCount), i18np("%1 episode", "%1 episodes", episodeCount)) : ""
     // An episode is named by its title: the series and the numbers are its second line
@@ -103,6 +106,8 @@ Controls.ItemDelegate {
 
     padding: Kirigami.Units.smallSpacing
     Accessible.ignored: !loaded
+    Accessible.checkable: selectable
+    Accessible.checked: selectable && inSelection
     Accessible.name: countsLine.length > 0 ? name + ", " + countsLine : (episodeSpoken.length > 0 ? name + ", " + episodeSpoken : (year > 0 ? name + " (" + year + ")" : name))
     Accessible.description: description
 
@@ -119,6 +124,19 @@ Controls.ItemDelegate {
 
     contentItem: RowLayout {
         spacing: Kirigami.Units.largeSpacing
+
+        Controls.CheckBox {
+            objectName: "listRowSelect"
+            visible: row.selectable && row.loaded
+            focusPolicy: Qt.NoFocus
+            checked: row.inSelection
+            Accessible.name: i18nc("@action:button %1 is an item name", "Select %1", row.name)
+            // The row's click toggles the selection; the box then shows what the list holds
+            onToggled: {
+                row.clicked();
+                checked = Qt.binding(() => row.inSelection);
+            }
+        }
 
         Rectangle {
             Layout.preferredWidth: Kirigami.Units.gridUnit * 3

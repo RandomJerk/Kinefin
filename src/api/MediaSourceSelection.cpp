@@ -234,6 +234,41 @@ void addExternalSubtitles(PlaybackSource &playback, const QJsonObject &mediaSour
         playback.externalSubtitles.append(subtitle);
     }
 }
+
+// The fonts of the ASS and SSA files of a transcode: attachments of a font type, by index; their file name and delivery URL are never read
+void addFontAttachments(PlaybackSource &playback, const QJsonObject &mediaSource,
+                        const QUrl &serverBase)
+{
+    if (playback.method != PlaybackSource::Method::Transcode
+        || std::none_of(playback.externalSubtitles.cbegin(), playback.externalSubtitles.cend(),
+                        [](const ExternalSubtitle &subtitle) {
+                            return subtitle.format == QLatin1String("ass")
+                                   || subtitle.format == QLatin1String("ssa");
+                        }))
+        return;
+    static const QStringList fontTypes{QStringLiteral("font/ttf"),
+                                       QStringLiteral("font/otf"),
+                                       QStringLiteral("font/sfnt"),
+                                       QStringLiteral("font/collection"),
+                                       QStringLiteral("application/x-truetype-font"),
+                                       QStringLiteral("application/x-font-ttf"),
+                                       QStringLiteral("application/x-font-otf"),
+                                       QStringLiteral("application/vnd.ms-opentype"),
+                                       QStringLiteral("application/font-sfnt")};
+    const QJsonArray attachments = mediaSource.value(QStringLiteral("MediaAttachments")).toArray();
+    for (const QJsonValue &value : attachments) {
+        if (playback.fontAttachments.size() == MaxFontAttachments)
+            return;
+        const QJsonObject attachment = value.toObject();
+        const QString type = attachment.value(QStringLiteral("MimeType")).toString();
+        if (type.size() > 64 || !fontTypes.contains(type.trimmed().toLower()))
+            continue;
+        const int index = attachment.value(QStringLiteral("Index")).toInt(-1);
+        const QUrl url = attachmentUrl(serverBase, playback.itemId, playback.mediaSourceId, index);
+        if (!url.isEmpty())
+            playback.fontAttachments.append({index, url});
+    }
+}
 } // namespace
 
 bool carriesToken(const QUrl &url, QByteArrayView accessToken)
@@ -320,6 +355,7 @@ std::optional<PlaybackSource> transcodedSource(const QJsonObject &source, const 
     result.url = *url;
     result.media = mediaInfo(source, *url, raw.toString());
     addExternalSubtitles(result, source, serverBase, accessToken);
+    addFontAttachments(result, source, serverBase);
     return result;
 }
 } // namespace
@@ -421,6 +457,28 @@ QUrl castSubtitleUrl(const QUrl &serverBase, const QString &itemId, const QStrin
         serverBase, QStringLiteral("/Videos/") + itemId + QLatin1Char('/') + mediaSourceId
                         + QStringLiteral("/Subtitles/") + QString::number(index) + QLatin1Char('/')
                         + QString::number(startTicks) + QStringLiteral("/Stream.vtt"));
+}
+
+QUrl attachmentUrl(const QUrl &serverBase, const QString &itemId, const QString &mediaSourceId,
+                   int index)
+{
+    if (!isValidJellyfinId(itemId) || !isValidJellyfinId(mediaSourceId) || index < 0
+        || index >= 4096)
+        return {};
+    return absoluteUrl(serverBase, QStringLiteral("/Videos/") + itemId + QLatin1Char('/')
+                                       + mediaSourceId + QStringLiteral("/Attachments/")
+                                       + QString::number(index));
+}
+
+QString fontFileKind(QByteArrayView head)
+{
+    if (head.startsWith(QByteArrayView("\x00\x01\x00\x00", 4)) || head.startsWith("true"))
+        return QStringLiteral("ttf");
+    if (head.startsWith("OTTO"))
+        return QStringLiteral("otf");
+    if (head.startsWith("ttcf"))
+        return QStringLiteral("ttc");
+    return {};
 }
 
 namespace {

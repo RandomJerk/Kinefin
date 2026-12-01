@@ -14,7 +14,7 @@
 #include <QVariantList>
 
 namespace Kinefin {
-// The data behind one details page: the item itself (one `GET /Items?ids=`) and, for an item that has them, its similar items and its special features. One model per open page, so a chain of pages (an item, a similar item, back) keeps each page's own state; it takes a listing channel of its own. A reload keeps the old data on screen until the answer replaces it. The model empties itself when the client loses its credentials. Everything shown is server data: render it as plain text
+// The data behind one details page, or behind the Edit Metadata dialog of a library: the item itself (one `GET /Items?ids=`) and, for an item that has them, its similar items, its special features and the collections it belongs to. One model per open page, so a chain of pages (an item, a similar item, back) keeps each page's own state; it takes a listing channel of its own. A reload keeps the old data on screen until the answer replaces it. The model empties itself when the client loses its credentials. Everything shown is server data: render it as plain text
 class ItemDetailsModel final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString itemId READ itemId CONSTANT)
@@ -70,13 +70,17 @@ class ItemDetailsModel final : public QObject {
     Q_PROPERTY(QVariantList people READ people NOTIFY detailsChanged)
     // Entries: name, url (https only), as the server sent them
     Q_PROPERTY(QVariantList trailers READ trailers NOTIFY detailsChanged)
+    // The trailer files the server keeps with the item, which play in the player
+    Q_PROPERTY(int localTrailerCount READ localTrailerCount NOTIFY detailsChanged)
     // Entries: name, startTicks, time (h:mm:ss)
     Q_PROPERTY(QVariantList chapters READ chapters NOTIFY detailsChanged)
-    // Entries: id, name, container, size, bitrate, resolution (of the first video stream), badges (entries of kind resolution, hdr, video, audio or subtitles, in that order, and text: a count for subtitles, which the page words), video, audio, subtitles (lists of stream maps: index, type, codec, language, title, width, height, channels, bitrate, isDefault, isForced, isExternal)
+    // Entries: id, name, container, size, bitrate, grouping (a version Group Versions linked, see SourceSummary), resolution (of the first video stream), badges (entries of kind resolution, hdr, video, audio or subtitles, in that order, and text: a count for subtitles, which the page words), video, audio, subtitles (lists of stream maps: index, type, codec, language, title, width, height, channels, bitrate, isDefault, isForced, isExternal)
     Q_PROPERTY(QVariantList mediaSources READ mediaSources NOTIFY detailsChanged)
     Q_PROPERTY(Kinefin::ItemRowModel *similar READ similar CONSTANT)
     // The extras of a movie or a series the server counts any of (`GET /Items/{id}/SpecialFeatures`), empty otherwise; a failed listing leaves the row as it was
     Q_PROPERTY(Kinefin::ItemRowModel *specialFeatures READ specialFeatures CONSTANT)
+    // The collections a movie, a series or a video belongs to (`GET /Items/{id}/Collections`), empty for any other item; a failed listing leaves the row as it was
+    Q_PROPERTY(Kinefin::ItemRowModel *collections READ collections CONSTANT)
     // What hangs below the item: the seasons and next episode of a series, the episodes of a season, the items of a collection
     Q_PROPERTY(Kinefin::ItemChildrenModel *below READ below CONSTANT)
 
@@ -87,9 +91,11 @@ class ItemDetailsModel final : public QObject {
     // The listing channels of details models count up from here
     static constexpr int FirstChannel = 65536;
     static constexpr int SimilarLimit = 12;
-    // A model uses its own channel for the item, its similar items and its special features (three families), and the next one for what is below it
+    // A model uses its own channel for the item, its similar items, its special features, its collections and its trailer files (five families), and the next one for what is below it
     static constexpr int ChannelsPerModel = 2;
     static constexpr int BelowChannelOffset = 1;
+    // As many trailer files as the player plays in a row (PlaybackChain::MaxItems)
+    static constexpr int MaxLocalTrailers = 16;
 
     // `channel` is the model's own listing channel (the controller hands them out); the model starts loading at once
     ItemDetailsModel(JellyfinClient *client, const QString &itemId, int channel,
@@ -101,6 +107,8 @@ class ItemDetailsModel final : public QObject {
     Q_INVOKABLE void retrySimilar();
     Q_INVOKABLE bool toggleFavorite();
     Q_INVOKABLE bool togglePlayed();
+    // Lists the item's trailer files: localTrailersReady carries their ids (the valid ones, at most MaxLocalTrailers, in the server's order), localTrailersFailed a failure or a list with none; false, with no request, when the item counts none
+    Q_INVOKABLE bool requestLocalTrailers();
 
     QString itemId() const { return m_itemId; }
     int channel() const { return m_channel; }
@@ -150,10 +158,12 @@ class ItemDetailsModel final : public QObject {
     QUrl posterUrl() const;
     QVariantList people() const;
     QVariantList trailers() const;
+    int localTrailerCount() const { return m_details.localTrailerCount; }
     QVariantList chapters() const;
     QVariantList mediaSources() const;
     ItemRowModel *similar() { return &m_similar; }
     ItemRowModel *specialFeatures() { return &m_specialFeatures; }
+    ItemRowModel *collections() { return &m_collections; }
     ItemChildrenModel *below() { return &m_below; }
 
   Q_SIGNALS:
@@ -162,14 +172,18 @@ class ItemDetailsModel final : public QObject {
     void detailsChanged();
     void favoriteWriteStateChanged();
     void playedWriteStateChanged();
+    void localTrailersReady(const QStringList &ids);
+    void localTrailersFailed();
 
   private:
     void onItemsReady(const QJsonArray &items, int total, int channel);
     void onSimilarReady(const QJsonArray &items, int total, int channel);
     void onSpecialFeaturesReady(const QJsonArray &items, int channel);
+    void onCollectionsReady(const QJsonArray &items, int total, int channel);
     void onListingFailed(const QString &family, int status, const QString &reason, int channel);
     void requestSimilar();
     void requestSpecialFeatures();
+    void requestCollections();
     void clear();
     void setStatus(Status status);
     void setSimilarStatus(Status status);
@@ -193,5 +207,8 @@ class ItemDetailsModel final : public QObject {
     ItemChildrenModel m_below;
     ItemRowModel m_specialFeatures;
     bool m_specialFeaturesLoading = false;
+    ItemRowModel m_collections;
+    bool m_collectionsLoading = false;
+    bool m_localTrailersLoading = false;
 };
 } // namespace Kinefin

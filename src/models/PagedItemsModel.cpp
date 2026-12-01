@@ -5,6 +5,7 @@
 #include <QJsonValue>
 
 #include <algorithm>
+#include <utility>
 
 namespace Kinefin {
 
@@ -130,6 +131,31 @@ void PagedItemsModel::resetState()
     if (hadTotal)
         Q_EMIT totalCountChanged();
     setPageError(false);
+}
+
+const ItemSummary *PagedItemsModel::residentItem(int row) const
+{
+    if (row < 0 || row >= totalCount())
+        return nullptr;
+    const auto resident = m_pages.constFind(row / m_pageSize);
+    const size_t offset = size_t(row % m_pageSize);
+    if (resident == m_pages.constEnd() || offset >= resident->size() || !resident->at(offset).valid)
+        return nullptr;
+    return &resident->at(offset);
+}
+
+void PagedItemsModel::forEachResidentItem(
+    const std::function<void(int row, const ItemSummary &item)> &visit) const
+{
+    QList<int> pages = m_pages.keys();
+    std::sort(pages.begin(), pages.end());
+    for (const int page : std::as_const(pages)) {
+        const std::vector<ItemSummary> &items = *m_pages.constFind(page);
+        for (size_t offset = 0; offset < items.size(); ++offset) {
+            if (items[offset].valid)
+                visit(page * m_pageSize + int(offset), items[offset]);
+        }
+    }
 }
 
 int PagedItemsModel::rowCount(const QModelIndex &parent) const

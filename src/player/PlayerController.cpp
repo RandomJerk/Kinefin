@@ -24,6 +24,7 @@
 #include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QNetworkInformation>
 #include <QQuickWindow>
 #include <QRandomGenerator>
 #include <QRegularExpression>
@@ -354,8 +355,9 @@ PlayerController::PlayerController(JellyfinClient &client, PlayQueue &queue,
                   state.nowPlayingQueue = m_playlist;
               // The item id is the stable queue identity for this session. It is
               // valid even after a user reordered the saved queue in another view.
+              // A part of a movie is reported as its own item under the movie's entry
               state.playlistItemId =
-                  m_queueIndex >= 0 && !m_playlistEphemeral ? m_itemId : QString();
+                  m_queueIndex >= 0 && !m_playlistEphemeral ? playlistEntryId() : QString();
               // A group's item ignores the local repeat and shuffle
               state.repeatMode = m_groupItem ? 0 : m_repeat;
               state.shuffle = !m_groupItem && m_shuffle;
@@ -414,43 +416,25 @@ PlayerController::PlayerController(JellyfinClient &client, PlayQueue &queue,
             [this](const QUrl &url, const QByteArray &bytes) {
                 if (!active() || url != m_pendingSubtitle || !m_subtitleDir.isValid())
                     return;
-                const bool secondary = std::exchange(m_pendingSubtitleSecondary, false);
                 const QString extension = url.path().section(QLatin1Char('.'), -1).toLower();
                 const QString filename = m_subtitleDir.path() + QStringLiteral("/subtitle-")
                                          + QString::number(QDateTime::currentMSecsSinceEpoch())
                                          + QLatin1Char('-') + QString::number(++m_subtitleFileSeq)
                                          + QLatin1Char('.') + extension;
                 QSaveFile file(filename);
-                if (file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size()
-                    && file.commit()) {
-                    for (const ExternalSubtitle &subtitle : std::as_const(m_subtitleOptions)) {
-                        if (subtitle.url == url) {
-                            m_loadedSubtitles.insert(filename, subtitle.index);
-                            m_loadedSubtitleOrder.append(filename);
-                        }
-                    }
-                    if (secondary) {
-                        // `auto` adds it without selecting it: the primary stays as it is
-                        m_engine.mpvCommand(
-                            {QStringLiteral("sub-add"), filename, QStringLiteral("auto")});
-                        m_pendingSecondaryFile = filename;
-                        QTimer::singleShot(250, this, &PlayerController::refreshTracks);
-                    } else {
-                        m_engine.mpvCommand(
-                            {QStringLiteral("sub-add"), filename, QStringLiteral("select")});
-                        m_subtitlesOff = false;
-                        // The report carries the new index once the tracks are read again
-                        QTimer::singleShot(250, this, [this] {
-                            refreshTracks();
-                            m_reporter.reportNow();
-                        });
-                        // A second subtitle the reopen could not ask for while this download was pending follows it
-                        if (m_secondaryStreamIndex && m_secondarySubtitleId == 0)
-                            QTimer::singleShot(500, this,
-                                               &PlayerController::restoreSecondarySubtitle);
-                    }
+                if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size()
+                    || !file.commit()) {
+                    m_pendingSubtitleSecondary = false;
+                    m_pendingSubtitle.clear();
+                    return;
                 }
-                m_pendingSubtitle.clear();
+                // A styled subtitle waits for the fonts of the transcode still on their way, at most m_fontWait
+                if (isStyledSubtitle(filename) && !m_fontPending.isEmpty()) {
+                    m_heldSubtitleFile = filename;
+                    m_fontWait.start();
+                    return;
+                }
+                addDownloadedSubtitle(filename);
             });
     connect(&client, &JellyfinClient::externalSubtitleFailed, this, [this](const QUrl &url) {
         if (url == m_pendingSubtitle) {
@@ -461,17 +445,123 @@ PlayerController::PlayerController(JellyfinClient &client, PlayQueue &queue,
             Q_EMIT changed();
         }
     });
+    connect(&client, &JellyfinClient::attachmentDownloaded, this, &PlayerController::onFont);
+    connect(&client, &JellyfinClient::attachmentFailed, this, [this](const QUrl &url) {
+        if (url != m_fontPending)
+            return;
+        qCInfo(playerLog) << "a subtitle font could not be downloaded";
+        fetchNextFont();
+    });
+    m_fontWait.setSingleShot(true);
+    m_fontWait.setInterval(30'000);
+    connect(&m_fontWait, &QTimer::timeout, this, [this] {
+        if (!m_heldSubtitleFile.isEmpty())
+            addDownloadedSubtitle(std::exchange(m_heldSubtitleFile, {}));
+    });
     connect(&client, &JellyfinClient::playbackItemReady, this, &PlayerController::onPlaybackItem);
     connect(&client, &JellyfinClient::episodesReady, this,
             [this](const QJsonArray &items, int total, int channel) {
                 onSeriesEpisodes(items, total, channel);
             });
+    connect(&client, &JellyfinClient::additionalPartsReady, this,
+            [this](const QJsonArray &items, int, int channel) { onParts(items, channel); });
     // A page that fails ends the listing: what was read so far still serves
     connect(&client, &JellyfinClient::listingFailed, this,
-            [this](const QString &, int, const QString &, int channel) {
+            [this](const QString &family, int, const QString &, int channel) {
                 if (channel == EpisodesChannel && !m_seriesListItem.isEmpty())
                     finishSeriesPlaylist();
+                if (channel != PlayerChannel)
+                    return;
+                // Intros that cannot be listed are none
+                if (family == QLatin1String("Intros")) {
+                    finishIntros({});
+                    return;
+                }
+                // The parts are asked once more a little later; a second failure leaves the movie at its first part
+                if (family != QLatin1String("AdditionalParts"))
+                    return;
+                if (m_parts == PartsRequest::Asked) {
+                    m_parts = PartsRequest::Retrying;
+                    m_partsRetry.start();
+                } else if (m_parts == PartsRequest::Retrying) {
+                    m_parts = PartsRequest::Failed;
+                }
             });
+    connect(&client, &JellyfinClient::introsReady, this,
+            [this](const QJsonArray &items, int, int channel) {
+                if (channel != PlayerChannel)
+                    return;
+                QStringList ids;
+                for (const QJsonValue &value : items)
+                    ids.append(value.toObject().value(QStringLiteral("Id")).toString());
+                finishIntros(ids);
+            });
+    // A server slow to list its intros plays the feature without them
+    m_introTimeout.setSingleShot(true);
+    m_introTimeout.setInterval(5000);
+    connect(&m_introTimeout, &QTimer::timeout, this, [this] { finishIntros({}); });
+    connect(&client, &JellyfinClient::endpointInfoReady, this, [this](bool, bool inNetwork) {
+        if (m_bandwidth.running())
+            stepBandwidthTest(m_bandwidth.networkKnown(inNetwork));
+    });
+    // A server that cannot tell its network gets measured, as jellyfin-web does
+    connect(&client, &JellyfinClient::endpointInfoFailed, this, [this] {
+        if (m_bandwidth.running())
+            stepBandwidthTest(m_bandwidth.networkKnown(false));
+    });
+    connect(&client, &JellyfinClient::downloadMeasured, this,
+            [this](qint64 bytes, qint64 elapsedMs) {
+                if (m_bandwidth.running())
+                    stepBandwidthTest(m_bandwidth.measured(bytes, elapsedMs));
+            });
+    connect(&client, &JellyfinClient::downloadMeasureFailed, this, [this] {
+        if (!m_bandwidth.running())
+            return;
+        m_bandwidth.failed();
+        endBandwidthWait();
+    });
+    // The open stops waiting after 6 s in all: the measurement ends with what it has
+    m_bandwidthBudget.setSingleShot(true);
+    m_bandwidthBudget.setInterval(6000);
+    connect(&m_bandwidthBudget, &QTimer::timeout, this, [this] {
+        if (m_bandwidth.running()) {
+            m_client.cancelBandwidthTest();
+            m_bandwidth.failed();
+        }
+        endBandwidthWait();
+    });
+    // jellyfin-web measures 6 s after a sign-in, so the first play finds the cap kept
+    m_bandwidthWarmUp.setSingleShot(true);
+    m_bandwidthWarmUp.setInterval(6000);
+    connect(&client, &JellyfinClient::loginSucceeded, &m_bandwidthWarmUp,
+            qOverload<>(&QTimer::start));
+    connect(&m_bandwidthWarmUp, &QTimer::timeout, this, [this] {
+        if (m_client.isAuthenticated() && m_manualCap == 0
+            && m_settings.value(QStringLiteral("video"), QStringLiteral("adaptive_bitrate"))
+                   .toBool()
+            && m_client.canTranscode() && !m_bandwidth.cached(bandwidthKey()))
+            startBandwidthTest();
+    });
+    // Another network may be faster or slower: the next play measures again
+    if (QNetworkInformation *network = QNetworkInformation::instance()) {
+        const auto forget = [this] {
+            m_client.cancelBandwidthTest();
+            m_bandwidth.clear();
+            endBandwidthWait();
+        };
+        connect(network, &QNetworkInformation::reachabilityChanged, this, forget);
+        connect(network, &QNetworkInformation::transportMediumChanged, this, forget);
+    } else {
+        qCInfo(playerLog) << "no network information backend: a measured bit rate is kept for the "
+                             "hour across network changes";
+    }
+    m_partsRetry.setSingleShot(true);
+    m_partsRetry.setInterval(5000);
+    connect(&m_partsRetry, &QTimer::timeout, this, [this] {
+        if (m_parts == PartsRequest::Retrying
+            && !m_client.fetchAdditionalParts(m_partsSource, PlayerChannel))
+            m_parts = PartsRequest::Failed;
+    });
     connect(&client, &JellyfinClient::trickplayTileFailed, this,
             [this](const QString &id, int width, int index) {
                 if (id == m_itemId && m_trickplay && width == m_trickplay->width
@@ -539,7 +629,7 @@ PlayerController::PlayerController(JellyfinClient &client, PlayQueue &queue,
                     }
                     return;
                 }
-                if (!m_loading || itemId != m_itemId)
+                if (!m_loading || itemId != m_itemId || skipFailedIntro())
                     return;
                 m_loading = false;
                 m_errorText = i18n("The video could not be opened. Try again.");
@@ -920,12 +1010,21 @@ void PlayerController::onAccountLeaving()
     m_awaitingGroup = false;
     m_groupAdvance.stop();
     m_client.cancelPlaybackInfo();
+    // A cap measured for this account is not the next one's
+    m_client.cancelBandwidthTest();
+    m_bandwidth.clear();
+    m_bandwidthWarmUp.stop();
+    m_bandwidthBudget.stop();
+    m_bandwidthPending = false;
+    m_bandwidthCheck = false;
+    m_measuredCap = UnlimitedBitrate;
     m_loading = false;
     m_sleep.stop();
     m_clock.stop();
     if (m_engine.isInitialized())
         m_engine.stop();
     dropSeriesPlaylist();
+    dropChain();
     m_playlist.clear();
     m_queueIndex = -1;
     m_title.clear();
@@ -933,6 +1032,7 @@ void PlayerController::onAccountLeaving()
     m_primaryTag.clear();
     m_queue.setCurrentPlaybackItemId({});
     dropPendingSubtitle();
+    dropFonts();
     clearPreview();
     m_itemChapters.clear();
     updateChapters();
@@ -964,11 +1064,141 @@ bool PlayerController::playAlone(const QString &id, qint64 resumeTicks, const QS
     m_queueIndex = -1;
     m_playlistEphemeral = false;
     m_queue.setCurrentPlaybackItemId({});
-    if (!startItem(id, resumeTicks, false, sourceId))
+    startChain(id);
+    const bool streams = m_pendingStreams && m_pendingStreams->itemId == id;
+    m_chain.setFeatureStreams(sourceId, streams ? m_pendingStreams->audio : -1,
+                              streams ? m_pendingStreams->subtitle : -2);
+    m_introsPending = introsWanted(resumeTicks);
+    if (!startItem(id, resumeTicks, false, sourceId)) {
+        dropChain();
         return false;
+    }
     // An episode started alone learns its series from the item reply and then lists the episodes to step through
     m_seriesPlaylistWanted = true;
+    m_featureWantsSeries = true;
+    if (m_introsPending)
+        requestIntros();
     return true;
+}
+
+bool PlayerController::playSequence(const QStringList &ids)
+{
+    PlaybackChain sequence;
+    if (m_client.userId().isEmpty() || !sequence.startSequence(ids))
+        return false;
+    if (grouped())
+        return m_group->requestQueue(sequence.ids(), 0, 0);
+    persistQueueCursor();
+    m_playlist.clear();
+    m_queueIndex = -1;
+    m_playlistEphemeral = false;
+    m_queue.setCurrentPlaybackItemId({});
+    dropChain();
+    m_chain = sequence;
+    if (!startItem(m_chain.current()->id, 0)) {
+        dropChain();
+        return false;
+    }
+    return true;
+}
+
+void PlayerController::startChain(const QString &featureId)
+{
+    dropChain();
+    m_chain.startFeature(featureId);
+}
+
+void PlayerController::dropChain()
+{
+    m_chain.clear();
+    m_client.releaseListingChannel(PlayerChannel);
+    m_introsPending = false;
+    m_introTimeout.stop();
+    m_featureWantsSeries = false;
+    m_partsRetry.stop();
+    m_parts = PartsRequest::None;
+    m_partCount = 0;
+    m_partsSource.clear();
+    m_featureTitle.clear();
+    m_featureSubtitle.clear();
+}
+
+bool PlayerController::stepChain(bool forward)
+{
+    if (!(forward ? m_chain.advance() : m_chain.back()))
+        return false;
+    const PlaybackChain::Entry entry = *m_chain.current();
+    const bool feature = entry.kind == PlaybackChain::Kind::Feature;
+    // The feature plays the version and the tracks its play asked for, after its intros as before a later part
+    if (feature && (entry.audio >= 0 || entry.subtitle >= -1))
+        m_pendingStreams = PendingStreams{entry.id, entry.audio, entry.subtitle};
+    const std::optional<QString> sourceId =
+        feature && !entry.sourceId.isEmpty() ? std::optional(entry.sourceId) : std::nullopt;
+    if (!startItem(entry.id, 0, false, sourceId, true))
+        return false;
+    if (feature && m_featureWantsSeries)
+        m_seriesPlaylistWanted = true;
+    return true;
+}
+
+bool PlayerController::skipFailedIntro()
+{
+    if (m_stopping || m_chain.introNumber() == 0)
+        return false;
+    m_playedClock.invalidate();
+    return stepChain(true);
+}
+
+bool PlayerController::introsWanted(qint64 resumeTicks) const
+{
+    return resumeTicks == 0 && !castTarget() && !grouped()
+           && m_settings.value(QStringLiteral("video"), QStringLiteral("cinema_mode")).toBool();
+}
+
+void PlayerController::requestIntros()
+{
+    if (m_client.fetchIntros(m_itemId, PlayerChannel))
+        m_introTimeout.start();
+    else
+        finishIntros({});
+}
+
+void PlayerController::finishIntros(const QStringList &ids)
+{
+    if (!std::exchange(m_introsPending, false))
+        return;
+    m_introTimeout.stop();
+    // A cast chosen meanwhile plays the feature alone
+    if (m_loading && !castTarget() && m_chain.onFeature() && m_chain.prependIntros(ids)) {
+        if (startItem(m_chain.current()->id, 0))
+            return;
+        dropChain();
+    }
+    requestPending();
+}
+
+void PlayerController::maybeFetchParts()
+{
+    if (m_parts != PartsRequest::None || m_partCount < 2 || m_partsSource.isEmpty()
+        || !m_chain.onFeature() || m_groupItem || m_localPlayback)
+        return;
+    m_parts = m_client.fetchAdditionalParts(m_partsSource, PlayerChannel) ? PartsRequest::Asked
+                                                                          : PartsRequest::Failed;
+}
+
+void PlayerController::onParts(const QJsonArray &items, int channel)
+{
+    if (channel != PlayerChannel
+        || (m_parts != PartsRequest::Asked && m_parts != PartsRequest::Retrying))
+        return;
+    m_parts = PartsRequest::Done;
+    QStringList ids;
+    for (const QJsonValue &value : items)
+        ids.append(value.toObject().value(QStringLiteral("Id")).toString());
+    if (!m_chain.appendParts(ids))
+        return;
+    updateUpNext();
+    Q_EMIT changed();
 }
 
 bool PlayerController::playItemWithStreams(const QString &id, qint64 resumeTicks,
@@ -1128,6 +1358,7 @@ bool PlayerController::openGroupItem(const QString &id, qint64 startTicks)
     // The saved queue keeps where it was: the group's queue lives in the group
     persistQueueCursor();
     dropSeriesPlaylist();
+    dropChain();
     m_playlist.clear();
     m_queueIndex = -1;
     m_queue.setCurrentPlaybackItemId({});
@@ -1135,7 +1366,7 @@ bool PlayerController::openGroupItem(const QString &id, qint64 startTicks)
 }
 
 bool PlayerController::startItem(const QString &id, qint64 resumeTicks, bool grouped,
-                                 const std::optional<QString> &sourceId)
+                                 const std::optional<QString> &sourceId, bool keepCap)
 {
     if (!isValidJellyfinId(id) || resumeTicks < 0 || m_client.userId().isEmpty())
         return false;
@@ -1159,7 +1390,7 @@ bool PlayerController::startItem(const QString &id, qint64 resumeTicks, bool gro
         m_itemRuntimeTicks = 0;
         m_castTranscodeOnly = false;
     }
-    // Another item starts at full quality; the same one again (a reopen, Repeat One) keeps a lowered bit rate
+    // Another item starts at full quality, but for the next part of a movie, which comes over the same connection; the same one again (a reopen, Repeat One) keeps a lowered bit rate
     dropFallback();
     m_canRetry = false;
     m_failedSwitchManual = false;
@@ -1171,7 +1402,8 @@ bool PlayerController::startItem(const QString &id, qint64 resumeTicks, bool gro
     }
     // A group plays the group's stream: never at a cap this session lowered on its own, nor at the user's pin
     if (!sameItem || grouped) {
-        m_fallback.reset();
+        if (!keepCap || grouped)
+            m_fallback.reset();
         m_preparedSource.reset();
         m_switchingStream = false;
         m_switchTimeout.stop();
@@ -1181,6 +1413,13 @@ bool PlayerController::startItem(const QString &id, qint64 resumeTicks, bool gro
         m_detailsStreams.reset();
         m_requestedCap = UnlimitedBitrate;
         m_itemSourceId.clear();
+        // Its first open asks for the bandwidth test's cap again, but the next item of a chain keeps the one the item before opened with, so a kept measurement that expired never holds the seam; a wait of the item before ends, the measurement goes on
+        const bool chainCap = keepCap && !grouped && !m_bandwidthCheck && !m_bandwidthPending;
+        if (!chainCap)
+            m_measuredCap = UnlimitedBitrate;
+        m_bandwidthCheck = !grouped && !chainCap;
+        m_bandwidthPending = false;
+        m_bandwidthBudget.stop();
     }
     if (sourceId && !grouped)
         m_itemSourceId = *sourceId;
@@ -1247,6 +1486,8 @@ bool PlayerController::startItem(const QString &id, qint64 resumeTicks, bool gro
     m_externalSubtitles.clear();
     m_subtitleOptions.clear();
     dropPendingSubtitle();
+    if (!sameItem)
+        dropFonts();
     // A download of this item still waiting for the server survives its reopen (a fallback step, a pick, Try Again): its answer must still find it
     const QString downloading = sameItem ? m_remoteSubtitleDownloadItem : QString();
     resetRemoteSubtitles();
@@ -1484,6 +1725,7 @@ bool PlayerController::openLocal()
     m_client.cancelPlaybackInfo();
     cancelSeriesRequest();
     dropSeriesPlaylist();
+    dropChain();
     // A local file never falls back
     dropFallback();
     m_fallback.reset();
@@ -1594,13 +1836,20 @@ bool PlayerController::playQueue(int index, qint64 startTicks, const QString &so
     dropSeriesPlaylist();
     m_playlist = m_queue.itemIds();
     m_queueIndex = index;
+    startChain(m_playlist.at(index));
+    m_chain.setFeatureStreams(sourceId, -1, -2);
+    // A queue plays intros only when it starts at its first row
+    m_introsPending = index == 0 && introsWanted(startTicks);
     if (!startItem(m_playlist.at(index), startTicks, false, sourceId)) {
+        dropChain();
         m_playlist.clear();
         m_queueIndex = -1;
         return false;
     }
     m_queue.setCurrentPlaybackItemId(m_playlist.at(index));
     persistQueueCursor();
+    if (m_introsPending)
+        requestIntros();
     return true;
 }
 
@@ -1632,7 +1881,9 @@ bool PlayerController::resumeQueue()
     dropSeriesPlaylist();
     m_playlist = ids;
     m_queueIndex = index;
+    startChain(ids.at(index));
     if (!startItem(ids.at(index), ticks, false, QString())) {
+        dropChain();
         m_playlist.clear();
         m_queueIndex = -1;
         return false;
@@ -1649,6 +1900,9 @@ void PlayerController::requestPending()
         return;
     }
     if (!m_loading || m_itemId.isEmpty() || m_session.state() != PlaybackSession::State::Idle)
+        return;
+    // The intros of a new playback are listed first
+    if (m_introsPending)
         return;
     if (castTarget()) {
         if (!m_cast->hasTarget(m_castTarget)) {
@@ -1669,6 +1923,19 @@ void PlayerController::requestPending()
     }
     if (!m_engine.isInitialized())
         return;
+    // The first open of an item waits for the bandwidth test; its end calls this again
+    if (m_bandwidthPending)
+        return;
+    if (std::exchange(m_bandwidthCheck, false) && bandwidthApplies()) {
+        if (const std::optional<qint64> cap = m_bandwidth.cached(bandwidthKey())) {
+            m_measuredCap = *cap;
+        } else {
+            m_bandwidthPending = true;
+            m_bandwidthBudget.start();
+            startBandwidthTest();
+            return;
+        }
+    }
     m_mpvSettings.apply();
     if (m_groupItem) {
         m_engine.setRate(1.0);
@@ -1774,7 +2041,51 @@ JellyfinClient::StreamChoice PlayerController::currentStreams() const
 
 qint64 PlayerController::effectiveCap() const
 {
-    return m_manualCap > 0 ? m_manualCap : m_fallback.cap();
+    return m_manualCap > 0 ? m_manualCap : automaticCap();
+}
+
+qint64 PlayerController::automaticCap() const
+{
+    return std::min(m_fallback.cap(), m_measuredCap);
+}
+
+bool PlayerController::bandwidthApplies() const
+{
+    return m_manualCap == 0
+           && m_settings.value(QStringLiteral("video"), QStringLiteral("adaptive_bitrate")).toBool()
+           && m_client.canTranscode() && !m_localPlayback && !m_groupItem && !grouped()
+           && !m_casting && !castTarget();
+}
+
+QString PlayerController::bandwidthKey() const
+{
+    return m_client.serverId().toLower() + QLatin1Char('/') + m_client.userId().toLower();
+}
+
+void PlayerController::startBandwidthTest()
+{
+    if (m_bandwidth.running())
+        return;
+    m_bandwidth.start(bandwidthKey());
+    if (!m_client.fetchEndpointInfo())
+        stepBandwidthTest(m_bandwidth.networkKnown(false));
+}
+
+void PlayerController::stepBandwidthTest(int bytes)
+{
+    if (bytes > 0 && m_client.measureDownload(bytes))
+        return;
+    m_bandwidth.failed();
+    endBandwidthWait();
+}
+
+void PlayerController::endBandwidthWait()
+{
+    if (!std::exchange(m_bandwidthPending, false))
+        return;
+    m_bandwidthBudget.stop();
+    m_measuredCap = m_bandwidth.cached(bandwidthKey()).value_or(UnlimitedBitrate);
+    requestPending();
 }
 
 bool PlayerController::requestStreamChange(qint64 cap, bool manual)
@@ -1813,16 +2124,17 @@ bool PlayerController::qualityAvailable() const
 QVariantList PlayerController::qualitySteps() const
 {
     QVariantList steps;
-    const auto label = [](qint64 cap) {
+    const auto megabits = [](qint64 cap) {
         const double mbps = double(cap) / 1'000'000.0;
-        const int decimals = mbps == std::floor(mbps) ? 0 : 1;
-        return i18nc("@item:inmenu maximum bit rate in Mbit/s", "%1 Mbps",
-                     QString::number(mbps, 'f', decimals));
+        return QString::number(mbps, 'f', mbps == std::floor(mbps) ? 0 : 1);
+    };
+    const auto label = [&megabits](qint64 cap) {
+        return i18nc("@item:inmenu maximum bit rate in Mbit/s", "%1 Mbps", megabits(cap));
     };
     QString automatic = i18n("Automatic");
-    if (m_fallback.cap() < UnlimitedBitrate)
+    if (automaticCap() < UnlimitedBitrate)
         automatic = i18nc("@item:inmenu automatic quality lowered on a slow connection",
-                          "Automatic (%1 Mbps)", label(m_fallback.cap()));
+                          "Automatic (%1 Mbps)", megabits(automaticCap()));
     steps.append(QVariantMap{{QStringLiteral("cap"), 0},
                              {QStringLiteral("text"), automatic},
                              {QStringLiteral("checked"), m_manualCap == 0}});
@@ -1846,17 +2158,20 @@ void PlayerController::setQuality(qint64 cap)
     if (cap == m_manualCap)
         return;
     // Automatic on a direct play that already runs unlimited: only the pin changes
-    if (cap == 0 && m_fallback.cap() >= UnlimitedBitrate
+    if (cap == 0 && automaticCap() >= UnlimitedBitrate
         && m_source.method == PlaybackSource::Method::Direct) {
         m_manualCap = 0;
         Q_EMIT changed();
         return;
     }
-    if (!requestStreamChange(cap == 0 ? UnlimitedBitrate : cap, true)) {
+    // Automatic starts the fallback over, at the bandwidth test's cap
+    if (!requestStreamChange(cap == 0 ? m_measuredCap : cap, true)) {
         m_qualitySwitching = false;
         Q_EMIT changed();
         Q_EMIT qualityChangeFailed();
+        return;
     }
+    m_fallbackRequest.automatic = cap == 0;
 }
 
 void PlayerController::failStreamSwitch()
@@ -1943,7 +2258,7 @@ void PlayerController::acceptFallback(const PlaybackSource &source)
         m_fallback.cancelPending();
         return;
     }
-    const qint64 pin = request.cap >= UnlimitedBitrate ? 0 : request.cap;
+    const qint64 pin = request.automatic || request.cap >= UnlimitedBitrate ? 0 : request.cap;
     if (request.manual) {
         // The URLs differ by their play session: the same media source played directly is the same file
         const bool same = source.method == PlaybackSource::Method::Direct
@@ -2030,6 +2345,19 @@ void PlayerController::onSource(const PlaybackSource &source)
     if (m_itemSourceId.isEmpty() && !m_groupItem && source.media.severalVersions
         && isValidJellyfinId(source.mediaSourceId))
         m_itemSourceId = source.mediaSourceId;
+    if (m_chain.onFeature()) {
+        // Back from a later part, the feature opens this version again
+        if (!m_itemSourceId.isEmpty()) {
+            const PlaybackChain::Entry *feature = m_chain.current();
+            m_chain.setFeatureStreams(m_itemSourceId, feature->audio, feature->subtitle);
+        }
+        // The parts are those of the version that opened: its source id is an item id, the item's own for its own file
+        if (m_partsSource.isEmpty()) {
+            m_partsSource =
+                isValidJellyfinId(source.mediaSourceId) ? source.mediaSourceId : m_itemId;
+            maybeFetchParts();
+        }
+    }
     if (castTarget()) {
         startCast(source);
         return;
@@ -2037,7 +2365,10 @@ void PlayerController::onSource(const PlaybackSource &source)
     if (!m_engine.isInitialized() || m_session.state() != PlaybackSession::State::Idle)
         return;
     m_loading = false;
+    // The item's first open is this one: a reopen never waits for the bandwidth test
+    m_bandwidthCheck = false;
     m_source = source;
+    startFonts(source);
     refreshVideoIsHdr();
     m_subtitleOptions = source.externalSubtitles;
     // A new file drops the subtitle files mpv had added to the old one
@@ -2056,6 +2387,8 @@ void PlayerController::onSource(const PlaybackSource &source)
         // A lowered stream that cannot even start offers Try Again, as one that fails while opening does
         if (m_switchingStream)
             failStreamSwitch();
+        else if (skipFailedIntro())
+            return;
         else
             m_errorText = i18n("The selected media source could not be opened.");
         Q_EMIT changed();
@@ -2341,6 +2674,15 @@ void PlayerController::onPlaybackItem(const QString &id, const QJsonObject &item
         const bool episode =
             summary.type == QLatin1String("Episode") && !summary.seriesName.isEmpty();
         std::tie(m_title, m_subtitle) = itemTitles(summary);
+        // A part of a movie keeps the movie's title: its own name is its file's
+        const PlaybackChain::Entry *entry = m_chain.current();
+        if (entry && entry->kind == PlaybackChain::Kind::Part && !m_featureTitle.isEmpty()) {
+            m_title = m_featureTitle;
+            m_subtitle = m_featureSubtitle;
+        } else if (m_chain.onFeature()) {
+            m_featureTitle = m_title;
+            m_featureSubtitle = m_subtitle;
+        }
         m_primaryTag = summary.primaryTag;
         if (summary.type == QLatin1String("Episode") && isValidJellyfinId(summary.seriesId)) {
             seriesStore();
@@ -2367,6 +2709,10 @@ void PlayerController::onPlaybackItem(const QString &id, const QJsonObject &item
     updateTrickplayLayout();
     m_itemChapters = parseChapters(item.value(QStringLiteral("Chapters")));
     updateChapters();
+    if (m_chain.onFeature()) {
+        m_partCount = item.value(QStringLiteral("PartCount")).toInt();
+        maybeFetchParts();
+    }
     Q_EMIT changed();
 }
 
@@ -2435,9 +2781,9 @@ void PlayerController::updateUpNext()
         m_casting ? std::optional<qint64>{} : m_engine.knownPositionTicks();
     const qint64 duration = durationTicks();
     std::optional<UpNextWindow> window;
-    // A part that loops does not go on to the next item: the card would start it at the early advance
+    // A part that loops does not go on to the next item: the card would start it at the early advance; nor does a part of a movie with another one after it
     if (!m_itemId.isEmpty() && !m_loading && position && pendingAdvance(false) >= 0
-        && !m_clipLooping)
+        && !m_clipLooping && !m_chain.hasNext())
         window = upNextWindow(duration, m_segments);
     bool show = window && !m_upNextCancelled && *position >= window->showAt;
     if (show && window->advanceAt < duration && *position >= window->advanceAt) {
@@ -2452,7 +2798,7 @@ void PlayerController::updateUpNext()
     if (show) {
         // Under shuffle the step drawn when the card came up holds while it is still in the playlist
         const bool keep = m_shuffle && m_upNextShown && indexOfItem(m_playlist, m_upNextId) >= 0
-                          && !sameItemId(m_upNextId, m_itemId);
+                          && !sameItemId(m_upNextId, playlistEntryId());
         const int index = keep ? -1 : pendingAdvance(true);
         id = keep ? m_upNextId : index >= 0 ? m_playlist.at(index) : QString();
         show = !id.isEmpty();
@@ -2685,6 +3031,20 @@ void PlayerController::onEnd(const QString &reason)
     }
     const bool ended = reason == QLatin1String("eof") && !m_stopping;
     noteWatchedHere();
+    // The next part of the movie follows at once: the sleep timer, the Up Next card and the playlist are about the end of the whole entry. An error ends the entry, it never skips a part
+    if (ended && m_chain.hasNext()) {
+        m_playedClock.invalidate();
+        if (stepChain(true))
+            return;
+    }
+    if (reason == QLatin1String("error") && skipFailedIntro())
+        return;
+    // The movie said it has more parts, but they could not be listed
+    if (ended && m_chain.onFeature() && m_partCount > 1 && m_parts != PartsRequest::Done) {
+        m_parts = PartsRequest::Done;
+        m_partsRetry.stop();
+        Q_EMIT nextPartFailed();
+    }
     // The sleep timer's end modes stop here: before the queue, the next episode or a repeat would start
     const bool sleepNow =
         ended && (m_sleepAtEndOfItem || (m_sleepAtEndOfQueue && pendingAdvance(false) < 0));
@@ -2700,14 +3060,17 @@ void PlayerController::onEnd(const QString &reason)
     m_playedClock.invalidate();
     if (ended && !cancelled && !sleepNow && advancesAtEnd() && next())
         return;
-    // An item with nothing to advance to plays again when either repeat mode is on, after a real end: a stream that stops at once or far from its end does not loop
-    const QString again = m_itemId;
+    // An item with nothing to advance to plays again when either repeat mode is on, after a real end: a stream that stops at once or far from its end does not loop; a movie in parts from its first one
+    const QString again = playlistEntryId();
     const bool nearEnd = m_casting
                              ? m_castDurationMs > 0 && m_castPositionMs >= m_castDurationMs - 5000
                              : m_engine.nearEnd();
     if (ended && !cancelled && !sleepNow && m_repeat != 0 && nearEnd && playedLongEnough
-        && (m_playlist.isEmpty() || m_playlistEphemeral) && startItem(again, 0))
-        return;
+        && (m_playlist.isEmpty() || m_playlistEphemeral)) {
+        m_chain.restartFeature();
+        if (startItem(again, 0))
+            return;
+    }
     // The end of the queue forgets where it was; a Cancel keeps it, the queue has more to play
     if (reason == QLatin1String("eof") && !cancelled && !m_playlist.isEmpty()
         && !m_playlistEphemeral && !m_client.serverId().isEmpty() && !m_client.userId().isEmpty()) {
@@ -2732,6 +3095,9 @@ void PlayerController::clearCurrent()
     m_localSubtitles.clear();
     m_subtitlesOff = false;
     m_pendingSubtitleSecondary = false;
+    m_heldSubtitleFile.clear();
+    m_fontWait.stop();
+    dropFonts();
     m_pendingSecondaryFile.clear();
     cancelClipExport();
     finishScreenshot(false);
@@ -2748,7 +3114,12 @@ void PlayerController::clearCurrent()
     m_itemSourceId.clear();
     m_manualCap = 0;
     m_qualitySwitching = false;
+    m_measuredCap = UnlimitedBitrate;
+    m_bandwidthCheck = false;
+    m_bandwidthPending = false;
+    m_bandwidthBudget.stop();
     dropSeriesPlaylist();
+    dropChain();
     m_casting = false;
     clearCastTarget();
     m_castFailed = false;
@@ -2928,6 +3299,9 @@ bool PlayerController::next()
 {
     if (grouped())
         return m_group->requestNext();
+    // The next part of the movie comes before the next entry
+    if (m_chain.hasNext())
+        return stepChain(true);
     // While the Up Next card is up, Next starts what it offers (under shuffle, the step it drew)
     int next = m_upNextId.isEmpty() ? -1 : indexOfItem(m_playlist, m_upNextId);
     if (next < 0)
@@ -2941,6 +3315,7 @@ bool PlayerController::next()
     const QString id = m_playlist.at(next);
     if (!m_playlistEphemeral)
         m_queue.setCurrentPlaybackItemId(id);
+    startChain(id);
     const bool started = startItem(id, 0);
     if (started)
         persistQueueCursor();
@@ -2959,6 +3334,8 @@ bool PlayerController::previous()
         seek(0);
         return true;
     }
+    if (m_chain.hasPrevious())
+        return stepChain(false);
     const int prev = nextIndex(-1);
     if (prev < 0)
         return false;
@@ -2966,6 +3343,7 @@ bool PlayerController::previous()
     const QString id = m_playlist.at(prev);
     if (!m_playlistEphemeral)
         m_queue.setCurrentPlaybackItemId(id);
+    startChain(id);
     const bool started = startItem(id, 0);
     if (started)
         persistQueueCursor();
@@ -4514,6 +4892,8 @@ void PlayerController::dropPendingSubtitle()
     m_client.cancelExternalSubtitle();
     m_pendingSubtitle.clear();
     m_pendingSubtitleSecondary = false;
+    m_heldSubtitleFile.clear();
+    m_fontWait.stop();
 }
 
 bool PlayerController::canUploadAddedSubtitles() const
@@ -4587,6 +4967,117 @@ bool PlayerController::addSubtitleFile(const QUrl &file)
     });
     Q_EMIT subtitleFileAdded(title, QUrl::fromLocalFile(copy));
     return true;
+}
+
+void PlayerController::addDownloadedSubtitle(const QString &filename)
+{
+    const QUrl url = std::exchange(m_pendingSubtitle, {});
+    const bool secondary = std::exchange(m_pendingSubtitleSecondary, false);
+    m_heldSubtitleFile.clear();
+    m_fontWait.stop();
+    for (const ExternalSubtitle &subtitle : std::as_const(m_subtitleOptions)) {
+        if (subtitle.url == url) {
+            m_loadedSubtitles.insert(filename, subtitle.index);
+            m_loadedSubtitleOrder.append(filename);
+        }
+    }
+    // Set before the track is added, when mpv hands the folder to libass (inferred). Kinefin's folder beats a `sub-fonts-dir` of mpv.conf for this item; the user's value comes back with the next one
+    if (isStyledSubtitle(filename) && m_fontDir && m_fontFiles > 0) {
+        if (!m_userFontsDir)
+            m_userFontsDir = m_engine.mpvProperty(QStringLiteral("sub-fonts-dir"));
+        m_engine.setMpvProperty(QStringLiteral("sub-fonts-dir"), m_fontDir->path());
+    }
+    if (secondary) {
+        // `auto` adds it without selecting it: the primary stays as it is
+        m_engine.mpvCommand({QStringLiteral("sub-add"), filename, QStringLiteral("auto")});
+        m_pendingSecondaryFile = filename;
+        QTimer::singleShot(250, this, &PlayerController::refreshTracks);
+        return;
+    }
+    m_engine.mpvCommand({QStringLiteral("sub-add"), filename, QStringLiteral("select")});
+    m_subtitlesOff = false;
+    // The report carries the new index once the tracks are read again
+    QTimer::singleShot(250, this, [this] {
+        refreshTracks();
+        m_reporter.reportNow();
+    });
+    // A second subtitle the reopen could not ask for while this download was pending follows it
+    if (m_secondaryStreamIndex && m_secondarySubtitleId == 0)
+        QTimer::singleShot(500, this, &PlayerController::restoreSecondarySubtitle);
+}
+
+bool PlayerController::isStyledSubtitle(const QString &filename)
+{
+    return filename.endsWith(QLatin1String(".ass")) || filename.endsWith(QLatin1String(".ssa"));
+}
+
+void PlayerController::startFonts(const PlaybackSource &source)
+{
+    // The same version again (another quality, Try Again) keeps the fonts it has or is fetching
+    const QString key = source.itemId + QLatin1Char('/') + source.mediaSourceId;
+    if (key == m_fontSource)
+        return;
+    dropFonts();
+    if (source.fontAttachments.isEmpty())
+        return;
+    auto folder = std::make_unique<QTemporaryDir>();
+    if (!folder->isValid())
+        return;
+    m_fontDir = std::move(folder);
+    m_fontSource = key;
+    m_fontQueue = source.fontAttachments;
+    fetchNextFont();
+}
+
+void PlayerController::fetchNextFont()
+{
+    m_fontPending.clear();
+    while (!m_fontQueue.isEmpty()) {
+        const FontAttachment next = m_fontQueue.takeFirst();
+        if (m_client.downloadAttachment(next.url)) {
+            m_fontPending = next.url;
+            return;
+        }
+    }
+    if (!m_heldSubtitleFile.isEmpty())
+        addDownloadedSubtitle(std::exchange(m_heldSubtitleFile, {}));
+}
+
+void PlayerController::onFont(const QUrl &url, const QByteArray &bytes)
+{
+    if (url != m_fontPending || !m_fontDir)
+        return;
+    const QString kind = fontFileKind(bytes);
+    bool written = false;
+    if (!kind.isEmpty() && m_fontBytes + bytes.size() <= MaxFontBytes) {
+        // Generated names only: nothing the server says reaches a path
+        QSaveFile file(
+            m_fontDir->filePath(QStringLiteral("font-%1.%2").arg(m_fontFiles + 1).arg(kind)));
+        written =
+            file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+    }
+    if (written) {
+        ++m_fontFiles;
+        m_fontBytes += bytes.size();
+    } else {
+        qCInfo(playerLog) << "a subtitle font was left out";
+    }
+    fetchNextFont();
+}
+
+void PlayerController::dropFonts()
+{
+    if (!m_fontPending.isEmpty())
+        m_client.cancelAttachment();
+    m_fontPending.clear();
+    m_fontQueue.clear();
+    m_fontSource.clear();
+    m_fontFiles = 0;
+    m_fontBytes = 0;
+    if (m_userFontsDir)
+        m_engine.setMpvProperty(QStringLiteral("sub-fonts-dir"),
+                                *std::exchange(m_userFontsDir, std::nullopt));
+    m_fontDir.reset();
 }
 
 bool PlayerController::downloadSubtitle(int index, bool secondary)
@@ -4664,7 +5155,9 @@ void PlayerController::updatePlaylist()
     if (m_playlistEphemeral || m_playlist.isEmpty() || m_queueIndex < 0 || m_itemId.isEmpty())
         return;
     QStringList updated = m_queue.itemIds();
-    const int current = updated.indexOf(m_itemId);
+    // A part of a movie plays for the movie's row
+    const QString entry = playlistEntryId();
+    const int current = updated.indexOf(entry);
     if (current >= 0) {
         m_playlist = updated;
         m_queueIndex = current;
@@ -4672,7 +5165,7 @@ void PlayerController::updatePlaylist()
         // Removing the current row does not interrupt the loaded file. Keep
         // an ephemeral entry so Next still advances to what follows it.
         const int priorIndex = qBound(0, m_queueIndex, int(updated.size()));
-        updated.insert(priorIndex, m_itemId);
+        updated.insert(priorIndex, entry);
         m_playlist = updated;
         m_queueIndex = priorIndex;
     }

@@ -4,11 +4,36 @@
 
 #include "models/ItemSummary.h"
 
+#include <QJsonArray>
 #include <QJsonObject>
+#include <QSet>
 
 #include <algorithm>
 
 namespace Kinefin {
+namespace {
+// The spelling two ids of one item share: a GUID is written dashed or dashless, in either case
+QString idKey(const QString &id)
+{
+    return QString(id).remove(QLatin1Char('-')).toLower();
+}
+
+// The ids in their order, each once whatever its spelling
+QStringList uniqueIds(const QStringList &ids)
+{
+    QStringList unique;
+    QSet<QString> seen;
+    for (const QString &id : ids) {
+        const QString key = idKey(id);
+        if (!seen.contains(key)) {
+            seen.insert(key);
+            unique.append(id);
+        }
+    }
+    return unique;
+}
+} // namespace
+
 PlaylistsController::PlaylistsController(JellyfinClient *client, QObject *parent)
     : QObject(parent), m_client(client), m_list(client, false, this)
 {
@@ -16,6 +41,10 @@ PlaylistsController::PlaylistsController(JellyfinClient *client, QObject *parent
         return;
     connect(m_client, &JellyfinClient::itemsReady, this,
             [this](const QJsonArray &items, int total, int channel) {
+                if (channel == CheckChannel && m_add && m_add->listing) {
+                    onLibraryPage(items, total);
+                    return;
+                }
                 if (channel != Channel || m_status != Loading)
                     return;
                 if (items != m_shown) {
@@ -27,19 +56,27 @@ PlaylistsController::PlaylistsController(JellyfinClient *client, QObject *parent
             });
     connect(m_client, &JellyfinClient::listingFailed, this,
             [this](const QString &, int httpStatus, const QString &, int channel) {
-                if (channel == Channel && m_status == Loading)
+                if (channel == Channel && m_status == Loading) {
                     setStatus(Failed);
-                else if (channel == CheckChannel && m_check)
-                    failCheck(httpStatus);
+                } else if (channel == CheckChannel && m_add && (m_add->listing || m_add->reading)) {
+                    failAdd(httpStatus);
+                }
             });
-    connect(m_client, &JellyfinClient::playlistEntriesReady, this,
-            [this](const QJsonArray &items, int total, int channel) {
-                if (channel == CheckChannel && m_check)
-                    onCheckEntries(items, total);
+    connect(m_client, &JellyfinClient::playlistReady, this,
+            [this](const QString &playlistId, bool, const QVariantList &,
+                   const QStringList &itemIds, int channel) {
+                if (channel == CheckChannel && m_add && m_add->reading
+                    && sameItemId(playlistId, m_add->playlistId))
+                    onPlaylistRead(itemIds);
             });
     connect(
         m_client, &JellyfinClient::playlistWriteSucceeded, this,
         [this](JellyfinClient::PlaylistOp op, const QString &playlistId, const QString &createdId) {
+            if (op == JellyfinClient::PlaylistOp::Add) {
+                if (m_add && m_add->sending > 0 && sameItemId(playlistId, m_add->playlistId))
+                    onAddWritten();
+                return;
+            }
             const std::optional<Write> write = takeWrite(op, playlistId);
             if (!write)
                 return;
@@ -54,9 +91,10 @@ PlaylistsController::PlaylistsController(JellyfinClient *client, QObject *parent
                 break;
             case JellyfinClient::PlaylistOp::Create:
                 Q_EMIT created(createdId, write->withItems);
-                break;
-            case JellyfinClient::PlaylistOp::Add:
-                Q_EMIT added(write->playlistId);
+                if (!write->libraryId.isEmpty() && !addLibrary(createdId, write->libraryId))
+                    Q_EMIT addBusy(createdId, true);
+                else if (!write->addIds.isEmpty() && !add(createdId, write->addIds))
+                    Q_EMIT addBusy(createdId, false);
                 break;
             default:
                 break;
@@ -64,13 +102,18 @@ PlaylistsController::PlaylistsController(JellyfinClient *client, QObject *parent
         });
     connect(m_client, &JellyfinClient::playlistWriteFailed, this,
             [this](JellyfinClient::PlaylistOp op, const QString &playlistId, int httpStatus) {
+                const bool forbidden = httpStatus == 403;
+                if (op == JellyfinClient::PlaylistOp::Add) {
+                    if (m_add && m_add->sending > 0 && sameItemId(playlistId, m_add->playlistId))
+                        failAdd(httpStatus);
+                    return;
+                }
                 const std::optional<Write> write = takeWrite(op, playlistId);
                 if (!write)
                     return;
                 // A failure may still have been applied (a transport error): the list shows what the server holds
                 if (m_open)
                     reload();
-                const bool forbidden = httpStatus == 403;
                 switch (op) {
                 case JellyfinClient::PlaylistOp::Rename:
                     Q_EMIT renameFailed(write->playlistId, forbidden);
@@ -80,9 +123,6 @@ PlaylistsController::PlaylistsController(JellyfinClient *client, QObject *parent
                     break;
                 case JellyfinClient::PlaylistOp::Create:
                     Q_EMIT createFailed(forbidden);
-                    break;
-                case JellyfinClient::PlaylistOp::Add:
-                    Q_EMIT addFailed(write->playlistId, forbidden);
                     break;
                 default:
                     break;
@@ -94,7 +134,7 @@ PlaylistsController::PlaylistsController(JellyfinClient *client, QObject *parent
         m_list.setItems({});
         m_total = 0;
         m_writes.clear();
-        m_check.reset();
+        m_add.reset();
         updateWriting();
         setStatus(Idle);
     });
@@ -172,70 +212,173 @@ bool PlaylistsController::create(const QString &name, const QStringList &itemIds
     return true;
 }
 
-bool PlaylistsController::add(const QString &playlistId, const QString &itemId)
+bool PlaylistsController::createWithLibrary(const QString &name, const QString &libraryId)
 {
-    const bool adding =
-        m_check || std::any_of(m_writes.cbegin(), m_writes.cend(), [](const Write &write) {
-            return write.op == JellyfinClient::PlaylistOp::Add;
-        });
-    if (adding || !m_client || !m_client->isAuthenticated() || !isValidJellyfinId(playlistId)
-        || !isValidJellyfinId(itemId))
+    if (!isValidJellyfinId(libraryId) || !create(name, {}))
         return false;
-    m_check = Check{playlistId, itemId};
-    if (!requestCheckPage()) {
-        m_check.reset();
+    m_writes.back().libraryId = libraryId;
+    return true;
+}
+
+bool PlaylistsController::createWithItems(const QString &name, const QStringList &itemIds)
+{
+    if (itemIds.isEmpty() || itemIds.size() > MaxAddIds
+        || !std::all_of(itemIds.cbegin(), itemIds.cend(),
+                        [](const QString &id) { return isValidJellyfinId(id); })
+        || !create(name, {}))
+        return false;
+    m_writes.back().addIds = itemIds;
+    return true;
+}
+
+bool PlaylistsController::add(const QString &playlistId, const QStringList &itemIds)
+{
+    if (m_add || !m_client || !m_client->isAuthenticated() || !isValidJellyfinId(playlistId)
+        || itemIds.isEmpty() || itemIds.size() > MaxAddIds
+        || !std::all_of(itemIds.cbegin(), itemIds.cend(),
+                        [](const QString &id) { return isValidJellyfinId(id); }))
+        return false;
+    m_add = Add{playlistId, uniqueIds(itemIds)};
+    if (!readPlaylist()) {
+        m_add.reset();
         return false;
     }
     updateWriting();
     return true;
 }
 
-bool PlaylistsController::requestCheckPage()
+bool PlaylistsController::addLibrary(const QString &playlistId, const QString &libraryId)
 {
-    return m_client->fetchPlaylistEntries(m_check->playlistId, m_check->received, CheckPageSize,
-                                          CheckChannel);
+    if (m_add || !m_client || !m_client->isAuthenticated() || !isValidJellyfinId(playlistId)
+        || !isValidJellyfinId(libraryId))
+        return false;
+    m_add = Add{playlistId};
+    m_add->libraryId = libraryId;
+    m_add->reading = false;
+    m_add->listing = true;
+    if (!requestLibraryPage()) {
+        m_add.reset();
+        return false;
+    }
+    updateWriting();
+    return true;
 }
 
-void PlaylistsController::onCheckEntries(const QJsonArray &items, int total)
+bool PlaylistsController::requestLibraryPage()
 {
-    const bool present = std::any_of(items.cbegin(), items.cend(), [this](const QJsonValue &item) {
-        return sameItemId(item.toObject().value(QStringLiteral("Id")).toString(), m_check->itemId);
-    });
-    if (present) {
-        const QString playlistId = m_check->playlistId;
-        m_check.reset();
-        updateWriting();
-        Q_EMIT alreadyInPlaylist(playlistId);
+    // jellyfin-web's query for the videos of a library (the client adds isMissing=false), asking for no field: only the ids are read
+    ItemQuery query;
+    query.parentId = m_add->libraryId;
+    query.mediaTypes = QStringLiteral("Video");
+    query.filters = QStringLiteral("IsNotFolder");
+    query.recursive = true;
+    // A stable order for the pages, the episodes of a series together and in order
+    query.sortBy = QStringLiteral("SeriesSortName,ParentIndexNumber,IndexNumber,SortName");
+    query.startIndex = m_add->listedNext;
+    query.limit = std::min(LibraryPageSize, MaxAddIds - int(m_add->itemIds.size()));
+    return m_client->fetchItems(query, CheckChannel);
+}
+
+void PlaylistsController::onLibraryPage(const QJsonArray &items, int total)
+{
+    Add &add = *m_add;
+    ++add.pages;
+    add.listedNext += int(items.size());
+    bool dropped = false;
+    for (const QJsonValue &item : items) {
+        const QString id = item.toObject().value(QLatin1String("Id")).toString();
+        if (!isValidJellyfinId(id))
+            continue;
+        // A server that sends more than the page asked for
+        if (add.itemIds.size() >= MaxAddIds) {
+            dropped = true;
+            break;
+        }
+        add.itemIds.append(id);
+    }
+    const bool more = add.listedNext < total;
+    if (more && !items.isEmpty() && add.itemIds.size() < MaxAddIds && add.pages < MaxLibraryPages) {
+        if (!requestLibraryPage())
+            failAdd(0);
         return;
     }
-    m_check->received += int(items.size());
-    // The server's own end ends the read, so do the cap and too many pages (a server that lies about its total)
-    if (items.isEmpty() || m_check->received >= total || m_check->received >= MaxCheckedEntries
-        || ++m_check->pages >= MaxCheckPages)
-        return sendAdd();
-    if (!requestCheckPage())
-        failCheck(0);
+    add.listing = false;
+    add.capped = more || dropped;
+    add.itemIds = uniqueIds(add.itemIds);
+    add.listed = add.itemIds.size();
+    if (add.itemIds.isEmpty())
+        return succeedAdd();
+    add.reading = true;
+    if (!readPlaylist())
+        failAdd(0);
 }
 
-void PlaylistsController::sendAdd()
+bool PlaylistsController::readPlaylist()
 {
-    const Check check = *m_check;
-    m_check.reset();
-    if (!m_client->addToPlaylist(check.playlistId, {check.itemId})) {
-        updateWriting();
-        Q_EMIT addBusy(check.playlistId);
-        return;
-    }
-    m_writes.push_back({JellyfinClient::PlaylistOp::Add, check.playlistId, {}});
-    updateWriting();
+    return m_client->fetchPlaylist(m_add->playlistId, CheckChannel);
 }
 
-void PlaylistsController::failCheck(int httpStatus)
+void PlaylistsController::onPlaylistRead(const QStringList &entries)
 {
-    const QString playlistId = m_check ? m_check->playlistId : QString();
-    m_check.reset();
+    QSet<QString> present;
+    for (const QString &id : entries)
+        present.insert(idKey(id));
+    m_add->itemIds.removeIf([&present](const QString &id) { return present.contains(idKey(id)); });
+    m_add->reading = false;
+    if (m_add->itemIds.isEmpty())
+        return succeedAdd();
+    sendAddWrite();
+}
+
+void PlaylistsController::sendAddWrite()
+{
+    const QStringList ids = m_add->itemIds.mid(m_add->sent, MaxPlaylistWriteIds);
+    if (!m_client->addToPlaylist(m_add->playlistId, ids))
+        return refuseAdd();
+    m_add->sending = ids.size();
+}
+
+void PlaylistsController::onAddWritten()
+{
+    m_add->sent += m_add->sending;
+    m_add->sending = 0;
+    if (m_add->sent < m_add->itemIds.size())
+        return sendAddWrite();
+    succeedAdd();
+}
+
+PlaylistsController::Add PlaylistsController::finishAdd()
+{
+    const Add add = *m_add;
+    m_add.reset();
     updateWriting();
-    Q_EMIT addFailed(playlistId, httpStatus == 403);
+    if ((add.sent > 0 || add.sending > 0) && m_open)
+        reload();
+    return add;
+}
+
+void PlaylistsController::succeedAdd()
+{
+    const Add add = finishAdd();
+    const int count = int(add.sent);
+    if (!add.libraryId.isEmpty())
+        Q_EMIT libraryAdded(add.playlistId, count, int(add.listed), add.capped);
+    else if (count > 0)
+        Q_EMIT added(add.playlistId, count);
+    else
+        Q_EMIT alreadyInPlaylist(add.playlistId);
+}
+
+void PlaylistsController::failAdd(int httpStatus)
+{
+    const Add add = finishAdd();
+    Q_EMIT addFailed(add.playlistId, httpStatus == 403, !add.libraryId.isEmpty());
+}
+
+void PlaylistsController::refuseAdd()
+{
+    const Add add = finishAdd();
+    Q_EMIT addBusy(add.playlistId, !add.libraryId.isEmpty());
 }
 
 void PlaylistsController::updateWriting()
