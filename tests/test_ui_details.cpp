@@ -856,15 +856,17 @@ class TestUiDetails : public UiTestCase {
         QTRY_VERIFY(ui.showsText(QStringLiteral("Cast and Crew")));
         QQuickItem *page = ui.item(QStringLiteral("itemDetailsPage"));
         QVERIFY(page);
-        QQuickItem *person = nullptr;
-        for (QQuickItem *candidate : allItems(page)) {
-            const QVariantMap data = candidate->property("modelData").toMap();
-            if (data.value(QStringLiteral("name")).toString() == QStringLiteral("Mira Vale")) {
-                person = candidate;
-                break;
+        // The heading shows with the people, while the row builds its cards asynchronously, a few per frame
+        const auto findPerson = [page]() -> QQuickItem * {
+            for (QQuickItem *candidate : allItems(page)) {
+                const QVariantMap data = candidate->property("modelData").toMap();
+                if (data.value(QStringLiteral("name")).toString() == QStringLiteral("Mira Vale"))
+                    return candidate;
             }
-        }
-        QVERIFY(person);
+            return nullptr;
+        };
+        QQuickItem *person = nullptr;
+        QTRY_VERIFY((person = findPerson()) != nullptr);
         QVERIFY(!person->property("modelData")
                      .toMap()
                      .value(QStringLiteral("id"))
