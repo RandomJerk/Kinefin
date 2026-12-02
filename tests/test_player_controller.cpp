@@ -1015,6 +1015,8 @@ class TestPlayerController : public QObject {
                                         {QStringLiteral("StartPositionTicks"), start * second}});
         movie.insert(QStringLiteral("Chapters"), chapters);
         chain.server.trickplayMetadataBody = toBody(movie);
+        // The item's own source never comes, so no stream that fails to open ends the playback before the item and its chapters are read
+        chain.server.holdPlaybackInfo = true;
         QVERIFY(chain.controller.playItem(kMovie, 0));
         QVERIFY(engine->init({QStringLiteral("vo=null"), QStringLiteral("ao=null")}));
         QTRY_COMPARE(chain.controller.chapters().size(), 4);

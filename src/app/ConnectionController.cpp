@@ -676,8 +676,8 @@ void ConnectionController::startProbeCheck(const QString &key, const QList<QUrl>
     m_probeReplies.insert(key, reply);
     // The transfer timeout counts only silence: a body past the size of a real answer, or a probe past its deadline, is cut off, so a server at the typed address cannot stream into memory or hold the probe; the read buffer is held one byte past the limit, so a stalled event loop cannot let the HTTP thread buffer more before the abort runs
     reply->setReadBufferSize(kProbeBodyLimit + 1);
-    connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received, qint64) {
-        if (received > kProbeBodyLimit)
+    connect(reply, &QNetworkReply::readyRead, reply, [reply] {
+        if (reply->bytesAvailable() > kProbeBodyLimit)
             reply->abort();
     });
     QTimer::singleShot(m_probeDeadline, reply, [reply] {

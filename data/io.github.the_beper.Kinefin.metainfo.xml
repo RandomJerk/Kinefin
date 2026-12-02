@@ -24,31 +24,31 @@
   <screenshots>
     <screenshot type="default">
       <caption>A movie library with filters and sorting</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/library.png</image>
     </screenshot>
     <screenshot>
       <caption>The details page of a movie</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/details.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/details.png</image>
     </screenshot>
     <screenshot>
       <caption>The player with its controls</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/player.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/player.png</image>
     </screenshot>
     <screenshot>
       <caption>A series with its next episode</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/series.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/series.png</image>
     </screenshot>
     <screenshot>
       <caption>Home with libraries, Continue Watching, and Next Up</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/home.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/home.png</image>
     </screenshot>
     <screenshot>
       <caption>The subtitle menu in the player</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/player-subtitles.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/player-subtitles.png</image>
     </screenshot>
     <screenshot environment="plasma:dark">
       <caption>A movie library in the dark color scheme</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/bbd3359c23723eb58ed32a9079b5fe7557c710e4/docs/images/dark/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/dark/library.png</image>
     </screenshot>
   </screenshots>
   <url type="homepage">https://github.com/the-beper/Kinefin</url>
@@ -60,88 +60,92 @@
     <color type="primary" scheme_preference="dark">#3a2463</color>
   </branding>
   <releases>
-    <release version="0.10.0-rc.3" date="2026-12-01" type="development">
+    <release version="0.10.0" date="2026-12-02">
       <description>
-        <ul>
-          <li>Quick Connect is in the main menu, under Admin Dashboard: its dialog shows the account the other device signs in as, and closes with a notification once the code is authorized</li>
-          <li>The pencil at the top right of your tile on the user screen changes your picture; with the keyboard or a gamepad, Up or Tab from the tile reaches it</li>
-          <li>Change Password… in the menu of your tile changes your password, or sets one; after the change Kinefin signs you out on this device, keeps your queue and asks for the new password</li>
-          <li>Settings no longer has the Profile and Quick Connect entries</li>
-          <li>The new Allow Volume Above 100% setting, in Audio and off by default, lets the player's volume go up to 200%, with a warning while it is on; other Jellyfin apps and the desktop's media controls still see at most 100%</li>
-          <li>The Movies and Shows tabs no longer show a search field of their own in a narrow window: Search in the sidebar or Ctrl+F searches everything</li>
-          <li>On the sign-in page, a saved account or a user tile shows its name as fixed text, with Use Another Username to type a different one</li>
-          <li>Two accounts whose names look the same show the last characters of their ID after the name, on the user screen, in Remote Sessions, in Cast and in SyncPlay</li>
-          <li>Resume Queue on a movie kept in several files goes back to the part you were watching, at its position</li>
-          <li>Adding to a playlist with tens of thousands of entries no longer fails: the duplicates are still skipped, up to 300,000 entries</li>
-          <li>A library page no longer shows its first cards for a moment before it fades in</li>
-          <li>The volume steps of another Jellyfin app stop at 100%, and lower a louder level one step at a time</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.10.0-rc.2" date="2026-12-01" type="development">
-      <description>
-        <ul>
-          <li>The library tiles of Home have a menu, opened from the button in their corner, a right click, the Menu key, Shift+F10 or a press held on a touch screen, with Shuffle, Select Items, Add to Playlist… and, for administrators, Edit Metadata…, Edit Images… and Refresh Metadata…</li>
-          <li>The toolbar of Movies, Shows and collections pages has Shuffle, which plays up to 100 random videos of the library, and the overflow menu has the same library actions, with the administrator ones under Edit</li>
-          <li>Add to Playlist… on a library adds its videos, up to 1000 at a time, and skips the ones the playlist already holds</li>
-          <li>Select Items puts a library list into a Select mode: with check boxes and a bar at the foot of the page you mark many items as watched, unwatched or favorite, add them to a playlist or a collection, or refresh their metadata</li>
-          <li>Group Versions… in the selection bar joins 2 to 8 movies, episodes or videos into one item with several versions, and Split Versions… on its page separates them again (administrators)</li>
-          <li>Refresh Metadata… opens a dialog with the choices of jellyfin-web: Scan for new and updated files, Search for missing metadata or Replace all metadata, with Replace existing images and Replace existing trickplay images (administrators)</li>
-          <li>Edit Metadata… works on a library and changes its overview</li>
-          <li>Edit Metadata… lets you pick the official rating from the ratings the server knows</li>
-          <li>Identify… also works on collections and on people, and can search by a provider ID such as an IMDb ID</li>
-          <li>Edit Images uploads work again with Jellyfin 12.4</li>
-          <li>Details pages show a Collections row with the collections an item belongs to</li>
-          <li>Remove from Collection… in the card menu of a collection's page takes an item out of the collection, for users the server lets manage collections; Add to Collection… is hidden for the others</li>
-          <li>Share… on a playlist you own opens it to every user or shares it with chosen users, who can view it or also edit it; on a playlist someone else owns, the page offers only what the owner allows</li>
-          <li>Adding to a playlist reads the whole playlist, so duplicates are skipped in playlists of any length</li>
-          <li>A movie kept in several files plays them one after another as one item, and the player's second line reads Part 1 of 2</li>
-          <li>The new Cinema Mode setting, on by default, plays the intros the server offers before a video you start from the beginning; the server needs an intros plugin for this</li>
-          <li>Play Trailer plays the trailer files the server keeps with the item, and opens the online trailer in the browser only when there are none</li>
-          <li>With Quality on Automatic, Kinefin measures the connection before a video from a server outside your network starts and asks for at most 70 percent of the rate, shown as Automatic (n Mbps); Lower Quality on Slow Connections turns this and the automatic lowering off</li>
-          <li>Styled ASS and SSA subtitles on a transcode keep the fonts stored in the video file</li>
-          <li>The new Theme Songs setting, off by default, plays the theme songs of an item while its details page is open, and Stop Theme Song in the overflow menu stops them</li>
-          <li>The new Theme Videos setting, off by default, plays the theme videos with sound in place of the backdrop of a details page, and Stop Theme Video stops them</li>
-          <li>The Remote Sessions dialog gets a menu for each session with Previous, Next, Rewind, Fast Forward, Mute, volume, the Audio and Subtitles tracks and Toggle Full Screen, and a position bar that seeks</li>
-          <li>Send Message… in that menu sends a text message to another session, and a message sent to Kinefin shows as a notification</li>
-          <li>Also Watching in that menu adds a user to a session so that they get its progress and watched marks; administrators can also add users to Kinefin's own session</li>
-          <li>Settings has a Quick Connect entry that signs in another device from the code that device shows</li>
-          <li>Settings has a Profile entry to change your picture and your password, for administrators and for users the server lets change their profile</li>
-          <li>Forgot Password… on the sign-in page resets a password with a PIN the server saves in a file on its own computer, and only when your device is on the same network as the server</li>
-          <li>Use Quick Connect shows on the sign-in page only when the server has Quick Connect on</li>
-          <li>Shuffle no longer picks the missing episodes of a series</li>
-          <li>The player no longer reads an mpvqt.conf file in your config folder</li>
-          <li>The deb, rpm and Arch packages are no longer built: the Flatpak is the only package</li>
-        </ul>
-      </description>
-    </release>
-    <release version="0.10.0-rc.1" date="2026-11-30" type="development">
-      <description>
-        <p>Kinefin now needs Flatpak 1.16 or later.</p>
+        <p>Kinefin now needs Flatpak 1.16 or later. The Flatpak is the only package: the deb, rpm and Arch packages are no longer built.</p>
+        <p>Playback:</p>
         <ul>
           <li>Movies and episodes with several versions (for example 4K and 1080p) get a Version selector on their details page</li>
           <li>Resume opens the version you were watching, and downloads and casts use the version you pick</li>
           <li>Your audio and subtitle choices are remembered per version</li>
           <li>Audio and subtitle tracks show their language next to their title</li>
-          <li>Details pages show a Special Features row with the extras of a movie or show</li>
-          <li>Search also finds people: cast and crew</li>
-          <li>The Cast dialog can start playback on your other Jellyfin apps, for example on your TV or phone</li>
-          <li>Downloads show their progress in Plasma's notifications and on Kinefin's task manager entry, and a notification tells you when the queue is done</li>
-          <li>Show Downloads in Notifications turns the progress and that notification off</li>
-          <li>The new Delete Watched Downloads setting, off by default, deletes a download when you close it in the player at 90 percent or later</li>
-          <li>A Download Settings button at the end of the Downloads toolbar opens the Downloads section of Settings</li>
+          <li>A movie kept in several files plays them one after another as one item, the player's second line reads Part 1 of 2, and Resume Queue goes back to the part you were watching, at its position</li>
+          <li>The new Cinema Mode setting, on by default, plays the intros the server offers before a video you start from the beginning; the server needs an intros plugin for this</li>
+          <li>Play Trailer plays the trailer files the server keeps with the item, and opens the online trailer in the browser only when there are none</li>
+          <li>With Quality on Automatic, Kinefin measures the connection before a video from a server outside your network starts and asks for at most 70 percent of the rate, shown as Automatic (n Mbps); Lower Quality on Slow Connections turns this off, and with it the automatic lowering of the quality when a stream keeps stalling</li>
+          <li>Styled ASS and SSA subtitles on a transcode keep the fonts stored in the video file</li>
           <li>Playback Info works for downloaded files</li>
-          <li>The new Click Video to Play/Pause setting, on by default, lets a click on the video of the full player only show the controls when you turn it off</li>
+        </ul>
+        <p>The player:</p>
+        <ul>
+          <li>The new Allow Volume Above 100% setting, in Audio and off by default, lets the player's volume go up to 200%, with a warning while it is on; other Jellyfin apps and the desktop's media controls still see at most 100%</li>
+          <li>The new Click Video to Play/Pause setting is on by default; turned off, a click on the video of the full player only shows the controls</li>
           <li>A click on the video of the picture-in-picture window no longer pauses it; a double click still returns to the full player</li>
           <li>Leaving full screen or picture-in-picture restores the window as it was, so a maximized window stays maximized</li>
           <li>The player timeline shows a faint handle under the pointer that marks where a click would seek</li>
           <li>The volume popup opens beside the speaker button instead of over the elapsed time</li>
           <li>Plasma's task manager preview shows the playing video instead of the poster</li>
-          <li>Sign Out and Remove User now also end the signed-in user's session on the server</li>
+          <li>The player no longer reads an mpvqt.conf file in your config folder</li>
+        </ul>
+        <p>Details pages:</p>
+        <ul>
+          <li>A Special Features row shows the extras of a movie or show</li>
+          <li>A Collections row shows the collections an item belongs to</li>
+          <li>The new Theme Songs setting, off by default, plays the theme songs of an item while its details page is open, and Stop Theme Song in the overflow menu stops them</li>
+          <li>The new Theme Videos setting, off by default, plays the theme videos with sound in place of the backdrop of a details page, and Stop Theme Video stops them</li>
+        </ul>
+        <p>Libraries, collections and playlists:</p>
+        <ul>
+          <li>The library tiles of Home have a menu, opened from the button in their corner, a right click, the Menu key, Shift+F10 or a press held on a touch screen, with Shuffle, Select Items, Add to Playlist… and, for administrators, Edit Metadata…, Edit Images… and Refresh Metadata…</li>
+          <li>The toolbar of Movies, Shows and collections pages has Shuffle, which plays up to 100 random videos of the library, and the overflow menu has the same library actions, with the administrator ones under Edit</li>
+          <li>Select Items puts a library list into a Select mode: with check boxes and a bar at the foot of the page you mark many items as watched, unwatched or favorite, add them to a playlist or a collection, or refresh their metadata</li>
+          <li>Add to Playlist… on a library adds its videos, up to 1000 at a time; adding to a playlist skips the videos it already holds, in playlists of up to 300,000 entries</li>
+          <li>Remove from Collection… in the card menu of a collection's page takes an item out of the collection, for users the server lets manage collections; Add to Collection… is hidden for the others</li>
+          <li>Share… on a playlist you own opens it to every user or shares it with chosen users, who can view it or also edit it; on a playlist someone else owns, the page offers only what the owner allows</li>
+          <li>Search also finds people: cast and crew</li>
+          <li>The Movies and Shows tabs no longer show a search field of their own in a narrow window: Search in the sidebar or Ctrl+F searches everything</li>
+          <li>A library page no longer shows its first cards for a moment before it fades in</li>
+        </ul>
+        <p>For administrators:</p>
+        <ul>
+          <li>Group Versions… in the selection bar joins 2 to 8 movies, episodes or videos into one item with several versions, and Split Versions… on its page separates them again</li>
+          <li>Refresh Metadata… opens a dialog with the choices of jellyfin-web: Scan for new and updated files, Search for missing metadata or Replace all metadata, with Replace existing images and Replace existing trickplay images</li>
+          <li>Edit Metadata… works on a library and changes its overview</li>
+          <li>Edit Metadata… lets you pick the official rating from the ratings the server knows</li>
           <li>Edit Metadata no longer clears the fields it does not show</li>
+          <li>Identify… also works on collections and on people, and can search by a provider ID such as an IMDb ID</li>
+          <li>Edit Images uploads work again with Jellyfin 12.4</li>
+        </ul>
+        <p>Downloads:</p>
+        <ul>
+          <li>Downloads show their progress in Plasma's notifications and on Kinefin's task manager entry, and a notification tells you when the queue is done</li>
+          <li>Show Downloads in Notifications turns the progress and that notification off</li>
+          <li>The new Delete Watched Downloads setting, off by default, deletes a download when you close it in the player at 90 percent or later</li>
+          <li>A Download Settings button at the end of the Downloads toolbar opens the Downloads section of Settings</li>
+        </ul>
+        <p>Other devices:</p>
+        <ul>
+          <li>The Cast dialog can start playback on your other Jellyfin apps, for example on your TV or phone</li>
+          <li>The Remote Sessions dialog gets a menu for each session with Previous, Next, Rewind, Fast Forward, Mute, volume, the Audio and Subtitles tracks and Toggle Full Screen, and a position bar that seeks</li>
+          <li>Send Message… in that menu sends a text message to another session, and a message sent to Kinefin shows as a notification</li>
+          <li>Also Watching in that menu adds a user to a session so that they get its progress and watched marks; administrators can also add users to Kinefin's own session</li>
+        </ul>
+        <p>Accounts and sign-in:</p>
+        <ul>
+          <li>Quick Connect, in the main menu under Admin Dashboard, signs in another device from the code that device shows: its dialog shows the account the other device signs in as, and closes with a notification once the code is authorized</li>
+          <li>The pencil at the top right of your tile on the user screen changes your picture; with the keyboard or a gamepad, Up or Tab from the tile reaches it</li>
+          <li>Change Password… in the menu of your tile changes your password, or sets one; after the change Kinefin signs you out on this device, keeps your queue and asks for the new password</li>
+          <li>Forgot Password… on the sign-in page resets a password with a PIN the server saves in a file on its own computer, and only when your device is on the same network as the server</li>
+          <li>On the sign-in page, a saved account or a user tile shows its name as fixed text, with Use Another Username to type a different one</li>
+          <li>Use Quick Connect shows on the sign-in page only when the server has Quick Connect on</li>
+          <li>Two accounts whose names look the same show the last characters of their ID after the name, on the user screen, in Remote Sessions, in Cast and in SyncPlay</li>
+          <li>Sign Out and Remove User now also end the signed-in user's session on the server</li>
+          <li>On the Servers page, Connect is disabled when the test finds no server, and the card says why</li>
+        </ul>
+        <p>Other changes:</p>
+        <ul>
           <li>The current entry of the rail is readable in light themes</li>
           <li>The rail shows a tooltip only where its label does not say everything, such as a label that is cut off</li>
-          <li>On the Servers page, Connect is disabled when the test finds no server, and the card says why</li>
           <li>The Flatpak no longer asks for the screen saver and desktop portal permissions</li>
           <li>The Flatpak asks for access to Plasma's job viewer, used for the download progress</li>
         </ul>

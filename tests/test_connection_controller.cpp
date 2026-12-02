@@ -677,12 +677,13 @@ class TestConnectionController : public QObject {
                      .toBool());
     }
 
-    // The probe's answer is the server's small public info: a body that streams past 32 KiB is cut off while it arrives, because the transfer timeout counts only silence and a server at the typed address could otherwise fill the memory
+    // The probe's answer is the server's small public info: a body that streams past 32 KiB is cut off while it arrives, because the transfer timeout counts only silence and a server at the typed address could otherwise fill the memory; the chunks arrive every 30 ms, so the body crosses the limit within the 100 ms that Qt leaves between two downloadProgress signals, and only readyRead can cut it in time
     void aProbeAnswerThatStreamsWithoutEndIsCutOff()
     {
         FakeJellyfin server;
         QVERIFY(server.listen());
         server.publicInfoStreamChunk = 16 * 1024;
+        server.publicInfoStreamEveryMs = 30;
         auto controller = makeController();
         const QString url = address(server);
         QSignalSpy tested(controller.get(), &Kinefin::ConnectionController::serverTested);
