@@ -39,7 +39,6 @@ PREVIOUS_BRANCH = "gh-pages-previous"
 BOT = {"NAME": "github-actions", "EMAIL": "github-actions@users.noreply.github.com"}
 MAX_SERVED_BYTES = 16 * 1024 * 1024
 MIB = 1024 * 1024
-# GitHub Pages refuses sites over 1 GB and the repository keeps every release, so the limit leaves room before that
 MAX_SITE_BYTES = 800 * 1024 * 1024
 
 
