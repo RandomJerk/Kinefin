@@ -11,7 +11,7 @@ Item {
     id: content
     objectName: "libraryContent"
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
 
     required property LibraryItemsModel listModel
     // The page the items open from: the pages above it give way to the details

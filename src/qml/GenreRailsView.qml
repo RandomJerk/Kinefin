@@ -18,7 +18,7 @@ ListView {
     }
     objectName: "genreRailsList"
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
 
     required property ConnectionController connection
     // The page the view sits in: opening an item from a card gives way the pages above it

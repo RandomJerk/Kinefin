@@ -10,7 +10,7 @@ import org.kde.kirigami as Kirigami
 Kirigami.ScrollablePage {
     id: page
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
     objectName: "homePage"
 
     // The darker View background on every page: a page without a list (a plain flickable) would get the lighter Window one, and the sections would not match

@@ -24,7 +24,7 @@ Kirigami.ScrollablePage {
     property var imageTypes: []
     readonly property bool single: imageTypes.length === 1
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
     // The item's name as the caller knew it: server text, shown as plain text only
     property string itemName: ""
     // Choosing an image would take the place of one the item has: the choice asks first, since the old image cannot be recovered

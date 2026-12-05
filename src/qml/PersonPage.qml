@@ -17,7 +17,7 @@ Kirigami.ScrollablePage {
 
     required property ConnectionController connection
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
     required property string personId
     required property string personName
 

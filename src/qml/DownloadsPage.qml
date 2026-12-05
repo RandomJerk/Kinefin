@@ -18,7 +18,7 @@ Kirigami.ScrollablePage {
     Kirigami.Theme.inherit: false
 
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
     required property ConnectionController connection
 
     readonly property DownloadsController downloads: connection.downloads

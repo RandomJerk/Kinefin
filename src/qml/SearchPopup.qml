@@ -38,7 +38,7 @@ Controls.Popup {
     // The room of the results and their scroll bar around the content
     readonly property real bodyMargin: Kirigami.Units.gridUnit
     // The rail keeps the leading edge: the popup stands in the area of the page, never over the entries
-    readonly property Main shell: parent?.Window.window as Main
+    readonly property var shell: parent?.Window.window
     readonly property real railWidth: shell?.sidebarWidth ?? 0
     readonly property real areaWidth: Math.max(0, (parent?.width ?? 0) - railWidth)
     // The area starts after the rail, which is on the right in a mirrored layout

@@ -24,7 +24,7 @@ Kirigami.Page {
     // The libraries the tab can list (`id` and `name` of each): the selector shows from two
     readonly property var libraries: tabType === "movies" ? connection.movieLibraries : tabType === "tvshows" ? connection.showLibraries : []
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
     // The mode of the window where the toolbar shows its labels
     readonly property bool wideShell: shell ? shell.wideHeader : true
 

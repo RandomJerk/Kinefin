@@ -15,7 +15,7 @@ Kirigami.AbstractCard {
 
     objectName: "libraryCard_" + library.id
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
     enabled: library.browsable
     showClickFeedback: true
     Accessible.name: library.name

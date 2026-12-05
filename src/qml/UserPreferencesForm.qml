@@ -12,7 +12,7 @@ import org.kde.kirigamiaddons.formcard as FormCard
 ColumnLayout {
     id: page
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
     objectName: "userPreferencesForm"
 
     required property ConnectionController connection

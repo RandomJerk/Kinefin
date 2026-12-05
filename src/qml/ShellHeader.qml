@@ -13,7 +13,7 @@ Item {
     objectName: "shellHeader"
 
     // The shell window: its functions open the pages, its connection holds the session and the search
-    required property Main shell
+    required property var shell
     // The sections the sidebar draws: their actions and shortcuts live there
     required property ShellNavigation navigation
 

@@ -9,7 +9,7 @@ import org.kde.kirigami as Kirigami
 Controls.ToolButton {
     objectName: "pageBackButton"
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
     // Framed, as the other buttons of the page's bar
     flat: false
     text: KI18n.i18nc("@action:button", "Back")

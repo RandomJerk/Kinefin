@@ -17,7 +17,7 @@ Item {
     readonly property bool spatialSideRegion: true
 
     // The shell window: the current section, the modes and the geometry of the window
-    required property Main shell
+    required property var shell
     // The sections: their actions and the order they are shown in
     required property ShellNavigation navigation
     // The bar of the window, null while it is not a ShellHeader

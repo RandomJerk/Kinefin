@@ -9,7 +9,7 @@ import org.kde.kirigami as Kirigami
 Item {
     id: bar
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
 
     // The page's actions (Kirigami.Action): the page keeps them in its own `actions`, the row shows them
     property alias actions: toolbar.actions

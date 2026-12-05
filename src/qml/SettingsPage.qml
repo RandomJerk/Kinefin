@@ -13,7 +13,7 @@ import org.kde.kirigamiaddons.formcard as FormCard
 Kirigami.Page {
     id: page
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
     objectName: "settingsPage"
     required property ClientSettings settings
     required property ConnectionController connection

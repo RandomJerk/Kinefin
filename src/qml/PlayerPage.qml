@@ -12,7 +12,7 @@ Kirigami.Page {
     id: page
     objectName: "playerPage"
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
     required property var player
     required property ConnectionController connection
     // Watching together (SyncPlayController), null when the application gives none: in a group the speed, shuffle and repeat are the group's

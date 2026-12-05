@@ -22,7 +22,7 @@ Controls.ItemDelegate {
     required property bool played
 
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
 
     signal opened
     signal menuRequested(real x, real y)

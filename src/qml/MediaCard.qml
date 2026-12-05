@@ -12,7 +12,7 @@ Controls.ItemDelegate {
     id: card
     objectName: "mediaCard_" + itemId
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
     // A placeholder tile has nothing to open and does not answer the pointer or the keys
     enabled: loaded
 

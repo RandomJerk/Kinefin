@@ -11,7 +11,7 @@ import org.kde.kirigamiaddons.components as Components
 Controls.ItemDelegate {
     id: tile
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
 
     // The user name and the avatar URL come from the server: the name is plain text and the URL is one built by JellyfinClient::userImageUrl
     property string name

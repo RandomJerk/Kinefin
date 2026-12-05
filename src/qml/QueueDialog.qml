@@ -15,7 +15,7 @@ Kirigami.Dialog {
     required property ConnectionController connection
     readonly property PlayQueue queue: connection.queue
     // Null in a window that is not Main
-    readonly property Main shell: list.host as Main
+    readonly property var shell: list.host
 
     title: KI18n.i18n("Queue")
     preferredWidth: Kirigami.Units.gridUnit * 40

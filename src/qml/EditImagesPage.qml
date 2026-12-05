@@ -25,7 +25,7 @@ Kirigami.ScrollablePage {
     property var imageTypes: []
     readonly property bool single: imageTypes.length === 1
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
 
     // The model is a child of this page and starts loading at once
     readonly property EditImagesModel imageModel: connection.createEditImages(itemId, page, imageTypes)

@@ -25,7 +25,7 @@ Loader {
     property bool certificateErrorsForced: false
     readonly property bool forced: key === "ignoreSSLErrors" && certificateErrorsForced
     // Null in a window that is not Main
-    readonly property Main shell: Window.window as Main
+    readonly property var shell: Window.window
     // The HDR output of the shell: the row is disabled with the reason it gives while the build or the desktop cannot offer it
     readonly property var hdrOutput: row.shell?.hdrOutput ?? null
     readonly property bool hdrUnavailable: key === "hdr_output" && hdrOutput !== null && !hdrOutput.available

@@ -15,7 +15,7 @@ Kirigami.Dialog {
     required property ConnectionController connection
     readonly property RemoteSessionsModel remote: connection.remoteSessions
     // Null in a window that is not Main
-    readonly property Main shell: body.host as Main
+    readonly property var shell: body.host
 
     // Send Message… chose its session (RemoteSessionsModel::prepareMessage): the owner closes this dialog and opens the message one, never a dialog over a dialog
     signal messageRequested()
