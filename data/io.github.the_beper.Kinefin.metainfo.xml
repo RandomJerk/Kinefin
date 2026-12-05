@@ -24,31 +24,31 @@
   <screenshots>
     <screenshot type="default">
       <caption>A movie library with filters and sorting</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/library.png</image>
     </screenshot>
     <screenshot>
       <caption>The details page of a movie</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/details.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/details.png</image>
     </screenshot>
     <screenshot>
       <caption>The player with its controls</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/player.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/player.png</image>
     </screenshot>
     <screenshot>
       <caption>A series with its next episode</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/series.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/series.png</image>
     </screenshot>
     <screenshot>
       <caption>Home with libraries, Continue Watching, and Next Up</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/home.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/home.png</image>
     </screenshot>
     <screenshot>
       <caption>The subtitle menu in the player</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/player-subtitles.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/player-subtitles.png</image>
     </screenshot>
     <screenshot environment="plasma:dark">
       <caption>A movie library in the dark color scheme</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a30847caa35e83da1f9069ce5143b0ce89665ebb/docs/images/dark/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/dark/library.png</image>
     </screenshot>
   </screenshots>
   <url type="homepage">https://github.com/the-beper/Kinefin</url>
@@ -60,6 +60,23 @@
     <color type="primary" scheme_preference="dark">#3a2463</color>
   </branding>
   <releases>
+    <release version="0.11.0" date="2026-12-05">
+      <description>
+        <p>Kinefin runs on more machines: the Flatpak is built for 64-bit ARM (aarch64) as well as x86_64, and an AppImage, a single file you run without installing it, covers x86_64 distributions without Flatpak.</p>
+        <p>Installing:</p>
+        <ul>
+          <li>Kinefin's Flatpak repository has both architectures: installing or updating from it gets the build for your machine. The releases page has one bundle per architecture</li>
+          <li>The AppImage needs a Wayland session. Download Kinefin-x86_64.AppImage, make it executable (in the file's properties, under Permissions) and start it</li>
+          <li>The AppImage keeps its data in the same folders as a build from source, separate from the Flatpak's</li>
+          <li>Update checks skip pre-releases, and every 0.x release is one, so before 1.0.0 you download each new AppImage and replace the file</li>
+          <li>Each release has a build attestation and a SHA256SUMS file, with which you can check that the AppImage and the two Flatpak bundles are the ones the project built</li>
+        </ul>
+        <p>Details page:</p>
+        <ul>
+          <li>On a light color scheme the item's logo has a soft dark shadow, so a white logo stays readable over the backdrop</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.10.0" date="2026-12-02">
       <description>
         <p>Kinefin now needs Flatpak 1.16 or later. The Flatpak is the only package: the deb, rpm and Arch packages are no longer built.</p>
