@@ -584,10 +584,10 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/po/LINGUAS" KINEFIN_LANGUAGES)
 set(KINEFIN_MO_FILES)
 foreach(language IN LISTS KINEFIN_LANGUAGES)
     set(po_file "${CMAKE_CURRENT_SOURCE_DIR}/po/${language}.po")
-    set(mo_file "${CMAKE_CURRENT_BINARY_DIR}/locale/${language}/kinefin.mo")
+    set(mo_file "${CMAKE_CURRENT_BINARY_DIR}/locale/${language}/LC_MESSAGES/kinefin.mo")
     add_custom_command(
         OUTPUT "${mo_file}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/locale/${language}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/locale/${language}/LC_MESSAGES"
         COMMAND ${GETTEXT_MSGFMT_EXECUTABLE} -c -o "${mo_file}" "${po_file}"
         DEPENDS "${po_file}"
         COMMENT "Compiling the ${language} translation"
@@ -681,6 +681,12 @@ if(BUILD_TESTING)
     kinefin_add_test(ui_mini_player SOURCE_DIR OFFSCREEN I18N LIBS ${ui_test_libs})
     kinefin_add_test(ui_queue_remote SOURCE_DIR OFFSCREEN I18N LIBS ${ui_test_libs})
     kinefin_add_test(ui_screenshots SOURCE_DIR OFFSCREEN I18N LIBS ${ui_test_libs})
+    # The one UI area that runs in Italian: it reads the catalogs compiled into the build tree (<locale>/<language>/LC_MESSAGES/kinefin.mo)
+    kinefin_add_test(ui_translation SOURCE_DIR OFFSCREEN I18N LIBS ${ui_test_libs})
+    target_compile_definitions(test_ui_translation PRIVATE KINEFIN_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
+    add_dependencies(test_ui_translation kinefin-translations)
+    # glibc ignores the language list under the C locale: the build images carry it_IT.UTF-8 for this test
+    set_tests_properties(ui_translation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LC_ALL=it_IT.UTF-8")
 
     kinefin_add_test(filter_options_model SOURCE_DIR LIBS kinefin_core Qt6::Test Qt6::Network)
     kinefin_add_test(playlists SOURCE_DIR LIBS kinefin_core Qt6::Test Qt6::Network)

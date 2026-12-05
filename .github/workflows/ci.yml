@@ -108,7 +108,7 @@ jobs:
       CCACHE_NOHASHDIR: "1"
     container:
       # By digest, not by the :fedora45 tag that images.yml moves: a CI result does not depend on when the image was last rebuilt. The container key reads no file and no env, so the digest is a literal here and in `gates`, and a test keeps the two equal. Bump both together in a reviewed commit, from the Digest line of the Images run on main
-      image: ghcr.io/the-beper/kinefin-build@sha256:f996142a06ae9201f2d623a8f0c61299ff3afca9b9f7caf3072e842fd7852807
+      image: ghcr.io/the-beper/kinefin-build@sha256:cb150d13206171fb8c736e5b1aeaf5bbd951dfd9f7dd7d2cd7e7ab57a42a2790
       # Without credentials the pull is anonymous, and ghcr answers 403 for a private image.
       credentials:
         username: ${{ github.actor }}
@@ -154,7 +154,7 @@ jobs:
       KINEFIN_RELEASE_SIMULATION: ${{ needs.changes.outputs.release }}
     container:
       # The digest of `check`
-      image: ghcr.io/the-beper/kinefin-build@sha256:f996142a06ae9201f2d623a8f0c61299ff3afca9b9f7caf3072e842fd7852807
+      image: ghcr.io/the-beper/kinefin-build@sha256:cb150d13206171fb8c736e5b1aeaf5bbd951dfd9f7dd7d2cd7e7ab57a42a2790
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -191,7 +191,7 @@ jobs:
       CCACHE_NOHASHDIR: "1"
     container:
       # The kinefin-build:ubuntu26.04 digest of the Images run on main, bumped in a reviewed commit like that of `check`
-      image: ghcr.io/the-beper/kinefin-build@sha256:1a4fc42a6ca59d6b398fc7854a87e6bf91f87a0563b217cef87dc8fb93322d45
+      image: ghcr.io/the-beper/kinefin-build@sha256:ab025ae7d8f7d2eb569b84d929291941b102c5d1858ff37ea0a085f8bf30fac6
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
