@@ -108,7 +108,7 @@ Kirigami.ScrollablePage {
 
     // The menu and the Delete key come here: the entry goes only once the dialog is confirmed
     function askRemoveRow(row) {
-        const item = list.itemAtIndex(row);
+        const item = list.itemAtIndex(row) as MediaListRow;
         if (!item || !page.canEditRows || !entries.canRemove(row))
             return;
         removeDialog.row = row;

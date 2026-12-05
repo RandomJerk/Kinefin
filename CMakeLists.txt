@@ -44,6 +44,8 @@ FetchContent_Declare(mpvqt
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpvqt/mpvrenderer.h
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/mpvqt/mpvcontroller.cpp
         <SOURCE_DIR>/src/
+    # mpvqt 1.2.1 extracts its metatypes only with ECM 6.27 or newer; without them the type registrar of kinefin_ui cannot find MpvAbstractItem, the base of MpvVideoItem (the minimum image has ECM 6.24)
+    COMMAND ${CMAKE_COMMAND} -DFILE=<SOURCE_DIR>/src/CMakeLists.txt -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/MpvQtMetatypes.cmake
     COMMAND ${CMAKE_COMMAND} -E echo "vendored mpvqt sources ${KINEFIN_MPVQT_RENDERER_CPP} ${KINEFIN_MPVQT_RENDERER_H} ${KINEFIN_MPVQT_CONTROLLER_CPP}"
 )
 set(BUILD_SHARED_LIBS OFF)
@@ -53,6 +55,10 @@ endif()
 FetchContent_GetProperties(mpvqt)
 if(NOT mpvqt_POPULATED)
     FetchContent_Populate(mpvqt)
+    # The patched mpvqt extracts its metatypes with any ECM and installs them into this directory, which ECM before 6.27 does not name
+    if(NOT KDE_INSTALL_QTMETATYPESDIR)
+        set(KDE_INSTALL_QTMETATYPESDIR "${KDE_INSTALL_LIBDIR}/metatypes")
+    endif()
     add_subdirectory(${mpvqt_SOURCE_DIR} ${mpvqt_BINARY_DIR} EXCLUDE_FROM_ALL)
 endif()
 unset(BUILD_SHARED_LIBS)

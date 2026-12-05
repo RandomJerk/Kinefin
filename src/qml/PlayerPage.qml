@@ -517,7 +517,7 @@ Kirigami.Page {
                 return;
             videoTap.toggledPause = false;
             // A click that closed a menu or popup is spent on it
-            if (eventPoint.device.type === PointerDevice.TouchScreen || page.menuOpen || volumePopup.opened || Date.now() - page.popupClosedAt < Qt.styleHints.mouseDoubleClickInterval)
+            if (eventPoint.device.type === PointerDevice.TouchScreen || page.menuOpen || volumePopup.opened || Date.now() - page.popupClosedAt < Application.styleHints.mouseDoubleClickInterval)
                 return;
             if (!(page.Window.window?.clickToPlayPause ?? true))
                 return;
@@ -544,7 +544,7 @@ Kirigami.Page {
         objectName: "playerContextTap"
         acceptedButtons: Qt.RightButton
         onTapped: (eventPoint, button) => {
-            if (eventPoint.device.type === PointerDevice.TouchScreen || Date.now() - page.popupClosedAt < Qt.styleHints.mouseDoubleClickInterval) {
+            if (eventPoint.device.type === PointerDevice.TouchScreen || Date.now() - page.popupClosedAt < Application.styleHints.mouseDoubleClickInterval) {
                 page.wakeChrome();
                 return;
             }

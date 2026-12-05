@@ -89,23 +89,26 @@ Kirigami.Page {
     Accessible.role: Accessible.Pane
     Accessible.name: title
 
+    // The content of the list sub-tabs, null while the Loader has none
+    readonly property LibraryContent listItems: listContent.item as LibraryContent
+
     // Whether the page shows all it has at once: the toolbar lays its buttons out only once every one is built, the list comes a few frames after its first page (a list still loading shows its spinner); the shell fades a new tab in once this holds
-    readonly property bool contentReady: (!toolbarRow.visible || toolbar.implicitHeight > 0) && (listModel === null || (listContent.item?.settled ?? false))
+    readonly property bool contentReady: (!toolbarRow.visible || toolbar.implicitHeight > 0) && (listModel === null || (listItems?.settled ?? false))
 
     // The scroll position and the current tile, for the tab to come back as it was left
     function viewPosition() {
-        return listContent.item ? listContent.item.viewPosition() : { currentIndex: 0, contentY: 0 };
+        return listItems ? listItems.viewPosition() : { currentIndex: 0, contentY: 0 };
     }
 
     // Applied once the view has rows: the tab may still be loading its first page
     function restoreViewPosition(position) {
-        listContent.item?.restoreViewPosition(position);
+        listItems?.restoreViewPosition(position);
     }
 
     // The view takes the keys as soon as the page shows
     function focusPrimary() {
-        if (listContent.item)
-            listContent.item.focusView();
+        if (listItems)
+            listItems.focusView();
         else if (otherContent.item?.openCurrent)
             otherContent.item.forceActiveFocus(Qt.TabFocusReason);
     }
