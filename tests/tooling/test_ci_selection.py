@@ -137,7 +137,7 @@ class ChangeSelection(unittest.TestCase):
         self.git("commit", "-qm", path)
 
     def test_push_changing_an_image_input_publishes_the_images(self) -> None:
-        for path in ("build/Containerfile", "build/flatpak/Containerfile",
+        for path in ("build/Containerfile", "build/flatpak/Containerfile", "build/appimage/Containerfile",
                      "build/minimum/Containerfile", ".github/workflows/images.yml"):
             with self.subTest(path=path):
                 before = self.head()

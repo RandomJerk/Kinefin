@@ -211,6 +211,14 @@ class Workflows(unittest.TestCase):
             with self.subTest(flag=flag):
                 self.assertNotIn(flag, args)
 
+    def test_the_images_workflow_builds_the_appimage_image_on_amd64_only(self) -> None:
+        build = split_jobs((WORKFLOWS / "images.yml").read_text(encoding="utf-8"))["build"]
+        rows = [row for row in matrix_rows(build) if row["image"] == "kinefin-appimage"]
+        # There is no aarch64 AppImage: one leg, on the x86_64 runner, with no arch key (the flatpak legs have one)
+        self.assertEqual(rows, [{"image": "kinefin-appimage", "file": "build/appimage/Containerfile", "context": "build/appimage",
+                                 "tag": "arch", "runner": RUNNER}])
+        self.assertTrue((ROOT / rows[0]["file"]).is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

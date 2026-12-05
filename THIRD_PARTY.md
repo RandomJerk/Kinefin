@@ -6,6 +6,7 @@ Kinefin is GPL-3.0-or-later. This page lists the code and data from other projec
 
 - [From the KDE runtime](#from-the-kde-runtime)
 - [Built into the Flatpak](#built-into-the-flatpak)
+- [Bundled in the AppImage](#bundled-in-the-appimage)
 - [Vendored in this repository](#vendored-in-this-repository)
 - [Documentation artwork](#documentation-artwork)
 
@@ -39,6 +40,24 @@ The manifest, `build/flatpak/io.github.the_beper.Kinefin.yml`, builds these from
 | [mpvqt](https://invent.kde.org/libraries/mpvqt) | 1.2.1 | The Qt Quick item that shows mpv's video; compiled into Kinefin, not installed on its own | LGPL-2.1-only OR LGPL-3.0-only OR LicenseRef-KDE-Accepted-LGPL |
 
 A native build takes the same libraries from the system, except mpvqt, which CMake always fetches at the pinned version.
+
+## Bundled in the AppImage
+
+The x86-64 AppImage carries its own libc, Qt, KDE Frameworks and media libraries instead of a runtime. They are the Arch Linux packages of the build image (`build/appimage/Containerfile`) at the time of the build, except libmpv and FFmpeg, which the build compiles. `share/licenses/io.github.the_beper.Kinefin/bundled/PACKAGES.txt` inside the AppImage (`--appimage-extract` unpacks it) lists every bundled package with its version, licenses, upstream, the Arch packaging repository at that version and its notices; `bundled/TOOLS.txt` lists the tools that assemble the image. The main components:
+
+| Component | From | Used for | License |
+| --- | --- | --- | --- |
+| glibc and its dynamic loader | Arch package | Running without the host's libc (tested on Debian, Ubuntu 22.04, Fedora, Alpine and NixOS) | GPL-2.0-or-later and LGPL-2.1-or-later (Arch declares both) |
+| Qt 6, KDE Frameworks 6, Kirigami, Kirigami Addons, qqc2-desktop-style, Breeze, plasma-integration | Arch packages | The interface and its theming | LGPL, per file |
+| FFmpeg | Built from the 9.1 release tarball, pinned by SHA-256 in `build/appimage/build-appimage.sh`, with OpenSSL (not GnuTLS), x264, dav1d, libaom, libvpx, Opus, Vorbis, Theora, Speex, LAME, libwebp, OpenJPEG, libjxl, VA-API, DRM, NVDEC and CUVID (they load libcuda and libnvcuvid from the host's NVIDIA driver, which is not bundled) and the other libraries listed there, and every native decoder, demuxer, parser and protocol; never `--enable-nonfree`, no NVENC | Decoding behind mpv, and the encoders of clip export; mpv fetches http(s) through libcurl, so FFmpeg's own OpenSSL TLS is only the fallback | GPL-3.0-or-later (`--enable-gpl --enable-version3`, which OpenSSL 3 needs) |
+| libmpv | Built from the mpv source of the Flatpak table, same version and options, with the features listed in `build/appimage/build-appimage.sh` turned off | Playback | GPL-2.0-or-later |
+| libplacebo | Arch package | mpv's video renderer | LGPL-2.1-or-later |
+| libass, uchardet | Arch packages | Styled subtitles and character set detection in mpv | BSD and MPL-1.1, as Arch declares them |
+| libdisplay-info, libva | Arch packages | EDID parsing in mpv's DRM backend, and VA-API | MIT |
+| QtKeychain, libsecret, OpenSSL, libcurl, SDL 3 | Arch packages | The token store, TLS (Qt Network's, and libcurl's under mpv's https streams, the connections of HLS and DASH included) and gamepad input, as in the Flatpak | BSD-3-Clause, LGPL-2.1-or-later, Apache-2.0, curl, Zlib | BSD-3-Clause, LGPL-2.1-or-later, Apache-2.0, Zlib |
+| sharun, cross-libc-dlopen, quick-sharun, uruntime | [Anylinux](https://github.com/pkgforge-dev/Anylinux-AppImages) tools, pinned by quick-sharun, which the build image pins by commit and SHA-256 | The AppRun, the loader mapping, the use of the host's GPU drivers and the image | MIT ([details](build/appimage/appimage-tools.txt)) |
+
+The GPU drivers are the host's, as [CONTRIBUTING.md](CONTRIBUTING.md#appimage) explains.
 
 ## Vendored in this repository
 

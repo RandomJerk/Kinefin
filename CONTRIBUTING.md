@@ -14,6 +14,7 @@ This page covers building, checking, packaging and the working rules. The [archi
 | `build/desktop-check.sh` | Reads a running Plasma session and reports on MPRIS, the screen and suspend inhibitions, the token keyring (the Flatpak's keyring file exists and is private) and KRunner (`--act` also controls the player; run it with Kinefin open and a video playing) |
 | `build/screenshots.sh` | Renders the screenshots of `docs/images`, light, and `docs/images/dark` (README and user guide) from a library of the CC BY open films of Blender (`tests/DocScene.h`, artwork in `tests/assets/doc`), in a build-image layer with the Breeze style, the KDE platform theme and a nested KWin that draws the title bar and shadow (`build/screenshots/Containerfile`, `build/screenshots/shoot.sh`); it needs the host's GPU. The metainfo screenshots point at the same PNGs at the commit the last version bump sat on (`version-bump.sh` moves the links) and state their size, which follows the window size of the test. Run it after a change of the look and commit the new PNGs |
 | `build/flatpak/` | The Flatpak image (`Containerfile`), the manifest (`io.github.the_beper.Kinefin.yml`), and its build, test and Flathub lint scripts |
+| `build/appimage/` | The x86_64 AppImage: the Arch image (`Containerfile`), the build, FFmpeg check and smoke-test scripts, the AppRun hook (`anylinux.hook`), the notices written into the bundle (`bundled_licenses.py`, `appimage-tools.txt`) |
 | `build/release/` | Version bump, Flatpak source/runtime/permission/Action gates, artifact verification, attestation checks, signing-environment check, signed-repository scripts, release publisher and acceptance checklist |
 | `cmake/` | The vendored `FindLibmpv.cmake`, and `KinefinTests.cmake`, the project's own function that registers the C++ tests |
 | `data/` | Desktop file, AppStream metainfo and icons (`icons/hicolor`: the scalable SVG source and the 128/256 px PNG renders) |
@@ -184,6 +185,35 @@ The `repo-update` CI job (after `flatpak`, on a plain `ubuntu-26.04` runner like
 The weekly `Sources` workflow (`.github/workflows/sources.yml`, also started by hand, never on a pull request) runs `flatpak-external-data-checker --check-outdated` on the manifest. It only reads, and it fails when a module with an `x-checker-data` marker has a newer upstream release; every source downloaded by the manifest has one (mpv, libdisplay-info, libplacebo, libass, uchardet, qtkeychain, mpvqt). Whether it also fails when a pinned git tag no longer points at its commit or an upstream cannot be reached is not verified. The checker image is pinned by digest in the workflow and bumped by hand, and GitHub disables a scheduled workflow after 60 days without repository activity.
 
 No automated security-advisory feed is checked for the bundled modules, so a maintainer reads the release notes of each update. The libraries of the KDE runtime come from Flathub, not from the manifest, so no check here covers them.
+
+## AppImage
+
+```sh
+build/appimage/build-appimage.sh               # dist/Kinefin-x86_64.AppImage and its .zsync
+KINEFIN_EXPECT_VERSION=X.Y.Z build/appimage/test-appimage.sh dist/Kinefin-x86_64.AppImage
+```
+
+The AppImage is built for x86_64 only, the Anylinux way: [quick-sharun](https://github.com/pkgforge-dev/Anylinux-AppImages) bundles the binary with its own ld.so, glibc, Qt 6, KDE Frameworks, libmpv and FFmpeg, so it does not depend on the host's libc (tested on Debian, Ubuntu 22.04, Fedora, Alpine and NixOS). It is Wayland only like the Flatpak: the xcb platform plugin is taken out. The GPU drivers, and so the VA-API decoders, are the host's and are not bundled. Both scripts need rootless podman and install nothing on the host. What is bundled, with versions, licenses and sources, is in [THIRD_PARTY.md](THIRD_PARTY.md#bundled-in-the-appimage).
+
+The build runs in the image of `build/appimage/Containerfile` (`localhost/kinefin-appimage:arch`, built by the script when missing; rebuild it with `podman build -t localhost/kinefin-appimage:arch -f build/appimage/Containerfile build/appimage` after a change). It is Arch Linux on purpose, for the newest Qt and KDE Frameworks, and its packages are rolling. Only quick-sharun is pinned in the Containerfile, by commit and SHA-256; bump it after reading its diff, together with the tools list in `build/appimage/appimage-tools.txt`. libmpv is built from the mpv source that the Flatpak manifest pins, with the manifest's options plus the list in `build/appimage/build-appimage.sh` (`--mpv-options` prints them), so the player is the one the Flatpak ships. FFmpeg is built there too, from the release tarball that the script pins by URL and SHA-256 (9.1, the series Arch ships and the one libmpv 0.42.0 was tested with), with `--enable-gpl --enable-version3` (configure accepts OpenSSL 3, which is Apache-2.0, only with version 3), OpenSSL instead of GnuTLS, NVDEC and CUVID (`ffnvcodec-headers` in the image, no NVENC; FFmpeg loads `libcuda` and `libnvcuvid` from the host's NVIDIA driver at run time and the bundle has neither), `--disable-autodetect` and the libraries listed in the script (`--ffmpeg-options` prints them): every native decoder, demuxer, parser and protocol stays on, and a new Arch package cannot slip in. The image has no `ffmpeg` package, so no GnuTLS stack is in the bundle, and the build fails if quick-sharun writes a path-mapping hook or a hook, `AppRun.sh` or `AppRun.lib` mentions `/tmp`. `build/appimage/check-ffmpeg.sh` runs inside the build: license, linked libraries, the decoders and encoders Kinefin uses, the CUDA and NVDEC pieces, and `build/appimage/check-tls.sh`.
+
+mpv opens http(s) through its own libcurl stream (Arch's libcurl with OpenSSL), nested HLS and DASH connections included, and falls back to FFmpeg's TLS only for a URL libcurl does not take (mpv 0.42 `stream/stream.c` and `demux/demux_lavf.c`). `check-tls.sh` therefore runs its cases twice, against a local HTTPS server with a throw-away CA: through FFmpeg after it is installed, and through the `mpv` binary of the libmpv build after it is compiled. Each must succeed with the right CA file, fail without a CA and with another CA, and refuse a certificate for `localhost` reached as `127.0.0.1`, between two fetches that work. libcurl reads only the bundle compiled into it, `/etc/ssl/certs/ca-certificates.crt`, when Auto-Detect Certificate Bundle is off: it ignores `SSL_CERT_FILE` and `SSL_CERT_DIR`, which only FFmpeg's OpenSSL honours. A host without that file (Debian and Fedora have it, Fedora as a link to its own bundle) leaves mpv without a CA when the setting is off.
+
+| Knob | Effect |
+| --- | --- |
+| `KINEFIN_APPIMAGE_JOBS` | Compile jobs; default half of the cores, at least 1 |
+| `KINEFIN_APPIMAGE_CHANNEL` | The release the embedded update information follows: `latest` (the default) or the tag `vX.Y.Z-rc.N` of a release candidate, whose AppImage is then never offered an update |
+| Podman volume `kinefin-appimage` | Keeps the mpv source, the build trees, ccache and the build's HOME; `podman volume rm kinefin-appimage` clears it |
+
+`test-appimage.sh` runs the AppImage offscreen, on a private session bus, in a throw-away container of each of Debian, Alpine (musl), NixOS (no FHS), Fedora and Ubuntu 22.04, with Mesa installed from the distribution; the script lists what it checks. It starts the app the way the AppImage runtime does, with `APPIMAGE` set, and expects the cache at `~/.cache/kinefin`: the build makes `USE_HOST_XDG_CACHE_HOME=1` the default in the bundled `AppRun.lib`, which would otherwise move it to `~/.cache/AppImage-Cache`. The app may write only under `~/.config/kinefin`, `~/.local/share/kinefin`, `~/.cache/kinefin`, Qt's QML cache `~/.cache/Kinefin`. It also checks that the bundle has no GnuTLS, p11-kit, PKCS#11 module, zmq or x265 library and no path-mapping hook, and that the FFmpeg is the built 9.1 with OpenSSL and NVDEC, with no NVIDIA library in the bundle. NVDEC itself needs an NVIDIA GPU and is not tested. The window on a real session, playback, VA-API, the portals and the keyring need a desktop.
+
+To try a build on a Plasma Wayland desktop, use a throw-away profile and never run it while the Flatpak runs, because the second instance hands over to the first:
+
+```sh
+t=$(mktemp -d); XDG_DATA_HOME=$t/data XDG_CONFIG_HOME=$t/config XDG_CACHE_HOME=$t/cache dist/Kinefin-x86_64.AppImage
+```
+
+The tokens of that profile go to the real keyring (KWallet or the Secret Service), in the same place as a build from source.
 
 ## Translations
 
