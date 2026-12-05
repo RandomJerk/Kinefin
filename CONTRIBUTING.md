@@ -137,6 +137,7 @@ Each area is one file, `tests/test_ui_<area>.cpp`, built as `test_ui_<area>` on 
 | `player` | The full player: OSD, pointer, full screen, keys, menus, timeline, volume, playback info |
 | `mini_player` | The mini player and picture in picture |
 | `queue_remote` | The queue, playlists, cast, SyncPlay, remote sessions, remote input |
+| `translation` | The compiled Italian catalog reaching the QML labels; the only area that runs in another language |
 | `screenshots` | The documentation screenshots and the visual tour, taken only when `KINEFIN_DOC_SHOTS` or `KINEFIN_SHOTS` is set |
 
 Running one UI test function and the screenshot tour (`visualTourWhenRequested`) are under [Building](#building). Kirigami and Qt Quick behaviours that have failed these tests offscreen:
