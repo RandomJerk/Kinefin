@@ -196,8 +196,8 @@ if [ -n "$driver" ]; then
 fi
 ok "VA drivers from the host's 64-bit folders (${vapath:-none here}), a user's LIBVA_DRIVERS_PATH kept"
 
-# The image that image.conf pins predates the qt6ct package and the quoted hook loop of quick-sharun's AppRun.sh: until the pin bump empties this list (tests/tooling/test_appimage_build.py fails otherwise), those two checks are skipped
-pending="qt6ct quoted-hooks"
+# Checks that the image image.conf pins cannot pass yet, after a Containerfile change and before its pin bump, which empties the list (tests/tooling/test_appimage_build.py fails otherwise): qt6ct, quoted-hooks
+pending=""
 is_pending() { case " ${pending-} " in *" $1 "*) return 0 ;; esac; return 1; }
 
 # Each QT_QPA_PLATFORMTHEME value the hook accepts selects a plugin of the bundle (Qt finds it by key in platformthemes/), and any other value, lxqt and qt5ct included, becomes kde
