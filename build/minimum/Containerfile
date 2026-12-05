@@ -9,9 +9,10 @@ FROM docker.io/library/ubuntu:26.04
 #   - `ca-certificates` lets FetchContent download the pinned mpvqt tarball over HTTPS, and with `zstd` actions/cache compresses the compiler cache in CI as it does in the Fedora image
 #   - `dbus-run-session` is in `dbus-daemon`, its session.conf in `dbus-session-bus-common`
 #   - The Breeze icons are `kf6-breeze-icon-theme`, the org.kde.desktop style is `qml6-module-org-kde-desktop`
+#   - `locales` and `locale-gen it_IT.UTF-8` give the locale that the translation UI test runs under: glibc ignores LANGUAGE under the C locale
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        ca-certificates gcc g++ cmake ninja-build pkgconf git ccache zstd gettext python3 \
+        ca-certificates gcc g++ cmake ninja-build pkgconf git ccache zstd gettext python3 locales \
         dbus-daemon dbus-session-bus-common \
         libmpv-dev libsdl3-dev libssl-dev \
         qt6-base-dev qt6-base-dev-tools qt6-base-private-dev \
@@ -27,6 +28,7 @@ RUN apt-get update \
         qml6-module-org-kde-kirigamiaddons-components qml6-module-org-kde-kirigamiaddons-delegates \
         qml6-module-org-kde-kirigamiaddons-formcard \
         qtkeychain-qt6-dev qml6-module-org-kde-desktop kf6-breeze-icon-theme \
+    && locale-gen it_IT.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
 
 # The oldest Qt and KDE Frameworks that the root CMakeLists.txt declares (tests/tooling/test_minimum_image.py keeps the two in step): an Ubuntu update past them fails this build instead of testing newer versions

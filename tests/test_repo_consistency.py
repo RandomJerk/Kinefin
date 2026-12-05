@@ -232,7 +232,7 @@ class RepoConsistency(unittest.TestCase):
 
     def test_directly_invoked_shell_scripts_are_executable(self) -> None:
         scripts = (
-            "build/build-env.sh", "build/check.sh", "build/ci/changes.sh",
+            "build/build-env.sh", "build/check.sh", "build/build-dir.sh", "build/stress.sh", "build/ci/changes.sh",
             "build/flatpak/build-flatpak.sh", "build/flatpak/test-flatpak.sh", "po/extract.sh",
             "build/release/simulate.sh", "build/release/export-flatpak-commits.sh", "build/release/prepare-flatpak-repo.sh",
             "build/release/sign-flatpak-repo.sh", "build/release/finish-flatpak-repo.sh", "build/release/check-flatpak-bundle.sh",

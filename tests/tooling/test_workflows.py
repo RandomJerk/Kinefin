@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Contract tests for what the workflows pin (runner, shellcheck, the Flathub linter), for the job that prunes the caches and for the weekly source check."""
+"""Contract tests for what the workflows pin (runner, the lint tools of check.sh, the Flathub linter), for the job that prunes the caches and for the weekly source check."""
 
 from __future__ import annotations
 
@@ -183,18 +183,27 @@ class Workflows(unittest.TestCase):
             with self.subTest(job=name):
                 self.assertFalse(any("prune_caches.py" in run_of(step) for step in steps_of(jobs[name])))
 
-    def test_shellcheck_is_pinned_and_checked(self) -> None:
-        job = split_jobs(CI)["changes"]
-        self.assertRegex(job, r'(?m)^      SHELLCHECK_VERSION: "\d+\.\d+\.\d+"$')
-        self.assertRegex(job, r"(?m)^      SHELLCHECK_SHA256: [0-9a-f]{64}$")
-
-        steps = steps_of(job)
-        install = step_index(steps, "SHELLCHECK_SHA256")
-        self.assertRegex(run_of(steps[install]), r'echo "\$SHELLCHECK_SHA256  [^"]+" \| sha256sum -c -')
-        shellcheck = step_index(steps, "xargs -0 shellcheck")
-        actionlint = step_index(steps, "actionlint -color")
-        self.assertLess(install, shellcheck)
-        self.assertLess(shellcheck, actionlint)
+    def test_the_lint_tools_are_pinned_and_run_by_check_sh(self) -> None:
+        conf = (ROOT / "build/lint-tools.conf").read_text(encoding="utf-8")
+        for tool in ("SHELLCHECK", "ACTIONLINT", "ZIZMOR"):
+            with self.subTest(tool=tool):
+                self.assertRegex(conf, rf'(?m)^{tool}_VERSION="\d+\.\d+\.\d+"$')
+                self.assertRegex(conf, rf"(?m)^{tool}_SHA256=[0-9a-f]{{64}}$")
+                self.assertNotIn(tool, CI)
+        check = (ROOT / "build/check.sh").read_text(encoding="utf-8")
+        # The archive is verified before anything is extracted from it
+        self.assertRegex(check, r'sha256sum -c -')
+        self.assertLess(check.index("sha256sum -c -"), check.index("tar -xf"))
+        for invocation in ("xargs -0 shellcheck -x --severity=warning", "actionlint ||", "zizmor --offline .github/workflows"):
+            with self.subTest(invocation=invocation):
+                self.assertIn(invocation, check)
+        # CI runs them through the gates phase of check.sh and has no copy of the pins or of the invocations
+        jobs = split_jobs(CI)
+        self.assertTrue(any(run_of(step).strip() == "build/check.sh gates" for step in steps_of(jobs["gates"])))
+        for name, job in jobs.items():
+            with self.subTest(job=name):
+                for word in ("shellcheck", "actionlint", "zizmor"):
+                    self.assertNotIn(word, "".join(run_of(step) for step in steps_of(job)))
 
     def test_the_sources_workflow_checks_the_manifest_read_only(self) -> None:
         sources = (WORKFLOWS / "sources.yml").read_text(encoding="utf-8")

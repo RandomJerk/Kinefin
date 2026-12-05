@@ -22,6 +22,16 @@ find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Quick Qml QuickContro
 find_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto)
 find_package(KF6 6.24 REQUIRED COMPONENTS Config ColorScheme CoreAddons I18n DBusAddons WindowSystem Kirigami JobWidgets Notifications)
 find_package(Qt6Keychain 0.15 REQUIRED)
+# The QML modules the pages import (and the org.kde.desktop style the app selects) are not linked, so only this check tells a distribution or runtime that lacks one before the first start
+include(ECMFindQmlModule)
+# No minimum versions here: ECM reads a module's version file only under this project's install prefix, which in the Flatpak is /app while the modules are in the runtime, and then falls back to qmlplugindump, which fails in the build sandbox; the KF6 minimum comes from find_package above
+foreach(module QtQuick QtQuick.Controls QtQuick.Dialogs QtQuick.Effects QtQuick.Layouts QtQuick.Shapes QtQuick.Templates
+        org.kde.kirigami org.kde.coreaddons org.kde.ki18n org.kde.desktop
+        org.kde.kirigamiaddons.components org.kde.kirigamiaddons.delegates org.kde.kirigamiaddons.formcard)
+    ecm_find_qmlmodule(${module} REQUIRED)
+endforeach()
+include(FeatureSummary)
+feature_summary(WHAT REQUIRED_PACKAGES_NOT_FOUND FATAL_ON_MISSING_REQUIRED_PACKAGES)
 # The KDE runtime 6.11 ships SDL 3.2; the gamepad input needs nothing but the library
 find_package(SDL3 3.2 REQUIRED CONFIG)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -560,6 +570,12 @@ qt_add_resources(kinefin "licenses"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES"
     FILES LICENSES/GPL-3.0-or-later.txt
 )
+# The window icon when the theme does not have the app icon: an uninstalled run (build/dev-run.sh) and an AppImage without desktop integration
+qt_add_resources(kinefin "app_icon"
+    PREFIX "/icons"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/hicolor/scalable/apps"
+    FILES data/icons/hicolor/scalable/apps/io.github.the_beper.Kinefin.svg
+)
 target_link_libraries(kinefin PRIVATE
     kinefin_ui kinefin_uiplugin kinefin_core kinefin_player kinefin_integration
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Qml Qt6::QuickControls2 Qt6::DBus
@@ -590,10 +606,10 @@ file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/po/LINGUAS" KINEFIN_LANGUAGES)
 set(KINEFIN_MO_FILES)
 foreach(language IN LISTS KINEFIN_LANGUAGES)
     set(po_file "${CMAKE_CURRENT_SOURCE_DIR}/po/${language}.po")
-    set(mo_file "${CMAKE_CURRENT_BINARY_DIR}/locale/${language}/kinefin.mo")
+    set(mo_file "${CMAKE_CURRENT_BINARY_DIR}/locale/${language}/LC_MESSAGES/kinefin.mo")
     add_custom_command(
         OUTPUT "${mo_file}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/locale/${language}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/locale/${language}/LC_MESSAGES"
         COMMAND ${GETTEXT_MSGFMT_EXECUTABLE} -c -o "${mo_file}" "${po_file}"
         DEPENDS "${po_file}"
         COMMENT "Compiling the ${language} translation"
@@ -687,6 +703,12 @@ if(BUILD_TESTING)
     kinefin_add_test(ui_mini_player SOURCE_DIR OFFSCREEN I18N LIBS ${ui_test_libs})
     kinefin_add_test(ui_queue_remote SOURCE_DIR OFFSCREEN I18N LIBS ${ui_test_libs})
     kinefin_add_test(ui_screenshots SOURCE_DIR OFFSCREEN I18N LIBS ${ui_test_libs})
+    # The one UI area that runs in Italian: it reads the catalogs compiled into the build tree (<locale>/<language>/LC_MESSAGES/kinefin.mo)
+    kinefin_add_test(ui_translation SOURCE_DIR OFFSCREEN I18N LIBS ${ui_test_libs})
+    target_compile_definitions(test_ui_translation PRIVATE KINEFIN_LOCALE_DIR="${CMAKE_CURRENT_BINARY_DIR}/locale")
+    add_dependencies(test_ui_translation kinefin-translations)
+    # glibc ignores the language list under the C locale: the build images carry it_IT.UTF-8 for this test
+    set_tests_properties(ui_translation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LC_ALL=it_IT.UTF-8")
 
     kinefin_add_test(filter_options_model SOURCE_DIR LIBS kinefin_core Qt6::Test Qt6::Network)
     kinefin_add_test(playlists SOURCE_DIR LIBS kinefin_core Qt6::Test Qt6::Network)

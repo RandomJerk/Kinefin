@@ -20,13 +20,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-    env:
-      SHELLCHECK_VERSION: "0.11.0"
-      SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
-      ACTIONLINT_VERSION: "1.7.12"
-      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-      ZIZMOR_VERSION: "1.31.1"
-      ZIZMOR_SHA256: d185f726bdaf92df78273217dfdd24ebcd6b0ef48cf3ce776ff5762b6e138c99
     outputs:
       code: ${{ steps.changes.outputs.code }}
       packaging: ${{ steps.changes.outputs.packaging }}
@@ -49,35 +42,6 @@ jobs:
       - name: Verify the release sources
         run: python3 -I build/release/preflight.py
 
-      - name: Install shellcheck, actionlint and zizmor
-        run: |
-          dir="$RUNNER_TEMP/lint-tools"
-          mkdir -p "$dir"
-          tarball="shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
-          curl -fsSL -o "$dir/$tarball" "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/$tarball"
-          echo "$SHELLCHECK_SHA256  $dir/$tarball" | sha256sum -c -
-          tar -xJf "$dir/$tarball" -C "$dir" --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
-          tarball="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl -fsSL -o "$dir/$tarball" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$tarball"
-          echo "$ACTIONLINT_SHA256  $dir/$tarball" | sha256sum -c -
-          tar -xzf "$dir/$tarball" -C "$dir" actionlint
-          tarball="zizmor-x86_64-unknown-linux-gnu.tar.gz"
-          curl -fsSL -o "$dir/$tarball" "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/$tarball"
-          echo "$ZIZMOR_SHA256  $dir/$tarball" | sha256sum -c -
-          tar -xzf "$dir/$tarball" -C "$dir" zizmor
-          echo "$dir" >> "$GITHUB_PATH"
-
-      - name: shellcheck
-        run: |
-          shellcheck --version
-          find build scripts po \( -name '*.sh' -o -name '*.hook' \) -print0 | xargs -0 shellcheck -x --severity=warning
-
-      - name: actionlint
-        run: actionlint -color
-
-      - name: zizmor
-        run: zizmor --offline .github/workflows
-
   # Publishes the build images for the next pin bump. No job waits for it: check and gates run in the kinefin-build digest written below, and flatpak pulls the kinefin-flatpak digest of build/flatpak/runtime-pins.conf. `required` still fails when it fails. The only job with `packages: write`, and only a push to main starts it: the event and the ref decide, not the `images` output, which a pull request's own changes.sh could set, and a skipped job that the output asked for fails `required`
   images:
     needs: changes
@@ -96,7 +60,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: read
     env:
       # The UI tests wait this many times longer: the runner is several times slower than a development machine
       KINEFIN_TEST_TIMEOUT_SCALE: 3
@@ -108,11 +71,7 @@ jobs:
       CCACHE_NOHASHDIR: "1"
     container:
       # By digest, not by the :fedora45 tag that images.yml moves: a CI result does not depend on when the image was last rebuilt. The container key reads no file and no env, so the digest is a literal here and in `gates`, and a test keeps the two equal. Bump both together in a reviewed commit, from the Digest line of the Images run on main
-      image: ghcr.io/the-beper/kinefin-build@sha256:f996142a06ae9201f2d623a8f0c61299ff3afca9b9f7caf3072e842fd7852807
-      # Without credentials the pull is anonymous, and ghcr answers 403 for a private image.
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
+      image: ghcr.io/the-beper/kinefin-build@sha256:cb150d13206171fb8c736e5b1aeaf5bbd951dfd9f7dd7d2cd7e7ab57a42a2790
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -139,7 +98,7 @@ jobs:
           path: /buildtmp/ccache
           key: ccache-fedora45-${{ hashFiles('build/Containerfile') }}-${{ github.sha }}
 
-  # What needs no build (format, cppcheck, metainfo, catalogs, the Python tests, the release simulation, REUSE) runs beside the build instead of before it
+  # What needs no build (format, cppcheck, shellcheck, actionlint and zizmor, metainfo, catalogs, the Python tests, the release simulation, REUSE) runs beside the build instead of before it
   gates:
     needs: changes
     # As in `check`
@@ -148,16 +107,12 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: read
     env:
       # The release scripts' simulation runs when this pull request changes what it exercises, and on every other event
       KINEFIN_RELEASE_SIMULATION: ${{ needs.changes.outputs.release }}
     container:
       # The digest of `check`
-      image: ghcr.io/the-beper/kinefin-build@sha256:f996142a06ae9201f2d623a8f0c61299ff3afca9b9f7caf3072e842fd7852807
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
+      image: ghcr.io/the-beper/kinefin-build@sha256:cb150d13206171fb8c736e5b1aeaf5bbd951dfd9f7dd7d2cd7e7ab57a42a2790
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -179,7 +134,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: read
     env:
       # As in `check`
       KINEFIN_TEST_TIMEOUT_SCALE: 3
@@ -191,10 +145,7 @@ jobs:
       CCACHE_NOHASHDIR: "1"
     container:
       # The kinefin-build:ubuntu26.04 digest of the Images run on main, bumped in a reviewed commit like that of `check`
-      image: ghcr.io/the-beper/kinefin-build@sha256:1a4fc42a6ca59d6b398fc7854a87e6bf91f87a0563b217cef87dc8fb93322d45
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ github.token }}
+      image: ghcr.io/the-beper/kinefin-build@sha256:ab025ae7d8f7d2eb569b84d929291941b102c5d1858ff37ea0a085f8bf30fac6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -238,8 +189,6 @@ jobs:
             runner: ubuntu-24.04-arm
     permissions:
       contents: read
-      # The flatpak image is private on ghcr: log podman into it with this token.
-      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -247,9 +196,6 @@ jobs:
 
       # The script the release runs: it pulls the digest of flatpak_image_sha256 in build/flatpak/runtime-pins.conf, so this job tests the image that the release builds in on the same commit
       - name: Pull the pinned build image
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-          GHCR_USER: ${{ github.actor }}
         run: build/release/pull-pinned-image.sh
 
       - name: Name the month of the cache
@@ -327,8 +273,6 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      # The appimage image is private on ghcr: log podman into it with this token
-      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -336,9 +280,6 @@ jobs:
 
       # The script the release runs: it pulls the digest of appimage_image_sha256 in build/appimage/image.conf, so this job tests the image that the release builds in on the same commit
       - name: Pull the pinned build image
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-          GHCR_USER: ${{ github.actor }}
         run: build/release/pull-pinned-image.sh kinefin-appimage
 
       # The version the smoke test expects from --version and the update information is checked against: the one CMake and the newest AppStream entry agree on, read as the manual run of the release reads it
