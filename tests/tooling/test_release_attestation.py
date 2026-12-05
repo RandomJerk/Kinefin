@@ -30,6 +30,12 @@ class SignedReleaseAttestationTest(unittest.TestCase):
         self.bundle.write_bytes(b"fake Flatpak payload")
         self.arm = self.root / "Kinefin-aarch64.flatpak"
         self.arm.write_bytes(b"fake aarch64 Flatpak payload")
+        self.appimage = self.root / "Kinefin-x86_64.AppImage"
+        self.appimage.write_bytes(b"fake AppImage payload")
+        self.zsync = self.root / "Kinefin-x86_64.AppImage.zsync"
+        self.zsync.write_bytes(b"fake zsync payload")
+        # Every artifact of a release above v0.10.0, in the order of the table
+        self.release = [self.bundle, self.arm, self.appimage, self.zsync]
         self.calls: list[list[str]] = []
 
     def fake_runner(self, args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
@@ -51,8 +57,9 @@ class SignedReleaseAttestationTest(unittest.TestCase):
         ]])
 
     def test_verifies_every_artifact_once_and_only_those(self) -> None:
-        sut.verify_all([self.arm, self.bundle], REPO, COMMIT, TAG, runner=self.fake_runner)
-        self.assertEqual([call[3] for call in self.calls], [str(self.arm.resolve()), str(self.bundle.resolve())])
+        files = [self.zsync, self.arm, self.appimage, self.bundle]
+        sut.verify_all(files, REPO, COMMIT, TAG, runner=self.fake_runner)
+        self.assertEqual([call[3] for call in self.calls], [str(file.resolve()) for file in files])
         for call in self.calls:
             self.assertEqual(call[4:], [
                 "--repo", REPO, "--signer-workflow", f"{REPO}/.github/workflows/release.yml",
@@ -83,8 +90,22 @@ class SignedReleaseAttestationTest(unittest.TestCase):
             return subprocess.CompletedProcess(args, 1 if args[3].endswith("aarch64.flatpak") else 0, stdout="", stderr="no attestation")
 
         with self.assertRaisesRegex(sut.AttestationError, "no attestation"):
-            sut.verify_all([self.bundle, self.arm], REPO, COMMIT, TAG, runner=second_fails)
+            sut.verify_all(self.release, REPO, COMMIT, TAG, runner=second_fails)
         self.assertEqual(len(self.calls), 2)
+
+    def test_the_appimage_and_its_zsync_file_are_verified_as_the_bundles_are(self) -> None:
+        for file in (self.appimage, self.zsync):
+            with self.subTest(file=file.name):
+                self.calls.clear()
+                sut.verify(file, REPO, COMMIT, TAG, runner=self.fake_runner)
+                self.assertEqual(self.calls[0][3], str(file.resolve()))
+        # A release without the AppImage (up to v0.10.0) has none to attest, and a set without it is not complete
+        with self.assertRaisesRegex(sut.AttestationError, "is not an artifact of the release"):
+            sut.verify(self.appimage, REPO, COMMIT, "v0.10.0", runner=self.fake_runner)
+        with self.assertRaisesRegex(sut.AttestationError, "the files must be exactly"):
+            sut.verify_all([self.bundle, self.arm], REPO, COMMIT, TAG, runner=self.fake_runner)
+        with self.assertRaisesRegex(sut.AttestationError, "the files must be exactly"):
+            sut.verify_all([self.bundle, self.arm, self.appimage], REPO, COMMIT, TAG, runner=self.fake_runner)
 
     def test_release_candidate_tag_is_the_source_ref(self) -> None:
         sut.verify(self.bundle, REPO, COMMIT, "v1.2.3-rc.1", runner=self.fake_runner)
@@ -173,7 +194,7 @@ class SignedReleaseAttestationTest(unittest.TestCase):
                    GH_ARGS_FILE=str(captured), GH_FAIL=str(result_code))
         result = subprocess.run(
             [sys.executable, "-I", str(ROOT / "build/release/verify_attestation.py"),
-             *map(str, files or [self.bundle, self.arm]), *options, "--repository", REPO, "--commit", COMMIT, "--tag", tag],
+             *map(str, files or self.release), *options, "--repository", REPO, "--commit", COMMIT, "--tag", tag],
             capture_output=True, text=True, cwd=self.root, env=env, timeout=10,
         )
         return result, captured.read_text(encoding="ascii").splitlines() if captured.exists() else []
@@ -181,12 +202,12 @@ class SignedReleaseAttestationTest(unittest.TestCase):
     def test_cli_in_isolated_mode_invokes_gh_with_exact_source_policy(self) -> None:
         result, args = self.cli()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Verified signed attestations of 2 of 2 artifacts", result.stdout)
+        self.assertIn("Verified signed attestations of 4 of 4 artifacts", result.stdout)
         self.assertEqual(args[0:3], ["attestation", "verify", str(self.bundle.resolve())])
         second = args.index(str(self.arm.resolve()))
         self.assertEqual(args[second - 2:second], ["attestation", "verify"])
         self.assertEqual(args[-4:], ["--source-digest", COMMIT, "--source-ref", f"refs/tags/{TAG}"])
-        self.assertEqual(args.count(f"{REPO}/.github/workflows/release.yml"), 2)
+        self.assertEqual(args.count(f"{REPO}/.github/workflows/release.yml"), 4)
 
     def test_cli_exits_nonzero_when_signature_is_invalid(self) -> None:
         result, _ = self.cli(result_code=1)
@@ -201,7 +222,7 @@ class SignedReleaseAttestationTest(unittest.TestCase):
         self.assertIn("--commit", result.stderr)
         self.assertIn("--tag", result.stderr)
 
-    def test_cli_with_complete_refuses_a_single_file_of_a_two_artifact_release(self) -> None:
+    def test_cli_with_complete_refuses_a_single_file_of_a_four_artifact_release(self) -> None:
         result, args = self.cli(files=[self.bundle], options=("--complete",))
         self.assertEqual(result.returncode, 1)
         self.assertIn("the files must be exactly", result.stderr)
@@ -210,14 +231,14 @@ class SignedReleaseAttestationTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_a_subset_of_the_artifacts_is_verified_by_hand(self) -> None:
-        for files in ([self.arm], [self.bundle], [self.arm, self.bundle]):
+        for files in ([self.arm], [self.bundle], [self.arm, self.bundle], [self.zsync, self.appimage]):
             with self.subTest(files=[file.name for file in files]):
                 self.calls.clear()
                 sut.verify_all(files, REPO, COMMIT, TAG, complete=False, runner=self.fake_runner)
                 self.assertEqual([call[3] for call in self.calls], [str(file.resolve()) for file in files])
         result, args = self.cli(files=[self.arm])
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Verified signed attestations of 1 of 2 artifacts", result.stdout)
+        self.assertIn("Verified signed attestations of 1 of 4 artifacts", result.stdout)
         self.assertEqual(args[2], str(self.arm.resolve()))
 
     def test_a_subset_still_refuses_an_unknown_file_a_duplicate_and_none(self) -> None:
@@ -266,8 +287,8 @@ class SignedReleaseAttestationTest(unittest.TestCase):
         publish = workflow.split("  publish:\n", 1)[1]
         pin = re.search(r"uses: actions/attest@([0-9a-f]{40}) # v4\.2\.2", attest)
         self.assertIsNotNone(pin)
-        for arch in ("x86_64", "aarch64"):
-            self.assertIn(f"Kinefin-{arch}.flatpak", attest.split("subject-path:", 1)[1])
+        for name in ("Kinefin-x86_64.flatpak", "Kinefin-aarch64.flatpak", "Kinefin-x86_64.AppImage", "Kinefin-x86_64.AppImage.zsync"):
+            self.assertIn(name, attest.split("subject-path:", 1)[1])
         self.assertLess(attest.index("sha256sum -c --strict -"), attest.index("uses: actions/attest@"))
         for permission in ("id-token: write", "attestations: write", "artifact-metadata: write"):
             self.assertIn(permission, attest)
@@ -276,6 +297,8 @@ class SignedReleaseAttestationTest(unittest.TestCase):
             self.assertIn("GH_TOKEN: ${{ github.token }}", job)
             self.assertIn("--repository \"$RELEASE_REPOSITORY\"", job)
             self.assertIn("release-assets/Kinefin-aarch64.flatpak", job)
+            self.assertIn("release-assets/Kinefin-x86_64.AppImage \\\n", job)
+            self.assertIn("release-assets/Kinefin-x86_64.AppImage.zsync \\\n", job)
             self.assertIn("--commit \"$RELEASE_COMMIT\" --tag \"$RELEASE_TAG\"", job)
             self.assertIn("            --complete \\\n", job)
             self.assertLess(job.index("build/release/verify_attestation.py"), job.index(later))

@@ -22,7 +22,6 @@ import publish_release as publisher  # noqa: E402
 import verify_release  # noqa: E402
 
 
-IMAGE = "ghcr.io/the-beper/kinefin-flatpak"
 TAG_RE = verify_release.TAG
 COMMIT_RE = re.compile(r"[0-9a-f]{40}\Z")
 SHA_RE = re.compile(r"[0-9a-f]{64}\Z")
@@ -34,7 +33,8 @@ class ProvenanceError(Exception):
     """The metadata should not be created."""
 
 
-def describe(path: Path, expected_sha256: str, image_digest: str) -> dict:
+def describe(path: Path, expected_sha256: str, image_digest: str, image: str) -> dict:
+    """image: the ghcr repository of the image the artifact was built in"""
     if path.is_symlink() or not path.is_file():
         raise ProvenanceError(f"missing, symlinked or not a regular file: {path}")
     if not SHA_RE.fullmatch(expected_sha256) or expected_sha256 == "0" * 64:
@@ -49,7 +49,7 @@ def describe(path: Path, expected_sha256: str, image_digest: str) -> dict:
             hasher.update(chunk)
     if size == 0 or hasher.hexdigest() != expected_sha256:
         raise ProvenanceError(f"{path.name} is empty or differs from the build job SHA256")
-    return {"name": path.name, "sha256": expected_sha256, "size": size, "image": f"{IMAGE}@{image_digest}"}
+    return {"name": path.name, "sha256": expected_sha256, "size": size, "image": f"{image}@{image_digest}"}
 
 
 def create(
@@ -73,12 +73,13 @@ def create(
         raise ProvenanceError("provenance output must be a regular file")
 
     by_name = {path.name: (path, sha256, image) for path, sha256, image in artifacts}
+    repositories = {artifact.name: artifact.image for artifact in publisher.release_artifacts(tag)}
     record = {
         "schema_version": 2,
         "repository": repository,
         "source": {"tag": tag, "commit": commit},
         "build": {"github_run_id": run_id},
-        "artifacts": [describe(*by_name[name]) for name in wanted],
+        "artifacts": [describe(*by_name[name], repositories[name]) for name in wanted],
     }
     encoded = (json.dumps(record, sort_keys=True, indent=2) + "\n").encode("ascii")
     if output.exists():

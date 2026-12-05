@@ -71,9 +71,11 @@ if [ ! -e /run/.containerenv ]; then
     image=localhost/kinefin-appimage:arch
     podman image exists "$image" || podman build -t "$image" -f "$root/build/appimage/Containerfile" "$root/build/appimage"
     podman volume exists kinefin-appimage || podman volume create kinefin-appimage >/dev/null
+    # The checkout is read-only and only dist/ is writable, so that a compromised image cannot rewrite a script that a later job of a release runs from the same checkout
+    mkdir -p "$root/dist"
     exec podman run --rm -i --security-opt label=disable \
         -e HOME=/cache/home -e CCACHE_DIR=/cache/ccache -e KINEFIN_APPIMAGE_CHANNEL -e KINEFIN_APPIMAGE_JOBS \
-        -v kinefin-appimage:/cache -v "$root:$root" -w "$root" \
+        -v kinefin-appimage:/cache -v "$root:$root:ro" -v "$root/dist:$root/dist" -w "$root" \
         "$image" "$root/build/appimage/build-appimage.sh"
 fi
 

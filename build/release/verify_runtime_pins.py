@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Fail closed when the Flatpak KDE runtime pins drift from the manifest.
+"""Fail closed when the Flatpak KDE runtime pins drift from the manifest or the AppImage image pin is malformed.
 
 This is an offline consistency gate, not an online check that the pinned OSTree
-commits still exist on Flathub or that the pinned image digest still exists on
+commits still exist on Flathub or that the pinned image digests still exist on
 ghcr. The build performs that check by installing and pulling them.
 """
 
@@ -17,6 +17,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 PIN_FILE = ROOT / "build/flatpak/runtime-pins.conf"
+IMAGE_PIN_FILE = ROOT / "build/appimage/image.conf"
+IMAGE_PIN_KEY = "appimage_image_sha256"
 MANIFEST = ROOT / "build/flatpak/io.github.the_beper.Kinefin.yml"
 BUILD = ROOT / "build/flatpak/build-flatpak.sh"
 SMOKE = ROOT / "build/flatpak/test-flatpak.sh"
@@ -35,21 +37,37 @@ class PinError(ValueError):
     """Invalid, inconsistent or unconsumed runtime pins."""
 
 
-def read_pins(contents: str) -> dict[str, str]:
-    """Read only the permitted plain shell assignments; no shell execution."""
+def read_assignments(contents: str, label: str, allowed: frozenset[str]) -> dict[str, str]:
+    """Read only the permitted plain shell assignments of a pin file, each key once; no shell execution."""
     values: dict[str, str] = {}
     for line_number, line in enumerate(contents.splitlines(), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         match = PIN_LINE.fullmatch(line)
         if not match:
-            raise PinError(f"invalid runtime-pins.conf assignment at line {line_number}")
+            raise PinError(f"invalid {label} assignment at line {line_number}")
         key, value = match.groups()
-        if key not in PIN_KEYS:
-            raise PinError(f"unknown runtime-pins.conf key: {key}")
+        if key not in allowed:
+            raise PinError(f"unknown {label} key: {key}")
         if key in values:
-            raise PinError(f"duplicate runtime-pins.conf key: {key}")
+            raise PinError(f"duplicate {label} key: {key}")
         values[key] = value
+    return values
+
+
+def read_image_pin(contents: str) -> str:
+    """The digest of build/appimage/image.conf, which pull-pinned-image.sh sources: one assignment of one key, a nonzero lowercase SHA-256, nothing else."""
+    values = read_assignments(contents, "image.conf", frozenset({IMAGE_PIN_KEY}))
+    if IMAGE_PIN_KEY not in values:
+        raise PinError(f"image.conf is missing the key {IMAGE_PIN_KEY}")
+    if not SHA256.fullmatch(values[IMAGE_PIN_KEY]) or values[IMAGE_PIN_KEY] == "0" * 64:
+        raise PinError(f"{IMAGE_PIN_KEY} must be a nonzero lowercase SHA-256 image digest")
+    return values[IMAGE_PIN_KEY]
+
+
+def read_pins(contents: str) -> dict[str, str]:
+    """Read only the permitted plain shell assignments; no shell execution."""
+    values = read_assignments(contents, "runtime-pins.conf", PIN_KEYS)
     if values.keys() != PIN_KEYS:
         raise PinError(f"runtime-pins.conf is missing keys: {', '.join(sorted(PIN_KEYS - values.keys()))}")
     for key, what in (*((key, "OSTree commit") for key in COMMIT_KEYS), ("flatpak_image_sha256", "image digest")):
@@ -103,10 +121,11 @@ def main() -> int:
             BUILD.read_text(encoding="utf-8"),
             SMOKE.read_text(encoding="utf-8"),
         )
+        read_image_pin(IMAGE_PIN_FILE.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, PinError) as error:
         print(f"runtime-pin-verify: {error}", file=sys.stderr)
         return 1
-    print(f"KDE runtime pins verified: {pins['sdk']} and {pins['platform']}")
+    print(f"KDE runtime pins verified: {pins['sdk']} and {pins['platform']}; AppImage image pin verified")
     return 0
 
 

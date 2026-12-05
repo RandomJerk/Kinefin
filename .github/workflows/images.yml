@@ -76,7 +76,7 @@ jobs:
           push: ${{ github.ref == 'refs/heads/main' }}
           tags: ghcr.io/the-beper/${{ matrix.image }}:${{ matrix.tag }}
 
-      # After reviewing this run, pin the digests in a reviewed commit: the 64 hex digits of the kinefin-flatpak:fedora45 index that flatpak-index writes (not those of the two images of one arch) go in flatpak_image_sha256 in build/flatpak/runtime-pins.conf (the flatpak job of ci.yml and the release pull the image by it), the whole kinefin-build:fedora45 digest goes in the container image of the check and gates jobs of ci.yml, the kinefin-build:ubuntu26.04 one in that of the minimum job. The kinefin-appimage:arch one is not pinned yet, because no job pulls it. The tags are only what this workflow pushes: no job pulls them
+      # After reviewing this run, pin the digests in a reviewed commit: the 64 hex digits of the kinefin-flatpak:fedora45 index that flatpak-index writes (not those of the two images of one arch) go in flatpak_image_sha256 in build/flatpak/runtime-pins.conf (the flatpak job of ci.yml and the release pull the image by it), the whole kinefin-build:fedora45 digest goes in the container image of the check and gates jobs of ci.yml, the kinefin-build:ubuntu26.04 one in that of the minimum job. The kinefin-appimage:arch digest goes in appimage_image_sha256 in build/appimage/image.conf (the appimage job of ci.yml and the release pull the image by it). The tags are only what this workflow pushes: no job pulls them
       - name: Digest
         if: github.ref == 'refs/heads/main'
         env:

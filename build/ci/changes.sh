@@ -24,10 +24,10 @@ is_packaging() {
     return 1
 }
 
-# What the simulation of the release scripts exercises: the release and Flatpak scripts and the workflows that call them
+# What the simulation of the release scripts exercises: the release, Flatpak and AppImage scripts and the workflows that call them
 is_release() {
     case $1 in
-        build/release/* | build/flatpak/* | .github/workflows/ci.yml | .github/workflows/release.yml) return 0 ;;
+        build/release/* | build/flatpak/* | build/appimage/* | .github/workflows/ci.yml | .github/workflows/release.yml) return 0 ;;
     esac
     return 1
 }

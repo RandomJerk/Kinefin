@@ -145,6 +145,20 @@ class ChangeSelection(unittest.TestCase):
                 self.assertIn("code=true packaging=true images=true",
                               self.selection(event="push", before=before))
 
+    def test_an_appimage_build_file_requires_the_packaging_job_and_the_release_simulation(self) -> None:
+        for path in ("build/appimage/build-appimage.sh", "build/appimage/image.conf", "build/appimage/anylinux.hook"):
+            with self.subTest(path=path):
+                self.commit_file(path)
+                selection = self.selection()
+                self.assertIn("code=true packaging=true", selection)
+                self.assertIn("release=true", selection)
+                self.git("reset", "-q", "--hard", self.base)
+
+    def test_a_bump_of_the_appimage_image_pin_does_not_publish_the_images(self) -> None:
+        before = self.head()
+        self.commit_file("build/appimage/image.conf")
+        self.assertIn("code=true packaging=true images=false", self.selection(event="push", before=before))
+
     def test_image_input_changed_in_an_earlier_pushed_commit_publishes(self) -> None:
         before = self.head()
         self.commit_file("build/Containerfile")

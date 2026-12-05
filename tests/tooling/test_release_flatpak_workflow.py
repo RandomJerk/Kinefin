@@ -14,12 +14,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "build/release"))
 import publish_release  # noqa: E402
+sys.path.insert(0, str(ROOT / "build/release/testdata"))
+import fake_appimage  # noqa: E402
 
 WORKFLOW = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
 CI = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
@@ -27,13 +30,18 @@ RELEASE_DIR = ROOT / "build/release"
 # One build job per release arch, and not a matrix: the outputs of a matrix job are one map for all its legs, written by whichever leg finishes last
 BUILD_JOBS = ("build-flatpak-x86_64", "build-flatpak-aarch64")
 BUILD_RUNNERS = {"x86_64": "ubuntu-24.04", "aarch64": "ubuntu-24.04-arm"}
-JOBS = ["validate", "ci-gate", *BUILD_JOBS, "prepare-flatpak", "check-flatpak", "sign-flatpak",
+JOBS = ["validate", "ci-gate", *BUILD_JOBS, "build-appimage", "prepare-flatpak", "check-flatpak", "sign-flatpak",
         "finish-flatpak", "check-bundle", "attest", "verify", "publish"]
 
 SECRETS = re.compile(r"\bsecrets\b")
 # Every way the workflow token (or the one of the environment) can be named; GHCR_TOKEN is what build-flatpak calls it for podman
 TOKENS = re.compile(r"\bGH_TOKEN\b|\bGITHUB_TOKEN\b|\bgithub\.token\b|\bgithub\[\s*['\"]token['\"]\s*\]")
 GH_TOKEN_JOBS = ("ci-gate", "prepare-flatpak", "sign-flatpak", "verify", "publish")
+# The AppImage build is the one more job that builds: no secret, no write permission, and the outputs it reports are its own
+APPIMAGE_JOB = "build-appimage"
+APPIMAGE_OUTPUTS = {"image_digest", "appimage_sha256", "zsync_sha256", "appimage_artifact_id", "zsync_artifact_id"}
+APPIMAGE_FILES = ("Kinefin-x86_64.AppImage", "Kinefin-x86_64.AppImage.zsync")
+APPIMAGE_CHECK_STEP = "Check the zsync file and the update information"
 # The jobs that run a release script or the Flatpak build: each takes the Flatpak branch of the run from validate
 BRANCH_JOBS = (*BUILD_JOBS, "prepare-flatpak", "check-flatpak", "sign-flatpak", "finish-flatpak", "check-bundle")
 STABLE = "needs.validate.outputs.branch == 'stable'"
@@ -77,11 +85,12 @@ SCRIPT_CALLS = [
     ("finish-flatpak", "finish-flatpak-repo.sh", None),
     ("check-bundle", "check-flatpak-bundle.sh", None),
     ("publish", "publish_release.py", None),
+    *[(job, "place-leg-file.sh", None) for job in ("verify", "publish") for _ in APPIMAGE_FILES],
 ]
 SHELL_SCRIPTS = {script for _, script, _ in SCRIPT_CALLS if script.endswith(".sh")}
 # publish_release.py has no usage() text: its arguments are those of its argparse parser and its variables are read in main() and site_step(); GH_TOKEN is read by gh, RELEASE_TAG by the shell for the first argument
 PUBLISH_ARGS = ["<tag>", "<release-assets>"]
-PUBLISH_ENV = {"GH_TOKEN", "RELEASE_TAG", "RELEASE_COMMIT", "RELEASE_IMAGE_DIGEST_X86_64", "RELEASE_IMAGE_DIGEST_AARCH64", "SITE_TAR", "EXPECT_SITE_SHA256", "SITE_BASE_SHA", "SITE_URL"}
+PUBLISH_ENV = {"GH_TOKEN", "RELEASE_TAG", "RELEASE_COMMIT", "RELEASE_IMAGE_DIGEST_X86_64", "RELEASE_IMAGE_DIGEST_AARCH64", "RELEASE_IMAGE_DIGEST_APPIMAGE", "SITE_TAR", "EXPECT_SITE_SHA256", "SITE_BASE_SHA", "SITE_URL"}
 
 def per_arch(base: str) -> list[str]:
     return [f"{base}-{arch}" for arch in ARCHES]
@@ -91,6 +100,9 @@ def leg_ids(kind: str) -> list[str]:
     """The artifact-ids downloads of the files of one kind, one per build job, as artifact_names writes them"""
     return [f"id:needs.build-flatpak-{arch}.outputs.{kind}_artifact_id" for arch in ARCHES]
 
+
+# The two files of the AppImage job are taken by the ids that job reported, like the files of a Flatpak leg
+APPIMAGE_IDS = [f"id:needs.build-appimage.outputs.{kind}_artifact_id" for kind in ("appimage", "zsync")]
 
 # What each job uploads and downloads, by artifact name; "id:" is a download by artifact id, whose expression follows. What a build job uploads is downloaded by the artifact id that job reported, never by a name or a glob
 ARTIFACTS = {
@@ -102,9 +114,10 @@ ARTIFACTS = {
     "sign-flatpak": (["flatpak-signed"], [*leg_ids("refs"), "id:needs.check-flatpak.outputs.artifact_id"]),
     "finish-flatpak": (["asset-flatpak-x86_64", "asset-flatpak-aarch64", "flatpak-site"], ["flatpak-prepared", *leg_ids("refs"), "flatpak-signed"]),
     "check-bundle": ([], ["asset-flatpak-${{ matrix.arch }}", *leg_ids("refs")]),
-    "attest": ([], per_arch("asset-flatpak")),
-    "verify": (["release-assets"], per_arch("asset-flatpak")),
-    "publish": ([], ["flatpak-site", "release-assets"]),
+    "build-appimage": (["asset-appimage", "asset-appimage-zsync"], []),
+    "attest": ([], [*per_arch("asset-flatpak"), *APPIMAGE_IDS]),
+    "verify": (["release-assets"], [*per_arch("asset-flatpak"), *APPIMAGE_IDS]),
+    "publish": ([], ["flatpak-site", "release-assets", *APPIMAGE_IDS]),
 }
 
 
@@ -216,6 +229,17 @@ def artifact_names(job: str, kind: str) -> list[str]:
     return sorted(names)
 
 
+GHCR_IMAGE = re.compile(r"ghcr\.io/the-beper/[A-Za-z0-9._-]+(?:[:@]\S*)?")
+
+
+def step_index_of(steps: list[str], needle: str) -> int:
+    """The position of the one step whose script contains needle."""
+    found = [index for index, step in enumerate(steps) if needle in run_of(step)]
+    if len(found) != 1:
+        raise AssertionError(f"{len(found)} steps run {needle!r}")
+    return found[0]
+
+
 def concurrency_group(event: str, ref_name: str) -> str:
     """The concurrency group release.yml gives a run of this event and ref name. The expression is evaluated with Python's and/or, which return an operand the way GitHub's && and || do."""
     expression = re.search(r"(?m)^concurrency:\n  group: \$\{\{ (.*) \}\}\n  cancel-in-progress: false$", WORKFLOW).group(1)
@@ -268,6 +292,35 @@ def usage_for(script: str, mode: str | None) -> tuple[list[str], set[str]]:
     return arguments[mode], variables.get(None, set()) | variables.get(mode, set())
 
 
+def workflow_expression(expression: str, **names: object) -> object:
+    """A `${{ ... }}` expression of the workflows, evaluated with Python's and/or (which return an operand the way GitHub's && and || do) and no builtins, over the names it reads"""
+    match = re.fullmatch(r"\$\{\{ (.*) \}\}", expression)
+    if match is None:
+        raise AssertionError(f"not an expression: {expression}")
+    python = match.group(1).replace("&&", " and ").replace("||", " or ")
+    for name in sorted(names, key=len, reverse=True):
+        python = python.replace(name.replace("__", "."), name)
+    if "github." in python or "needs." in python or "steps." in python:
+        raise AssertionError(f"the expression reads something this test does not model: {expression}")
+    return eval(python, {"__builtins__": {}}, {**names, "format": lambda text, *values: text.format(*values)})
+
+
+def run_update_check(script: str, tag: str, channel: str, **zsync_fields: str | None) -> subprocess.CompletedProcess[str]:
+    """Runs the script of an update-information check step as a runner does, in a folder with the build/release of this checkout and a dist/ that holds a fake AppImage following channel and its .zsync file"""
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder)
+        (work / "build").mkdir()
+        (work / "build/release").symlink_to(RELEASE_DIR)
+        (work / "dist").mkdir()
+        data = fake_appimage.fake_appimage(fake_appimage.update_info(channel))
+        (work / "dist" / fake_appimage.APPIMAGE).write_bytes(data)
+        (work / "dist" / fake_appimage.ZSYNC).write_bytes(fake_appimage.zsync_file(data, **zsync_fields))
+        return subprocess.run(
+            ["bash", "-e", "-c", textwrap.dedent(script)], cwd=work, env={**os.environ, "KINEFIN_APPIMAGE_TAG": tag},
+            capture_output=True, text=True, timeout=60, check=False,
+        )
+
+
 class ReleaseFlatpakWorkflowTest(unittest.TestCase):
     def setUp(self) -> None:
         self.jobs = split_jobs(WORKFLOW)
@@ -287,7 +340,7 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         for name in JOBS:
             with self.subTest(job=name):
                 self.assertRegex(header, rf"(?m)^# {name} +\S")
-        self.assertRegex(header, r"(?m)^# verify +the attestation of every bundle, PROVENANCE\.json and the exact SHA256SUMS$")
+        self.assertRegex(header, r"(?m)^# verify +the attestation of every artifact, the update information of the AppImage, PROVENANCE\.json and the exact SHA256SUMS$")
         self.assertRegex(header, r"(?m)^# check-bundle +.*passes nothing on")
 
     def test_sign_flatpak_is_the_only_job_with_an_environment(self) -> None:
@@ -319,7 +372,7 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         self.assertIsNone(re.search(r"\bGHCR_TOKEN\b", before_jobs))
         for name, job in self.jobs.items():
             with self.subTest(job=name):
-                if name in BUILD_JOBS:
+                if name in (*BUILD_JOBS, APPIMAGE_JOB):
                     # the token reaches podman as GHCR_TOKEN and nothing else of the job
                     self.assertEqual(job.count("GHCR_TOKEN: ${{ github.token }}"), 1)
                     self.assertIsNone(TOKENS.search(job.replace("GHCR_TOKEN: ${{ github.token }}", "")))
@@ -333,7 +386,7 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
 
     def test_sign_flatpak_waits_for_every_check(self) -> None:
         needs = needs_of(self.jobs["sign-flatpak"])
-        for name in ("validate", "ci-gate", *BUILD_JOBS, "prepare-flatpak", "check-flatpak"):
+        for name in ("validate", "ci-gate", *BUILD_JOBS, APPIMAGE_JOB, "prepare-flatpak", "check-flatpak"):
             self.assertIn(name, needs)
 
     def test_ci_gate_checks_the_signing_environment_before_waiting(self) -> None:
@@ -398,7 +451,7 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
     def test_manual_run_never_reaches_signing(self) -> None:
         push = "github.event_name == 'push'"
         self.assertRegex(self.jobs["sign-flatpak"], rf"(?m)^    if: {re.escape(push)}$")
-        reached_before_signing = {"validate", "ci-gate", *BUILD_JOBS, "prepare-flatpak", "check-flatpak"}
+        reached_before_signing = {"validate", "ci-gate", *BUILD_JOBS, APPIMAGE_JOB, "prepare-flatpak", "check-flatpak"}
         for name in JOBS:
             with self.subTest(job=name):
                 if name in reached_before_signing | {"sign-flatpak"}:
@@ -428,7 +481,7 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         # Nothing a manual run reaches names the tag, which would be a branch there
         wait = step_named(self.jobs["ci-gate"], "Wait for the CI run of this commit on main")
         self.assertEqual(condition_of(wait), push)
-        for name in ("validate", "ci-gate", *BUILD_JOBS, "prepare-flatpak", "check-flatpak"):
+        for name in ("validate", "ci-gate", *BUILD_JOBS, APPIMAGE_JOB, "prepare-flatpak", "check-flatpak"):
             for step in steps_of(self.jobs[name]):
                 with self.subTest(job=name, step=step.splitlines()[0]):
                     if "ref_name" in step or "RELEASE_TAG" in step:
@@ -473,7 +526,8 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
     def test_every_list_of_checksums_is_checked_strictly(self) -> None:
         # without --strict, sha256sum -c skips a malformed line with a warning and still exits 0
         checks = re.findall(r"sha256sum -c\b[^\n]*", WORKFLOW)
-        self.assertEqual(len(checks), 3)
+        # the hashes of the files before the attestation, the same before the provenance, the sums, and the AppImage files before the publication
+        self.assertEqual(len(checks), 4)
         for check in checks:
             self.assertIn("sha256sum -c --strict ", check)
 
@@ -500,7 +554,7 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
                     self.assertNotEqual(permissions.get("contents"), "write")
 
     def test_job_permissions_are_as_small_as_designed(self) -> None:
-        for name in BUILD_JOBS:
+        for name in (*BUILD_JOBS, APPIMAGE_JOB):
             self.assertEqual(permissions_of(self.jobs[name]), {"contents": "read", "packages": "read"}, name)
         # the environment check reads the environment and its deployment policies, as in ci-gate
         self.assertEqual(permissions_of(self.jobs["sign-flatpak"]), permissions_of(self.jobs["ci-gate"]))
@@ -603,22 +657,157 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
                 for source, output in set(re.findall(r"\bneeds\.([a-z0-9_-]+)\.outputs\.(\w+)", job)):
                     self.assertIn(output, outputs_of(self.jobs[source]))
 
-    def test_attest_checks_the_hashes_before_attesting_every_downloaded_bundle(self) -> None:
+    def test_attest_checks_the_hashes_before_attesting_every_downloaded_artifact(self) -> None:
         job = self.jobs["attest"]
-        self.assertEqual(set(needs_of(job)), {"finish-flatpak", "check-bundle"})
+        self.assertEqual(set(needs_of(job)), {"finish-flatpak", "check-bundle", APPIMAGE_JOB})
+        # The job with id-token runs no code of the repository: no checkout, no script of it, and the only scripts are the hash check
         self.assertNotIn("actions/checkout@", job)
-        self.assertNotIn("build/", job)
-        self.assertEqual(artifact_names(job, "download"), sorted(per_arch("asset-flatpak")))
+        self.assertEqual(re.findall(r"build/\S+", job), [])
+        self.assertNotIn("working-directory", job)
+        self.assertEqual([run_of(step).strip().split()[0] for step in steps_of(job) if run_of(step)], ["printf"])
+        self.assertEqual(artifact_names(job, "download"), sorted([*per_arch("asset-flatpak"), *APPIMAGE_IDS]))
         self.assertIn("sha256sum -c --strict -", job)
         check = job.index("sha256sum -c --strict -")
-        self.assertLess(job.index("actions/download-artifact@"), check)
+        self.assertLess(job.rindex("actions/download-artifact@"), check)
         self.assertLess(check, job.index("actions/attest@"))
-        subjects = job.split("subject-path: |\n", 1)[1].split("\n\n", 1)[0].split()
+        check_run = run_of(step_named(job, "Check the files against the hashes of finish-flatpak and build-appimage"))
+        paths = [f"asset-flatpak/Kinefin-{arch}.flatpak" for arch in ARCHES]
         for arch in ARCHES:
-            self.assertIn(f"asset-flatpak/Kinefin-{arch}.flatpak", subjects)
             self.assertIn(f"needs.finish-flatpak.outputs.flatpak_sha256_{arch}", job)
-            self.assertIn(f"asset-flatpak/Kinefin-{arch}.flatpak", job[check - 250:check + 100])
-        self.assertEqual(len(subjects), len(ARCHES))
+        # Each AppImage file is downloaded by the id build-appimage reported, into a folder of its own that nothing else shares
+        downloads = artifact_steps(job, "download")
+        for kind, file_name in zip(("appimage", "zsync"), APPIMAGE_FILES):
+            options = next(options for options in downloads if options.get("artifact-ids") == f"${{{{ needs.build-appimage.outputs.{kind}_artifact_id }}}}")
+            self.assertEqual(set(options), {"artifact-ids", "merge-multiple", "path"})
+            self.assertEqual((options["merge-multiple"], options["path"]), ("true", f"leg-appimage/{kind}"))
+            self.assertIn(f"needs.build-appimage.outputs.{kind}_sha256", job)
+            paths.append(f"{options['path']}/{file_name}")
+        subjects = job.split("subject-path: |\n", 1)[1].split("\n\n", 1)[0].split()
+        # The files that are hashed are the files that are attested, by the same paths
+        self.assertEqual(subjects, paths)
+        for path in paths:
+            self.assertIn(path, check_run)
+        self.assertEqual(len(subjects), len(ARCHES) + len(APPIMAGE_FILES))
+
+    def test_the_appimage_files_are_taken_from_the_folder_of_their_own_artifact_by_every_consumer(self) -> None:
+        destinations = {"verify": "release-assets", "publish": "release-assets"}
+        for name, destination in destinations.items():
+            steps = steps_of(self.jobs[name])
+            for kind, file_name in zip(("appimage", "zsync"), APPIMAGE_FILES):
+                with self.subTest(job=name, file=file_name):
+                    downloads = [step for step in steps if with_of(step).get("artifact-ids") == f"${{{{ needs.build-appimage.outputs.{kind}_artifact_id }}}}"]
+                    self.assertEqual(len(downloads), 1)
+                    options = with_of(downloads[0])
+                    self.assertEqual(set(options), {"artifact-ids", "merge-multiple", "path"})
+                    self.assertEqual((options["merge-multiple"], options["path"]), ("true", f"leg-appimage/{kind}"))
+                    call = f"build/release/place-leg-file.sh leg-appimage/{kind} {file_name} {destination}"
+                    placing = [step for step in steps if call in (line.strip() for line in run_of(step).splitlines())]
+                    self.assertEqual(len(placing), 1)
+                    self.assertGreater(steps.index(placing[0]), steps.index(downloads[0]))
+        # publish checks the bytes it took against the hashes of the build job before anything reads them, and the verified upload of verify has none of them
+        publish = self.jobs["publish"]
+        self.assertLess(publish.index("place-leg-file.sh"), publish.index("sha256sum -c --strict -"))
+        self.assertLess(publish.index("sha256sum -c --strict -"), publish.index("verify_attestation.py"))
+        for name in APPIMAGE_FILES:
+            self.assertIn(f"!release-assets/{name}", self.jobs["verify"])
+
+    def test_the_appimage_job_builds_in_the_pinned_image_and_reports_only_its_own_outputs(self) -> None:
+        job = self.jobs[APPIMAGE_JOB]
+        self.assertEqual(needs_of(job), ["validate"])
+        self.assertEqual(re.findall(r"(?m)^    runs-on: (.*)$", job), ["ubuntu-24.04"])
+        self.assertEqual(permissions_of(job), {"contents": "read", "packages": "read"})
+        self.assertIsNone(SECRETS.search(job))
+        self.assertNotIn("environment:", job)
+        self.assertEqual(outputs_of(job), APPIMAGE_OUTPUTS)
+        for output in ("image_digest", "appimage_sha256", "zsync_sha256"):
+            self.assertIn(f"      {output}: ${{{{ steps.hash.outputs.{output} }}}}", job)
+        for kind in ("appimage", "zsync"):
+            self.assertIn(f"      {kind}_artifact_id: ${{{{ steps.upload-{kind}.outputs.artifact-id }}}}", job)
+        names = {kind: with_of(step)["name"] for kind in ("appimage", "zsync") for step in steps_of(job) if re.search(rf"^        id: upload-{kind}$", normalised(step), flags=re.MULTILINE)}
+        self.assertEqual(names, {"appimage": "asset-appimage", "zsync": "asset-appimage-zsync"})
+        steps = steps_of(job)
+        pull = next(step for step in steps if "pull-pinned-image.sh" in run_of(step))
+        self.assertEqual(run_of(pull).strip(), "build/release/pull-pinned-image.sh kinefin-appimage")
+        self.assertIn("id: pull", normalised(pull))
+        self.assertEqual(env_of(pull), {"GHCR_TOKEN": "${{ github.token }}", "GHCR_USER": "${{ github.actor }}"})
+        build = step_index_of(steps, "build/appimage/build-appimage.sh")
+        smoke = step_index_of(steps, "build/appimage/test-appimage.sh dist/Kinefin-x86_64.AppImage")
+        self.assertLess(steps.index(pull), build)
+        self.assertLess(build, smoke)
+        self.assertEqual(env_of(steps[smoke]), {"KINEFIN_EXPECT_VERSION": "${{ needs.validate.outputs.version }}"})
+        hash_run = run_of(step_named(job, "Hash"))
+        self.assertIn('echo "image_digest=$IMAGE_DIGEST"', hash_run)
+        self.assertEqual(env_of(step_named(job, "Hash")), {"IMAGE_DIGEST": "${{ steps.pull.outputs.digest }}"})
+        # No other way to an image, and no step starts podman by itself
+        self.assertEqual(GHCR_IMAGE.findall(job), [])
+        for step in steps:
+            self.assertNotIn("podman", run_of(step))
+
+    def test_the_update_information_is_checked_on_the_real_appimage_before_it_is_hashed_with_the_tag_of_the_run(self) -> None:
+        job = self.jobs[APPIMAGE_JOB]
+        steps = steps_of(job)
+        check = step_named(job, APPIMAGE_CHECK_STEP)
+        self.assertEqual(steps.index(check), step_index_of(steps, "build/appimage/test-appimage.sh dist/Kinefin-x86_64.AppImage") + 1)
+        self.assertLess(steps.index(check), steps.index(step_named(job, "Hash")))
+        self.assertIsNone(condition_of(check))
+        # The tag comes from the job, whose expression reads the ref only in a tag push: the step itself names no ref
+        self.assertEqual(env_of(check), {})
+        script = run_of(check)
+        self.assertIn('python3 -I - "$KINEFIN_APPIMAGE_TAG" <<\'EOF\'', script)
+        self.assertIn('sys.path.insert(0, "build/release")', script)
+        self.assertIn("import verify_release_assets as audit", script)
+        self.assertIn("audit.check_zsync(", script)
+        self.assertIn("audit.check_update_info(appimage, sys.argv[1])", script)
+        # The tag of the run, and the channel the build gets, for every kind of run: the check passes for the AppImage the run builds
+        tag, channel = job_env_of(job)["KINEFIN_APPIMAGE_TAG"], job_env_of(job)["KINEFIN_APPIMAGE_CHANNEL"]
+        runs = (
+            ("push", "beta", "v1.2.3-rc.4", "1.2.3", "v1.2.3-rc.4", "v1.2.3-rc.4"),
+            ("push", "stable", "v1.2.3", "1.2.3", "v1.2.3", "latest"),
+            ("workflow_dispatch", "beta", "main", "1.2.3", "v1.2.3", "latest"),
+            ("workflow_dispatch", "stable", "main", "1.2.3", "v1.2.3", "latest"),
+        )
+        for event, branch, ref, version, want_tag, want_channel in runs:
+            with self.subTest(event=event, ref=ref):
+                names = {"github__event_name": event, "github__ref_name": ref, "needs__validate__outputs__branch": branch, "needs__validate__outputs__version": version}
+                self.assertEqual(workflow_expression(tag, **names), want_tag)
+                self.assertEqual(workflow_expression(channel, **names), want_channel)
+                done = run_update_check(script, want_tag, want_channel)
+                self.assertEqual(done.returncode, 0, done.stderr)
+        # A candidate that was built as latest, a release that follows a candidate, and a .zsync file of another file are all refused
+        for tag_of_run, built_as, fields in (("v1.2.3-rc.4", "latest", {}), ("v1.2.3", "v1.2.3-rc.4", {}), ("v1.2.3", "latest", {"Length": "1"}), ("v1.2.3", "latest", {"SHA_1": "0" * 40})):
+            with self.subTest(tag=tag_of_run, built_as=built_as, fields=fields):
+                self.assertNotEqual(run_update_check(script, tag_of_run, built_as, **fields).returncode, 0)
+
+    def test_the_appimage_follows_its_own_tag_for_a_candidate_and_latest_otherwise(self) -> None:
+        expression = job_env_of(self.jobs[APPIMAGE_JOB])["KINEFIN_APPIMAGE_CHANNEL"]
+        match = re.fullmatch(r"\$\{\{ (.*) \}\}", expression)
+        self.assertIsNotNone(match, expression)
+        python = match.group(1).replace("github.event_name", "event").replace("needs.validate.outputs.branch", "branch").replace("github.ref_name", "ref")
+        python = python.replace("&&", " and ").replace("||", " or ")
+        self.assertNotIn("github.", python)
+
+        # The same model of a workflow expression as concurrency_group: an expression of this file, evaluated with no builtins
+
+        def channel(event: str, branch: str, ref: str) -> str:
+            return eval(python, {"__builtins__": {}}, {"event": event, "branch": branch, "ref": ref})
+
+        self.assertEqual(channel("push", "beta", "v1.2.3-rc.4"), "v1.2.3-rc.4")
+        self.assertEqual(channel("push", "stable", "v1.2.3"), "latest")
+        # A manual run never publishes: its ref is a branch name, which the build script would refuse as a channel
+        self.assertEqual(channel("workflow_dispatch", "beta", "main"), "latest")
+        self.assertEqual(channel("workflow_dispatch", "stable", "main"), "latest")
+        # Set for the whole job and for no step: the build script gets it from the environment and no shell sees the expression
+        self.assertNotIn("KINEFIN_APPIMAGE_CHANNEL", "".join(env_of(step).get("KINEFIN_APPIMAGE_CHANNEL", "") for step in steps_of(self.jobs[APPIMAGE_JOB])))
+        script = (ROOT / "build/appimage/build-appimage.sh").read_text(encoding="utf-8")
+        self.assertIn("KINEFIN_APPIMAGE_CHANNEL must be latest or a tag vX.Y.Z-rc.N", script)
+
+    def test_the_appimage_job_is_one_of_the_builds_the_approval_waits_for_and_a_manual_run_still_builds_it(self) -> None:
+        self.assertIn(APPIMAGE_JOB, needs_of(self.jobs["sign-flatpak"]))
+        # It needs validate alone, so a manual run (which stops before signing) builds and smoke-tests the AppImage too, and keeps its files as run artifacts
+        self.assertEqual(needs_of(self.jobs[APPIMAGE_JOB]), ["validate"])
+        self.assertIsNone(re.search(r"(?m)^    if: ", self.jobs[APPIMAGE_JOB]))
+        for job in ("attest", "verify", "publish"):
+            self.assertIn(APPIMAGE_JOB, needs_of(self.jobs[job]))
 
     def test_attest_covers_every_artifact_of_the_release_and_verify_checks_them_all(self) -> None:
         names = publish_release.artifact_names("v1.2.3")
@@ -641,7 +830,7 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
 
     def test_verify_takes_the_bundle_hashes_from_finish_and_needs_the_attestation(self) -> None:
         job = self.jobs["verify"]
-        self.assertEqual(set(needs_of(job)), {*BUILD_JOBS, "finish-flatpak", "attest"})
+        self.assertEqual(set(needs_of(job)), {*BUILD_JOBS, APPIMAGE_JOB, "finish-flatpak", "attest"})
         for arch in ARCHES:
             upper = arch.upper()
             self.assertIn(f"EXPECT_SHA256_{upper}: ${{{{ needs.finish-flatpak.outputs.flatpak_sha256_{arch} }}}}", job)
@@ -766,7 +955,8 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
 
     def test_publish_passes_the_site_inputs_of_finish_flatpak(self) -> None:
         job = self.jobs["publish"]
-        self.assertEqual(set(needs_of(job)), {"validate", "ci-gate", *BUILD_JOBS, "finish-flatpak", "check-bundle", "verify"})
+        self.assertEqual(set(needs_of(job)), {"validate", "ci-gate", *BUILD_JOBS, APPIMAGE_JOB, "finish-flatpak", "check-bundle", "verify"})
+        self.assertEqual(env_of(step_named(job, "Publish only after verifying every uploaded asset"))["RELEASE_IMAGE_DIGEST_APPIMAGE"], "${{ needs.build-appimage.outputs.image_digest }}")
         self.assertIn("name: flatpak-site\n          path: flatpak-site", job)
         env = env_of(step_named(job, "Publish only after verifying every uploaded asset"))
         self.assertEqual(env["SITE_TAR"], "${{ " + STABLE + " && 'flatpak-site/site.tar' || '' }}")
@@ -809,7 +999,8 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         self.assertNotIn("echo \"version=", run)
 
     def test_every_job_that_runs_a_release_script_takes_the_branch_from_validate(self) -> None:
-        running = {name for name, job in self.jobs.items() if any(script in SHELL_SCRIPTS for script, *_ in calls_in(job))}
+        # place-leg-file.sh moves a file and knows no branch: the jobs that only call it (the AppImage consumers) have no use for one
+        running = {name for name, job in self.jobs.items() if any(script in SHELL_SCRIPTS - {"place-leg-file.sh"} or (script == "place-leg-file.sh" and name in BRANCH_JOBS) for script, *_ in calls_in(job))}
         self.assertEqual(running | set(BUILD_JOBS), set(BRANCH_JOBS))
         for name, job in self.jobs.items():
             with self.subTest(job=name):
