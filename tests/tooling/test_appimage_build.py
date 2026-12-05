@@ -72,6 +72,13 @@ class Image(unittest.TestCase):
             with self.subTest(package=name):
                 self.assertIn(name, packages)
 
+    def test_the_image_has_qt6ct_and_no_other_theme_plugin(self) -> None:
+        listed = re.search(r"pacman -Syu --noconfirm --needed\s*\\\n((?:.*\\\n)+.*)", CONTAINERFILE).group(1).replace("\\", " ").split()
+        self.assertIn("qt6ct", listed)
+        self.assertIn("plasma-integration", listed)
+        for name in ("kvantum", "lxqt-qtplugin", "qt5ct"):
+            self.assertNotIn(name, listed)
+
     def test_the_image_has_no_mpv_package(self) -> None:
         # libmpv is built from the manifest's source: an installed mpv would hide what the build compiled
         self.assertNotRegex(CONTAINERFILE, r"(?m)^\s+.*\bmpv\b.*\\$")
@@ -354,6 +361,16 @@ class Hook(unittest.TestCase):
         self.assertEqual(values["theme"], "gtk3")
         self.assertEqual(values["portal"], "0")
 
+    def test_a_platform_theme_the_bundle_carries_is_kept(self) -> None:
+        for theme in ("kde", "qt6ct", "gtk3", "xdgdesktopportal"):
+            with self.subTest(theme=theme):
+                self.assertEqual(self.source(QT_QPA_PLATFORMTHEME=theme)["theme"], theme)
+
+    def test_a_platform_theme_the_bundle_lacks_becomes_kde(self) -> None:
+        for theme in ("lxqt", "qt5ct", "kvantum", "", "kde:gtk3"):
+            with self.subTest(theme=theme):
+                self.assertEqual(self.source(QT_QPA_PLATFORMTHEME=theme)["theme"], "kde")
+
     def test_the_qml_import_paths_of_the_host_are_dropped(self) -> None:
         values = self.source(QML_IMPORT_PATH="/nix/store/x/qml", QML2_IMPORT_PATH="/nix/store/y/qml")
         self.assertEqual(values["qml"], "unset")
@@ -376,6 +393,20 @@ class Hook(unittest.TestCase):
         lines = HOOK.read_text(encoding="utf-8").splitlines()
         header = [line for line in lines[:5] if line.startswith("# SPDX-")]
         self.assertEqual(lines[len(header)], "# shellcheck shell=sh")
+
+
+class PendingChecks(unittest.TestCase):
+    # The image pinned when the smoke test started skipping the checks its build image cannot pass yet: a new pin must come with an empty list
+    PINNED_WHEN_PENDING = "f06082af2d7bd5ce3be538ca838fc9f3f5de02c48288676861c38f1188787429"
+
+    def test_the_skipped_smoke_checks_end_with_the_image_pin_bump(self) -> None:
+        conf = (APPIMAGE / "image.conf").read_text(encoding="utf-8")
+        pin = re.search(r"^appimage_image_sha256=([0-9a-f]{64})$", conf, re.M)
+        self.assertIsNotNone(pin)
+        pending = re.search(r'^pending="([^"]*)"$', (APPIMAGE / "test-appimage.sh").read_text(encoding="utf-8"), re.M)
+        self.assertIsNotNone(pending, "test-appimage.sh has no pending list")
+        if pin.group(1) != self.PINNED_WHEN_PENDING:
+            self.assertEqual(pending.group(1), "", "the image pin changed: empty the pending list of test-appimage.sh, which makes its checks strict")
 
 
 class Comments(unittest.TestCase):

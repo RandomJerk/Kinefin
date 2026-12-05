@@ -49,6 +49,7 @@ The x86-64 AppImage carries its own libc, Qt, KDE Frameworks and media libraries
 | --- | --- | --- | --- |
 | glibc and its dynamic loader | Arch package | Running without the host's libc (tested on Debian, Ubuntu 22.04, Fedora, Alpine and NixOS) | GPL-2.0-or-later and LGPL-2.1-or-later (Arch declares both) |
 | Qt 6, KDE Frameworks 6, Kirigami, Kirigami Addons, qqc2-desktop-style, Breeze, plasma-integration | Arch packages | The interface and its theming | LGPL, per file |
+| qt6ct | Arch package | Its platform theme plugin, which `QT_QPA_PLATFORMTHEME=qt6ct` selects outside Plasma | BSD-2-Clause |
 | FFmpeg | Built from the 9.1 release tarball, pinned by SHA-256 in `build/appimage/build-appimage.sh`, with OpenSSL (not GnuTLS), x264, dav1d, libaom, libvpx, Opus, Vorbis, Theora, Speex, LAME, libwebp, OpenJPEG, libjxl, VA-API, DRM, NVDEC and CUVID (they load libcuda and libnvcuvid from the host's NVIDIA driver, which is not bundled) and the other libraries listed there, and every native decoder, demuxer, parser and protocol; never `--enable-nonfree`, no NVENC | Decoding behind mpv, and the encoders of clip export; mpv fetches http(s) through libcurl, so FFmpeg's own OpenSSL TLS is only the fallback | GPL-3.0-or-later (`--enable-gpl --enable-version3`, which OpenSSL 3 needs) |
 | libmpv | Built from the mpv source of the Flatpak table, same version and options, with the features listed in `build/appimage/build-appimage.sh` turned off | Playback | GPL-2.0-or-later |
 | libplacebo | Arch package | mpv's video renderer | LGPL-2.1-or-later |

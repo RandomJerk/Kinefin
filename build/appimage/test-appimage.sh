@@ -196,6 +196,35 @@ if [ -n "$driver" ]; then
 fi
 ok "VA drivers from the host's 64-bit folders (${vapath:-none here}), a user's LIBVA_DRIVERS_PATH kept"
 
+# The image that image.conf pins predates the qt6ct package and the quoted hook loop of quick-sharun's AppRun.sh: until the pin bump empties this list (tests/tooling/test_appimage_build.py fails otherwise), those two checks are skipped
+pending="qt6ct quoted-hooks"
+is_pending() { case " ${pending-} " in *" $1 "*) return 0 ;; esac; return 1; }
+
+# Each QT_QPA_PLATFORMTHEME value the hook accepts selects a plugin of the bundle (Qt finds it by key in platformthemes/), and any other value, lxqt and qt5ct included, becomes kde
+skipped=
+accepted=$(sed -n 's/^    \([a-z0-9 |]*\)) ;;$/\1/p' "$hook" | tr -d ' ' | tr '|' ' ')
+[ -n "$accepted" ] || fail "no accepted platform theme names in the hook"
+for theme in $accepted; do
+    case $theme in
+        kde) plugin=KDEPlasmaPlatformTheme6.so ;;
+        qt6ct) plugin=libqt6ct.so ;;
+        gtk3) plugin=libqgtk3.so ;;
+        xdgdesktopportal) plugin=libqxdgdesktopportal.so ;;
+        *) fail "the hook accepts the platform theme $theme and this test does not know its plugin" ;;
+    esac
+    if [ -z "$(find "$root" -path '*/platformthemes/*' -name "$plugin" -type f)" ]; then
+        is_pending "$theme" || fail "the hook accepts QT_QPA_PLATFORMTHEME=$theme and $plugin is not in the AppImage"
+        echo "skipped: the plugin of the platform theme $theme ($plugin) is not in this bundle yet"
+        skipped="$skipped $theme"
+    fi
+    [ "$(QT_QPA_PLATFORMTHEME=$theme sh -c '. "$1"; printf %s "$QT_QPA_PLATFORMTHEME"' sh "$hook")" = "$theme" ] || fail "the hook did not keep QT_QPA_PLATFORMTHEME=$theme"
+done
+for theme in lxqt qt5ct kvantum; do
+    [ "$(QT_QPA_PLATFORMTHEME=$theme sh -c '. "$1"; printf %s "$QT_QPA_PLATFORMTHEME"' sh "$hook")" = kde ] || fail "the hook kept QT_QPA_PLATFORMTHEME=$theme, whose plugin the bundle does not carry"
+done
+[ "$(env -u QT_QPA_PLATFORMTHEME sh -c '. "$1"; printf %s "$QT_QPA_PLATFORMTHEME"' sh "$hook")" = kde ] || fail "the hook does not default QT_QPA_PLATFORMTHEME to kde"
+ok "the platform themes the hook accepts ($accepted) have their plugins${skipped:+, except the pending$skipped}, any other becomes kde"
+
 # NVDEC: FFmpeg dlopens libcuda and libnvcuvid from the host's NVIDIA driver, which no bundle carries (a machine with that driver is needed to see it decode)
 bad=$(find "$root" \( -name 'libcuda*' -o -name 'libnvcuvid*' -o -name 'libnvidia*' \) -print)
 [ -z "$bad" ] || fail "an NVIDIA driver library is in the AppImage: $bad"
@@ -221,6 +250,24 @@ ok "version $expect"
 desktop=$root/$id.desktop
 grep -qxF "X-AppImage-Version=$expect" "$desktop" || fail "the desktop entry does not say X-AppImage-Version=$expect: $(grep X-AppImage "$desktop")"
 ok "desktop entry says X-AppImage-Version=$expect"
+grep -qxF "StartupWMClass=$id" "$desktop" || fail "the desktop entry does not say StartupWMClass=$id: $(grep StartupWMClass "$desktop" || echo none)"
+[ "$(grep -c '^StartupWMClass=' "$desktop")" -eq 1 ] || fail "the desktop entry has more than one StartupWMClass"
+ok "desktop entry says StartupWMClass=$id"
+
+# quick-sharun's AppRun.sh looped over $APPDIR/bin/*.hook unquoted until its 600763c: with a space in the folder no hook ran, ours included; APPRUN_DEBUG=1 traces AppRun.sh, so the hook's assignment shows when it was sourced
+if grep -qF 'for hook in "$APPDIR"/bin/*.hook' "$root/AppRun.sh"; then
+    mkdir "$work/with space"
+    cp -a "$root" "$work/with space/squashfs-root"
+    trace=$(APPRUN_DEBUG=1 QT_QPA_PLATFORMTHEME=lxqt timeout 120 "$work/with space/squashfs-root/AppRun" --version 2>&1) || fail "AppRun in a folder with a space failed: $trace"
+    printf '%s\n' "$trace" | grep -qxF -e "kinefin $expect" -e "kinefin: $expect" -e "Kinefin $expect" -e "Kinefin: $expect" || fail "AppRun in a folder with a space did not print the version: $trace"
+    printf '%s\n' "$trace" | grep -qF 'QT_QPA_PLATFORMTHEME=kde' || fail "the hook did not run from a folder with a space in its name: $trace"
+    rm -rf "$work/with space"
+    ok "the hooks run when the AppImage is extracted into a folder with a space in its name"
+elif is_pending quoted-hooks; then
+    echo "skipped: this bundle's AppRun.sh loops over the hooks unquoted (quick-sharun before 600763c)"
+else
+    fail "AppRun.sh loops over the hooks unquoted, so none runs from a folder with a space in its name"
+fi
 
 "$run" >"$work/app.log" 2>&1 &
 pid=$!
