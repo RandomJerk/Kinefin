@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The foot of a library list in the Select mode: how many items are selected, Select All, the actions that suit every item of the selection (one that does not suit an item of it is hidden; all wait for a selection and for the change of several items on its way) and the way out of the mode. It shows no server text
@@ -35,7 +36,7 @@ Controls.ToolBar {
     // A batch refused at once: another one is on its way
     function run(sent) {
         if (!sent)
-            shell.showPassiveNotification(i18n("Another change of several items is still on its way: try again when it ends"));
+            shell.showPassiveNotification(KI18n.i18n("Another change of several items is still on its way: try again when it ends"));
     }
 
     position: Controls.ToolBar.Footer
@@ -48,7 +49,7 @@ Controls.ToolBar {
             objectName: "selectionCount"
             Layout.leftMargin: Kirigami.Units.largeSpacing
             textFormat: Text.PlainText
-            text: bar.count > 0 ? i18np("%1 item selected", "%1 items selected", bar.count) : i18n("No items selected")
+            text: bar.count > 0 ? KI18n.i18np("%1 item selected", "%1 items selected", bar.count) : KI18n.i18n("No items selected")
         }
 
         Kirigami.ActionToolBar {
@@ -59,7 +60,7 @@ Controls.ToolBar {
             actions: [
                 Kirigami.Action {
                     objectName: "selectionSelectAll"
-                    text: i18nc("@action:intoolbar", "Select All")
+                    text: KI18n.i18nc("@action:intoolbar", "Select All")
                     icon.name: "edit-select-all"
                     enabled: !bar.connection.bulk.busy
                     onTriggered: {
@@ -70,7 +71,7 @@ Controls.ToolBar {
                 // The kinds the card menu adds to a playlist: a folder would bring its own copies of the videos
                 Kirigami.Action {
                     objectName: "selectionAddToPlaylist"
-                    text: i18nc("@action:inmenu", "Add to Playlist…")
+                    text: KI18n.i18nc("@action:inmenu", "Add to Playlist…")
                     icon.name: "media-playlist-append"
                     visible: bar.allOf(["Movie", "Episode", "Video"])
                     enabled: bar.ready && !bar.connection.playlists.writing
@@ -78,7 +79,7 @@ Controls.ToolBar {
                 },
                 Kirigami.Action {
                     objectName: "selectionAddToCollection"
-                    text: i18nc("@action:inmenu", "Add to Collection…")
+                    text: KI18n.i18nc("@action:inmenu", "Add to Collection…")
                     icon.name: "folder-new"
                     visible: bar.connection.currentUserCanManageCollections && bar.allOf(["Movie", "Series"])
                     enabled: bar.ready
@@ -86,7 +87,7 @@ Controls.ToolBar {
                 },
                 Kirigami.Action {
                     objectName: "selectionMarkWatched"
-                    text: i18n("Mark as Watched")
+                    text: KI18n.i18n("Mark as Watched")
                     icon.name: "checkmark-symbolic"
                     visible: bar.allOf(["Movie", "Episode", "Video", "Series", "Season"])
                     enabled: bar.ready
@@ -94,7 +95,7 @@ Controls.ToolBar {
                 },
                 Kirigami.Action {
                     objectName: "selectionMarkUnwatched"
-                    text: i18n("Mark as Unwatched")
+                    text: KI18n.i18n("Mark as Unwatched")
                     icon.name: "view-hidden"
                     visible: bar.allOf(["Movie", "Episode", "Video", "Series", "Season"])
                     enabled: bar.ready
@@ -102,7 +103,7 @@ Controls.ToolBar {
                 },
                 Kirigami.Action {
                     objectName: "selectionAddFavorites"
-                    text: i18n("Add to Favorites")
+                    text: KI18n.i18n("Add to Favorites")
                     icon.name: "non-starred-symbolic"
                     visible: bar.allOf(["Movie", "Series", "Season", "Episode", "BoxSet", "Video"])
                     enabled: bar.ready
@@ -110,7 +111,7 @@ Controls.ToolBar {
                 },
                 Kirigami.Action {
                     objectName: "selectionRemoveFavorites"
-                    text: i18n("Remove from Favorites")
+                    text: KI18n.i18n("Remove from Favorites")
                     icon.name: "starred-symbolic"
                     visible: bar.allOf(["Movie", "Series", "Season", "Episode", "BoxSet", "Video"])
                     enabled: bar.ready
@@ -118,7 +119,7 @@ Controls.ToolBar {
                 },
                 Kirigami.Action {
                     objectName: "selectionRefresh"
-                    text: i18n("Refresh Metadata…")
+                    text: KI18n.i18n("Refresh Metadata…")
                     icon.name: "view-refresh"
                     visible: bar.connection.currentUserIsAdministrator
                     enabled: bar.ready
@@ -127,7 +128,7 @@ Controls.ToolBar {
                 // Items of one kind that has versions: a movie does not become a version of an episode. A count out of range leaves it enabled to say the range, which a disabled button could not show
                 Kirigami.Action {
                     objectName: "selectionGroupVersions"
-                    text: i18n("Group Versions…")
+                    text: KI18n.i18n("Group Versions…")
                     icon.name: "object-group"
                     visible: bar.connection.currentUserIsAdministrator && bar.types.length === 1
                              && ["Movie", "Episode", "Video"].indexOf(bar.types[0]) >= 0
@@ -136,7 +137,7 @@ Controls.ToolBar {
                         if (bar.groupable)
                             groupVersionsDialog.open();
                         else
-                            bar.shell.showPassiveNotification(i18n("Select between 2 and 8 items to group them as versions"));
+                            bar.shell.showPassiveNotification(KI18n.i18n("Select between 2 and 8 items to group them as versions"));
                     }
                 }
             ]
@@ -145,7 +146,7 @@ Controls.ToolBar {
         Controls.ToolButton {
             objectName: "selectionExit"
             Layout.rightMargin: Kirigami.Units.largeSpacing
-            text: i18nc("@action:button", "Exit Selection Mode")
+            text: KI18n.i18nc("@action:button", "Exit Selection Mode")
             icon.name: "window-close"
             onClicked: bar.exitRequested()
         }
@@ -182,15 +183,15 @@ Controls.ToolBar {
             if (bar.connection.mergeVersions(itemIds))
                 bar.grouping = true;
             else
-                bar.shell.showPassiveNotification(i18n("The versions could not be grouped: wait for the changes on their way and try again"));
+                bar.shell.showPassiveNotification(KI18n.i18n("The versions could not be grouped: wait for the changes on their way and try again"));
         }
 
-        title: i18n("Group Versions")
+        title: KI18n.i18n("Group Versions")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
                 objectName: "groupVersionsConfirm"
-                text: i18nc("@action:button", "Group")
+                text: KI18n.i18nc("@action:button", "Group")
                 icon.name: "object-group"
                 onTriggered: groupVersionsDialog.confirm()
             }
@@ -201,7 +202,7 @@ Controls.ToolBar {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: i18np("Group the selected item into one item with several versions? Split Versions on its page separates them again", "Group the %1 selected items into one item with several versions? Split Versions on its page separates them again", groupVersionsDialog.itemIds.length)
+            text: KI18n.i18np("Group the selected item into one item with several versions? Split Versions on its page separates them again", "Group the %1 selected items into one item with several versions? Split Versions on its page separates them again", groupVersionsDialog.itemIds.length)
         }
     }
 }

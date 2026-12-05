@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The automatic-download rule of one series: kind, number of episodes and the season it applies to
@@ -27,13 +28,13 @@ Kirigami.PromptDialog {
     readonly property int ruleSeason: seasonNumber > 0 ? seasonNumber : (currentKind === "season" ? storedSeason : -1)
     readonly property bool seasonAvailable: ruleSeason > 0
 
-    title: i18n("Automatic Downloads")
+    title: KI18n.i18n("Automatic Downloads")
     preferredWidth: Kirigami.Units.gridUnit * 26
     standardButtons: Kirigami.Dialog.Cancel
     customFooterActions: [
         Kirigami.Action {
             objectName: "ruleDialogSave"
-            text: i18n("Save")
+            text: KI18n.i18n("Save")
             icon.name: "document-save"
             onTriggered: {
                 dialog.downloads.setSeriesRule(dialog.seriesId, dialog.seriesName,
@@ -55,7 +56,7 @@ Kirigami.PromptDialog {
         visible: !dialog.paused
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
-        text: i18n("Matching episodes are downloaded automatically")
+        text: KI18n.i18n("Matching episodes are downloaded automatically")
     }
     MessageBox {
         objectName: "ruleDialogPaused"
@@ -63,7 +64,7 @@ Kirigami.PromptDialog {
         Layout.topMargin: Kirigami.Units.largeSpacing
         visible: dialog.paused
         type: Kirigami.MessageType.Information
-        text: i18n("These automatic downloads are paused: switch them on in the list of Automatic Downloads")
+        text: KI18n.i18n("These automatic downloads are paused: switch them on in the list of Automatic Downloads")
     }
     // A click breaks a radio button's own binding: the handler keeps them in step with the kind, also across reopenings
     onSelectedKindChanged: {
@@ -78,8 +79,8 @@ Kirigami.PromptDialog {
         Controls.RadioButton {
             id: ruleKindNextN
             objectName: "ruleKindNextN"
-            Kirigami.FormData.label: i18nc("@label:radiobuttons", "Download:")
-            text: i18n("Next episodes")
+            Kirigami.FormData.label: KI18n.i18nc("@label:radiobuttons", "Download:")
+            text: KI18n.i18n("Next episodes")
             checked: dialog.selectedKind === "nextN"
             onToggled: dialog.selectedKind = "nextN"
         }
@@ -87,26 +88,26 @@ Kirigami.PromptDialog {
             id: ruleKindSeason
             objectName: "ruleKindSeason"
             visible: dialog.seasonAvailable
-            text: i18n("Whole season")
+            text: KI18n.i18n("Whole season")
             checked: dialog.selectedKind === "season"
             onToggled: dialog.selectedKind = "season"
         }
         Controls.RadioButton {
             id: ruleKindNewEpisodes
             objectName: "ruleKindNewEpisodes"
-            text: i18n("New episodes")
+            text: KI18n.i18n("New episodes")
             checked: dialog.selectedKind === "newEpisodes"
             onToggled: dialog.selectedKind = "newEpisodes"
         }
         Controls.SpinBox {
             id: countBox
             objectName: "ruleCount"
-            Kirigami.FormData.label: i18nc("@label:spinbox", "Episodes:")
+            Kirigami.FormData.label: KI18n.i18nc("@label:spinbox", "Episodes:")
             from: 1
             to: 3
             value: dialog.currentCount
             visible: dialog.selectedKind === "nextN"
-            Accessible.name: i18n("Episodes")
+            Accessible.name: KI18n.i18n("Episodes")
         }
     }
 }

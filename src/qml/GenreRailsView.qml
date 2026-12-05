@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The genre rails of the library open in `connection.genreRails`, as a list that scrolls by itself (its scroll bar comes from the ScrollablePage or ScrollView around it): the page of its own and the Genres sub-tab show the same view. The page that shows it opens the grid of a genre on `showAllRequested`
@@ -73,7 +74,7 @@ ListView {
         FadeInOnShow {}
         anchors.centerIn: parent
         visible: view.rails.status === GenreRailsModel.Loading && view.count === 0
-        text: i18n("Loading…")
+        text: KI18n.i18n("Loading…")
     }
 
     // A failed page of genres sits after the rails already loaded, where the user reached the end
@@ -88,10 +89,10 @@ ListView {
             width: parent.width - Kirigami.Units.largeSpacing * 2
             visible: view.rails.status === GenreRailsModel.Failed
             type: Kirigami.MessageType.Error
-            text: i18n("Could not load the genres: check the connection to the server and try again")
+            text: KI18n.i18n("Could not load the genres: check the connection to the server and try again")
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: view.rails.retryList()
                 }
@@ -105,8 +106,8 @@ ListView {
         width: view.width - Kirigami.Units.gridUnit * 4
         visible: view.rails.status === GenreRailsModel.Ready && view.count === 0
         icon.name: "view-list-details"
-        text: i18n("No genres")
-        explanation: i18n("This library has no genres")
+        text: KI18n.i18n("No genres")
+        explanation: KI18n.i18n("This library has no genres")
     }
 
     delegate: ColumnLayout {
@@ -155,10 +156,10 @@ ListView {
 
             Controls.Button {
                 visible: row.hasCards
-                text: i18n("Show All")
+                text: KI18n.i18n("Show All")
                 icon.name: "go-next"
                 // The name is server text: only the accessible name carries it, never the control text
-                Accessible.name: i18nc("accessible name of the button that opens the grid of one genre, %1 is the genre", "Show All in %1", row.name)
+                Accessible.name: KI18n.i18nc("accessible name of the button that opens the grid of one genre, %1 is the genre", "Show All in %1", row.name)
                 onClicked: view.showAllRequested(row.genreId)
             }
         }
@@ -172,7 +173,7 @@ ListView {
                 FadeInOnShow {}
                 anchors.centerIn: parent
                 running: parent.visible
-                Accessible.name: i18n("Loading…")
+                Accessible.name: KI18n.i18n("Loading…")
             }
         }
 
@@ -183,10 +184,10 @@ ListView {
             visible: active
             sourceComponent: MessageBox {
                 type: Kirigami.MessageType.Error
-                text: i18n("Could not load this genre: check the connection to the server and try again")
+                text: KI18n.i18n("Could not load this genre: check the connection to the server and try again")
                 actions: [
                     Kirigami.Action {
-                        text: i18n("Retry")
+                        text: KI18n.i18n("Retry")
                         icon.name: "view-refresh"
                         onTriggered: view.rails.retry(row.index)
                     }
@@ -223,14 +224,14 @@ ListView {
                 subtitle: {
                     if (episodeNumber >= 0) {
                         const label = EpisodeLabel.label(seasonNumber, episodeNumber);
-                        return episodeTitle.length > 0 ? i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
+                        return episodeTitle.length > 0 ? KI18n.i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
                     }
                     return year > 0 ? String(year) : "";
                 }
                 spokenSubtitle: {
                     if (episodeNumber >= 0) {
                         const label = EpisodeLabel.spoken(seasonNumber, episodeNumber);
-                        return episodeTitle.length > 0 ? i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
+                        return episodeTitle.length > 0 ? KI18n.i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
                     }
                     return year > 0 ? String(year) : "";
                 }

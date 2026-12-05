@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.components as Components
 
@@ -34,26 +35,26 @@ Kirigami.Dialog {
         busy = false;
         switch (status) {
         case 401:
-            errorText = i18n("Quick Connect is off on this server");
+            errorText = KI18n.i18n("Quick Connect is off on this server");
             break;
         case 403:
-            errorText = i18n("The server does not allow this");
+            errorText = KI18n.i18n("The server does not allow this");
             break;
         case 404:
-            errorText = i18n("This code is unknown or has expired");
+            errorText = KI18n.i18n("This code is unknown or has expired");
             break;
         case 500:
-            errorText = i18n("The code could not be authorized: it may have been used already");
+            errorText = KI18n.i18n("The code could not be authorized: it may have been used already");
             break;
         default:
-            errorText = i18n("The code could not be authorized: check the connection to the server and try again");
+            errorText = KI18n.i18n("The code could not be authorized: check the connection to the server and try again");
         }
         // The field was disabled while the request ran, and a disabled field gives up the focus
         if (opened)
             codeField.forceActiveFocus(Qt.PopupFocusReason);
     }
 
-    title: i18nc("@title:window", "Quick Connect")
+    title: KI18n.i18nc("@title:window", "Quick Connect")
     preferredWidth: Kirigami.Units.gridUnit * 20
     maximumHeight: absoluteMaximumHeight - Kirigami.Units.gridUnit * 4
     // The request in flight keeps the dialog open (Cancel and the title bar's button wait too): its outcome would reach nobody
@@ -63,7 +64,7 @@ Kirigami.Dialog {
     customFooterActions: [
         Kirigami.Action {
             objectName: "quickConnectAuthorizeButton"
-            text: i18nc("@action:button Signs in the device that shows the Quick Connect code", "Authorize")
+            text: KI18n.i18nc("@action:button Signs in the device that shows the Quick Connect code", "Authorize")
             icon.name: "smartphone"
             enabled: dialog.codeValid && !dialog.busy
             onTriggered: dialog.authorize()
@@ -150,7 +151,7 @@ Kirigami.Dialog {
                         // Wraps within the dialog's width instead of widening it to one line
                         Layout.preferredWidth: Kirigami.Units.gridUnit * 12
                         wrapMode: Text.Wrap
-                        text: i18n("Enter the code that the other device shows to sign it in as this user")
+                        text: KI18n.i18n("Enter the code that the other device shows to sign it in as this user")
                     }
                 }
             }
@@ -164,8 +165,8 @@ Kirigami.Dialog {
                     Layout.fillWidth: true
                     inputMethodHints: Qt.ImhDigitsOnly
                     enabled: !dialog.busy
-                    Accessible.name: i18nc("@label:textbox", "Code")
-                    placeholderText: i18nc("@info:placeholder", "Enter code")
+                    Accessible.name: KI18n.i18nc("@label:textbox", "Code")
+                    placeholderText: KI18n.i18nc("@info:placeholder", "Enter code")
                     onAccepted: dialog.authorize()
                 }
                 // Beside the field while the request runs, so the dialog keeps its height; at rest the field reaches the edge as the buttons do
@@ -175,7 +176,7 @@ Kirigami.Dialog {
                     Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
                     visible: dialog.busy
                     running: visible
-                    Accessible.name: i18n("Authorizing…")
+                    Accessible.name: KI18n.i18n("Authorizing…")
                 }
             }
             MessageBox {

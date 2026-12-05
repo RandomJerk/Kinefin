@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // Keeps a subtitle file that was added to the playing item on the server too, as an external subtitle of the item (administrators only, the same upload as Edit Subtitles): the language and Forced are asked, the rest is the file as it is. The playback keeps the file it already shows
@@ -24,14 +25,14 @@ Kirigami.Dialog {
     // Empty means undetermined; the client refuses anything but two or three letters
     readonly property bool languageValid: languageField.length === 0 || languageField.acceptableInput
 
-    title: i18n("Upload Subtitle")
+    title: KI18n.i18n("Upload Subtitle")
     preferredWidth: Kirigami.Units.gridUnit * 26
     standardButtons: Kirigami.Dialog.Cancel
     padding: Kirigami.Units.largeSpacing
     customFooterActions: [
         Kirigami.Action {
             objectName: "uploadSubtitleConfirm"
-            text: i18nc("@action:button", "Upload")
+            text: KI18n.i18nc("@action:button", "Upload")
             icon.name: "document-send"
             enabled: dialog.languageValid
             onTriggered: dialog.upload()
@@ -61,7 +62,7 @@ Kirigami.Dialog {
             uploading = true;
             close();
         } else {
-            shell.showPassiveNotification(i18n("The subtitle could not be uploaded: check the file (not empty, at most 2 MiB, in UTF-8) and wait for any upload on its way"));
+            shell.showPassiveNotification(KI18n.i18n("The subtitle could not be uploaded: check the file (not empty, at most 2 MiB, in UTF-8) and wait for any upload on its way"));
         }
     }
 
@@ -72,13 +73,13 @@ Kirigami.Dialog {
         function onItemSubtitleUpdated(itemId) {
             if (dialog.uploading && itemId === dialog.itemId) {
                 dialog.uploading = false;
-                dialog.shell.showPassiveNotification(i18n("Subtitles updated"));
+                dialog.shell.showPassiveNotification(KI18n.i18n("Subtitles updated"));
             }
         }
         function onItemSubtitleUpdateFailed(itemId, status) {
             if (dialog.uploading && itemId === dialog.itemId) {
                 dialog.uploading = false;
-                dialog.shell.showPassiveNotification(i18n("The subtitle could not be changed: check the file and the connection to the server"));
+                dialog.shell.showPassiveNotification(KI18n.i18n("The subtitle could not be changed: check the file and the connection to the server"));
             }
         }
         // Another sign-in is another user: the file and the item are not offered to it
@@ -108,7 +109,7 @@ Kirigami.Dialog {
             opacity: 0.7
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: i18n("This subtitle is added to “%1” on the server, for everyone who watches it", dialog.itemName)
+            text: KI18n.i18n("This subtitle is added to “%1” on the server, for everyone who watches it", dialog.itemName)
         }
 
         GridLayout {
@@ -119,25 +120,25 @@ Kirigami.Dialog {
 
             Controls.Label {
                 Layout.columnSpan: 2
-                text: i18nc("@label:textbox", "Language:")
+                text: KI18n.i18nc("@label:textbox", "Language:")
             }
             Controls.TextField {
                 id: languageField
                 objectName: "uploadSubtitleLanguage"
                 Layout.fillWidth: true
-                placeholderText: i18n("eng")
+                placeholderText: KI18n.i18n("eng")
                 maximumLength: 3
                 validator: RegularExpressionValidator {
                     regularExpression: /[A-Za-z]{2,3}/
                 }
-                Accessible.name: i18n("Language")
-                Accessible.description: i18n("Language code of two or three letters, empty for undetermined")
+                Accessible.name: KI18n.i18n("Language")
+                Accessible.description: KI18n.i18n("Language code of two or three letters, empty for undetermined")
                 onAccepted: if (dialog.languageValid) dialog.upload()
             }
             Controls.CheckBox {
                 id: forcedSwitch
                 objectName: "uploadSubtitleForced"
-                text: i18n("Forced")
+                text: KI18n.i18n("Forced")
             }
         }
 
@@ -147,7 +148,7 @@ Kirigami.Dialog {
             Layout.topMargin: Kirigami.Units.largeSpacing
             visible: !dialog.languageValid && (languageField.length >= 2 || !languageField.activeFocus)
             type: Kirigami.MessageType.Warning
-            text: i18n("Use a language code of two or three letters, or leave the field empty")
+            text: KI18n.i18n("Use a language code of two or three letters, or leave the field empty")
         }
     }
 }

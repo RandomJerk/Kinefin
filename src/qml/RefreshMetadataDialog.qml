@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // Refresh Metadata… of an item, a library or the items of a selection (administrators only), with jellyfin-web's choices: what the server fetches again and whether it replaces the images it has. The window owns the one dialog, so the outcome of a refresh shows wherever the user went meanwhile
@@ -51,24 +52,24 @@ Kirigami.PromptDialog {
         // The batch tells its own outcome
         if (itemIds.length > 0) {
             if (!connection.refreshItems(itemIds, mode, fullRefresh && replaceImagesBox.checked, fullRefresh && replaceTrickplayBox.checked))
-                shell.showPassiveNotification(i18n("Another change of several items is still on its way: try again when it ends"));
+                shell.showPassiveNotification(KI18n.i18n("Another change of several items is still on its way: try again when it ends"));
             close();
             return;
         }
         const sent = connection.refreshItem(itemId, mode, fullRefresh && replaceImagesBox.checked, fullRefresh && replaceTrickplayBox.checked);
         if (sent)
             requestedId = itemId;
-        shell.showPassiveNotification(sent ? i18n("Metadata refresh requested") : i18n("Could not request a metadata refresh"));
+        shell.showPassiveNotification(sent ? KI18n.i18n("Metadata refresh requested") : KI18n.i18n("Could not request a metadata refresh"));
         close();
     }
 
-    title: i18nc("@title:window", "Refresh Metadata")
+    title: KI18n.i18nc("@title:window", "Refresh Metadata")
     preferredWidth: Kirigami.Units.gridUnit * 26
     standardButtons: Kirigami.Dialog.Cancel
     customFooterActions: [
         Kirigami.Action {
             objectName: "refreshMetadataConfirm"
-            text: i18nc("@action:button", "Refresh")
+            text: KI18n.i18nc("@action:button", "Refresh")
             icon.name: "view-refresh"
             onTriggered: dialog.refresh()
         }
@@ -79,19 +80,19 @@ Kirigami.PromptDialog {
     Controls.RadioButton {
         id: scanButton
         objectName: "refreshModeScan"
-        text: i18nc("@option:radio", "Scan for new and updated files")
+        text: KI18n.i18nc("@option:radio", "Scan for new and updated files")
         onToggled: dialog.mode = ConnectionController.RefreshScan
     }
     Controls.RadioButton {
         id: missingButton
         objectName: "refreshModeMissing"
-        text: i18nc("@option:radio", "Search for missing metadata")
+        text: KI18n.i18nc("@option:radio", "Search for missing metadata")
         onToggled: dialog.mode = ConnectionController.RefreshMissing
     }
     Controls.RadioButton {
         id: replaceAllButton
         objectName: "refreshModeReplaceAll"
-        text: i18nc("@option:radio", "Replace all metadata")
+        text: KI18n.i18nc("@option:radio", "Replace all metadata")
         onToggled: dialog.mode = ConnectionController.RefreshReplaceAll
     }
     // The server replaces images only in a full refresh
@@ -99,13 +100,13 @@ Kirigami.PromptDialog {
         id: replaceImagesBox
         objectName: "refreshReplaceImages"
         Layout.topMargin: Kirigami.Units.largeSpacing
-        text: i18nc("@option:check", "Replace existing images")
+        text: KI18n.i18nc("@option:check", "Replace existing images")
         enabled: dialog.fullRefresh
     }
     Controls.CheckBox {
         id: replaceTrickplayBox
         objectName: "refreshReplaceTrickplay"
-        text: i18nc("@option:check", "Replace existing trickplay images")
+        text: KI18n.i18nc("@option:check", "Replace existing trickplay images")
         enabled: dialog.fullRefresh
     }
     MessageBox {
@@ -114,7 +115,7 @@ Kirigami.PromptDialog {
         Layout.topMargin: Kirigami.Units.largeSpacing
         visible: dialog.library
         type: Kirigami.MessageType.Information
-        text: i18n("The server refreshes every item of the library: this can take a long time")
+        text: KI18n.i18n("The server refreshes every item of the library: this can take a long time")
     }
 
     // The notification told that the request was sent: only a failure is told afterwards
@@ -125,7 +126,7 @@ Kirigami.PromptDialog {
                 return;
             dialog.requestedId = "";
             if (!ok)
-                dialog.shell.showPassiveNotification(i18n("The metadata refresh failed"));
+                dialog.shell.showPassiveNotification(KI18n.i18n("The metadata refresh failed"));
         }
     }
 }

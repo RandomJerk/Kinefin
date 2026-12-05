@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.delegates as Delegates
 import org.kde.kirigamiaddons.formcard as FormCard
@@ -17,7 +18,7 @@ Kirigami.Page {
     // The row toolbar is ToolBar everywhere (Main.qml): this page keeps its identity in the top bar instead
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
 
-    title: i18n("Settings")
+    title: KI18n.i18n("Settings")
     padding: 0
 
     readonly property bool signedIn: connection.state === ConnectionController.Authenticated
@@ -40,25 +41,25 @@ Kirigami.Page {
     readonly property string mpvConfProblemText: {
         const lines = mpvConfReport.problems.slice(0, 5).map(problem => {
             if (problem.line === 0)
-                return problem.kind === "tooLong" ? i18n("The file is too large, nothing of it is read") : i18n("The file cannot be read: it is not a regular file or cannot be opened");
+                return problem.kind === "tooLong" ? KI18n.i18n("The file is too large, nothing of it is read") : KI18n.i18n("The file cannot be read: it is not a regular file or cannot be opened");
             switch (problem.kind) {
             case "section":
-                return i18n("Line %1: profile sections are not supported, the lines from here on are ignored", problem.line);
+                return KI18n.i18n("Line %1: profile sections are not supported, the lines from here on are ignored", problem.line);
             case "notAllowed":
-                return i18n("Line %1: the option %2 is not allowed", problem.line, problem.name);
+                return KI18n.i18n("Line %1: the option %2 is not allowed", problem.line, problem.name);
             case "tooLong":
-                return i18n("Line %1: the line or the file is too long", problem.line);
+                return KI18n.i18n("Line %1: the line or the file is too long", problem.line);
             case "unknownOption":
-                return i18n("Line %1: mpv does not know the option %2", problem.line, problem.name);
+                return KI18n.i18n("Line %1: mpv does not know the option %2", problem.line, problem.name);
             case "badValue":
-                return i18n("Line %1: mpv does not accept the value of %2", problem.line, problem.name);
+                return KI18n.i18n("Line %1: mpv does not accept the value of %2", problem.line, problem.name);
             }
-            return i18n("Line %1: this is not an option line", problem.line);
+            return KI18n.i18n("Line %1: this is not an option line", problem.line);
         });
         const more = mpvConfReport.problems.length - lines.length;
         if (more > 0)
-            lines.push(i18np("and %1 more", "and %1 more", more));
-        return [mpvConfReport.problems[0]?.line === 0 ? i18n("mpv.conf is not used") : i18n("These lines of mpv.conf are skipped, the others are valid")].concat(lines).join("\n");
+            lines.push(KI18n.i18np("and %1 more", "and %1 more", more));
+        return [mpvConfReport.problems[0]?.line === 0 ? KI18n.i18n("mpv.conf is not used") : KI18n.i18n("These lines of mpv.conf are skipped, the others are valid")].concat(lines).join("\n");
     }
     function refreshMpvConf() {
         mpvConfReport = settings.mpvConfReport();
@@ -66,15 +67,15 @@ Kirigami.Page {
     // The series with an automatic download rule; the revision is part of the expression so that it follows the rule store
     readonly property int ruleCount: downloadsAvailable && connection.downloads.rulesRevision >= 0 ? connection.downloads.seriesRules().length : 0
     readonly property var deviceEntries: [
-        { section: "main", title: i18n("General"), icon: "preferences-system-windows" },
-        { section: "audio", title: i18n("Audio"), icon: "audio-speakers" },
-        { section: "video", title: i18n("Video"), icon: "video-display" },
-        { section: "subtitles", title: i18n("Subtitles"), icon: "media-view-subtitles-symbolic" },
-        { section: "library", title: i18n("Library"), icon: "folder-videos" }
-    ].concat(downloadsAvailable ? [{ section: "downloads", title: i18n("Downloads"), icon: "folder-download-symbolic" }] : []).concat([
-        { section: "other", title: i18n("mpv Configuration"), icon: "preferences-other" }
+        { section: "main", title: KI18n.i18n("General"), icon: "preferences-system-windows" },
+        { section: "audio", title: KI18n.i18n("Audio"), icon: "audio-speakers" },
+        { section: "video", title: KI18n.i18n("Video"), icon: "video-display" },
+        { section: "subtitles", title: KI18n.i18n("Subtitles"), icon: "media-view-subtitles-symbolic" },
+        { section: "library", title: KI18n.i18n("Library"), icon: "folder-videos" }
+    ].concat(downloadsAvailable ? [{ section: "downloads", title: KI18n.i18n("Downloads"), icon: "folder-download-symbolic" }] : []).concat([
+        { section: "other", title: KI18n.i18n("mpv Configuration"), icon: "preferences-other" }
     ])
-    readonly property var accountEntries: signedIn ? [{ section: "user", title: i18n("User"), icon: "preferences-desktop-user" }] : []
+    readonly property var accountEntries: signedIn ? [{ section: "user", title: KI18n.i18n("User"), icon: "preferences-desktop-user" }] : []
     readonly property var entries: deviceEntries.concat(accountEntries)
     property string activeSection: "main"
     // The User form holds dozens of rows and takes a moment to build: it starts a few frames after the entry is chosen, so the list, the heading and the spinner show the choice first (built asynchronously instead, it crashed in the tests, cause not found)
@@ -111,11 +112,11 @@ Kirigami.Page {
     readonly property string twinText: {
         switch (activeSection) {
         case "audio":
-            return i18n("Audio language and tracks");
+            return KI18n.i18n("Audio language and tracks");
         case "subtitles":
-            return i18n("Subtitle language and mode");
+            return KI18n.i18n("Subtitle language and mode");
         case "library":
-            return i18n("Libraries on Home and their order");
+            return KI18n.i18n("Libraries on Home and their order");
         }
         return "";
     }
@@ -264,7 +265,7 @@ Kirigami.Page {
                         Layout.fillWidth: true
                         // A heading, never a tab stop
                         focusPolicy: Qt.NoFocus
-                        text: i18nc("@title:group", "Settings")
+                        text: KI18n.i18nc("@title:group", "Settings")
                     }
 
                     Repeater {
@@ -363,7 +364,7 @@ Kirigami.Page {
                             Layout.bottomMargin: Kirigami.Units.largeSpacing
                             visible: page.activeSection === "main" && (page.settings.certificateErrorsIgnored ?? false)
                             type: Kirigami.MessageType.Warning
-                            text: (page.settings.certificateErrorsIgnoredByCommandLine ?? false) ? i18n("Certificate errors are ignored for this run (--ignore-certificate-errors): anyone on the network could read the password and the session") : i18n("Certificate errors are ignored: anyone on the network could read the password and the session")
+                            text: (page.settings.certificateErrorsIgnoredByCommandLine ?? false) ? KI18n.i18n("Certificate errors are ignored for this run (--ignore-certificate-errors): anyone on the network could read the password and the session") : KI18n.i18n("Certificate errors are ignored: anyone on the network could read the password and the session")
                         }
 
                         Repeater {
@@ -401,13 +402,13 @@ Kirigami.Page {
                                     Layout.topMargin: Kirigami.Units.largeSpacing
                                     visible: page.activeSection === "audio" && group.index === 0 && page.volumeBoost
                                     type: Kirigami.MessageType.Warning
-                                    text: i18n("A volume above 100% amplifies the sound beyond the source: it can distort, and it can be loud enough to harm your hearing or your speakers")
+                                    text: KI18n.i18n("A volume above 100% amplifies the sound beyond the source: it can distort, and it can be loud enough to harm your hearing or your speakers")
                                 }
                             }
                         }
                         FormCard.FormHeader {
                             visible: confCard.visible
-                            title: i18nc("@title:group", "mpv.conf file")
+                            title: KI18n.i18nc("@title:group", "mpv.conf file")
                         }
                         FormCard.FormCard {
                             id: confCard
@@ -426,7 +427,7 @@ Kirigami.Page {
                                         Layout.fillWidth: true
                                         wrapMode: Text.Wrap
                                         textFormat: Text.PlainText
-                                        text: !page.mpvConfReport.exists ? i18n("There is no mpv.conf in the profile folder") : i18np("%1 line of mpv.conf is valid", "%1 lines of mpv.conf are valid", page.mpvConfReport.applied)
+                                        text: !page.mpvConfReport.exists ? KI18n.i18n("There is no mpv.conf in the profile folder") : KI18n.i18np("%1 line of mpv.conf is valid", "%1 lines of mpv.conf are valid", page.mpvConfReport.applied)
                                     }
                                     Controls.Label {
                                         Layout.fillWidth: true
@@ -442,13 +443,13 @@ Kirigami.Page {
                                         textFormat: Text.PlainText
                                         color: Kirigami.Theme.disabledTextColor
                                         font: Kirigami.Theme.smallFont
-                                        text: i18n("Kinefin’s settings override this file and Manual MPV Configuration overrides both; added or changed lines apply at the next playback, removed ones after a restart")
+                                        text: KI18n.i18n("Kinefin’s settings override this file and Manual MPV Configuration overrides both; added or changed lines apply at the next playback, removed ones after a restart")
                                     }
                                 }
                             }
                             FormCard.FormButtonDelegate {
                                 objectName: "settingsMpvConfCheck"
-                                text: i18n("Check Again")
+                                text: KI18n.i18n("Check Again")
                                 icon.name: "view-refresh"
                                 onClicked: page.refreshMpvConf()
                             }
@@ -463,7 +464,7 @@ Kirigami.Page {
                         }
                         FormCard.FormHeader {
                             visible: rulesCard.visible
-                            title: i18nc("@title:group", "Automatic downloads")
+                            title: KI18n.i18nc("@title:group", "Automatic downloads")
                         }
                         FormCard.FormCard {
                             id: rulesCard
@@ -473,14 +474,14 @@ Kirigami.Page {
 
                             FormCard.FormButtonDelegate {
                                 objectName: "settingsLinkToRules"
-                                text: i18n("Automatic Downloads")
-                                description: page.ruleCount === 0 ? i18n("No series tracked") : i18np("%1 series tracked", "%1 series tracked", page.ruleCount)
+                                text: KI18n.i18n("Automatic Downloads")
+                                description: page.ruleCount === 0 ? KI18n.i18n("No series tracked") : KI18n.i18np("%1 series tracked", "%1 series tracked", page.ruleCount)
                                 onClicked: page.Window.window.openDownloadRules()
                             }
                         }
                         FormCard.FormHeader {
                             visible: twinCard.visible
-                            title: i18nc("@title:group", "Jellyfin account")
+                            title: KI18n.i18nc("@title:group", "Jellyfin account")
                         }
                         FormCard.FormCard {
                             id: twinCard
@@ -491,7 +492,7 @@ Kirigami.Page {
                             FormCard.FormButtonDelegate {
                                 objectName: "settingsLinkToUser_" + page.activeSection
                                 text: page.twinText
-                                description: i18n("Stored on your Jellyfin server")
+                                description: KI18n.i18n("Stored on your Jellyfin server")
                                 onClicked: page.selectSection("user")
                             }
                         }
@@ -517,7 +518,7 @@ Kirigami.Page {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.topMargin: Kirigami.Units.gridUnit * 2
                         visible: page.signedIn && page.activeSection === "user" && userForm.status !== Loader.Ready
-                        text: i18n("Loading…")
+                        text: KI18n.i18n("Loading…")
                     }
                     Item {
                         Layout.preferredHeight: Kirigami.Units.largeSpacing

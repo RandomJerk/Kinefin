@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The player in a small frameless window of its own, over the other windows: the shell's video item sits in its slot while the mode is picture in picture. Closing it stops the playback, and a button at its leading corner gives the video back to the full player, as a browser's picture in picture does. An ApplicationWindow rather than a Window because the tooltips of the buttons need a popup overlay
@@ -72,7 +73,7 @@ Controls.ApplicationWindow {
     // With the compositor's surface the least width is the surface's own: a minimum of the window itself would be kept even where it is past the compositor's bounds
     minimumWidth: pipSurface.available ? 0 : pip.minimumShapeWidth
     minimumHeight: pipSurface.available ? 0 : Math.round(pip.minimumShapeWidth / pip.aspect)
-    title: pip.player?.title || i18n("Now Playing")
+    title: pip.player?.title || KI18n.i18n("Now Playing")
 
     // Closing the window, from its own X or the window manager, stops the playback, which takes the window with it. A window the shell already gave up closes
     onClosing: close => {
@@ -211,7 +212,7 @@ Controls.ApplicationWindow {
                     Layout.preferredWidth: pip.panelSize
                     Layout.preferredHeight: pip.panelSize
                     icon.name: "window-restore-pip"
-                    text: i18nc("@action:button gives the video back to the full player, which plays on", "Back to Player")
+                    text: KI18n.i18nc("@action:button gives the video back to the full player, which plays on", "Back to Player")
                     background: OsdBox { control: backButton }
                     onClicked: pip.returnToPlayer()
                 }
@@ -222,7 +223,7 @@ Controls.ApplicationWindow {
                     Layout.preferredWidth: pip.panelSize
                     Layout.preferredHeight: pip.panelSize
                     icon.name: "window-close"
-                    text: i18nc("@action:button stops the playback and closes the picture-in-picture window", "Stop Playback and Close")
+                    text: KI18n.i18nc("@action:button stops the playback and closes the picture-in-picture window", "Stop Playback and Close")
                     Accessible.name: text
                     background: OsdBox { control: closeButton }
                     onClicked: pip.close()
@@ -244,7 +245,7 @@ Controls.ApplicationWindow {
                     PipButton {
                         id: playButton
                         objectName: "pictureInPicturePauseButton"
-                        text: pip.player?.paused ? i18n("Resume") : i18n("Pause")
+                        text: pip.player?.paused ? KI18n.i18n("Resume") : KI18n.i18n("Pause")
                         icon.name: pip.player?.paused ? "media-playback-start" : "media-playback-pause"
                         enabled: !!pip.player?.active && !pip.player.loading
                         onClicked: {
@@ -255,7 +256,7 @@ Controls.ApplicationWindow {
                     PipButton {
                         id: muteButton
                         objectName: "pictureInPictureMuteButton"
-                        text: pip.player?.muted ? i18n("Unmute") : i18n("Mute")
+                        text: pip.player?.muted ? KI18n.i18n("Unmute") : KI18n.i18n("Mute")
                         icon.name: pip.volumeIcon
                         enabled: !!pip.player?.active
                         onClicked: {
@@ -319,7 +320,7 @@ Controls.ApplicationWindow {
                             interval: 5000
                             onTriggered: timeline.targetSeconds = -1
                         }
-                        Accessible.name: i18n("Playback position")
+                        Accessible.name: KI18n.i18n("Playback position")
                     }
                     // The time in the full player's text size, bold on the panel so it reads on any picture
                     Controls.Label {
@@ -335,10 +336,10 @@ Controls.ApplicationWindow {
                         font.features: { "tnum": 1 }
                         readonly property real shownTicks: timeline.pressed ? timeline.dragSeconds * 10000000 : (timeline.targetSeconds >= 0 ? timeline.targetSeconds * 10000000 : (pip.player?.positionTicks ?? 0))
                         function spelled(elapsed, total) {
-                            return pip.totalTimeShown ? i18nc("@info:status elapsed and total time of the video", "%1 / %2", elapsed, total) : elapsed;
+                            return pip.totalTimeShown ? KI18n.i18nc("@info:status elapsed and total time of the video", "%1 / %2", elapsed, total) : elapsed;
                         }
                         text: pip.player ? spelled(pip.player.timeText(timeLabel.shownTicks), pip.player.timeText(pip.player.durationTicks)) : ""
-                        Accessible.name: pip.player ? i18nc("@info accessible name of the elapsed and total time", "%1 of %2", pip.player.timeText(timeLabel.shownTicks), pip.player.timeText(pip.player.durationTicks)) : ""
+                        Accessible.name: pip.player ? KI18n.i18nc("@info accessible name of the elapsed and total time", "%1 of %2", pip.player.timeText(timeLabel.shownTicks), pip.player.timeText(pip.player.durationTicks)) : ""
                     }
                     // The time label with its widest text in the shown form, never shown: the total stands for every time, and with tabular digits every digit is as wide as 0
                     Controls.Label {

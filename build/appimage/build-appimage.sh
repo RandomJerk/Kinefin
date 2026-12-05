@@ -174,6 +174,7 @@ $q/org/kde/qqc2desktopstyle
 $q/org/kde/iconthemes
 $q/org/kde/coreaddons
 $q/org/kde/i18n
+$q/org/kde/ki18n
 $q/org/kde/ksvg
 $q/org/kde/config
 $q/org/kde/guiaddons

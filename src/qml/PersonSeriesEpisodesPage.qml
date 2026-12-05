@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The episodes one person has in one series, by season: opened from a series card of the person page. The list is the one the person's model filled for the series
@@ -22,7 +23,7 @@ Kirigami.ScrollablePage {
     readonly property real listColumnWidth: Math.min(Math.max(0, list.width - margin * 2), page.Window.window?.readingWidth ?? Infinity)
 
     // Server text: the page row shows it as plain text
-    title: i18nc("page title: a series and a person in it", "%1 · %2", seriesName, personName)
+    title: KI18n.i18nc("page title: a series and a person in it", "%1 · %2", seriesName, personName)
     // The row of the page carries the way back and the name, as on the person page
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     // Without Kirigami's title row the page names itself to a screen reader
@@ -37,8 +38,8 @@ Kirigami.ScrollablePage {
     // Season 0 is the specials, a season without a number comes last
     function seasonTitle(season) {
         if (season > 0)
-            return i18n("Season %1", season);
-        return season === 0 ? i18n("Specials") : i18n("Season");
+            return KI18n.i18n("Season %1", season);
+        return season === 0 ? KI18n.i18n("Specials") : KI18n.i18n("Season");
     }
 
     header: PageToolbar {

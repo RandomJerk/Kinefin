@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // One playlist in its order, read again every time the page comes to the front. Play and Shuffle make the playlist the saved queue (Undo in the queue brings the old one back) and start it; the rows move at once (a removal after its confirmation) and their writes follow (see PlaylistEntriesModel)
@@ -45,7 +46,7 @@ Kirigami.ScrollablePage {
         return name || connection.playlists.nameOf(playlistId);
     }
     // The page row shows it as plain text
-    title: knownName || i18n("Playlist")
+    title: knownName || KI18n.i18n("Playlist")
     // The row of the page carries the way back, the name and the actions, as on the Movies and Shows tabs
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     // Without Kirigami's title row the page names itself to a screen reader
@@ -127,21 +128,21 @@ Kirigami.ScrollablePage {
     actions: [
         Kirigami.Action {
             objectName: "playPlaylistAction"
-            text: i18nc("@action:intoolbar", "Play")
+            text: KI18n.i18nc("@action:intoolbar", "Play")
             icon.name: "media-playback-start"
             enabled: page.canPlay
             onTriggered: page.play("", false)
         },
         Kirigami.Action {
             objectName: "shufflePlaylistAction"
-            text: i18nc("@action:intoolbar", "Shuffle")
+            text: KI18n.i18nc("@action:intoolbar", "Shuffle")
             icon.name: "media-playlist-shuffle"
             enabled: page.canPlay
             onTriggered: page.play("", true)
         },
         Kirigami.Action {
             objectName: "renamePlaylistAction"
-            text: i18nc("@action:intoolbar", "Rename…")
+            text: KI18n.i18nc("@action:intoolbar", "Rename…")
             icon.name: "edit-rename"
             displayHint: Kirigami.DisplayHint.AlwaysHide
             // Only while the page is in front: a page left under another keeps its actions
@@ -152,7 +153,7 @@ Kirigami.ScrollablePage {
         },
         Kirigami.Action {
             objectName: "sharePlaylistAction"
-            text: i18nc("@action:intoolbar", "Share…")
+            text: KI18n.i18nc("@action:intoolbar", "Share…")
             icon.name: "document-share"
             displayHint: Kirigami.DisplayHint.AlwaysHide
             // The server lists the shares of a playlist to its owner only
@@ -162,7 +163,7 @@ Kirigami.ScrollablePage {
         },
         Kirigami.Action {
             objectName: "deletePlaylistAction"
-            text: i18nc("@action:intoolbar", "Delete…")
+            text: KI18n.i18nc("@action:intoolbar", "Delete…")
             icon.name: "edit-delete"
             displayHint: Kirigami.DisplayHint.AlwaysHide
             visible: !page.readOnly
@@ -187,12 +188,12 @@ Kirigami.ScrollablePage {
         property string itemId: ""
         property string itemName: ""
 
-        title: i18n("Remove from Playlist")
+        title: KI18n.i18n("Remove from Playlist")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
                 objectName: "removePlaylistEntryConfirm"
-                text: i18nc("@action:button", "Remove")
+                text: KI18n.i18nc("@action:button", "Remove")
                 icon.name: "edit-delete-remove"
                 enabled: page.canEditRows
                 onTriggered: {
@@ -209,7 +210,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: removeDialog.itemName.length > 0 ? i18n("Remove %1 from this playlist? The video stays in the library", removeDialog.itemName) : i18n("Remove this video from the playlist? The video stays in the library")
+            text: removeDialog.itemName.length > 0 ? KI18n.i18n("Remove %1 from this playlist? The video stays in the library", removeDialog.itemName) : KI18n.i18n("Remove this video from the playlist? The video stays in the library")
         }
     }
 
@@ -238,10 +239,10 @@ Kirigami.ScrollablePage {
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.notice === "failed"
             type: Kirigami.MessageType.Warning
-            text: i18n("The playlist could not be read again")
+            text: KI18n.i18n("The playlist could not be read again")
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.entries.load(page.playlistId)
                 }
@@ -253,21 +254,21 @@ Kirigami.ScrollablePage {
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.notice === "editFailed"
             type: Kirigami.MessageType.Warning
-            text: page.entries.editError === PlaylistEntriesModel.EditForbidden ? i18n("Missing permission to change this playlist") : i18n("The change could not be saved and the playlist was read again from the server: try the change again")
+            text: page.entries.editError === PlaylistEntriesModel.EditForbidden ? KI18n.i18n("Missing permission to change this playlist") : KI18n.i18n("The change could not be saved and the playlist was read again from the server: try the change again")
         }
         MessageBox {
             objectName: "playlistReadOnly"
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.notice === "readOnly"
-            text: i18n("This playlist is shared with you for viewing: you cannot change it")
+            text: KI18n.i18n("This playlist is shared with you for viewing: you cannot change it")
         }
         MessageBox {
             objectName: "playlistCapped"
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.notice === "capped"
-            text: i18np("Showing the first %1 entry of %2", "Showing the first %1 entries of %2", page.entries.count, page.entries.total)
+            text: KI18n.i18np("Showing the first %1 entry of %2", "Showing the first %1 entries of %2", page.entries.count, page.entries.total)
         }
     }
 
@@ -293,35 +294,35 @@ Kirigami.ScrollablePage {
         property bool removable: false
 
         Controls.MenuItem {
-            text: i18n("Play From Here")
+            text: KI18n.i18n("Play From Here")
             icon.name: "media-playback-start"
             enabled: page.canPlay
             onTriggered: page.play(menu.itemId, false)
         }
         Controls.MenuItem {
             objectName: "playlistMenuMoveUp"
-            text: i18n("Move Up")
+            text: KI18n.i18n("Move Up")
             icon.name: "arrow-up"
             enabled: menu.movable && menu.row > 0
             onTriggered: page.moveRow(menu.row, -1)
         }
         Controls.MenuItem {
             objectName: "playlistMenuMoveDown"
-            text: i18n("Move Down")
+            text: KI18n.i18n("Move Down")
             icon.name: "arrow-down"
             enabled: menu.movable && menu.row < page.entries.count - 1
             onTriggered: page.moveRow(menu.row, 1)
         }
         Controls.MenuItem {
             objectName: "playlistMenuRemove"
-            text: i18n("Remove from Playlist…")
+            text: KI18n.i18n("Remove from Playlist…")
             icon.name: "edit-delete-remove"
             enabled: menu.removable
             onTriggered: page.askRemoveRow(menu.row)
         }
         Controls.MenuSeparator {}
         Controls.MenuItem {
-            text: i18n("Go to Item")
+            text: KI18n.i18n("Go to Item")
             icon.name: "go-next"
             onTriggered: page.Window.window.openItem(menu.itemId, page)
         }
@@ -393,10 +394,10 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: page.failed && page.entries.count === 0
             icon.name: "dialog-warning"
-            text: i18n("The playlist could not be loaded")
-            explanation: i18n("Its entries could not be read from the server: try again")
+            text: KI18n.i18n("The playlist could not be loaded")
+            explanation: KI18n.i18n("Its entries could not be read from the server: try again")
             helpfulAction: Kirigami.Action {
-                text: i18n("Retry")
+                text: KI18n.i18n("Retry")
                 icon.name: "view-refresh"
                 onTriggered: page.entries.load(page.playlistId)
             }
@@ -409,7 +410,7 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: page.entries.status === PlaylistEntriesModel.Ready && page.entries.count === 0
             icon.name: "view-media-playlist"
-            text: i18n("This playlist is empty")
+            text: KI18n.i18n("This playlist is empty")
         }
     }
 }

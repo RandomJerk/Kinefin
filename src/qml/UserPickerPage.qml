@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // Who is watching: one tile per user saved for the server, an Add User button under them and, at the foot of the page, the server's address with Switch Server. A user without a stored session, or set to ask for the password, shows a lock and leads to the sign-in page. Signed out it is the page of the picker state; in a session it is what the avatar of the sidebar or the drawer opens: it takes the whole window with the signed-in user marked and has no way back: it ends by choosing a user (the signed-in one goes back to Home, another one switches), Add User, Switch Server or signing the signed-in user out. The tile of the signed-in user also changes its picture (the pencil, which Up or Tab reaches from the tile) and its password (Change Password…), which a change of the password ends by signing it out
@@ -26,7 +27,7 @@ Kirigami.ScrollablePage {
     // The row toolbar is ToolBar everywhere (Main.qml): the pre-signin screens keep their identity in the top bar instead
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
 
-    title: i18nc("@title", "Who is watching?")
+    title: KI18n.i18nc("@title", "Who is watching?")
 
     // The tiles take the keys as soon as the page shows
     function focusPrimary() {
@@ -109,7 +110,7 @@ Kirigami.ScrollablePage {
         CheckColumnItem {
             objectName: "userMenuSignOut"
             visible: userMenu.canSignOut
-            text: i18nc("@action:inmenu", "Sign Out…")
+            text: KI18n.i18nc("@action:inmenu", "Sign Out…")
             iconName: "system-log-out"
             onTriggered: {
                 signOutDialog.userId = userMenu.userId;
@@ -121,14 +122,14 @@ Kirigami.ScrollablePage {
             objectName: "userMenuChangePassword"
             visible: userMenu.canEditProfile
             // An account without a password sets one
-            text: page.connection.currentUserHasPassword ? i18nc("@action:inmenu", "Change Password…") : i18nc("@action:inmenu", "Set Password…")
+            text: page.connection.currentUserHasPassword ? KI18n.i18nc("@action:inmenu", "Change Password…") : KI18n.i18nc("@action:inmenu", "Set Password…")
             iconName: "lock"
             onTriggered: passwordDialog.open()
         }
         Controls.MenuItem {
             id: askPasswordItem
             objectName: "userMenuAskPassword"
-            text: i18nc("@action:inmenu", "Ask for Password")
+            text: KI18n.i18nc("@action:inmenu", "Ask for Password")
             checkable: true
             onTriggered: {
                 const userId = userMenu.userId;
@@ -145,7 +146,7 @@ Kirigami.ScrollablePage {
         Controls.MenuSeparator {}
         CheckColumnItem {
             objectName: "userMenuRemove"
-            text: i18nc("@action:inmenu", "Remove User…")
+            text: KI18n.i18nc("@action:inmenu", "Remove User…")
             iconName: "edit-delete-remove"
             onTriggered: {
                 removeDialog.userId = userMenu.userId;
@@ -175,7 +176,7 @@ Kirigami.ScrollablePage {
     Connections {
         target: page.connection
         function onPasswordChanged() {
-            page.Window.window?.showPassiveNotification(i18n("Password changed. Sign in with the new password"), "long");
+            page.Window.window?.showPassiveNotification(KI18n.i18n("Password changed. Sign in with the new password"), "long");
         }
     }
 
@@ -187,12 +188,12 @@ Kirigami.ScrollablePage {
         property string userId
         property string userName
 
-        title: i18nc("@title:window", "Sign Out")
+        title: KI18n.i18nc("@title:window", "Sign Out")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
                 objectName: "confirmSignOut"
-                text: i18nc("@action:button", "Sign Out")
+                text: KI18n.i18nc("@action:button", "Sign Out")
                 icon.name: "system-log-out"
                 onTriggered: {
                     signOutDialog.close();
@@ -207,7 +208,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: i18nc("@info %1 is a user name", "Sign out %1? Saved credentials and the local queue will be removed. The server account stays unchanged.", signOutDialog.userName)
+            text: KI18n.i18nc("@info %1 is a user name", "Sign out %1? Saved credentials and the local queue will be removed. The server account stays unchanged.", signOutDialog.userName)
         }
     }
 
@@ -218,11 +219,11 @@ Kirigami.ScrollablePage {
         property string userId
         property string userName
 
-        title: i18nc("@title:window", "Remove User")
+        title: KI18n.i18nc("@title:window", "Remove User")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
-                text: i18nc("@action:button", "Remove")
+                text: KI18n.i18nc("@action:button", "Remove")
                 icon.name: "edit-delete-remove"
                 onTriggered: {
                     page.connection.removeUser(removeDialog.userId);
@@ -237,7 +238,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: i18nc("@info %1 is a user name", "Remove %1 and the saved queue from this system? The account on the server is not changed", removeDialog.userName)
+            text: KI18n.i18nc("@info %1 is a user name", "Remove %1 and the saved queue from this system? The account on the server is not changed", removeDialog.userName)
         }
     }
 
@@ -373,7 +374,7 @@ Kirigami.ScrollablePage {
                         highlighted: grid.currentIndex === index && grid.activeFocus
                         // In a session every tile keeps the line that marks the signed-in user, so the avatars stay the same size
                         captionShown: page.inSession
-                        caption: modelData.id === page.signedInId ? i18nc("@info under the name of the user of the session", "Signed in") : ""
+                        caption: modelData.id === page.signedInId ? KI18n.i18nc("@info under the name of the user of the session", "Signed in") : ""
 
                         onPressed: {
                             grid.currentIndex = tile.index;
@@ -402,7 +403,7 @@ Kirigami.ScrollablePage {
             objectName: "userAddButton"
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: Kirigami.Units.largeSpacing
-            text: i18nc("@action:button", "Add User")
+            text: KI18n.i18nc("@action:button", "Add User")
             icon.name: "list-add-user"
             enabled: !page.opening
             onClicked: page.connection.addUser()
@@ -420,7 +421,7 @@ Kirigami.ScrollablePage {
             objectName: "userPickerBusy"
             Layout.alignment: Qt.AlignHCenter
             Layout.topMargin: Kirigami.Units.largeSpacing
-            Accessible.name: i18n("Connecting…")
+            Accessible.name: KI18n.i18n("Connecting…")
             FadeInOnShow {}
             visible: page.opening
             running: page.opening
@@ -459,7 +460,7 @@ Kirigami.ScrollablePage {
             Controls.Button {
                 id: switchServer
                 objectName: "userSwitchServerButton"
-                text: i18nc("@action:button Goes back to the list of servers", "Switch Server")
+                text: KI18n.i18nc("@action:button Goes back to the list of servers", "Switch Server")
                 icon.name: "network-server"
                 onClicked: page.connection.cancel()
                 Keys.onReturnPressed: clicked()

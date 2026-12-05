@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // Download All of a series or a season: what the batch holds, with the choice to leave the watched episodes out. The episodes are read when the dialog opens and nothing is queued before Download
@@ -23,7 +24,7 @@ Kirigami.PromptDialog {
     readonly property bool ready: plan.state === "ready"
     readonly property bool failed: plan.state === "failed"
 
-    title: i18n("Download All")
+    title: KI18n.i18n("Download All")
     // One width for every state: a long message wraps inside it instead of widening the dialog
     preferredWidth: Kirigami.Units.gridUnit * 26
     maximumWidth: Kirigami.Units.gridUnit * 26
@@ -31,7 +32,7 @@ Kirigami.PromptDialog {
     customFooterActions: [
         Kirigami.Action {
             objectName: "downloadAllConfirm"
-            text: i18n("Download")
+            text: KI18n.i18n("Download")
             icon.name: "download-symbolic"
             enabled: dialog.ready && dialog.plan.count > 0
             onTriggered: {
@@ -51,7 +52,7 @@ Kirigami.PromptDialog {
         Layout.alignment: Qt.AlignHCenter
         visible: dialog.reading
         running: visible
-        Accessible.name: i18n("Reading the episodes")
+        Accessible.name: KI18n.i18n("Reading the episodes")
     }
 
     MessageBox {
@@ -60,7 +61,7 @@ Kirigami.PromptDialog {
         Layout.topMargin: Kirigami.Units.largeSpacing
         visible: dialog.failed
         type: Kirigami.MessageType.Error
-        text: i18n("The episodes could not be read from the server: check the connection and try again")
+        text: KI18n.i18n("The episodes could not be read from the server: check the connection and try again")
     }
 
     Controls.Label {
@@ -71,25 +72,25 @@ Kirigami.PromptDialog {
         textFormat: Text.PlainText
         text: {
             if (dialog.plan.total === 0)
-                return i18n("There are no episodes to download");
+                return KI18n.i18n("There are no episodes to download");
             if (dialog.plan.count === 0) {
                 if (dialog.plan.watchedSkipped > 0 && dialog.plan.alreadyDownloaded === 0)
-                    return i18np("The episode has been watched", "All %1 episodes have been watched", dialog.plan.total);
+                    return KI18n.i18np("The episode has been watched", "All %1 episodes have been watched", dialog.plan.total);
                 if (dialog.plan.alreadyDownloaded > 0 && dialog.plan.watchedSkipped === 0)
-                    return i18n("Every episode is already on this device");
+                    return KI18n.i18n("Every episode is already on this device");
                 if (dialog.plan.alreadyDownloaded + dialog.plan.watchedSkipped > 0)
-                    return i18n("Nothing is left to download: the episodes are already on this device or have been watched");
-                return i18n("None of the episodes can be downloaded");
+                    return KI18n.i18n("Nothing is left to download: the episodes are already on this device or have been watched");
+                return KI18n.i18n("None of the episodes can be downloaded");
             }
-            const episodes = i18np("%1 episode will be downloaded", "%1 episodes will be downloaded", dialog.plan.count);
-            return dialog.plan.sizeKnown ? i18nc("@info number of episodes, then the size they take together", "%1 (%2 in all)", episodes, dialog.downloads.formattedSize(dialog.plan.size)) : episodes;
+            const episodes = KI18n.i18np("%1 episode will be downloaded", "%1 episodes will be downloaded", dialog.plan.count);
+            return dialog.plan.sizeKnown ? KI18n.i18nc("@info number of episodes, then the size they take together", "%1 (%2 in all)", episodes, dialog.downloads.formattedSize(dialog.plan.size)) : episodes;
         }
     }
 
     Controls.CheckBox {
         objectName: "downloadAllUnwatchedOnly"
         visible: dialog.ready && dialog.plan.total > 0
-        text: i18n("Only unwatched episodes")
+        text: KI18n.i18n("Only unwatched episodes")
         checked: dialog.plan.unwatchedOnly
         onToggled: dialog.downloads.setDownloadAllUnwatchedOnly(checked)
     }
@@ -102,7 +103,7 @@ Kirigami.PromptDialog {
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
         opacity: 0.7
-        text: i18n("Switch off Only unwatched episodes to download them again")
+        text: KI18n.i18n("Switch off Only unwatched episodes to download them again")
     }
 
     Controls.Label {
@@ -111,6 +112,6 @@ Kirigami.PromptDialog {
         visible: dialog.ready && dialog.plan.truncated
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
-        text: i18np("Only the first episode is included", "Only the first %1 episodes are included", dialog.plan.limit)
+        text: KI18n.i18np("Only the first episode is included", "Only the first %1 episodes are included", dialog.plan.limit)
     }
 }

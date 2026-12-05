@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The keyboard shortcuts, in an overlay: each key in a small box, the action next to it
@@ -17,85 +18,85 @@ Kirigami.Dialog {
     readonly property var faceLabels: gamepad && gamepad.connectedCount > 0 ? gamepad.faceLabels : ["A", "B", "X", "Y"]
 
     readonly property var rows: [
-        ["Ctrl+Q", i18nc("@item:intable shortcut action", "Quit Kinefin")],
-        ["Escape", i18nc("@item:intable shortcut action", "Go Back")],
-        ["Alt+Left", i18nc("@item:intable shortcut action", "Go Back")],
-        ["Ctrl+F", i18nc("@item:intable shortcut action", "Search")],
-        ["Ctrl+R", i18nc("@item:intable shortcut action", "Refresh")],
+        ["Ctrl+Q", KI18n.i18nc("@item:intable shortcut action", "Quit Kinefin")],
+        ["Escape", KI18n.i18nc("@item:intable shortcut action", "Go Back")],
+        ["Alt+Left", KI18n.i18nc("@item:intable shortcut action", "Go Back")],
+        ["Ctrl+F", KI18n.i18nc("@item:intable shortcut action", "Search")],
+        ["Ctrl+R", KI18n.i18nc("@item:intable shortcut action", "Refresh")],
         ...dialog.tabRows,
-        ["Ctrl+PgUp", i18nc("@item:intable shortcut action", "Previous Tab")],
-        ["Ctrl+PgDown", i18nc("@item:intable shortcut action", "Next Tab")],
-        ["Ctrl+[", i18nc("@item:intable shortcut action", "Previous Tab")],
-        ["Ctrl+]", i18nc("@item:intable shortcut action", "Next Tab")],
-        ["Ctrl+Shift+Tab", i18nc("@item:intable shortcut action", "Previous Tab")],
-        ["Ctrl+Tab", i18nc("@item:intable shortcut action", "Next Tab")],
-        ["Menu", i18nc("@item:intable shortcut action", "Open Item Menu")],
-        ["Shift+F10", i18nc("@item:intable shortcut action", "Open Item Menu")],
-        ["Ctrl+Z", i18nc("@item:intable shortcut action", "Undo Last Queue Change")],
-        ["Ctrl+Up", i18nc("@item:intable shortcut action", "Move Queue or Playlist Item Up")],
-        ["Ctrl+Down", i18nc("@item:intable shortcut action", "Move Queue or Playlist Item Down")],
-        ["Delete", i18nc("@item:intable shortcut action", "Remove Queue or Playlist Item")],
-        ["F2", i18nc("@item:intable shortcut action", "Rename Playlist")],
-        ["Ctrl+S", i18nc("@item:intable shortcut action", "Save User Preferences")],
-        ["Ctrl+,", i18nc("@item:intable shortcut action", "Settings")],
-        ["Ctrl+Shift+P", i18nc("@item:intable shortcut action", "Expand Player")],
-        ["Ctrl+Shift+/", i18nc("@item:intable shortcut action", "Show Keyboard Shortcuts")]
+        ["Ctrl+PgUp", KI18n.i18nc("@item:intable shortcut action", "Previous Tab")],
+        ["Ctrl+PgDown", KI18n.i18nc("@item:intable shortcut action", "Next Tab")],
+        ["Ctrl+[", KI18n.i18nc("@item:intable shortcut action", "Previous Tab")],
+        ["Ctrl+]", KI18n.i18nc("@item:intable shortcut action", "Next Tab")],
+        ["Ctrl+Shift+Tab", KI18n.i18nc("@item:intable shortcut action", "Previous Tab")],
+        ["Ctrl+Tab", KI18n.i18nc("@item:intable shortcut action", "Next Tab")],
+        ["Menu", KI18n.i18nc("@item:intable shortcut action", "Open Item Menu")],
+        ["Shift+F10", KI18n.i18nc("@item:intable shortcut action", "Open Item Menu")],
+        ["Ctrl+Z", KI18n.i18nc("@item:intable shortcut action", "Undo Last Queue Change")],
+        ["Ctrl+Up", KI18n.i18nc("@item:intable shortcut action", "Move Queue or Playlist Item Up")],
+        ["Ctrl+Down", KI18n.i18nc("@item:intable shortcut action", "Move Queue or Playlist Item Down")],
+        ["Delete", KI18n.i18nc("@item:intable shortcut action", "Remove Queue or Playlist Item")],
+        ["F2", KI18n.i18nc("@item:intable shortcut action", "Rename Playlist")],
+        ["Ctrl+S", KI18n.i18nc("@item:intable shortcut action", "Save User Preferences")],
+        ["Ctrl+,", KI18n.i18nc("@item:intable shortcut action", "Settings")],
+        ["Ctrl+Shift+P", KI18n.i18nc("@item:intable shortcut action", "Expand Player")],
+        ["Ctrl+Shift+/", KI18n.i18nc("@item:intable shortcut action", "Show Keyboard Shortcuts")]
     ]
     // The keys of the player page (PlayerPage.qml)
     readonly property var playerRows: [
-        ["Space", i18nc("@item:intable shortcut action", "Play or Pause")],
-        ["M", i18nc("@item:intable shortcut action", "Mute or Unmute")],
-        ["+", i18nc("@item:intable shortcut action", "Volume Up")],
-        ["-", i18nc("@item:intable shortcut action", "Volume Down")],
-        ["F", i18nc("@item:intable shortcut action", "Toggle Full Screen")],
-        ["F11", i18nc("@item:intable shortcut action", "Toggle Full Screen")],
-        ["Escape", i18nc("@item:intable shortcut action", "Cancel Up Next, Leave Full Screen, or Go Back")],
-        ["Return", i18nc("@item:intable shortcut action", "Play the Up Next Item Now")],
-        ["Left", i18nc("@item:intable shortcut action", "Skip Back 10 Seconds")],
-        ["Right", i18nc("@item:intable shortcut action", "Skip Forward 10 Seconds")],
-        ["Down", i18nc("@item:intable shortcut action", "Skip Back 1 Minute")],
-        ["Up", i18nc("@item:intable shortcut action", "Skip Forward 1 Minute")],
-        ["PgDown", i18nc("@item:intable shortcut action", "Previous Chapter")],
-        ["PgUp", i18nc("@item:intable shortcut action", "Next Chapter")],
-        ["Ctrl+-", i18nc("@item:intable shortcut action", "Audio Earlier by 0.1 Second")],
-        ["Ctrl++", i18nc("@item:intable shortcut action", "Audio Later by 0.1 Second")],
-        ["Ctrl+0", i18nc("@item:intable shortcut action", "Reset the Audio Delay")],
-        ["Z", i18nc("@item:intable shortcut action", "Subtitles Earlier by 0.1 Second")],
-        ["X", i18nc("@item:intable shortcut action", "Subtitles Later by 0.1 Second")],
-        ["Shift+Z", i18nc("@item:intable shortcut action", "Subtitles Earlier by 0.5 Second")],
-        ["Shift+X", i18nc("@item:intable shortcut action", "Subtitles Later by 0.5 Second")],
-        ["I", i18nc("@item:intable shortcut action", "Set the Clip Start")],
-        ["O", i18nc("@item:intable shortcut action", "Set the Clip End")],
-        ["L", i18nc("@item:intable shortcut action", "Loop the Marked Part")],
-        [".", i18nc("@item:intable shortcut action", "Step One Frame Forward")],
-        [",", i18nc("@item:intable shortcut action", "Step One Frame Back")],
-        ["Shift+I", i18nc("@item:intable shortcut action", "Show or Hide Playback Info")]
+        ["Space", KI18n.i18nc("@item:intable shortcut action", "Play or Pause")],
+        ["M", KI18n.i18nc("@item:intable shortcut action", "Mute or Unmute")],
+        ["+", KI18n.i18nc("@item:intable shortcut action", "Volume Up")],
+        ["-", KI18n.i18nc("@item:intable shortcut action", "Volume Down")],
+        ["F", KI18n.i18nc("@item:intable shortcut action", "Toggle Full Screen")],
+        ["F11", KI18n.i18nc("@item:intable shortcut action", "Toggle Full Screen")],
+        ["Escape", KI18n.i18nc("@item:intable shortcut action", "Cancel Up Next, Leave Full Screen, or Go Back")],
+        ["Return", KI18n.i18nc("@item:intable shortcut action", "Play the Up Next Item Now")],
+        ["Left", KI18n.i18nc("@item:intable shortcut action", "Skip Back 10 Seconds")],
+        ["Right", KI18n.i18nc("@item:intable shortcut action", "Skip Forward 10 Seconds")],
+        ["Down", KI18n.i18nc("@item:intable shortcut action", "Skip Back 1 Minute")],
+        ["Up", KI18n.i18nc("@item:intable shortcut action", "Skip Forward 1 Minute")],
+        ["PgDown", KI18n.i18nc("@item:intable shortcut action", "Previous Chapter")],
+        ["PgUp", KI18n.i18nc("@item:intable shortcut action", "Next Chapter")],
+        ["Ctrl+-", KI18n.i18nc("@item:intable shortcut action", "Audio Earlier by 0.1 Second")],
+        ["Ctrl++", KI18n.i18nc("@item:intable shortcut action", "Audio Later by 0.1 Second")],
+        ["Ctrl+0", KI18n.i18nc("@item:intable shortcut action", "Reset the Audio Delay")],
+        ["Z", KI18n.i18nc("@item:intable shortcut action", "Subtitles Earlier by 0.1 Second")],
+        ["X", KI18n.i18nc("@item:intable shortcut action", "Subtitles Later by 0.1 Second")],
+        ["Shift+Z", KI18n.i18nc("@item:intable shortcut action", "Subtitles Earlier by 0.5 Second")],
+        ["Shift+X", KI18n.i18nc("@item:intable shortcut action", "Subtitles Later by 0.5 Second")],
+        ["I", KI18n.i18nc("@item:intable shortcut action", "Set the Clip Start")],
+        ["O", KI18n.i18nc("@item:intable shortcut action", "Set the Clip End")],
+        ["L", KI18n.i18nc("@item:intable shortcut action", "Loop the Marked Part")],
+        [".", KI18n.i18nc("@item:intable shortcut action", "Step One Frame Forward")],
+        [",", KI18n.i18nc("@item:intable shortcut action", "Step One Frame Back")],
+        ["Shift+I", KI18n.i18nc("@item:intable shortcut action", "Show or Hide Playback Info")]
     ]
     // The pad's labels are its own (A, B, X, Y or Cross, Circle, Square, Triangle); the dialog shows these groups only while a pad is connected
     readonly property var gamepadRows: [
-        [i18nc("@item:intable game controller button", "D-pad"), i18nc("@item:intable game controller control", "Move the Focus")],
-        [i18nc("@item:intable game controller button", "Left Stick"), i18nc("@item:intable game controller control", "Scroll")],
-        [faceLabels[0], i18nc("@item:intable game controller control", "Open or Activate")],
-        [faceLabels[1], i18nc("@item:intable shortcut action", "Go Back")],
-        [faceLabels[2], i18nc("@item:intable shortcut action", "Open Item Menu")],
-        [faceLabels[3], i18nc("@item:intable shortcut action", "Play or Pause")],
-        [i18nc("@item:intable game controller button", "Start"), i18nc("@item:intable game controller control", "Open the Main Menu")],
-        [i18nc("@item:intable game controller button", "Select"), i18nc("@item:intable shortcut action", "Expand Player")],
-        [i18nc("@item:intable game controller button", "Shoulder Buttons"), i18nc("@item:intable game controller control", "Previous or Next Tab")],
-        [i18nc("@item:intable game controller button", "Triggers"), i18nc("@item:intable game controller control", "Previous or Next Chapter")],
-        [i18nc("@item:intable game controller button", "Right Stick"), i18nc("@item:intable shortcut action", "Volume Up or Down")]
+        [KI18n.i18nc("@item:intable game controller button", "D-pad"), KI18n.i18nc("@item:intable game controller control", "Move the Focus")],
+        [KI18n.i18nc("@item:intable game controller button", "Left Stick"), KI18n.i18nc("@item:intable game controller control", "Scroll")],
+        [faceLabels[0], KI18n.i18nc("@item:intable game controller control", "Open or Activate")],
+        [faceLabels[1], KI18n.i18nc("@item:intable shortcut action", "Go Back")],
+        [faceLabels[2], KI18n.i18nc("@item:intable shortcut action", "Open Item Menu")],
+        [faceLabels[3], KI18n.i18nc("@item:intable shortcut action", "Play or Pause")],
+        [KI18n.i18nc("@item:intable game controller button", "Start"), KI18n.i18nc("@item:intable game controller control", "Open the Main Menu")],
+        [KI18n.i18nc("@item:intable game controller button", "Select"), KI18n.i18nc("@item:intable shortcut action", "Expand Player")],
+        [KI18n.i18nc("@item:intable game controller button", "Shoulder Buttons"), KI18n.i18nc("@item:intable game controller control", "Previous or Next Tab")],
+        [KI18n.i18nc("@item:intable game controller button", "Triggers"), KI18n.i18nc("@item:intable game controller control", "Previous or Next Chapter")],
+        [KI18n.i18nc("@item:intable game controller button", "Right Stick"), KI18n.i18nc("@item:intable shortcut action", "Volume Up or Down")]
     ]
     readonly property var gamepadPlayerRows: [
-        [i18nc("@item:intable game controller button", "D-pad or Left Stick"), i18nc("@item:intable game controller control", "Skip 10 Seconds or 1 Minute")],
-        [faceLabels[0], i18nc("@item:intable game controller control", "Play or Pause, or Start Up Next")],
-        [faceLabels[1], i18nc("@item:intable shortcut action", "Cancel Up Next, Leave Full Screen, or Go Back")],
-        [faceLabels[2], i18nc("@item:intable shortcut action", "Open the Player Menu")],
-        [faceLabels[3], i18nc("@item:intable shortcut action", "Play or Pause")],
-        [i18nc("@item:intable game controller button", "Start"), i18nc("@item:intable shortcut action", "Toggle Full Screen")],
-        [i18nc("@item:intable game controller button", "Select"), i18nc("@item:intable shortcut action", "Expand Player")],
-        [i18nc("@item:intable game controller button", "Shoulder Buttons"), i18nc("@item:intable game controller control", "Previous or Next Item")],
-        [i18nc("@item:intable game controller button", "Triggers"), i18nc("@item:intable game controller control", "Previous or Next Chapter")],
-        [i18nc("@item:intable game controller button", "Right Stick"), i18nc("@item:intable shortcut action", "Volume Up or Down")]
+        [KI18n.i18nc("@item:intable game controller button", "D-pad or Left Stick"), KI18n.i18nc("@item:intable game controller control", "Skip 10 Seconds or 1 Minute")],
+        [faceLabels[0], KI18n.i18nc("@item:intable game controller control", "Play or Pause, or Start Up Next")],
+        [faceLabels[1], KI18n.i18nc("@item:intable shortcut action", "Cancel Up Next, Leave Full Screen, or Go Back")],
+        [faceLabels[2], KI18n.i18nc("@item:intable shortcut action", "Open the Player Menu")],
+        [faceLabels[3], KI18n.i18nc("@item:intable shortcut action", "Play or Pause")],
+        [KI18n.i18nc("@item:intable game controller button", "Start"), KI18n.i18nc("@item:intable shortcut action", "Toggle Full Screen")],
+        [KI18n.i18nc("@item:intable game controller button", "Select"), KI18n.i18nc("@item:intable shortcut action", "Expand Player")],
+        [KI18n.i18nc("@item:intable game controller button", "Shoulder Buttons"), KI18n.i18nc("@item:intable game controller control", "Previous or Next Item")],
+        [KI18n.i18nc("@item:intable game controller button", "Triggers"), KI18n.i18nc("@item:intable game controller control", "Previous or Next Chapter")],
+        [KI18n.i18nc("@item:intable game controller button", "Right Stick"), KI18n.i18nc("@item:intable shortcut action", "Volume Up or Down")]
     ]
 
     // The keys of a combination and the "+" between them; a "+" on its own or at the end ("Ctrl++") is a key
@@ -114,7 +115,7 @@ Kirigami.Dialog {
     // The room around the content
     readonly property real contentMargin: Kirigami.Units.largeSpacing * 2
 
-    title: i18n("Keyboard Shortcuts")
+    title: KI18n.i18n("Keyboard Shortcuts")
     standardButtons: Kirigami.Dialog.NoButton
     footer: null
     preferredWidth: Kirigami.Units.gridUnit * 24
@@ -145,7 +146,7 @@ Kirigami.Dialog {
 
             Kirigami.Heading {
                 level: 4
-                text: i18nc("@title:group keyboard shortcuts", "General")
+                text: KI18n.i18nc("@title:group keyboard shortcuts", "General")
             }
             Repeater {
                 model: dialog.rows
@@ -154,7 +155,7 @@ Kirigami.Dialog {
             Kirigami.Heading {
                 level: 4
                 Layout.topMargin: Kirigami.Units.largeSpacing
-                text: i18nc("@title:group keyboard shortcuts", "Player")
+                text: KI18n.i18nc("@title:group keyboard shortcuts", "Player")
             }
             Repeater {
                 model: dialog.playerRows
@@ -164,7 +165,7 @@ Kirigami.Dialog {
                 level: 4
                 Layout.topMargin: Kirigami.Units.largeSpacing
                 visible: dialog.gamepad && dialog.gamepad.connectedCount > 0
-                text: i18nc("@title:group game controller buttons", "Game Controller")
+                text: KI18n.i18nc("@title:group game controller buttons", "Game Controller")
             }
             Repeater {
                 model: dialog.gamepad && dialog.gamepad.connectedCount > 0 ? dialog.gamepadRows : []
@@ -174,7 +175,7 @@ Kirigami.Dialog {
                 level: 4
                 Layout.topMargin: Kirigami.Units.largeSpacing
                 visible: dialog.gamepad && dialog.gamepad.connectedCount > 0
-                text: i18nc("@title:group game controller buttons", "Game Controller in the Player")
+                text: KI18n.i18nc("@title:group game controller buttons", "Game Controller in the Player")
             }
             Repeater {
                 model: dialog.gamepad && dialog.gamepad.connectedCount > 0 ? dialog.gamepadPlayerRows : []

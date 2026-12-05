@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // Everything in the library a person appears in, opened from a cast card: movies, the series they are in the cast of, and one card for each series they only have episodes in, which opens their episodes of it
@@ -22,7 +23,7 @@ Kirigami.ScrollablePage {
     actions: [
         Kirigami.Action {
             objectName: "editPersonImagesAction"
-            text: i18n("Edit Images…")
+            text: KI18n.i18n("Edit Images…")
             icon.name: "edit-image"
             visible: page.connection.currentUserIsAdministrator
             // A person has a Primary image only
@@ -30,7 +31,7 @@ Kirigami.ScrollablePage {
         },
         Kirigami.Action {
             objectName: "identifyPersonAction"
-            text: i18n("Identify…")
+            text: KI18n.i18n("Identify…")
             icon.name: "edit-find"
             visible: page.connection.currentUserIsAdministrator
             onTriggered: identifyDialog.open()
@@ -83,10 +84,10 @@ Kirigami.ScrollablePage {
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.model.status === PersonItemsModel.Failed
             type: Kirigami.MessageType.Error
-            text: i18n("Could not load this person’s media: check the connection to the server and try again")
+            text: KI18n.i18n("Could not load this person’s media: check the connection to the server and try again")
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.model.retry()
                 }
@@ -97,10 +98,10 @@ Kirigami.ScrollablePage {
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.model.pageError && page.model.status !== PersonItemsModel.Failed
             type: Kirigami.MessageType.Warning
-            text: i18n("Some items could not be loaded")
+            text: KI18n.i18n("Some items could not be loaded")
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.model.retry()
                 }
@@ -156,7 +157,7 @@ Kirigami.ScrollablePage {
             FadeInOnShow {}
             anchors.centerIn: parent
             visible: page.model.status === PersonItemsModel.Loading && grid.count === 0
-            text: i18n("Loading…")
+            text: KI18n.i18n("Loading…")
         }
 
         Kirigami.PlaceholderMessage {
@@ -165,8 +166,8 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: page.model.status === PersonItemsModel.Ready && page.model.totalCount === 0
             icon.name: "user-identity"
-            text: i18n("No media with this person")
-            explanation: i18n("Movies, shows, and episodes featuring this person show up here")
+            text: KI18n.i18n("No media with this person")
+            explanation: KI18n.i18n("Movies, shows, and episodes featuring this person show up here")
         }
 
         delegate: MediaCard {
@@ -182,7 +183,7 @@ Kirigami.ScrollablePage {
             hasMenu: guestEpisodes === 0
             highlighted: GridView.isCurrentItem && grid.activeFocus
             onClicked: openTarget()
-            subtitle: guestEpisodes > 0 ? i18np("%1 episode", "%1 episodes", guestEpisodes) : (year > 0 ? String(year) : "")
+            subtitle: guestEpisodes > 0 ? KI18n.i18np("%1 episode", "%1 episodes", guestEpisodes) : (year > 0 ? String(year) : "")
 
             function openTarget() {
                 if (guestEpisodes > 0)

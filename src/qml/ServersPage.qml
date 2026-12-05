@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 Kirigami.ScrollablePage {
@@ -48,7 +49,7 @@ Kirigami.ScrollablePage {
     readonly property bool addressProblemShown: !confirming && ((hostField.text.trim().length > 0 && formHost.length === 0) || !formPortValid)
     readonly property var newServerStatus: connection.serverReachability[formAddress] ?? ({})
 
-    title: i18n("Servers")
+    title: KI18n.i18n("Servers")
 
     // The keyboard starts in the address field: what a fresh visitor fills in first. While the connection is being made or its warning is up, the field is not the control the user needs
     function focusPrimary() {
@@ -66,7 +67,7 @@ Kirigami.ScrollablePage {
             // A form address that answered is named in the message already, with the endpoint that answered
             const named = reachable && !address.includes("://");
             // A failure stays longer: its message says what to check
-            window.showPassiveNotification(named ? window.plainNotificationText(message) : i18nc("@info %1 is a server address, %2 the result of its test", "%1: %2", window.plainNotificationText(address), window.plainNotificationText(message)), reachable ? "short" : "long");
+            window.showPassiveNotification(named ? window.plainNotificationText(message) : KI18n.i18nc("@info %1 is a server address, %2 the result of its test", "%1: %2", window.plainNotificationText(address), window.plainNotificationText(message)), reachable ? "short" : "long");
         }
     }
 
@@ -75,17 +76,17 @@ Kirigami.ScrollablePage {
         id: testButton
         property bool testing: false
         property string address
-        text: testing ? "" : i18n("Test")
+        text: testing ? "" : KI18n.i18n("Test")
         icon.name: testing ? "" : "network-server"
         Layout.preferredWidth: labelled.implicitWidth
         Layout.preferredHeight: labelled.implicitHeight
-        Accessible.name: i18n("Test")
-        Accessible.description: testing ? i18nc("@info %1 is a server address", "Testing %1…", address) : ""
+        Accessible.name: KI18n.i18n("Test")
+        Accessible.description: testing ? KI18n.i18nc("@info %1 is a server address", "Testing %1…", address) : ""
         // The button with its label, never shown
         Controls.Button {
             id: labelled
             visible: false
-            text: i18n("Test")
+            text: KI18n.i18n("Test")
             icon.name: "network-server"
         }
         Controls.BusyIndicator {
@@ -117,11 +118,11 @@ Kirigami.ScrollablePage {
         id: removeDialog
         property string serverId
         property string host
-        title: i18n("Remove Server")
+        title: KI18n.i18n("Remove Server")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
-                text: i18n("Remove")
+                text: KI18n.i18n("Remove")
                 icon.name: "edit-delete-remove"
                 onTriggered: {
                     page.connection.removeServer(removeDialog.serverId);
@@ -135,7 +136,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: i18n("Remove %1 from the saved servers? You will have to sign in again to use it", removeDialog.host)
+            text: KI18n.i18n("Remove %1 from the saved servers? You will have to sign in again to use it", removeDialog.host)
         }
     }
 
@@ -155,13 +156,13 @@ Kirigami.ScrollablePage {
     Kirigami.PromptDialog {
         id: insecureDialog
         objectName: "insecureDialog"
-        title: i18nc("@title:window", "Connect Without Encryption")
+        title: KI18n.i18nc("@title:window", "Connect Without Encryption")
         preferredWidth: Kirigami.Units.gridUnit * 26
         maximumWidth: Math.min(Kirigami.Units.gridUnit * 28, page.width - Kirigami.Units.largeSpacing * 2)
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
-                text: i18n("Continue Anyway")
+                text: KI18n.i18n("Continue Anyway")
                 icon.name: "security-low"
                 onTriggered: page.connection.confirmInsecureHttp()
             }
@@ -178,8 +179,8 @@ Kirigami.ScrollablePage {
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
             text: page.automaticScheme
-                  ? i18nc("@info %1 is the HTTP address that answered", "The server answered at %1, which does not use HTTPS: your username, password, and session would travel unencrypted", page.connection.serverUrl)
-                  : i18nc("@info %1 is the server's HTTP address", "%1 does not use HTTPS: your username, password, and session would travel unencrypted", page.connection.serverUrl)
+                  ? KI18n.i18nc("@info %1 is the HTTP address that answered", "The server answered at %1, which does not use HTTPS: your username, password, and session would travel unencrypted", page.connection.serverUrl)
+                  : KI18n.i18nc("@info %1 is the server's HTTP address", "%1 does not use HTTPS: your username, password, and session would travel unencrypted", page.connection.serverUrl)
         }
     }
 
@@ -197,7 +198,7 @@ Kirigami.ScrollablePage {
         Controls.Button {
             Layout.fillWidth: true
             visible: page.connection.offlineAvailable
-            text: i18n("Work Offline")
+            text: KI18n.i18n("Work Offline")
             icon.name: "network-disconnect"
             onClicked: page.connection.workOffline()
         }
@@ -219,7 +220,7 @@ Kirigami.ScrollablePage {
                 Layout.preferredWidth: page.splitLayout ? Math.min(page.width, page.maxContentWidth) * 0.54
                                                        : Math.max(0, Math.min(page.width - Kirigami.Units.largeSpacing * 2, page.maxContentWidth))
                 spacing: Kirigami.Units.largeSpacing
-                Kirigami.Heading { level: 2; text: i18n("Add a Server") }
+                Kirigami.Heading { level: 2; text: KI18n.i18n("Add a Server") }
                 Kirigami.AbstractCard {
                     id: addCard
                     objectName: "addServerCard"
@@ -234,35 +235,35 @@ Kirigami.ScrollablePage {
                             rowSpacing: Kirigami.Units.smallSpacing
                             enabled: !page.busy && !page.confirming
                             Controls.Label {
-                                text: i18nc("@label:textbox", "Address:")
+                                text: KI18n.i18nc("@label:textbox", "Address:")
                             }
                             Controls.TextField {
                                 id: hostField
                                 objectName: "serverHostField"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: Kirigami.Units.gridUnit * 7
-                                placeholderText: i18n("Domain or IP address")
+                                placeholderText: KI18n.i18n("Domain or IP address")
                                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoPredictiveText
-                                Accessible.name: i18n("Domain or IP address")
+                                Accessible.name: KI18n.i18n("Domain or IP address")
                                 onAccepted: page.connectAddress(page.formAddress, true)
                             }
                             Controls.Label {
-                                text: i18nc("@label:textbox", "Port:")
+                                text: KI18n.i18nc("@label:textbox", "Port:")
                             }
                             Controls.TextField {
                                 id: portField
                                 objectName: "serverPortField"
                                 Layout.preferredWidth: Kirigami.Units.gridUnit * 6
-                                placeholderText: i18nc("@info:placeholder the port field left empty", "Automatic")
+                                placeholderText: KI18n.i18nc("@info:placeholder the port field left empty", "Automatic")
                                 validator: IntValidator { bottom: 1; top: 65535 }
                                 inputMethodHints: Qt.ImhDigitsOnly
-                                Accessible.name: i18n("Port")
+                                Accessible.name: KI18n.i18n("Port")
                                 onAccepted: page.connectAddress(page.formAddress, true)
                             }
                         }
                         Controls.Label {
                             Layout.fillWidth: true
-                            text: i18n("HTTPS is tried before HTTP, and an empty port tries 443 and 8920, then 8096 and 80")
+                            text: KI18n.i18n("HTTPS is tried before HTTP, and an empty port tries 443 and 8920, then 8096 and 80")
                             wrapMode: Text.Wrap
                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                             opacity: 0.75
@@ -273,8 +274,8 @@ Kirigami.ScrollablePage {
                             Layout.fillWidth: true
                             visible: page.addressProblemShown
                             type: Kirigami.MessageType.Warning
-                            text: page.formPortValid ? i18n("Enter only the domain or IP address, without a scheme or a path")
-                                                     : i18n("Enter a port from 1 to 65535, or leave it empty")
+                            text: page.formPortValid ? KI18n.i18n("Enter only the domain or IP address, without a scheme or a path")
+                                                     : KI18n.i18n("Enter a port from 1 to 65535, or leave it empty")
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -291,7 +292,7 @@ Kirigami.ScrollablePage {
                                 id: connectNewServer
                                 objectName: "connectNewServerButton"
                                 Layout.fillWidth: true
-                                text: i18n("Connect")
+                                text: KI18n.i18n("Connect")
                                 icon.name: "network-connect"
                                 enabled: page.formAddress.length > 0 && !page.busy && !page.confirming
                                 onClicked: page.connectAddress(page.formAddress, true)
@@ -301,9 +302,9 @@ Kirigami.ScrollablePage {
                             visible: page.busy
                             FadeInOnShow {}
                             Controls.BusyIndicator { running: page.busy }
-                            Controls.Label { text: i18n("Connecting…") }
+                            Controls.Label { text: KI18n.i18n("Connecting…") }
                             Controls.Button {
-                                text: i18n("Cancel")
+                                text: KI18n.i18n("Cancel")
                                 onClicked: page.connection.cancel()
                             }
                         }
@@ -324,12 +325,12 @@ Kirigami.ScrollablePage {
                 Layout.preferredWidth: page.splitLayout ? Math.min(page.width, page.maxContentWidth) * 0.42
                                                        : Math.max(0, Math.min(page.width - Kirigami.Units.largeSpacing * 2, page.maxContentWidth))
                 spacing: Kirigami.Units.largeSpacing
-                Kirigami.Heading { level: 2; text: i18n("Saved Servers") }
+                Kirigami.Heading { level: 2; text: KI18n.i18n("Saved Servers") }
                 Kirigami.PlaceholderMessage {
                     FadeInOnShow {}
                     Layout.fillWidth: true
                     visible: page.connection.servers.length === 0
-                    text: i18n("No servers yet")
+                    text: KI18n.i18n("No servers yet")
                     icon.name: "network-server"
                 }
                 Repeater {
@@ -366,11 +367,11 @@ Kirigami.ScrollablePage {
                                 enabled: !page.busy && !page.confirming
                                 Controls.Button {
                                     objectName: "connectSavedServerButton"
-                                    text: i18n("Connect")
+                                    text: KI18n.i18n("Connect")
                                     icon.name: "network-connect"
                                     Layout.fillWidth: true
                                     enabled: !saved.lastTestFailed
-                                    Accessible.name: i18nc("@action:button %1 is a server address", "Connect to %1", saved.modelData.url)
+                                    Accessible.name: KI18n.i18nc("@action:button %1 is a server address", "Connect to %1", saved.modelData.url)
                                     Accessible.description: saved.lastTestFailed ? saved.failureText : ""
                                     onClicked: page.connectAddress(saved.modelData.url, false)
                                 }
@@ -378,15 +379,15 @@ Kirigami.ScrollablePage {
                                     objectName: "testSavedServerButton"
                                     testing: !!saved.status.testing
                                     address: saved.modelData.url
-                                    Accessible.name: i18nc("@action:button %1 is a server address", "Test %1", saved.modelData.url)
+                                    Accessible.name: KI18n.i18nc("@action:button %1 is a server address", "Test %1", saved.modelData.url)
                                     enabled: !testing
                                     onClicked: page.connection.testServer(saved.modelData.url)
                                 }
                                 Controls.Button {
                                     // The word of the confirmation it opens
-                                    text: i18n("Remove…")
+                                    text: KI18n.i18n("Remove…")
                                     icon.name: "edit-delete-remove"
-                                    Accessible.name: i18n("Remove server %1", saved.modelData.url)
+                                    Accessible.name: KI18n.i18n("Remove server %1", saved.modelData.url)
                                     onClicked: {
                                         removeDialog.serverId = saved.modelData.serverId;
                                         removeDialog.host = saved.modelData.url;

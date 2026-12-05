@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The bar of an offline window with only Downloads to choose from: it has the one menu button. A signed-out window has no bar (the menu button stands alone in the top corner), and neither has a window with sections to choose from: the sidebar stands at its edge, or in a Compact window (narrower than `compactLimit`) the drawer opens from the button that floats in the top corner. The bar is hidden there: its menus, its dialogs and its actions stay here, the main menu hangs from the Menu entry of the sidebar, or in a Compact window from the floating button, and the account lives on the users page the sidebar's avatar opens
@@ -100,7 +101,7 @@ Item {
         anchors.left: parent.left
         anchors.leftMargin: Kirigami.Units.largeSpacing
         anchors.verticalCenter: parent.verticalCenter
-        text: i18nc("@action:button", "Back")
+        text: KI18n.i18nc("@action:button", "Back")
         icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-next" : "go-previous"
         display: QQC2.AbstractButton.IconOnly
         QQC2.ToolTip.text: text
@@ -130,7 +131,7 @@ Item {
             Layout.minimumHeight: implicitHeight
             implicitHeight: PageMetrics.cornerButton
             implicitWidth: implicitHeight
-            text: i18nc("@action:button", "Main Menu")
+            text: KI18n.i18nc("@action:button", "Main Menu")
             // Not the hamburger: in a Compact window that is the floating button that opens the sections
             icon.name: "view-more-symbolic"
             Accessible.name: text
@@ -150,7 +151,7 @@ Item {
         id: settingsAction
         objectName: "settingsAction"
 
-        text: i18nc("@action:inmenu", "Settings")
+        text: KI18n.i18nc("@action:inmenu", "Settings")
         icon.name: "configure"
         shortcut: "Ctrl+,"
         onTriggered: root.runChoice(() => shell.openSection("settingsPage", "SettingsPage.qml", { settings: shell.settings, connection: shell.connection }))
@@ -159,7 +160,7 @@ Item {
         id: shortcutsAction
         objectName: "shortcutsAction"
 
-        text: i18nc("@action:inmenu", "Keyboard Shortcuts")
+        text: KI18n.i18nc("@action:inmenu", "Keyboard Shortcuts")
         icon.name: "input-keyboard-symbolic"
         shortcut: "Ctrl+Shift+/"
         onTriggered: root.runChoice(() => shortcutsDialog.open())
@@ -168,7 +169,7 @@ Item {
         id: aboutAction
         objectName: "aboutAction"
 
-        text: i18nc("@action:inmenu", "About Kinefin")
+        text: KI18n.i18nc("@action:inmenu", "About Kinefin")
         icon.name: "help-about"
         onTriggered: root.runChoice(() => aboutDialog.open())
     }
@@ -177,7 +178,7 @@ Item {
         id: refreshAction
         objectName: "refreshAction"
 
-        text: i18nc("@action:inmenu", "Refresh")
+        text: KI18n.i18nc("@action:inmenu", "Refresh")
         icon.name: "view-refresh"
         shortcut: "Ctrl+R"
         visible: root.signedIn
@@ -195,12 +196,12 @@ Item {
         id: adminDashboardAction
         objectName: "adminDashboardAction"
 
-        text: i18nc("@action:inmenu", "Admin Dashboard")
+        text: KI18n.i18nc("@action:inmenu", "Admin Dashboard")
         icon.name: "preferences-system-network"
         visible: root.signedIn && root.connection.currentUserIsAdministrator
         onTriggered: root.runChoice(() => {
             if (!root.connection.openAdminDashboard())
-                shell.showPassiveNotification(i18n("The admin dashboard could not be opened: check the default browser"));
+                shell.showPassiveNotification(KI18n.i18n("The admin dashboard could not be opened: check the default browser"));
         })
     }
 
@@ -208,7 +209,7 @@ Item {
         id: quickConnectAction
         objectName: "quickConnectAction"
 
-        text: i18nc("@action:inmenu", "Quick Connect…")
+        text: KI18n.i18nc("@action:inmenu", "Quick Connect…")
         icon.name: "smartphone"
         visible: root.signedIn && root.connection.quickConnectAvailable
         onTriggered: root.runChoice(() => quickConnectDialog.open())
@@ -219,7 +220,7 @@ Item {
         id: remoteSessionsAction
         objectName: "remoteSessionsAction"
 
-        text: i18nc("@action:inmenu", "Remote Sessions")
+        text: KI18n.i18nc("@action:inmenu", "Remote Sessions")
         icon.name: "input-tvremote"
         visible: root.signedIn
         onTriggered: remoteSessionsDialog.open()
@@ -229,7 +230,7 @@ Item {
         id: syncPlayAction
         objectName: "syncPlayAction"
 
-        text: i18nc("@action:inmenu Watching together with other users, the server's feature name", "SyncPlay")
+        text: KI18n.i18nc("@action:inmenu Watching together with other users, the server's feature name", "SyncPlay")
         icon.name: "system-users"
         visible: root.signedIn && !!root.syncPlay && (root.syncPlay.available || root.syncPlay.status !== SyncPlayController.Idle)
         onTriggered: syncPlayDialog.open()
@@ -240,7 +241,7 @@ Item {
         id: leaveOfflineAction
         objectName: "leaveOfflineAction"
 
-        text: i18nc("@action:inmenu Leaves the offline downloads and shows the servers", "Leave Offline")
+        text: KI18n.i18nc("@action:inmenu Leaves the offline downloads and shows the servers", "Leave Offline")
         icon.name: "network-disconnect"
         visible: root.offline
         onTriggered: root.connection.cancel()
@@ -259,7 +260,7 @@ Item {
 
         PlainMenuItem {
             objectName: "syncPlayMenuGroup"
-            plainText: (groupMenuRoot.syncPlay?.groupName ?? "").length > 0 ? groupMenuRoot.syncPlay.groupName : i18n("Unnamed group")
+            plainText: (groupMenuRoot.syncPlay?.groupName ?? "").length > 0 ? groupMenuRoot.syncPlay.groupName : KI18n.i18n("Unnamed group")
             enabled: false
         }
         Instantiator {
@@ -277,26 +278,26 @@ Item {
             objectName: "syncPlayMenuMore"
             visible: groupMenuRoot.members.length > groupMenuRoot.shownMembers
             enabled: false
-            text: i18ncp("@item:inmenu more people in the group than the menu lists", "and %1 more", "and %1 more", groupMenuRoot.members.length - groupMenuRoot.shownMembers)
+            text: KI18n.i18ncp("@item:inmenu more people in the group than the menu lists", "and %1 more", "and %1 more", groupMenuRoot.members.length - groupMenuRoot.shownMembers)
         }
         QQC2.MenuSeparator {}
         QQC2.MenuItem {
             objectName: "syncPlayMenuFollow"
-            text: groupMenuRoot.syncPlay?.following ? i18nc("@action:button", "Stop Following") : i18nc("@action:button", "Follow Again")
+            text: groupMenuRoot.syncPlay?.following ? KI18n.i18nc("@action:button", "Stop Following") : KI18n.i18nc("@action:button", "Follow Again")
             icon.name: groupMenuRoot.syncPlay?.following ? "media-playback-pause" : "media-playback-start"
             enabled: !(groupMenuRoot.syncPlay?.offline ?? false)
             onTriggered: groupMenuRoot.syncPlay.following ? groupMenuRoot.syncPlay.stopFollowing() : groupMenuRoot.syncPlay.resumeFollowing()
         }
         QQC2.MenuItem {
             objectName: "syncPlayMenuLeave"
-            text: i18nc("@action:button", "Leave Group")
+            text: KI18n.i18nc("@action:button", "Leave Group")
             icon.name: "list-remove-user"
             onTriggered: groupMenuRoot.syncPlay.leaveGroup()
         }
         QQC2.MenuSeparator {}
         QQC2.MenuItem {
             objectName: "syncPlayMenuOpen"
-            text: i18nc("@action:inmenu", "SyncPlay…")
+            text: KI18n.i18nc("@action:inmenu", "SyncPlay…")
             icon.name: "system-users"
             onTriggered: syncPlayDialog.open()
         }
@@ -431,10 +432,10 @@ Item {
                 return;
             close();
             if (!remote.sendMessage(sendMessageText.text))
-                root.shell.showPassiveNotification(i18n("The message could not be sent: refresh the devices and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The message could not be sent: refresh the devices and try again"));
         }
 
-        title: i18nc("@title:window %1 device", "Send Message to %1", device)
+        title: KI18n.i18nc("@title:window %1 device", "Send Message to %1", device)
         preferredWidth: Kirigami.Units.gridUnit * 22
         // The title names the device, which the session chose itself: shown as plain text
         header: DialogTitleBar {
@@ -445,7 +446,7 @@ Item {
         customFooterActions: [
             Kirigami.Action {
                 objectName: "sendMessageAction"
-                text: i18nc("@action:button", "Send")
+                text: KI18n.i18nc("@action:button", "Send")
                 icon.name: "mail-send"
                 enabled: sendMessageDialog.acceptable
                 onTriggered: sendMessageDialog.accept()
@@ -464,7 +465,7 @@ Item {
 
                 QQC2.Label {
                     Layout.fillWidth: true
-                    text: i18nc("@label:textbox", "Message:")
+                    text: KI18n.i18nc("@label:textbox", "Message:")
                 }
                 QQC2.TextField {
                     id: sendMessageText
@@ -472,7 +473,7 @@ Item {
                     Layout.fillWidth: true
                     // JellyfinClient::MaxSessionMessageChars
                     maximumLength: 500
-                    Accessible.name: i18n("Message")
+                    Accessible.name: KI18n.i18n("Message")
                     onAccepted: sendMessageDialog.accept()
                 }
             }
@@ -490,17 +491,17 @@ Item {
         }
         // Said here and not by the dialog, so that it shows whatever the state of the dialog. The user name is server text: a notification shows it as plain text
         function onQuickConnectAuthorized() {
-            root.shell.showPassiveNotification(i18n("The device is signed in as %1", root.shell.plainNotificationText(root.connection.currentUserName)));
+            root.shell.showPassiveNotification(KI18n.i18n("The device is signed in as %1", root.shell.plainNotificationText(root.connection.currentUserName)));
         }
     }
 
     Connections {
         target: root.connection.remoteSessions
         function onMessageSent(deviceName) {
-            root.shell.showPassiveNotification(i18nc("@info %1 device", "Message sent to %1", root.shell.plainNotificationText(root.shell.deviceLabel(deviceName))), "long", i18nc("@action:button", "Show Remote Sessions"), () => root.openRemoteSessions());
+            root.shell.showPassiveNotification(KI18n.i18nc("@info %1 device", "Message sent to %1", root.shell.plainNotificationText(root.shell.deviceLabel(deviceName))), "long", KI18n.i18nc("@action:button", "Show Remote Sessions"), () => root.openRemoteSessions());
         }
         function onMessageFailed() {
-            root.shell.showPassiveNotification(i18n("The message could not be sent: refresh the devices and try again"));
+            root.shell.showPassiveNotification(KI18n.i18n("The message could not be sent: refresh the devices and try again"));
         }
     }
 
@@ -535,14 +536,14 @@ Item {
         }
         function onMemberJoined() {
             if (!root.shell.playbackPageShowing)
-                root.shell.showPassiveNotification(i18n("Someone joined the SyncPlay group"));
+                root.shell.showPassiveNotification(KI18n.i18n("Someone joined the SyncPlay group"));
         }
         function onMemberLeft() {
             if (!root.shell.playbackPageShowing)
-                root.shell.showPassiveNotification(i18n("Someone left the SyncPlay group"));
+                root.shell.showPassiveNotification(KI18n.i18n("Someone left the SyncPlay group"));
         }
         function onFellOutOfStep() {
-            root.shell.showPassiveNotification(i18n("Out of step with the SyncPlay group. Playback catches up at the next pause or seek"), "long");
+            root.shell.showPassiveNotification(KI18n.i18n("Out of step with the SyncPlay group. Playback catches up at the next pause or seek"), "long");
         }
     }
 

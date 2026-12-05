@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 import org.kde.coreaddons as Core
 
@@ -55,7 +56,7 @@ Kirigami.Dialog {
         }
     }
 
-    title: i18n("About Kinefin")
+    title: KI18n.i18n("About Kinefin")
     standardButtons: Kirigami.Dialog.NoButton
     footer: null
     preferredWidth: Kirigami.Units.gridUnit * 27
@@ -96,7 +97,7 @@ Kirigami.Dialog {
                     Layout.fillWidth: true
                     Kirigami.Heading {
                         level: 2
-                        text: i18n("Kinefin %1", dialog.displayVersion || dialog.aboutData.version)
+                        text: KI18n.i18n("Kinefin %1", dialog.displayVersion || dialog.aboutData.version)
                         textFormat: Text.PlainText
                     }
                     Controls.Label {
@@ -123,23 +124,23 @@ Kirigami.Dialog {
             }
             Entry {
                 objectName: "aboutHomepageEntry"
-                title: i18n("Homepage")
+                title: KI18n.i18n("Homepage")
                 url: dialog.webUrl(dialog.homepage)
             }
             Entry {
                 objectName: "aboutBugEntry"
-                title: i18n("Report a bug")
+                title: KI18n.i18n("Report a bug")
                 url: dialog.webUrl(dialog.bugAddress)
             }
             Entry {
                 objectName: "aboutLicenseEntry"
-                title: i18n("License: GPL v3")
+                title: KI18n.i18n("License: GPL v3")
                 url: "https://www.gnu.org/licenses/gpl-3.0.html"
             }
             Controls.Label {
                 Layout.fillWidth: true
                 Layout.topMargin: Kirigami.Units.largeSpacing
-                text: i18n("Built with Qt and KDE Frameworks")
+                text: KI18n.i18n("Built with Qt and KDE Frameworks")
                 color: Kirigami.Theme.disabledTextColor
                 wrapMode: Text.Wrap
             }

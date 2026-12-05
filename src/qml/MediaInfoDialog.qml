@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The container, size, bitrate and streams of the media sources of an item, with a Copy action for the whole text
@@ -15,7 +16,7 @@ Kirigami.Dialog {
     property var window: null
     readonly property var entries: sources.map(source => ({ name: source.name, rows: sourceRows(source) }))
 
-    title: i18nc("@title:window", "Show Media Info")
+    title: KI18n.i18nc("@title:window", "Show Media Info")
     // The content lines up with the title, which the header insets by the same room
     padding: Kirigami.Units.largeSpacing
     preferredWidth: Kirigami.Units.gridUnit * 30
@@ -24,7 +25,7 @@ Kirigami.Dialog {
     customFooterActions: [
         Kirigami.Action {
             objectName: "mediaInfoCopyAction"
-            text: i18nc("@action:button", "Copy")
+            text: KI18n.i18nc("@action:button", "Copy")
             icon.name: "edit-copy"
             onTriggered: dialog.copyInfo()
         }
@@ -49,15 +50,15 @@ Kirigami.Dialog {
         if (kind === "video" && stream.width > 0 && stream.height > 0)
             parts.push(stream.width + "×" + stream.height);
         if (kind === "audio" && stream.channels > 0)
-            parts.push(i18np("%1 channel", "%1 channels", stream.channels));
+            parts.push(KI18n.i18np("%1 channel", "%1 channels", stream.channels));
         if (stream.languageName.length > 0)
             parts.push(stream.languageName);
         if (stream.isDefault)
-            parts.push(i18n("Default"));
+            parts.push(KI18n.i18n("Default"));
         if (stream.isForced)
-            parts.push(i18n("Forced"));
+            parts.push(KI18n.i18n("Forced"));
         if (stream.isExternal)
-            parts.push(i18n("External"));
+            parts.push(KI18n.i18n("External"));
         return parts.join(" · ");
     }
 
@@ -65,15 +66,15 @@ Kirigami.Dialog {
     function sourceRows(source) {
         const rows = [];
         if (source.container.length > 0)
-            rows.push({ label: i18n("Container"), text: source.container });
+            rows.push({ label: KI18n.i18n("Container"), text: source.container });
         if (source.size > 0)
-            rows.push({ label: i18n("Size"), text: Qt.locale().formattedDataSize(source.size, 1) });
+            rows.push({ label: KI18n.i18n("Size"), text: Qt.locale().formattedDataSize(source.size, 1) });
         if (source.bitrate > 0)
-            rows.push({ label: i18n("Bitrate"), text: i18n("%1 Mbps", (source.bitrate / 1000000).toLocaleString(Qt.locale(), "f", 1)) });
+            rows.push({ label: KI18n.i18n("Bitrate"), text: KI18n.i18n("%1 Mbps", (source.bitrate / 1000000).toLocaleString(Qt.locale(), "f", 1)) });
         const streams = [
-            { label: i18n("Video"), kind: "video", list: source.video },
-            { label: i18n("Audio"), kind: "audio", list: source.audio },
-            { label: i18n("Subtitles"), kind: "subtitles", list: source.subtitles }
+            { label: KI18n.i18n("Video"), kind: "video", list: source.video },
+            { label: KI18n.i18n("Audio"), kind: "audio", list: source.audio },
+            { label: KI18n.i18n("Subtitles"), kind: "subtitles", list: source.subtitles }
         ];
         for (const entry of streams) {
             if (entry.list.length > 0)
@@ -96,7 +97,7 @@ Kirigami.Dialog {
         clipboard.text = infoText();
         clipboard.selectAll();
         clipboard.copy();
-        window?.showPassiveNotification(i18n("Media info copied to the clipboard"));
+        window?.showPassiveNotification(KI18n.i18n("Media info copied to the clipboard"));
     }
 
     ColumnLayout {

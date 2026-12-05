@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // Forgot Password… of the sign-in page, every step in this one dialog: the user name, then the PIN the server wrote into a file on its computer, then what the reset did. The path of the file and the names of the users reset are server text and show as plain text; an address in place of the path is never opened (the client turns it into "ask the administrator")
@@ -52,7 +53,7 @@ Kirigami.Dialog {
         userName = name;
         busy = connection.requestPasswordReset(name);
         if (!busy)
-            errorText = i18n("The server did not answer the request: check the connection to the server and try again");
+            errorText = KI18n.i18n("The server did not answer the request: check the connection to the server and try again");
     }
 
     function redeem(): void {
@@ -61,7 +62,7 @@ Kirigami.Dialog {
         errorText = "";
         busy = connection.redeemPasswordResetPin(pinField.text);
         if (!busy)
-            errorText = i18n("The password could not be reset: try again");
+            errorText = KI18n.i18n("The password could not be reset: try again");
     }
 
     function signIn(): void {
@@ -71,28 +72,28 @@ Kirigami.Dialog {
         signInRequested(name, pin);
     }
 
-    title: i18nc("@title:window", "Forgot Password")
+    title: KI18n.i18nc("@title:window", "Forgot Password")
     preferredWidth: Kirigami.Units.gridUnit * 26
     standardButtons: finished ? Kirigami.Dialog.Close : Kirigami.Dialog.Cancel
     padding: 0
     customFooterActions: [
         Kirigami.Action {
             objectName: "forgotPasswordRequestPin"
-            text: i18nc("@action:button", "Request PIN")
+            text: KI18n.i18nc("@action:button", "Request PIN")
             visible: dialog.step === "name"
             enabled: !dialog.busy && nameField.text.trim().length > 0
             onTriggered: dialog.requestPin()
         },
         Kirigami.Action {
             objectName: "forgotPasswordReset"
-            text: i18nc("@action:button", "Reset Password")
+            text: KI18n.i18nc("@action:button", "Reset Password")
             visible: dialog.step === "pin"
             enabled: !dialog.busy && pinField.text.trim().length > 0
             onTriggered: dialog.redeem()
         },
         Kirigami.Action {
             objectName: "forgotPasswordSignIn"
-            text: i18n("Sign In")
+            text: KI18n.i18n("Sign In")
             icon.name: "user-identity"
             visible: dialog.step === "done" && dialog.resetUsers.length === 1
             onTriggered: dialog.signIn()
@@ -123,7 +124,7 @@ Kirigami.Dialog {
         }
         function onPasswordResetStartFailed() {
             dialog.busy = false;
-            dialog.errorText = i18n("The server did not answer the request: check the connection to the server and try again");
+            dialog.errorText = KI18n.i18n("The server did not answer the request: check the connection to the server and try again");
         }
         function onPasswordResetPinRedeemed(users, loginNames) {
             dialog.busy = false;
@@ -133,7 +134,7 @@ Kirigami.Dialog {
         }
         function onPasswordResetPinFailed(status) {
             dialog.busy = false;
-            dialog.errorText = status === 404 ? i18n("The PIN is wrong or has expired") : i18n("The password could not be reset: try again");
+            dialog.errorText = status === 404 ? KI18n.i18n("The PIN is wrong or has expired") : KI18n.i18n("The password could not be reset: try again");
         }
     }
 
@@ -158,7 +159,7 @@ Kirigami.Dialog {
                 Layout.fillWidth: true
                 visible: dialog.step === "name"
                 wrapMode: Text.Wrap
-                text: i18n("Kinefin asks the server for a reset PIN. The server writes it into a file on the server computer, and only when this device is on the same network as the server")
+                text: KI18n.i18n("Kinefin asks the server for a reset PIN. The server writes it into a file on the server computer, and only when this device is on the same network as the server")
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -166,14 +167,14 @@ Kirigami.Dialog {
                 spacing: Kirigami.Units.smallSpacing
 
                 Controls.Label {
-                    text: i18n("Username:")
+                    text: KI18n.i18n("Username:")
                 }
                 Controls.TextField {
                     id: nameField
                     objectName: "forgotPasswordUserField"
                     Layout.fillWidth: true
                     enabled: !dialog.busy
-                    Accessible.name: i18n("Username")
+                    Accessible.name: KI18n.i18n("Username")
                     onAccepted: dialog.requestPin()
                 }
             }
@@ -185,7 +186,7 @@ Kirigami.Dialog {
                 visible: dialog.step === "pin"
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
-                text: i18n("If %1 has an account on this server, the PIN is in this file on the server computer:", dialog.shownUserName)
+                text: KI18n.i18n("If %1 has an account on this server, the PIN is in this file on the server computer:", dialog.shownUserName)
             }
             Kirigami.SelectableLabel {
                 objectName: "forgotPasswordPinFile"
@@ -200,7 +201,7 @@ Kirigami.Dialog {
                 Layout.fillWidth: true
                 visible: dialog.step === "pin" && dialog.expiresKnown
                 wrapMode: Text.Wrap
-                text: dialog.expiresKnown ? i18n("The PIN is valid until %1", dialog.expires.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)) : ""
+                text: dialog.expiresKnown ? KI18n.i18n("The PIN is valid until %1", dialog.expires.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)) : ""
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -208,14 +209,14 @@ Kirigami.Dialog {
                 spacing: Kirigami.Units.smallSpacing
 
                 Controls.Label {
-                    text: i18n("PIN:")
+                    text: KI18n.i18n("PIN:")
                 }
                 Kirigami.PasswordField {
                     id: pinField
                     objectName: "forgotPasswordPinField"
                     Layout.fillWidth: true
                     enabled: !dialog.busy
-                    Accessible.name: i18n("PIN")
+                    Accessible.name: KI18n.i18n("PIN")
                     onAccepted: dialog.redeem()
                 }
             }
@@ -229,11 +230,11 @@ Kirigami.Dialog {
                 text: {
                     switch (dialog.step) {
                     case "contact":
-                        return i18n("Ask the administrator of the server to reset your password");
+                        return KI18n.i18n("Ask the administrator of the server to reset your password");
                     case "network":
-                        return i18n("Try again from a device on the same network as the server");
+                        return KI18n.i18n("Try again from a device on the same network as the server");
                     case "done":
-                        return dialog.resetUsers.length === 1 ? i18n("The password of %1 is now the PIN. Sign in with it, then choose a new password with Change Password… in the menu of your tile, if the server allows it", dialog.resetUsers[0]) : i18n("The password of these users is now the PIN: %1. Sign in with it, then choose a new password with Change Password… in the menu of your tile, if the server allows it", dialog.resetUsers.join(", "));
+                        return dialog.resetUsers.length === 1 ? KI18n.i18n("The password of %1 is now the PIN. Sign in with it, then choose a new password with Change Password… in the menu of your tile, if the server allows it", dialog.resetUsers[0]) : KI18n.i18n("The password of these users is now the PIN: %1. Sign in with it, then choose a new password with Change Password… in the menu of your tile, if the server allows it", dialog.resetUsers.join(", "));
                     }
                     return "";
                 }

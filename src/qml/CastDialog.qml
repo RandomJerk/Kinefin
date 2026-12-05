@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // Where a video plays: This Computer first, then the user's other Jellyfin apps when an item is to play, then the DLNA renderers and Google Cast devices a search finds while the dialog is open. One window of one size: the search, the devices and the empty state share the room under This Computer. A pick closes the dialog
@@ -37,7 +38,7 @@ Kirigami.Dialog {
     // A Jellyfin app of `sessions`, with the name its row shows
     signal sessionChosen(string sessionId, string name)
 
-    title: i18nc("@title:window", "Cast")
+    title: KI18n.i18nc("@title:window", "Cast")
     // One size in every state: the dialog sizes a list by its rows, and the search, the devices and the empty state must not move it
     preferredWidth: Kirigami.Units.gridUnit * 22
     preferredHeight: Kirigami.Units.gridUnit * 20
@@ -48,7 +49,7 @@ Kirigami.Dialog {
     customFooterActions: [
         Kirigami.Action {
             objectName: "castSearchAgain"
-            text: i18nc("@action:button", "Search Again")
+            text: KI18n.i18nc("@action:button", "Search Again")
             icon.name: "view-refresh"
             enabled: !!dialog.cast && !dialog.searching
             onTriggered: dialog.startSearch()
@@ -71,7 +72,7 @@ Kirigami.Dialog {
         }
         Controls.Label {
             objectName: "castStillSearching"
-            text: i18nc("@info:status", "Searching for devices…")
+            text: KI18n.i18nc("@info:status", "Searching for devices…")
         }
     }
 
@@ -219,7 +220,7 @@ Kirigami.Dialog {
                 id: thisComputer
                 objectName: "castThisComputer"
                 Layout.fillWidth: true
-                text: i18nc("@item:inlistbox the local player", "This Computer")
+                text: KI18n.i18nc("@item:inlistbox the local player", "This Computer")
                 iconName: "computer"
                 markable: true
                 current: dialog.currentTarget === ""
@@ -233,11 +234,11 @@ Kirigami.Dialog {
                 Layout.margins: Kirigami.Units.largeSpacing
                 visible: dialog.sessions !== null && dialog.sessions.status === SessionTargetsModel.Failed
                 type: Kirigami.MessageType.Warning
-                text: i18n("Your other Jellyfin apps could not be listed: check the connection to the server")
+                text: KI18n.i18n("Your other Jellyfin apps could not be listed: check the connection to the server")
                 actions: [
                     Kirigami.Action {
                         objectName: "castSessionsRetry"
-                        text: i18nc("@action:button", "Try Again")
+                        text: KI18n.i18nc("@action:button", "Try Again")
                         icon.name: "view-refresh"
                         onTriggered: dialog.sessions.reload()
                     }
@@ -250,7 +251,7 @@ Kirigami.Dialog {
                 // The list keeps the keys when a heading is clicked
                 focusPolicy: Qt.NoFocus
                 visible: dialog.sessionCount > 0
-                text: i18nc("@title:group apps of Jellyfin signed in elsewhere", "Jellyfin Apps")
+                text: KI18n.i18nc("@title:group apps of Jellyfin signed in elsewhere", "Jellyfin Apps")
             }
             Repeater {
                 id: sessionRows
@@ -265,8 +266,8 @@ Kirigami.Dialog {
                     required property string deviceKind
                     objectName: "castSession_" + sessionId
                     Layout.fillWidth: true
-                    text: deviceName.length > 0 ? deviceName : i18n("Unknown device")
-                    subtitle: otherUser && userName.length > 0 ? i18nc("@info a Jellyfin app and the user signed in to it", "%1 · %2", clientName, userName) : clientName
+                    text: deviceName.length > 0 ? deviceName : KI18n.i18n("Unknown device")
+                    subtitle: otherUser && userName.length > 0 ? KI18n.i18nc("@info a Jellyfin app and the user signed in to it", "%1 · %2", clientName, userName) : clientName
                     iconName: dialog.sessionIcon(deviceKind)
                     highlighted: list.activeFocus && list.currentIndex < 0 && dialog.headerRow === index + 1
                     onClicked: dialog.chooseSession(sessionId, deviceName)
@@ -276,7 +277,7 @@ Kirigami.Dialog {
                 Layout.fillWidth: true
                 focusPolicy: Qt.NoFocus
                 visible: dialog.sessionCount > 0
-                text: i18nc("@title:group DLNA and Google Cast devices", "Devices")
+                text: KI18n.i18nc("@title:group DLNA and Google Cast devices", "Devices")
             }
             Kirigami.Separator {
                 Layout.fillWidth: true
@@ -323,7 +324,7 @@ Kirigami.Dialog {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                text: i18nc("@info:status", "Searching for devices…")
+                text: KI18n.i18nc("@info:status", "Searching for devices…")
             }
         }
 
@@ -335,8 +336,8 @@ Kirigami.Dialog {
             width: parent.width - Kirigami.Units.gridUnit * 2
             visible: list.count === 0 && dialog.searchError.length === 0 && !dialog.searching && dialog.searchedOnce
             icon.name: "video-television"
-            text: i18nc("@info:placeholder", "No devices found")
-            explanation: i18nc("@info:placeholder", "TVs and players that accept video over DLNA or Google Cast appear here when they are on this network.")
+            text: KI18n.i18nc("@info:placeholder", "No devices found")
+            explanation: KI18n.i18nc("@info:placeholder", "TVs and players that accept video over DLNA or Google Cast appear here when they are on this network.")
         }
     }
 }

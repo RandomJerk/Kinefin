@@ -220,7 +220,7 @@ The tokens of that profile go to the real keyring (KWallet or the Secret Service
 
 ## Translations
 
-Strings are `i18n()` calls (QML: plain `i18n()` injected with `KLocalization::setupLocalizedContext()` from `KF6::I18nQml`). When a file gains its first translatable string, add it to `po/POTFILES.in` in the same change (the extraction script fails otherwise), then regenerate `po/kinefin.pot` with `build/build-env.sh po/extract.sh` and fill `it.po` (`python3 scripts/po.py todo` lists the pending entries). `en.po` repeats the msgid. Catalogs are compiled by the CMake install (ECM PO); `po/extract.sh --check` must verify real source extraction, and `po.py status --strict` must report zero pending per language or the check fails.
+Strings are `i18n()` calls (QML: `KI18n.i18n()`, `KI18n.i18nc()` and the plural forms, with `import org.kde.ki18n`, so that qmllint checks them; the singleton is available once `KLocalization::setupLocalizedContext()` from `KF6::I18nQml` has run on the engine). When a file gains its first translatable string, add it to `po/POTFILES.in` in the same change (the extraction script fails otherwise), then regenerate `po/kinefin.pot` with `build/build-env.sh po/extract.sh` and fill `it.po` (`python3 scripts/po.py todo` lists the pending entries). `en.po` repeats the msgid. Catalogs are compiled by the CMake install (ECM PO); `po/extract.sh --check` must verify real source extraction, and `po.py status --strict` must report zero pending per language or the check fails.
 
 `po/kinefin.pot` is generated: never edit it by hand.
 

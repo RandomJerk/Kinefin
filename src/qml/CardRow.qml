@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // A horizontal row of cards that scrolls sideways and leaves the vertical wheel to the page: the delegate sets its own width and takes the highlight from `ListView.isCurrentItem && ListView.view.activeFocus`
@@ -255,9 +256,9 @@ Item {
         leading: true
         more: root.list !== null && !root.list.atXBeginning
         icon.name: "go-previous"
-        text: i18nc("@action:button scroll a row of cards", "Previous")
+        text: KI18n.i18nc("@action:button scroll a row of cards", "Previous")
         // A page holds several rows: the row's name tells the arrows apart
-        Accessible.name: i18nc("@action:button %1 is the name of a row of cards", "Previous in %1", root.accessibleName)
+        Accessible.name: KI18n.i18nc("@action:button %1 is the name of a row of cards", "Previous in %1", root.accessibleName)
         onClicked: root.scrollBy(-1)
     }
 
@@ -267,8 +268,8 @@ Item {
         leading: false
         more: root.list !== null && !root.list.atXEnd
         icon.name: "go-next"
-        text: i18nc("@action:button scroll a row of cards", "Next")
-        Accessible.name: i18nc("@action:button %1 is the name of a row of cards", "Next in %1", root.accessibleName)
+        text: KI18n.i18nc("@action:button scroll a row of cards", "Next")
+        Accessible.name: KI18n.i18nc("@action:button %1 is the name of a row of cards", "Next in %1", root.accessibleName)
         onClicked: root.scrollBy(1)
     }
 }

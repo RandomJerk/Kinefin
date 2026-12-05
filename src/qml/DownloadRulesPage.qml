@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The automatic download rules, one per series, above the Downloads tab: switch one off to pause it, change what it downloads, or stop it. A rule only adds episodes that are not watched; what it downloaded is on the Downloads tab
@@ -18,7 +19,7 @@ Kirigami.ScrollablePage {
 
     readonly property DownloadsController downloads: connection.downloads
 
-    title: i18n("Automatic Downloads")
+    title: KI18n.i18n("Automatic Downloads")
     // As the other pages above a tab: the row of the page carries the way back and the name
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     Accessible.role: Accessible.Pane
@@ -27,11 +28,11 @@ Kirigami.ScrollablePage {
     function ruleKindText(kind, count, seasonNumber) {
         switch (kind) {
         case "nextN":
-            return i18np("Next %1 episode", "Next %1 episodes", count);
+            return KI18n.i18np("Next %1 episode", "Next %1 episodes", count);
         case "season":
-            return i18n("Season %1", seasonNumber);
+            return KI18n.i18n("Season %1", seasonNumber);
         case "newEpisodes":
-            return i18n("New episodes");
+            return KI18n.i18n("New episodes");
         }
         return "";
     }
@@ -60,7 +61,7 @@ Kirigami.ScrollablePage {
     // The rule, its name and its paused state, as the row shows them
     function ruleSummary(kind, count, seasonNumber, active) {
         const text = ruleKindText(kind, count, seasonNumber);
-        return active ? text : i18nc("@info a rule, then its state", "%1 · %2", text, i18n("Paused"));
+        return active ? text : KI18n.i18nc("@info a rule, then its state", "%1 · %2", text, KI18n.i18n("Paused"));
     }
 
     // Stop takes the rule away at once and offers to bring it back as it was, a rule on `newEpisodes` taking up from now on
@@ -68,7 +69,7 @@ Kirigami.ScrollablePage {
         const rule = { seriesId: row.seriesId, seriesName: row.seriesName, kind: row.kind, seasonNumber: row.seasonNumber, count: row.count, active: row.active };
         if (!downloads.removeSeriesRule(rule.seriesId))
             return;
-        Window.window.showPassiveNotification(i18n("Automatic downloads stopped"), "long", i18n("Undo"), () => restoreRule(rule));
+        Window.window.showPassiveNotification(KI18n.i18n("Automatic downloads stopped"), "long", KI18n.i18n("Undo"), () => restoreRule(rule));
         Qt.callLater(() => list.forceActiveFocus(Qt.OtherFocusReason));
     }
 
@@ -156,7 +157,7 @@ Kirigami.ScrollablePage {
             required property int seasonNumber
             required property int count
             required property bool active
-            readonly property string shownName: seriesName.length > 0 ? seriesName : i18n("Unknown series")
+            readonly property string shownName: seriesName.length > 0 ? seriesName : KI18n.i18n("Unknown series")
 
             objectName: "downloadRule_" + seriesId
             width: list.width
@@ -204,7 +205,7 @@ Kirigami.ScrollablePage {
                     checked: row.active
                     // The keys of the list act on the row whose button has the focus
                     onActiveFocusChanged: if (activeFocus) list.currentIndex = row.index
-                    Accessible.name: i18nc("@option:check %1 is the series", "Automatic downloads of %1", row.shownName)
+                    Accessible.name: KI18n.i18nc("@option:check %1 is the series", "Automatic downloads of %1", row.shownName)
                     onToggled: {
                         page.downloads.setSeriesRuleEnabled(row.seriesId, checked);
                         // A refused write leaves the rule as it was: the switch follows it again
@@ -213,11 +214,11 @@ Kirigami.ScrollablePage {
                 }
                 Controls.ToolButton {
                     objectName: "downloadRuleEdit_" + row.seriesId
-                    text: i18n("Edit Automatic Downloads…")
+                    text: KI18n.i18n("Edit Automatic Downloads…")
                     icon.name: "document-edit"
                     display: Controls.AbstractButton.IconOnly
                     onActiveFocusChanged: if (activeFocus) list.currentIndex = row.index
-                    Accessible.name: i18nc("@action:button %1 is the series", "Edit Automatic Downloads of %1", row.shownName)
+                    Accessible.name: KI18n.i18nc("@action:button %1 is the series", "Edit Automatic Downloads of %1", row.shownName)
                     Controls.ToolTip.text: text
                     Controls.ToolTip.visible: hovered || visualFocus
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -225,10 +226,10 @@ Kirigami.ScrollablePage {
                 }
                 Controls.ToolButton {
                     objectName: "downloadRuleStop_" + row.seriesId
-                    text: i18n("Stop Automatic Downloads")
+                    text: KI18n.i18n("Stop Automatic Downloads")
                     icon.name: "edit-delete-remove"
                     display: Controls.AbstractButton.IconOnly
-                    Accessible.name: i18nc("@action:button %1 is the series", "Stop Automatic Downloads of %1", row.shownName)
+                    Accessible.name: KI18n.i18nc("@action:button %1 is the series", "Stop Automatic Downloads of %1", row.shownName)
                     Controls.ToolTip.text: text
                     Controls.ToolTip.visible: hovered || visualFocus
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -245,8 +246,8 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: ruleModel.count === 0
             icon.name: "download-later-symbolic"
-            text: i18n("No series with automatic downloads")
-            explanation: i18n("Choose Download, then Automatic Downloads… on a series or a season")
+            text: KI18n.i18n("No series with automatic downloads")
+            explanation: KI18n.i18n("Choose Download, then Automatic Downloads… on a series or a season")
         }
     }
 }

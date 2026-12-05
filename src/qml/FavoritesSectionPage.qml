@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // Every favorite of one media type, the "Show All" page of a row of the Favorites page. It reads the snapshot of that page and starts no scan of its own: it counts as a Favorites page, so the scan stays while it exists. Like the Favorites page it only reads, and it follows the filters of the model, which its own dialog edits as well
@@ -31,7 +32,7 @@ Kirigami.ScrollablePage {
     actions: [
         Kirigami.Action {
             objectName: "favoritesSectionFiltersAction"
-            text: i18n("Filters…")
+            text: KI18n.i18n("Filters…")
             tooltip: text
             icon.name: "view-filter"
             onTriggered: filterDialog.open()
@@ -154,8 +155,8 @@ Kirigami.ScrollablePage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: page.loading
-            text: i18n("Loading favorites…")
-            explanation: page.favorites.libraryCount > 0 ? i18nc("@info the favorites found, then how many libraries were read", "%1, %2", i18np("%1 favorite found", "%1 favorites found", page.favorites.loadedCount), i18np("%2 of %1 library read", "%2 of %1 libraries read", page.favorites.libraryCount, page.favorites.librariesDone)) : ""
+            text: KI18n.i18n("Loading favorites…")
+            explanation: page.favorites.libraryCount > 0 ? KI18n.i18nc("@info the favorites found, then how many libraries were read", "%1, %2", KI18n.i18np("%1 favorite found", "%1 favorites found", page.favorites.loadedCount), KI18n.i18np("%2 of %1 library read", "%2 of %1 libraries read", page.favorites.libraryCount, page.favorites.librariesDone)) : ""
             determinate: page.favorites.libraryCount > 0
             progressBar.value: page.favorites.libraryCount > 0 ? 100 * page.favorites.librariesDone / page.favorites.libraryCount : 0
         }
@@ -168,10 +169,10 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: !page.loading && grid.count === 0 && !page.favorites.libraryFailed && !page.favorites.filtered
             icon.name: "favorite"
-            text: i18n("No favorites yet")
-            explanation: i18n("Movies, shows, and collections you mark as favorites on the server show up here")
+            text: KI18n.i18n("No favorites yet")
+            explanation: KI18n.i18n("Movies, shows, and collections you mark as favorites on the server show up here")
             helpfulAction: Kirigami.Action {
-                text: i18n("Reload")
+                text: KI18n.i18n("Reload")
                 icon.name: "view-refresh"
                 onTriggered: page.favorites.reload()
             }
@@ -185,10 +186,10 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: !page.loading && grid.count === 0 && page.favorites.filtered
             icon.name: "view-filter"
-            text: i18n("No favorites match the filters")
+            text: KI18n.i18n("No favorites match the filters")
             helpfulAction: Kirigami.Action {
                 objectName: "favoritesSectionClearFiltersAction"
-                text: i18n("Clear Filters")
+                text: KI18n.i18n("Clear Filters")
                 icon.name: "edit-clear-all"
                 onTriggered: page.favorites.clearFilters()
             }

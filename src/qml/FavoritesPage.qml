@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The favorites of the signed-in user across the libraries, as one row of cards per media type, which the filters narrow (the Show All pages share them). The page only reads: nothing here marks or unmarks a favorite
@@ -32,29 +33,29 @@ Kirigami.ScrollablePage {
     readonly property var sections: [
         {
             type: "Movie",
-            title: i18nc("@title:group section of the favorites page", "Movies")
+            title: KI18n.i18nc("@title:group section of the favorites page", "Movies")
         },
         {
             type: "Series",
-            title: i18nc("@title:group section of the favorites page", "Shows")
+            title: KI18n.i18nc("@title:group section of the favorites page", "Shows")
         },
         {
             type: "Season",
-            title: i18nc("@title:group section of the favorites page", "Seasons")
+            title: KI18n.i18nc("@title:group section of the favorites page", "Seasons")
         },
         {
             type: "Episode",
-            title: i18nc("@title:group section of the favorites page", "Episodes")
+            title: KI18n.i18nc("@title:group section of the favorites page", "Episodes")
         },
         {
             type: "BoxSet",
-            title: i18nc("@title:group section of the favorites page", "Collections")
+            title: KI18n.i18nc("@title:group section of the favorites page", "Collections")
         }
     ]
     // The cards of a row, as the Home rows; a type with more has Show All
     readonly property int rowLimit: 24
 
-    title: i18n("Favorites")
+    title: KI18n.i18n("Favorites")
     // No title bar, no toolbar: the filters are chosen on the Show All pages, and the Favorites tab of the header says which page this is
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     // Without Kirigami's title row the page names itself to a screen reader
@@ -156,8 +157,8 @@ Kirigami.ScrollablePage {
                 anchors.centerIn: parent
                 width: parent.width - Kirigami.Units.gridUnit * 4
                 visible: page.loading
-                text: i18n("Loading favorites…")
-                explanation: page.favorites.libraryCount > 0 ? i18nc("@info the favorites found, then how many libraries were read", "%1, %2", i18np("%1 favorite found", "%1 favorites found", page.favorites.loadedCount), i18np("%2 of %1 library read", "%2 of %1 libraries read", page.favorites.libraryCount, page.favorites.librariesDone)) : ""
+                text: KI18n.i18n("Loading favorites…")
+                explanation: page.favorites.libraryCount > 0 ? KI18n.i18nc("@info the favorites found, then how many libraries were read", "%1, %2", KI18n.i18np("%1 favorite found", "%1 favorites found", page.favorites.loadedCount), KI18n.i18np("%2 of %1 library read", "%2 of %1 libraries read", page.favorites.libraryCount, page.favorites.librariesDone)) : ""
                 determinate: page.favorites.libraryCount > 0
                 progressBar.value: page.favorites.libraryCount > 0 ? 100 * page.favorites.librariesDone / page.favorites.libraryCount : 0
             }
@@ -169,10 +170,10 @@ Kirigami.ScrollablePage {
                 width: parent.width - Kirigami.Units.gridUnit * 4
                 visible: page.idle
                 icon.name: "dialog-warning"
-                text: i18n("Favorites could not be loaded")
-                explanation: i18n("The favorites could not be read from the server: try again")
+                text: KI18n.i18n("Favorites could not be loaded")
+                explanation: KI18n.i18n("The favorites could not be read from the server: try again")
                 helpfulAction: Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.favorites.reload()
                 }
@@ -185,10 +186,10 @@ Kirigami.ScrollablePage {
                 width: parent.width - Kirigami.Units.gridUnit * 4
                 visible: page.noLibraries
                 icon.name: "folder-video"
-                text: i18n("No libraries to show")
-                explanation: i18n("Favorites come from your movie, TV show, and collection libraries")
+                text: KI18n.i18n("No libraries to show")
+                explanation: KI18n.i18n("Favorites come from your movie, TV show, and collection libraries")
                 helpfulAction: Kirigami.Action {
-                    text: i18n("Go to Home")
+                    text: KI18n.i18n("Go to Home")
                     icon.name: "go-home"
                     onTriggered: page.shell.goHome()
                 }
@@ -201,10 +202,10 @@ Kirigami.ScrollablePage {
                 width: parent.width - Kirigami.Units.gridUnit * 4
                 visible: page.empty
                 icon.name: "favorite"
-                text: i18n("No favorites yet")
-                explanation: i18n("Movies, shows, and collections you mark as favorites on the server show up here")
+                text: KI18n.i18n("No favorites yet")
+                explanation: KI18n.i18n("Movies, shows, and collections you mark as favorites on the server show up here")
                 helpfulAction: Kirigami.Action {
-                    text: i18n("Reload")
+                    text: KI18n.i18n("Reload")
                     icon.name: "view-refresh"
                     onTriggered: page.favorites.reload()
                 }
@@ -217,10 +218,10 @@ Kirigami.ScrollablePage {
                 width: parent.width - Kirigami.Units.gridUnit * 4
                 visible: page.noMatch
                 icon.name: "view-filter"
-                text: i18n("No favorites match the filters")
+                text: KI18n.i18n("No favorites match the filters")
                 helpfulAction: Kirigami.Action {
                     objectName: "favoritesClearFiltersAction"
-                    text: i18n("Clear Filters")
+                    text: KI18n.i18n("Clear Filters")
                     icon.name: "edit-clear-all"
                     onTriggered: page.favorites.clearFilters()
                 }
@@ -269,9 +270,9 @@ Kirigami.ScrollablePage {
                     Controls.Button {
                         objectName: "favoritesSeeAll_" + row.type
                         visible: items.total > page.rowLimit
-                        text: i18n("Show All")
+                        text: KI18n.i18n("Show All")
                         icon.name: "go-next"
-                        Accessible.name: i18n("Show All in %1", row.title)
+                        Accessible.name: KI18n.i18n("Show All in %1", row.title)
                         onClicked: page.Window.window.openFavoritesSection(row.type, row.title, page)
                     }
                 }

@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The queue as a dialog over the page in front, as Remote Sessions: the rows with their keys and menu (Play From Here is the menu's, on the row it was opened for), and its actions in the footer. Playing, opening an item and leaving the session close it first. Clear Queue asks nothing: Undo brings the queue back
@@ -13,28 +14,28 @@ Kirigami.Dialog {
     required property ConnectionController connection
     readonly property PlayQueue queue: connection.queue
 
-    title: i18n("Queue")
+    title: KI18n.i18n("Queue")
     preferredWidth: Kirigami.Units.gridUnit * 40
     maximumHeight: absoluteMaximumHeight - Kirigami.Units.gridUnit * 4
     padding: 0
     customFooterActions: [
         Kirigami.Action {
             objectName: "resumeQueueAction"
-            text: i18n("Resume Queue")
+            text: KI18n.i18n("Resume Queue")
             icon.name: "media-playlist-play"
             enabled: dialog.queue.count > 0 && !dialog.queue.busy && !!list.Window.window?.player
             onTriggered: dialog.closeThen(window => window.resumeQueue())
         },
         Kirigami.Action {
             objectName: "undoQueueAction"
-            text: i18n("Undo")
+            text: KI18n.i18n("Undo")
             icon.name: "edit-undo"
             enabled: dialog.queue.canUndo && !dialog.queue.busy
             onTriggered: dialog.undoLastEdit()
         },
         Kirigami.Action {
             objectName: "clearQueueAction"
-            text: i18n("Clear Queue")
+            text: KI18n.i18n("Clear Queue")
             icon.name: "edit-clear-all"
             enabled: dialog.queue.count > 0 && !dialog.queue.busy
             onTriggered: {
@@ -158,7 +159,7 @@ Kirigami.Dialog {
         property string itemId: ""
 
         Controls.MenuItem {
-            text: i18n("Play From Here")
+            text: KI18n.i18n("Play From Here")
             icon.name: "media-playback-start"
             enabled: !!list.Window.window?.player
             onTriggered: {
@@ -174,25 +175,25 @@ Kirigami.Dialog {
             }
         }
         Controls.MenuItem {
-            text: i18n("Move Up")
+            text: KI18n.i18n("Move Up")
             icon.name: "arrow-up"
             enabled: menu.row > 0
             onTriggered: if (dialog.menuRowIsCurrent()) dialog.moveRow(menu.row, -1)
         }
         Controls.MenuItem {
-            text: i18n("Move Down")
+            text: KI18n.i18n("Move Down")
             icon.name: "arrow-down"
             enabled: menu.row >= 0 && menu.row < dialog.queue.count - 1
             onTriggered: if (dialog.menuRowIsCurrent()) dialog.moveRow(menu.row, 1)
         }
         Controls.MenuItem {
-            text: i18n("Remove")
+            text: KI18n.i18n("Remove")
             icon.name: "edit-delete-remove"
             onTriggered: if (dialog.menuRowIsCurrent()) dialog.removeRow(menu.row)
         }
         Controls.MenuSeparator {}
         Controls.MenuItem {
-            text: i18n("Go to Item")
+            text: KI18n.i18n("Go to Item")
             icon.name: "go-next"
             onTriggered: dialog.openRow(menu.itemId)
         }
@@ -262,7 +263,7 @@ Kirigami.Dialog {
 
                 Controls.Label {
                     textFormat: Text.PlainText
-                    text: i18n("Loading…")
+                    text: KI18n.i18n("Loading…")
                 }
             }
         }
@@ -271,7 +272,7 @@ Kirigami.Dialog {
             FadeInOnShow {}
             anchors.centerIn: parent
             visible: dialog.queue.busy && list.count === 0
-            text: i18n("Loading…")
+            text: KI18n.i18n("Loading…")
         }
 
         MessageBox {
@@ -280,10 +281,10 @@ Kirigami.Dialog {
             width: list.width - Kirigami.Units.largeSpacing * 2
             visible: dialog.queue.restoreFailed
             type: Kirigami.MessageType.Error
-            text: i18n("Could not restore the queue: check the connection to the server and try again")
+            text: KI18n.i18n("Could not restore the queue: check the connection to the server and try again")
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: dialog.queue.retryRestore()
                 }
@@ -296,8 +297,8 @@ Kirigami.Dialog {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: dialog.queue.count === 0 && !dialog.queue.busy && !dialog.queue.restoreFailed
             icon.name: "media-track-queue-amarok"
-            text: i18n("The queue is empty")
-            explanation: i18n("Add a movie, an episode, a season, or a series with Add to Queue")
+            text: KI18n.i18n("The queue is empty")
+            explanation: KI18n.i18n("Add a movie, an episode, a season, or a series with Add to Queue")
         }
 
         delegate: MediaListRow {

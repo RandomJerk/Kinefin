@@ -153,14 +153,14 @@ class RepoConsistency(unittest.TestCase):
             relative = path.relative_to(ROOT).as_posix()
             qml = content(relative)
             # Context is part of the gettext identity: a translation without the
-            # matching i18nc context is not used at runtime.
-            found = {(msgid, None) for msgid in re.findall(r'\bi18n\("([^"\\]+)"', qml)}
+            # matching KI18n.i18nc context is not used at runtime.
+            found = {(msgid, None) for msgid in re.findall(r'\bKI18n\.i18n\("([^"\\]+)"', qml)}
             found |= {(msgid, context) for context, msgid in
-                      re.findall(r'\bi18nc\("([^"\\]+)"\s*,\s*"([^"\\]+)"', qml)}
+                      re.findall(r'\bKI18n\.i18nc\("([^"\\]+)"\s*,\s*"([^"\\]+)"', qml)}
             found |= {(msgid, None) for msgid in
-                      re.findall(r'\bi18np\("([^"\\]+)"\s*,\s*"[^"\\]+"', qml)}
+                      re.findall(r'\bKI18n\.i18np\("([^"\\]+)"\s*,\s*"[^"\\]+"', qml)}
             found |= {(msgid, context) for context, msgid in
-                      re.findall(r'\bi18ncp\("([^"\\]+)"\s*,\s*"([^"\\]+)"\s*,\s*"[^"\\]+"', qml)}
+                      re.findall(r'\bKI18n\.i18ncp\("([^"\\]+)"\s*,\s*"([^"\\]+)"\s*,\s*"[^"\\]+"', qml)}
             # A page with translatable strings must be extracted, or its strings never reach a catalog.
             self.assertTrue(not found or relative in potfiles, relative)
             messages |= found

@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.components as Components
 
@@ -36,7 +37,7 @@ Kirigami.Dialog {
         if (connection.uploadUserImage(file))
             pictureWrite = "upload";
         else
-            pictureError = i18n("Choose a JPEG, PNG, or WebP image of at most 20 MiB");
+            pictureError = KI18n.i18n("Choose a JPEG, PNG, or WebP image of at most 20 MiB");
     }
 
     function removePicture() {
@@ -45,10 +46,10 @@ Kirigami.Dialog {
         if (connection.deleteUserImage())
             pictureWrite = "delete";
         else
-            pictureError = i18n("The picture could not be removed");
+            pictureError = KI18n.i18n("The picture could not be removed");
     }
 
-    title: i18nc("@title:window", "Change Picture")
+    title: KI18n.i18nc("@title:window", "Change Picture")
     preferredWidth: Kirigami.Units.gridUnit * 16
     maximumHeight: absoluteMaximumHeight - Kirigami.Units.gridUnit * 4
     // The write in flight keeps the dialog open (Close and the title bar's button wait too): its outcome would reach nobody
@@ -79,7 +80,7 @@ Kirigami.Dialog {
             dialog.pictureWrite = "";
         }
         function onUserImageChangeFailed() {
-            dialog.pictureError = dialog.pictureWrite === "delete" ? i18n("The picture could not be removed") : i18n("The server did not accept the picture");
+            dialog.pictureError = dialog.pictureWrite === "delete" ? KI18n.i18n("The picture could not be removed") : KI18n.i18n("The server did not accept the picture");
             dialog.pictureWrite = "";
         }
     }
@@ -87,8 +88,8 @@ Kirigami.Dialog {
     FileDialog {
         id: pictureDialog
         objectName: "profilePictureFileDialog"
-        title: i18nc("@title:window", "Choose Picture")
-        nameFilters: [i18n("Images (*.jpg *.jpeg *.png *.webp)")]
+        title: KI18n.i18nc("@title:window", "Choose Picture")
+        nameFilters: [KI18n.i18n("Images (*.jpg *.jpeg *.png *.webp)")]
         onAccepted: dialog.uploadPicture(selectedFile)
     }
 
@@ -126,7 +127,7 @@ Kirigami.Dialog {
                     anchors.centerIn: parent
                     visible: dialog.busy
                     running: visible
-                    Accessible.name: dialog.pictureWrite === "delete" ? i18n("Removing the picture…") : i18n("Sending the picture…")
+                    Accessible.name: dialog.pictureWrite === "delete" ? KI18n.i18n("Removing the picture…") : KI18n.i18n("Sending the picture…")
                 }
             }
             // One under the other, across the dialog
@@ -137,7 +138,7 @@ Kirigami.Dialog {
                 QQC2.Button {
                     objectName: "profileChoosePicture"
                     Layout.fillWidth: true
-                    text: i18n("Choose Picture…")
+                    text: KI18n.i18n("Choose Picture…")
                     icon.name: "document-open"
                     enabled: !dialog.busy && !dialog.confirmingRemove
                     onClicked: pictureDialog.open()
@@ -146,7 +147,7 @@ Kirigami.Dialog {
                     id: removePictureButton
                     objectName: "profileRemovePicture"
                     Layout.fillWidth: true
-                    text: i18n("Remove Picture…")
+                    text: KI18n.i18n("Remove Picture…")
                     icon.name: "edit-delete"
                     visible: dialog.hasPicture
                     enabled: !dialog.busy && !dialog.confirmingRemove
@@ -163,17 +164,17 @@ Kirigami.Dialog {
                 Layout.topMargin: Kirigami.Units.largeSpacing
                 visible: dialog.confirmingRemove
                 type: Kirigami.MessageType.Warning
-                text: i18n("Remove your picture from the server? No Jellyfin app shows it any more")
+                text: KI18n.i18n("Remove your picture from the server? No Jellyfin app shows it any more")
                 actions: [
                     Kirigami.Action {
                         objectName: "confirmRemovePicture"
-                        text: i18nc("@action:button", "Remove")
+                        text: KI18n.i18nc("@action:button", "Remove")
                         icon.name: "edit-delete"
                         onTriggered: dialog.removePicture()
                     },
                     Kirigami.Action {
                         objectName: "cancelRemovePicture"
-                        text: i18nc("@action:button", "Cancel")
+                        text: KI18n.i18nc("@action:button", "Cancel")
                         icon.name: "dialog-cancel"
                         onTriggered: dialog.confirmingRemove = false
                     }

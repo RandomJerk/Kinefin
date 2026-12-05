@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.delegates as Delegates
 
@@ -62,7 +63,7 @@ Kirigami.Dialog {
     // The width of the facet list, and of the room under it for Saved Filters: both rows of the body use it, so the line between the facets and their values runs unbroken from the title bar to the bottom edge
     readonly property real facetColumnWidth: Kirigami.Units.gridUnit * 10
 
-    title: i18n("Filters")
+    title: KI18n.i18n("Filters")
     preferredWidth: Kirigami.Units.gridUnit * 32
     // The buttons are in the body (the last row), level with Saved Filters, instead of in a footer of their own
     standardButtons: Kirigami.Dialog.NoButton
@@ -165,27 +166,27 @@ Kirigami.Dialog {
     function labelOf(facet, value) {
         switch (facet) {
         case "played":
-            return value === "Played" ? i18nc("@option:check filter by watched state", "Played") : i18nc("@option:check filter by watched state", "Unplayed");
+            return value === "Played" ? KI18n.i18nc("@option:check filter by watched state", "Played") : KI18n.i18nc("@option:check filter by watched state", "Unplayed");
         case "resumable":
-            return i18nc("@option:check filter by watched state", "Resumable");
+            return KI18n.i18nc("@option:check filter by watched state", "Resumable");
         case "favorites":
-            return i18nc("@option:check filter by favorite", "Favorites");
+            return KI18n.i18nc("@option:check filter by favorite", "Favorites");
         case "features":
-            return { Subtitles: i18nc("@option:check filter by feature", "Subtitles"), Trailer: i18nc("@option:check filter by feature", "Trailer"), SpecialFeatures: i18nc("@option:check filter by feature", "Special features"), ThemeSong: i18nc("@option:check filter by feature", "Theme song"), ThemeVideo: i18nc("@option:check filter by feature", "Theme video") }[value] ?? "";
+            return { Subtitles: KI18n.i18nc("@option:check filter by feature", "Subtitles"), Trailer: KI18n.i18nc("@option:check filter by feature", "Trailer"), SpecialFeatures: KI18n.i18nc("@option:check filter by feature", "Special features"), ThemeSong: KI18n.i18nc("@option:check filter by feature", "Theme song"), ThemeVideo: KI18n.i18nc("@option:check filter by feature", "Theme video") }[value] ?? "";
         case "quality":
-            return value === "HD" ? i18nc("@option:check filter by video quality", "HD") : i18nc("@option:check filter by video quality", "SD");
+            return value === "HD" ? KI18n.i18nc("@option:check filter by video quality", "HD") : KI18n.i18nc("@option:check filter by video quality", "SD");
         case "is4K":
-            return i18nc("@option:check filter by video quality", "4K");
+            return KI18n.i18nc("@option:check filter by video quality", "4K");
         case "is3D":
-            return i18nc("@option:check filter by video quality", "3D");
+            return KI18n.i18nc("@option:check filter by video quality", "3D");
         case "videoTypes":
-            return value === "BluRay" ? i18nc("@option:check filter by video type", "Blu-ray") : i18nc("@option:check filter by video type", "DVD");
+            return value === "BluRay" ? KI18n.i18nc("@option:check filter by video type", "Blu-ray") : KI18n.i18nc("@option:check filter by video type", "DVD");
         case "seriesStatus":
-            return { Continuing: i18nc("@option:check filter by series status", "Continuing"), Ended: i18nc("@option:check filter by series status", "Ended"), Unreleased: i18nc("@option:check filter by series status", "Unreleased") }[value] ?? "";
+            return { Continuing: KI18n.i18nc("@option:check filter by series status", "Continuing"), Ended: KI18n.i18nc("@option:check filter by series status", "Ended"), Unreleased: KI18n.i18nc("@option:check filter by series status", "Unreleased") }[value] ?? "";
         case "episodeKind":
-            return { Specials: i18nc("@option:check filter by kind of episode", "Specials"), Missing: i18nc("@option:check filter by kind of episode", "Missing"), Unaired: i18nc("@option:check filter by kind of episode", "Unaired") }[value] ?? "";
+            return { Specials: KI18n.i18nc("@option:check filter by kind of episode", "Specials"), Missing: KI18n.i18nc("@option:check filter by kind of episode", "Missing"), Unaired: KI18n.i18nc("@option:check filter by kind of episode", "Unaired") }[value] ?? "";
         case "genreIds":
-            return genreName(value) || (genreIdsAreNames ? String(value) : i18nc("@item:inlistbox a genre whose name is not known", "Genre"));
+            return genreName(value) || (genreIdsAreNames ? String(value) : KI18n.i18nc("@item:inlistbox a genre whose name is not known", "Genre"));
         }
         return String(value);
     }
@@ -257,35 +258,35 @@ Kirigami.Dialog {
         optionsRevision;
         const facets = [];
         const add = (key, title, icon, state) => facets.push({ key: key, title: title, icon: icon, busy: state === FilterOptionsModel.Loading, failed: state === FilterOptionsModel.Failed });
-        add("status", i18nc("@title:group section of the filter dialog", "Status"), "view-visible-symbolic");
+        add("status", KI18n.i18nc("@title:group section of the filter dialog", "Status"), "view-visible-symbolic");
         if (list.featuresAvailable ?? false)
-            add("features", i18nc("@title:group section of the filter dialog", "Features"), "view-list-details-symbolic");
+            add("features", KI18n.i18nc("@title:group section of the filter dialog", "Features"), "view-list-details-symbolic");
         if (list.videoQualityAvailable ?? false) {
-            add("quality", i18nc("@title:group section of the filter dialog", "Video Quality"), "video-television-symbolic");
-            add("videoType", i18nc("@title:group section of the filter dialog: Blu-ray and DVD", "Video Type"), "media-optical-symbolic");
+            add("quality", KI18n.i18nc("@title:group section of the filter dialog", "Video Quality"), "video-television-symbolic");
+            add("videoType", KI18n.i18nc("@title:group section of the filter dialog: Blu-ray and DVD", "Video Type"), "media-optical-symbolic");
         }
         if (list.seriesStatusAvailable ?? false)
-            add("seriesStatus", i18nc("@title:group section of the filter dialog", "Series Status"), "view-time-schedule-symbolic");
+            add("seriesStatus", KI18n.i18nc("@title:group section of the filter dialog", "Series Status"), "view-time-schedule-symbolic");
         if (list.episodeKindAvailable ?? false)
-            add("episodes", i18nc("@title:group section of the filter dialog", "Episodes"), "view-media-playlist-symbolic");
+            add("episodes", KI18n.i18nc("@title:group section of the filter dialog", "Episodes"), "view-media-playlist-symbolic");
 
         const source = options.status;
         if (source === FilterOptionsModel.Loading || source === FilterOptionsModel.Failed) {
-            add("genresAndTags", i18nc("@title:group section of the filter dialog", "Genres and Tags"), "tag-symbolic", source);
+            add("genresAndTags", KI18n.i18nc("@title:group section of the filter dialog", "Genres and Tags"), "tag-symbolic", source);
         } else if (source === FilterOptionsModel.Ready) {
             if (options.available)
-                add("genres", i18nc("@title:group section of the filter dialog", "Genres"), "view-media-genre-symbolic");
+                add("genres", KI18n.i18nc("@title:group section of the filter dialog", "Genres"), "view-media-genre-symbolic");
             if (options.tagsAvailable)
-                add("tags", i18nc("@title:group section of the filter dialog", "Tags"), "tag-symbolic");
+                add("tags", KI18n.i18nc("@title:group section of the filter dialog", "Tags"), "tag-symbolic");
         }
         const legacy = options.legacyStatus;
         if (legacy === FilterOptionsModel.Loading || legacy === FilterOptionsModel.Failed) {
-            add("ratingsAndYears", i18nc("@title:group section of the filter dialog", "Ratings and Years"), "starred-symbolic", legacy);
+            add("ratingsAndYears", KI18n.i18nc("@title:group section of the filter dialog", "Ratings and Years"), "starred-symbolic", legacy);
         } else if (legacy === FilterOptionsModel.Ready) {
             if (options.ratingsAvailable)
-                add("ratings", i18nc("@title:group section of the filter dialog", "Ratings"), "starred-symbolic");
+                add("ratings", KI18n.i18nc("@title:group section of the filter dialog", "Ratings"), "starred-symbolic");
             if (options.yearsAvailable)
-                add("years", i18nc("@title:group section of the filter dialog", "Years"), "view-calendar-symbolic");
+                add("years", KI18n.i18nc("@title:group section of the filter dialog", "Years"), "view-calendar-symbolic");
         }
         return facets;
     }
@@ -447,10 +448,10 @@ Kirigami.Dialog {
         if (!searchable)
             return "";
         if (pane.text.trim() !== "")
-            return rows.length === 0 ? i18nc("@info:placeholder", "No values match the search") : "";
+            return rows.length === 0 ? KI18n.i18nc("@info:placeholder", "No values match the search") : "";
         if (pane.facet === "tags") {
             const hidden = options.tagCount - rows.length;
-            return hidden > 0 ? i18np("%1 more tag: use the search to find it", "%1 more tags: use the search to find them", hidden) : "";
+            return hidden > 0 ? KI18n.i18np("%1 more tag: use the search to find it", "%1 more tags: use the search to find them", hidden) : "";
         }
         return "";
     }
@@ -534,7 +535,7 @@ Kirigami.Dialog {
         readonly property bool selected: dialog.isSelected(entry)
         // A value that would make the query too long for the server
         readonly property bool blocked: !selected && !dialog.canAdd(entry)
-        readonly property string hint: blocked ? i18nc("@info hint on a filter value that cannot be added", "Too many filters selected: remove one to add this") : ""
+        readonly property string hint: blocked ? KI18n.i18nc("@info hint on a filter value that cannot be added", "Too many filters selected: remove one to add this") : ""
 
         signal toggleRequested
 
@@ -627,7 +628,7 @@ Kirigami.Dialog {
         onClicked: dialog.openFacet(modelData.key)
 
         Accessible.name: modelData.title
-        Accessible.description: busy ? i18n("Loading…") : failed ? i18n("Could not load these filters") : count > 0 ? i18ncp("@item:inlistbox how many values are checked in a facet of the filter dialog", "%1 selected", "%1 selected", count) : ""
+        Accessible.description: busy ? KI18n.i18n("Loading…") : failed ? KI18n.i18n("Could not load these filters") : count > 0 ? KI18n.i18ncp("@item:inlistbox how many values are checked in a facet of the filter dialog", "%1 selected", "%1 selected", count) : ""
 
         contentItem: RowLayout {
             spacing: Kirigami.Units.smallSpacing
@@ -713,7 +714,7 @@ Kirigami.Dialog {
         Kirigami.Action {
             id: clearAction
             objectName: "filterClearAction"
-            text: i18n("Clear")
+            text: KI18n.i18n("Clear")
             icon.name: "edit-clear-all"
             enabled: !dialog.draftIsEmpty
             onTriggered: dialog.draft = dialog.emptyFilters()
@@ -721,7 +722,7 @@ Kirigami.Dialog {
         Kirigami.Action {
             id: applyAction
             objectName: "filterApplyAction"
-            text: i18n("Apply")
+            text: KI18n.i18n("Apply")
             icon.name: "dialog-ok-apply"
             onTriggered: dialog.apply()
         }
@@ -746,7 +747,7 @@ Kirigami.Dialog {
                 visible: !dialog.narrow || !dialog.facetOpen
                 currentIndex: dialog.facetIndex
                 model: dialog.built ? dialog.facets : []
-                Accessible.name: i18nc("@info accessible name of the list of filter categories", "Filter categories")
+                Accessible.name: KI18n.i18nc("@info accessible name of the list of filter categories", "Filter categories")
 
                 Keys.onShortcutOverride: event => dialog.keepEscape(event)
                 Keys.onUpPressed: dialog.moveFacet(-1)
@@ -796,7 +797,7 @@ Kirigami.Dialog {
                         id: backButton
                         objectName: "filterBack"
                         visible: dialog.narrow
-                        text: i18nc("@action:button", "Back")
+                        text: KI18n.i18nc("@action:button", "Back")
                         icon.name: dialog.rtl ? "go-next" : "go-previous"
                         display: Controls.AbstractButton.IconOnly
                         Controls.ToolTip.text: text
@@ -927,7 +928,7 @@ Kirigami.Dialog {
                         anchors.centerIn: parent
                         width: parent.width - Kirigami.Units.gridUnit * 2
                         visible: dialog.facetEntry?.busy ?? false
-                        text: i18n("Loading…")
+                        text: KI18n.i18n("Loading…")
                     }
 
                     Kirigami.PlaceholderMessage {
@@ -945,13 +946,13 @@ Kirigami.Dialog {
                         width: parent.width - Kirigami.Units.gridUnit * 2
                         visible: dialog.facetEntry?.failed ?? false
                         icon.name: "dialog-warning"
-                        text: i18n("Could not load these filters")
+                        text: KI18n.i18n("Could not load these filters")
 
                         Controls.Button {
                             id: retryButton
                             objectName: "filterRetry_" + (dialog.pane.facet === "genresAndTags" ? "genres" : "legacy")
                             Layout.alignment: Qt.AlignHCenter
-                            text: i18n("Retry")
+                            text: KI18n.i18n("Retry")
                             icon.name: "view-refresh"
                             Keys.onShortcutOverride: event => dialog.keepEscape(event)
                             onClicked: dialog.options.retry()
@@ -998,7 +999,7 @@ Kirigami.Dialog {
                         verticalCenter: parent.verticalCenter
                     }
                     visible: dialog.savedKind.length > 0
-                    text: i18nc("@action:button", "Saved Filters…")
+                    text: KI18n.i18nc("@action:button", "Saved Filters…")
                     icon.name: "bookmark-new"
                     // A narrow window has no room for the text beside the three buttons
                     display: dialog.narrow ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon

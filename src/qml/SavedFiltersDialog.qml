@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The filters kept under a name for one kind of list (movies, series, episodes, collections): choose one to put it on the list, save the filters of the Filters dialog's draft under a name, rename or delete one (Delete can be undone). The names are the user's own text, shown as plain text; the filters themselves keep tags and ratings by digest in the browse state file
@@ -26,7 +27,7 @@ Kirigami.Dialog {
     // A set was deleted a moment ago and Undo is on offer
     property bool undoOffered: false
 
-    title: i18nc("@title:window", "Saved Filters")
+    title: KI18n.i18nc("@title:window", "Saved Filters")
     preferredWidth: Kirigami.Units.gridUnit * 22
     standardButtons: Kirigami.Dialog.Close
 
@@ -49,7 +50,7 @@ Kirigami.Dialog {
             close();
             filters.close();
         } else {
-            setProblem(i18n("These filters could not be applied: close the Filters dialog and open it again"));
+            setProblem(KI18n.i18n("These filters could not be applied: close the Filters dialog and open it again"));
         }
     }
 
@@ -63,13 +64,13 @@ Kirigami.Dialog {
             setProblem("");
             break;
         case "exists":
-            setProblem(i18n("Filters with this name are saved already: choose another name or replace them"), name);
+            setProblem(KI18n.i18n("Filters with this name are saved already: choose another name or replace them"), name);
             break;
         case "full":
-            setProblem(i18n("There is room for 50 saved filters: delete one first"));
+            setProblem(KI18n.i18n("There is room for 50 saved filters: delete one first"));
             break;
         default:
-            setProblem(i18n("These filters could not be saved under this name: use up to 40 characters, none of them a line break"));
+            setProblem(KI18n.i18n("These filters could not be saved under this name: use up to 40 characters, none of them a line break"));
         }
     }
 
@@ -109,10 +110,10 @@ Kirigami.Dialog {
             setProblem("");
             break;
         case "exists":
-            setProblem(i18n("Filters with this name are saved already: choose another name"));
+            setProblem(KI18n.i18n("Filters with this name are saved already: choose another name"));
             break;
         default:
-            setProblem(i18n("The name cannot be used: use up to 40 characters, none of them a line break"));
+            setProblem(KI18n.i18n("The name cannot be used: use up to 40 characters, none of them a line break"));
         }
         cancelRename();
     }
@@ -138,8 +139,8 @@ Kirigami.Dialog {
             Layout.bottomMargin: Kirigami.Units.largeSpacing
             visible: dialog.sets.length === 0
             icon.name: "bookmarks"
-            text: i18n("Nothing saved for this list yet")
-            explanation: i18n("Choose filters, then save them here under a name")
+            text: KI18n.i18n("Nothing saved for this list yet")
+            explanation: KI18n.i18n("Choose filters, then save them here under a name")
         }
 
         ListView {
@@ -202,7 +203,7 @@ Kirigami.Dialog {
                         visible: row.editing
                         maximumLength: 40
                         text: row.modelData.name
-                        Accessible.name: i18nc("@label:textbox", "Name")
+                        Accessible.name: KI18n.i18nc("@label:textbox", "Name")
                         onVisibleChanged: if (visible) {
                             text = row.modelData.name;
                             forceActiveFocus(Qt.OtherFocusReason);
@@ -219,10 +220,10 @@ Kirigami.Dialog {
                     Controls.ToolButton {
                         objectName: "savedFilterRename_" + row.index
                         visible: !row.editing
-                        text: i18nc("@action:button", "Rename Saved Filters…")
+                        text: KI18n.i18nc("@action:button", "Rename Saved Filters…")
                         icon.name: "edit-rename"
                         display: Controls.AbstractButton.IconOnly
-                        Accessible.name: i18nc("@action:button %1 is the name", "Rename %1", row.modelData.name)
+                        Accessible.name: KI18n.i18nc("@action:button %1 is the name", "Rename %1", row.modelData.name)
                         Controls.ToolTip.text: text
                         Controls.ToolTip.visible: hovered || visualFocus
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -232,10 +233,10 @@ Kirigami.Dialog {
                     Controls.ToolButton {
                         objectName: "savedFilterDelete_" + row.index
                         visible: !row.editing
-                        text: i18nc("@action:button", "Delete Saved Filters")
+                        text: KI18n.i18nc("@action:button", "Delete Saved Filters")
                         icon.name: "edit-delete"
                         display: Controls.AbstractButton.IconOnly
-                        Accessible.name: i18nc("@action:button %1 is the name", "Delete %1", row.modelData.name)
+                        Accessible.name: KI18n.i18nc("@action:button %1 is the name", "Delete %1", row.modelData.name)
                         Controls.ToolTip.text: text
                         Controls.ToolTip.visible: hovered || visualFocus
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -251,10 +252,10 @@ Kirigami.Dialog {
             Layout.topMargin: Kirigami.Units.largeSpacing
             visible: dialog.undoOffered
             type: Kirigami.MessageType.Information
-            text: i18n("Saved filters deleted")
+            text: KI18n.i18n("Saved filters deleted")
             actions: [
                 Kirigami.Action {
-                    text: i18nc("@action:button", "Undo")
+                    text: KI18n.i18nc("@action:button", "Undo")
                     icon.name: "edit-undo"
                     onTriggered: {
                         dialog.undoOffered = false;
@@ -273,7 +274,7 @@ Kirigami.Dialog {
             text: dialog.problem
             actions: [
                 Kirigami.Action {
-                    text: i18nc("@action:button", "Replace")
+                    text: KI18n.i18nc("@action:button", "Replace")
                     icon.name: "document-replace"
                     visible: dialog.replaceName.length > 0
                     onTriggered: dialog.save(true)
@@ -289,7 +290,7 @@ Kirigami.Dialog {
         Controls.Label {
             Layout.fillWidth: true
             Layout.leftMargin: Kirigami.Units.smallSpacing
-            text: i18nc("@label:textbox", "Save the current filters as:")
+            text: KI18n.i18nc("@label:textbox", "Save the current filters as:")
         }
         RowLayout {
             Layout.fillWidth: true
@@ -304,17 +305,17 @@ Kirigami.Dialog {
                 objectName: "savedFilterName"
                 Layout.fillWidth: true
                 maximumLength: 40
-                Accessible.name: i18nc("@label:textbox", "Name")
+                Accessible.name: KI18n.i18nc("@label:textbox", "Name")
                 onTextChanged: if (dialog.problem.length > 0) dialog.setProblem("")
                 onAccepted: if (saveButton.enabled) dialog.save(false)
             }
             Controls.Button {
                 id: saveButton
                 objectName: "savedFilterSave"
-                text: i18nc("@action:button", "Save")
+                text: KI18n.i18nc("@action:button", "Save")
                 icon.name: "document-save"
                 enabled: nameField.text.trim().length > 0 && !dialog.filters.draftIsEmpty
-                Controls.ToolTip.text: dialog.filters.draftIsEmpty ? i18n("Choose some filters first") : ""
+                Controls.ToolTip.text: dialog.filters.draftIsEmpty ? KI18n.i18n("Choose some filters first") : ""
                 Controls.ToolTip.visible: hovered && dialog.filters.draftIsEmpty
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: dialog.save(false)

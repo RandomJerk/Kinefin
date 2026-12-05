@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The whole Continue Watching list, the "Show All" page of the Home row
@@ -21,7 +22,7 @@ Kirigami.ScrollablePage {
 
     Component.onDestruction: shell?.resumePageGone?.()
 
-    title: i18n("Continue Watching")
+    title: KI18n.i18n("Continue Watching")
     // The row of the page carries the way back and the name, as on the Movies and Shows tabs
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     // Without Kirigami's title row the page names itself to a screen reader
@@ -46,10 +47,10 @@ Kirigami.ScrollablePage {
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.model.status === ResumeItemsModel.Failed
             type: Kirigami.MessageType.Error
-            text: i18n("Could not load this list: check the connection to the server and try again")
+            text: KI18n.i18n("Could not load this list: check the connection to the server and try again")
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.model.retry()
                 }
@@ -60,10 +61,10 @@ Kirigami.ScrollablePage {
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.model.pageError && page.model.status !== ResumeItemsModel.Failed
             type: Kirigami.MessageType.Warning
-            text: i18n("Some items could not be loaded")
+            text: KI18n.i18n("Some items could not be loaded")
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.model.retry()
                 }
@@ -119,7 +120,7 @@ Kirigami.ScrollablePage {
             FadeInOnShow {}
             anchors.centerIn: parent
             visible: page.model.status === ResumeItemsModel.Loading && grid.count === 0
-            text: i18n("Loading…")
+            text: KI18n.i18n("Loading…")
         }
 
         Kirigami.PlaceholderMessage {
@@ -128,8 +129,8 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: page.model.status === ResumeItemsModel.Ready && page.model.totalCount === 0
             icon.name: "media-playback-start"
-            text: i18n("Nothing to continue watching")
-            explanation: i18n("Items you have started watching show up here")
+            text: KI18n.i18n("Nothing to continue watching")
+            explanation: KI18n.i18n("Items you have started watching show up here")
         }
 
         delegate: MediaCard {
@@ -147,14 +148,14 @@ Kirigami.ScrollablePage {
             subtitle: {
                 if (episodeNumber >= 0) {
                     const label = EpisodeLabel.label(seasonNumber, episodeNumber);
-                    return episodeTitle.length > 0 ? i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
+                    return episodeTitle.length > 0 ? KI18n.i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
                 }
                 return year > 0 ? String(year) : "";
             }
             spokenSubtitle: {
                 if (episodeNumber >= 0) {
                     const label = EpisodeLabel.spoken(seasonNumber, episodeNumber);
-                    return episodeTitle.length > 0 ? i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
+                    return episodeTitle.length > 0 ? KI18n.i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
                 }
                 return year > 0 ? String(year) : "";
             }

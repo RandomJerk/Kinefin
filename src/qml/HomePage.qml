@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 Kirigami.ScrollablePage {
@@ -18,7 +19,7 @@ Kirigami.ScrollablePage {
     // The row toolbar is ToolBar everywhere (Main.qml): this page keeps its identity and actions in the top bar instead
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
 
-    title: i18n("Home")
+    title: KI18n.i18n("Home")
 
     // The same margin on every side as the grids of the other pages: Kirigami's default is a grid unit
     padding: PageMetrics.margin
@@ -89,7 +90,7 @@ Kirigami.ScrollablePage {
             text: page.connection.errorText
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.connection.reloadLibraries()
                 }
@@ -101,10 +102,10 @@ Kirigami.ScrollablePage {
             objectName: "homeRowsFailed"
             visible: page.failedRows > 0 && page.connection.errorText.length === 0
             type: Kirigami.MessageType.Error
-            text: i18np("Could not load %1 row: check the connection to the server and try again", "Could not load %1 rows: check the connection to the server and try again", page.failedRows)
+            text: KI18n.i18np("Could not load %1 row: check the connection to the server and try again", "Could not load %1 rows: check the connection to the server and try again", page.failedRows)
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.retryFailedRows()
                 }
@@ -115,7 +116,7 @@ Kirigami.ScrollablePage {
             FadeInOnShow {}
             Layout.fillWidth: true
             visible: page.connection.librariesLoaded && page.connection.libraries.length === 0 && page.connection.errorText.length === 0
-            text: i18n("No libraries to show")
+            text: KI18n.i18n("No libraries to show")
             icon.name: "folder-video"
         }
 
@@ -124,7 +125,7 @@ Kirigami.ScrollablePage {
             objectName: "homeLibrariesHeading"
             visible: page.showLibraries
             level: 2
-            text: i18n("Libraries")
+            text: KI18n.i18n("Libraries")
         }
 
         Flow {
@@ -209,13 +210,13 @@ Kirigami.ScrollablePage {
                 readonly property string title: {
                     switch (kind) {
                     case HomeRowsModel.ContinueWatching:
-                        return i18n("Continue Watching");
+                        return KI18n.i18n("Continue Watching");
                     case HomeRowsModel.NextUp:
-                        return i18n("Next Up");
+                        return KI18n.i18n("Next Up");
                     case HomeRowsModel.Favorites:
-                        return i18n("Favorites");
+                        return KI18n.i18n("Favorites");
                     default:
-                        return i18n("Recently Added in %1", libraryName);
+                        return KI18n.i18n("Recently Added in %1", libraryName);
                     }
                 }
 
@@ -252,9 +253,9 @@ Kirigami.ScrollablePage {
                     Controls.Button {
                         objectName: "homeRowSeeAll_" + row.index
                         visible: row.hasSeeAll && row.status === HomeRowsModel.Ready
-                        text: i18n("Show All")
+                        text: KI18n.i18n("Show All")
                         icon.name: "go-next"
-                        Accessible.name: i18n("Show All in %1", row.title)
+                        Accessible.name: KI18n.i18n("Show All in %1", row.title)
                         onClicked: row.seeAll()
                     }
                 }
@@ -268,7 +269,7 @@ Kirigami.ScrollablePage {
                         FadeInOnShow {}
                         anchors.centerIn: parent
                         running: parent.visible
-                        Accessible.name: i18n("Loading…")
+                        Accessible.name: KI18n.i18n("Loading…")
                     }
                 }
 
@@ -300,14 +301,14 @@ Kirigami.ScrollablePage {
                         subtitle: {
                             if (episodeNumber >= 0) {
                                 const label = EpisodeLabel.label(seasonNumber, episodeNumber);
-                                return episodeTitle.length > 0 ? i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
+                                return episodeTitle.length > 0 ? KI18n.i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
                             }
                             return year > 0 ? String(year) : "";
                         }
                         spokenSubtitle: {
                             if (episodeNumber >= 0) {
                                 const label = EpisodeLabel.spoken(seasonNumber, episodeNumber);
-                                return episodeTitle.length > 0 ? i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
+                                return episodeTitle.length > 0 ? KI18n.i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
                             }
                             return year > 0 ? String(year) : "";
                         }

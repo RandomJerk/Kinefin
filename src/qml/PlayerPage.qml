@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 Kirigami.Page {
@@ -18,7 +19,7 @@ Kirigami.Page {
     readonly property bool groupFollowing: grouped && syncPlay.following && !syncPlay.offline
     // The video item of the shell sits here while this page is in front
     readonly property Item videoSlot: slot
-    title: player?.title || i18n("Now Playing")
+    title: player?.title || KI18n.i18n("Now Playing")
     padding: 0
     // The page reaches up under the shell header and out over the sidebar, which stay in the layout (a resize of the page row during the slide would end Kirigami's slide) and fade out while this page is in front: the video, the bars and the overlays span the whole window, and the sizes below are the content item's (availableHeight, availableWidth)
     topPadding: page.Window.window?.header?.visible ? -page.Window.window.header.height : 0
@@ -46,12 +47,12 @@ Kirigami.Page {
             return "";
         if (!page.showRemaining)
             return page.player.timeText(page.player.durationTicks);
-        return i18nc("@action:button remaining playback time, with a minus sign", "−%1", page.player.timeText(Math.max(0, page.player.durationTicks - page.player.positionTicks)));
+        return KI18n.i18nc("@action:button remaining playback time, with a minus sign", "−%1", page.player.timeText(Math.max(0, page.player.durationTicks - page.player.positionTicks)));
     }
     // The widest the elapsed time gets for this item: the total stands for every time (none is longer), and with tabular digits every digit is as wide as 0
     readonly property string widestElapsedLabel: page.player.timeText(Math.max(page.player.durationTicks, page.player.positionTicks)).replace(/[0-9]/g, "0")
     // The widest the end time button gets, whatever it shows: the remaining time adds its minus sign to the total
-    readonly property string widestEndTimeLabel: i18nc("@action:button remaining playback time, with a minus sign", "−%1", page.player.timeText(page.player.durationTicks)).replace(/[0-9]/g, "0")
+    readonly property string widestEndTimeLabel: KI18n.i18nc("@action:button remaining playback time, with a minus sign", "−%1", page.player.timeText(page.player.durationTicks)).replace(/[0-9]/g, "0")
     // Set by tests: the clock time the end of the item is counted from, in place of the real one
     property var fixedNow: null
     // Counts the 20 s ticks of the clock, so the end time follows it while nothing else changes, as in a pause
@@ -63,7 +64,7 @@ Kirigami.Page {
         // A tick is 100 ns; half a minute is added so that cutting the seconds off rounds to the nearest minute
         const end = new Date(now.getTime() + left / 10000 / Math.max(0.01, page.player.rate) + 30000);
         end.setSeconds(0, 0);
-        return i18nc("@info:status", "Ends at %1", end.toLocaleTimeString(Qt.locale(), Locale.ShortFormat));
+        return KI18n.i18nc("@info:status", "Ends at %1", end.toLocaleTimeString(Qt.locale(), Locale.ShortFormat));
     }
     // The position, the duration and the rate are the inputs: a seek or a new rate moves the end at once
     readonly property string endsAtText: page.endsAtFor(page.fixedNow ?? new Date(), page.clockTick)
@@ -145,7 +146,7 @@ Kirigami.Page {
     function closePlayer() { page.Window.window.stopPlayback(); }
     function takeScreenshot() {
         if (!page.player.screenshot()) {
-            page.Window.window?.showPassiveNotification(i18n("Could not save the screenshot"));
+            page.Window.window?.showPassiveNotification(KI18n.i18n("Could not save the screenshot"));
             return;
         }
         screenshotSaveDialog.currentFile = page.player.suggestedScreenshotUrl();
@@ -170,9 +171,9 @@ Kirigami.Page {
             if (ticks < band.startTicks || ticks >= band.endTicks)
                 continue;
             switch (band.type) {
-            case "Intro": return i18nc("@info seek bar bubble: the part of the item the server marks as its intro", "Intro");
-            case "Recap": return i18nc("@info seek bar bubble: the part of the item the server marks as a recap", "Recap");
-            case "Outro": return i18nc("@info seek bar bubble: the part of the item the server marks as its outro", "Outro");
+            case "Intro": return KI18n.i18nc("@info seek bar bubble: the part of the item the server marks as its intro", "Intro");
+            case "Recap": return KI18n.i18nc("@info seek bar bubble: the part of the item the server marks as a recap", "Recap");
+            case "Outro": return KI18n.i18nc("@info seek bar bubble: the part of the item the server marks as its outro", "Outro");
             }
         }
         return "";
@@ -181,8 +182,8 @@ Kirigami.Page {
     FileDialog {
         id: subtitleFileDialog
         objectName: "playerSubtitleFileDialog"
-        title: i18n("Add Subtitle File")
-        nameFilters: [i18n("Subtitles (*.srt *.ass *.ssa *.vtt)")]
+        title: KI18n.i18n("Add Subtitle File")
+        nameFilters: [KI18n.i18n("Subtitles (*.srt *.ass *.ssa *.vtt)")]
         onAccepted: page.player.addSubtitleFile(selectedFile)
     }
     // Any drag of files is welcome (the player says what is wrong with a file, which a refused drag could not): one file at a time
@@ -195,7 +196,7 @@ Kirigami.Page {
             if (drop.urls.length === 1)
                 page.player.addSubtitleFile(drop.urls[0]);
             else
-                page.Window.window.showPassiveNotification(i18n("Drop one subtitle file at a time"));
+                page.Window.window.showPassiveNotification(KI18n.i18n("Drop one subtitle file at a time"));
             drop.accept();
             page.wakeChrome();
         }
@@ -226,9 +227,9 @@ Kirigami.Page {
     }
     // The commands and labels the bars and the context menu share
     readonly property bool canTogglePause: page.player.active && !page.player.loading
-    readonly property string pauseText: page.player.paused ? i18n("Resume") : i18n("Pause")
+    readonly property string pauseText: page.player.paused ? KI18n.i18n("Resume") : KI18n.i18n("Pause")
     readonly property string pauseIcon: page.player.paused ? "media-playback-start" : "media-playback-pause"
-    readonly property string fullScreenText: page.fullScreen ? i18nc("@action:button", "Exit Full Screen Mode") : i18nc("@action:button", "Full Screen Mode")
+    readonly property string fullScreenText: page.fullScreen ? KI18n.i18nc("@action:button", "Exit Full Screen Mode") : KI18n.i18nc("@action:button", "Full Screen Mode")
     // A delay in seconds with one decimal, as the locale writes it
     function delayText(seconds) { return Number(seconds).toLocaleString(Qt.locale(), "f", 1); }
     // Sets the delay of the audio (`audio`) or of the subtitles to `seconds`, within ten seconds either way and in hundredths so that no run of tenths drifts, and says the new value over the picture. A renderer has no such delay: nothing happens while casting
@@ -238,10 +239,10 @@ Kirigami.Page {
         const next = Math.round(Math.max(-10, Math.min(10, seconds)) * 100) / 100;
         if (audio) {
             page.player.adjustAudioDelay(next);
-            page.showNotice(i18n("Audio delay: %1 s", page.delayText(next)));
+            page.showNotice(KI18n.i18n("Audio delay: %1 s", page.delayText(next)));
         } else {
             page.player.adjustSubtitleDelay(next);
-            page.showNotice(i18n("Subtitle delay: %1 s", page.delayText(next)));
+            page.showNotice(KI18n.i18n("Subtitle delay: %1 s", page.delayText(next)));
         }
         page.wakeChrome();
     }
@@ -475,14 +476,14 @@ Kirigami.Page {
             objectName: "playerCastStatus"
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter
-            text: page.player.loading ? i18nc("@info:status %1 is a device name", "Opening on %1…", page.player.castTargetName) : i18nc("@info:status %1 is a device name", "Playing on %1", page.player.castTargetName)
+            text: page.player.loading ? KI18n.i18nc("@info:status %1 is a device name", "Opening on %1…", page.player.castTargetName) : KI18n.i18nc("@info:status %1 is a device name", "Playing on %1", page.player.castTargetName)
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             color: Kirigami.Theme.textColor
         }
         Controls.Button {
             Layout.alignment: Qt.AlignHCenter
-            text: i18nc("@action:button", "Stop Casting")
+            text: KI18n.i18nc("@action:button", "Stop Casting")
             icon.name: "media-playback-stop"
             onClicked: page.player.stopCasting()
         }
@@ -581,7 +582,7 @@ Kirigami.Page {
         Controls.Label {
             Layout.alignment: Qt.AlignHCenter
             color: "white"
-            text: i18n("Waiting for the others…")
+            text: KI18n.i18n("Waiting for the others…")
         }
     }
 
@@ -616,7 +617,7 @@ Kirigami.Page {
         property string custom: ""
         visible: volumeNoticeTimer.running
         color: "white"
-        text: custom.length > 0 ? custom : i18nc("@info volume level", "Volume %1%", page.player.volume)
+        text: custom.length > 0 ? custom : KI18n.i18nc("@info volume level", "Volume %1%", page.player.volume)
         textFormat: Text.PlainText
         background: Rectangle {
             color: Qt.alpha("black", 0.6)
@@ -636,11 +637,11 @@ Kirigami.Page {
     Connections {
         target: page.grouped ? page.syncPlay : null
         function onMemberJoined(name) {
-            groupNotice.text = name.length > 0 ? i18nc("@info %1 is a user name", "%1 joined the SyncPlay group", name) : i18n("Someone joined the SyncPlay group");
+            groupNotice.text = name.length > 0 ? KI18n.i18nc("@info %1 is a user name", "%1 joined the SyncPlay group", name) : KI18n.i18n("Someone joined the SyncPlay group");
             noticeTimer.restart();
         }
         function onMemberLeft(name) {
-            groupNotice.text = name.length > 0 ? i18nc("@info %1 is a user name", "%1 left the SyncPlay group", name) : i18n("Someone left the SyncPlay group");
+            groupNotice.text = name.length > 0 ? KI18n.i18nc("@info %1 is a user name", "%1 left the SyncPlay group", name) : KI18n.i18n("Someone left the SyncPlay group");
             noticeTimer.restart();
         }
     }
@@ -663,7 +664,7 @@ Kirigami.Page {
         Controls.Label {
             color: "white"
             textFormat: Text.PlainText
-            text: page.player.errorText || i18n("Opening video…")
+            text: page.player.errorText || KI18n.i18n("Opening video…")
         }
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
@@ -674,7 +675,7 @@ Kirigami.Page {
                 visible: !!page.player.errorText && !!page.player.canRetry
                 // The primary action of the overlay when there is one, unless the item can go on here
                 highlighted: !page.player.canContinueHere
-                text: i18nc("@action:button", "Try Again")
+                text: KI18n.i18nc("@action:button", "Try Again")
                 icon.name: "view-refresh"
                 onClicked: page.player.retryPlayback()
             }
@@ -683,14 +684,14 @@ Kirigami.Page {
                 objectName: "playerContinueHereButton"
                 visible: page.player.canContinueHere
                 highlighted: true
-                text: i18nc("@action:button", "Continue Here")
+                text: KI18n.i18nc("@action:button", "Continue Here")
                 icon.name: "computer"
                 onClicked: page.player.castTo("local")
             }
             Controls.Button {
                 objectName: "playerCloseAfterErrorButton"
                 visible: !!page.player.errorText
-                text: i18n("Close Player")
+                text: KI18n.i18n("Close Player")
                 onClicked: page.closePlayer()
             }
         }
@@ -739,7 +740,7 @@ Kirigami.Page {
         border.width: 1
         border.color: Qt.alpha(Kirigami.Theme.textColor, 0.2)
         Accessible.role: Accessible.Grouping
-        Accessible.name: i18nc("@info accessible name of the card", "Saving the clip")
+        Accessible.name: KI18n.i18nc("@info accessible name of the card", "Saving the clip")
         BarClickGuard {}
         RowLayout {
             id: clipRow
@@ -751,8 +752,8 @@ Kirigami.Page {
                 Controls.Label {
                     objectName: "playerClipProgressLabel"
                     text: page.player.clipSavingGif
-                          ? i18n("Saving the GIF: %1%", Math.round(page.player.clipProgress * 100))
-                          : i18n("Saving the clip: %1%", Math.round(page.player.clipProgress * 100))
+                          ? KI18n.i18n("Saving the GIF: %1%", Math.round(page.player.clipProgress * 100))
+                          : KI18n.i18n("Saving the clip: %1%", Math.round(page.player.clipProgress * 100))
                 }
                 Controls.ProgressBar {
                     objectName: "playerClipProgress"
@@ -765,7 +766,7 @@ Kirigami.Page {
             Controls.Button {
                 objectName: "playerClipCancel"
                 focusPolicy: Qt.TabFocus
-                text: i18n("Cancel")
+                text: KI18n.i18n("Cancel")
                 onClicked: page.player.cancelClip()
             }
         }
@@ -805,7 +806,7 @@ Kirigami.Page {
         border.width: 1
         border.color: Qt.alpha(Kirigami.Theme.textColor, 0.2)
         Accessible.role: Accessible.Grouping
-        Accessible.name: i18nc("@info accessible name of the card", "Up Next")
+        Accessible.name: KI18n.i18nc("@info accessible name of the card", "Up Next")
         // A click beside the buttons is not one on the video
         BarClickGuard {}
         RowLayout {
@@ -830,7 +831,7 @@ Kirigami.Page {
                 // The card's accessible name says it already
                 Kirigami.Heading {
                     level: 4
-                    text: i18nc("@title the card of the next item", "Up Next")
+                    text: KI18n.i18nc("@title the card of the next item", "Up Next")
                     Accessible.ignored: true
                 }
                 Controls.Label {
@@ -855,7 +856,7 @@ Kirigami.Page {
                     objectName: "playerUpNextCountdown"
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: i18np("Starts in %1 second", "Starts in %1 seconds", upNextCard.shownSeconds)
+                    text: KI18n.i18np("Starts in %1 second", "Starts in %1 seconds", upNextCard.shownSeconds)
                 }
                 RowLayout {
                     spacing: Kirigami.Units.smallSpacing
@@ -866,8 +867,8 @@ Kirigami.Page {
                         Keys.onReturnPressed: clicked()
                         Keys.onEnterPressed: clicked()
                         icon.name: "media-playback-start"
-                        text: i18nc("@action:button starts the next item at once", "Play Now")
-                        Accessible.name: i18nc("@action:button accessible name", "Play the Next Item Now")
+                        text: KI18n.i18nc("@action:button starts the next item at once", "Play Now")
+                        Accessible.name: KI18n.i18nc("@action:button accessible name", "Play the Next Item Now")
                         onClicked: page.player.playUpNext()
                     }
                     Controls.Button {
@@ -875,8 +876,8 @@ Kirigami.Page {
                         focusPolicy: Qt.TabFocus
                         Keys.onReturnPressed: clicked()
                         Keys.onEnterPressed: clicked()
-                        text: i18nc("@action:button the next item does not start", "Cancel")
-                        Accessible.name: i18nc("@action:button accessible name", "Cancel Up Next")
+                        text: KI18n.i18nc("@action:button the next item does not start", "Cancel")
+                        Accessible.name: KI18n.i18nc("@action:button accessible name", "Cancel Up Next")
                         onClicked: page.player.cancelUpNext()
                     }
                 }
@@ -985,7 +986,7 @@ Kirigami.Page {
                     Layout.preferredWidth: topBar.boxSize
                     Layout.preferredHeight: topBar.boxSize
                     icon.name: page.mirrored ? "go-previous-symbolic-rtl" : "go-previous-symbolic"
-                    text: i18nc("@action:button", "Back")
+                    text: KI18n.i18nc("@action:button", "Back")
                     background: OsdBox { control: backButton }
                     onClicked: page.leavePlayer()
                 }
@@ -1000,7 +1001,7 @@ Kirigami.Page {
                         Layout.fillWidth: true
                         level: 2
                         textFormat: Text.PlainText
-                        text: page.player.title || i18n("Now Playing")
+                        text: page.player.title || KI18n.i18n("Now Playing")
                         elide: Text.ElideRight
                         // The text is on the picture whatever the colour scheme: white with a dark outline reads on a bright frame as on a dark one
                         color: "white"
@@ -1016,9 +1017,9 @@ Kirigami.Page {
                         text: {
                             const player = page.player;
                             if (player.introNumber > 0)
-                                return player.introCount > 1 ? i18nc("@info player subtitle line while an intro plays", "Intro %1 of %2", player.introNumber, player.introCount) : i18nc("@info player subtitle line while an intro plays", "Intro");
+                                return player.introCount > 1 ? KI18n.i18nc("@info player subtitle line while an intro plays", "Intro %1 of %2", player.introNumber, player.introCount) : KI18n.i18nc("@info player subtitle line while an intro plays", "Intro");
                             if (player.partCount > 1)
-                                return i18nc("@info player subtitle line of one part of a multi-part movie", "Part %1 of %2", player.partNumber, player.partCount);
+                                return KI18n.i18nc("@info player subtitle line of one part of a multi-part movie", "Part %1 of %2", player.partNumber, player.partCount);
                             return player.subtitle;
                         }
                         elide: Text.ElideRight
@@ -1032,7 +1033,7 @@ Kirigami.Page {
                     objectName: "playerSyncPlayButton"
                     visible: page.grouped
                     icon.name: "system-users"
-                    text: i18nc("@action:button", "Show SyncPlay Group")
+                    text: KI18n.i18nc("@action:button", "Show SyncPlay Group")
                     Controls.ToolTip.text: text
                     onClicked: page.Window.window?.openSyncPlay()
                 }
@@ -1044,9 +1045,9 @@ Kirigami.Page {
                     visible: !page.player.localPlayback
                     enabled: !blockedByGroup
                     icon.name: "kinefin-cast"
-                    text: i18nc("@action:button", "Cast…")
+                    text: KI18n.i18nc("@action:button", "Cast…")
                     Accessible.description: blockedByGroup ? Controls.ToolTip.text : ""
-                    Controls.ToolTip.text: blockedByGroup ? i18nc("@info:tooltip", "Not available while following a SyncPlay group") : text
+                    Controls.ToolTip.text: blockedByGroup ? KI18n.i18nc("@info:tooltip", "Not available while following a SyncPlay group") : text
                     Controls.ToolTip.visible: (hovered || visualFocus) && (display === Controls.AbstractButton.IconOnly || blockedByGroup)
                     onClicked: page.Window.window.castCurrent()
                 }
@@ -1054,10 +1055,10 @@ Kirigami.Page {
                 TopAction {
                     objectName: "playerPictureInPictureButton"
                     icon.name: "window-duplicate"
-                    text: i18nc("@action:button", "Picture-in-Picture")
+                    text: KI18n.i18nc("@action:button", "Picture-in-Picture")
                     enabled: !page.player.casting
                     Accessible.description: page.player.casting ? Controls.ToolTip.text : ""
-                    Controls.ToolTip.text: page.player.casting ? i18nc("@info:tooltip", "Not available while casting") : text
+                    Controls.ToolTip.text: page.player.casting ? KI18n.i18nc("@info:tooltip", "Not available while casting") : text
                     Controls.ToolTip.visible: (hovered || visualFocus) && (display === Controls.AbstractButton.IconOnly || page.player.casting)
                     onClicked: page.pictureInPicture()
                 }
@@ -1167,7 +1168,7 @@ Kirigami.Page {
                             interval: 5000
                             onTriggered: timeline.targetSeconds = -1
                         }
-                        Accessible.name: i18n("Playback position")
+                        Accessible.name: KI18n.i18n("Playback position")
                         // Above the style's own wheel handling, which would seek a tenth of the film per notch: the wheel sets the volume here as everywhere in the player
                         VolumeWheel {
                             anchors.fill: parent
@@ -1366,9 +1367,9 @@ Kirigami.Page {
                         focusPolicy: Qt.TabFocus
                         font.features: { "tnum": 1 }
                         text: page.endTimeLabel
-                        Accessible.name: page.showRemaining ? i18nc("@action:button accessible name", "Remaining time %1", page.player.timeText(Math.max(0, page.player.durationTicks - page.player.positionTicks))) : i18nc("@action:button accessible name", "Total time %1", page.player.timeText(page.player.durationTicks))
+                        Accessible.name: page.showRemaining ? KI18n.i18nc("@action:button accessible name", "Remaining time %1", page.player.timeText(Math.max(0, page.player.durationTicks - page.player.positionTicks))) : KI18n.i18nc("@action:button accessible name", "Total time %1", page.player.timeText(page.player.durationTicks))
                         Accessible.description: Controls.ToolTip.text
-                        Controls.ToolTip.text: page.showRemaining ? i18nc("@info:tooltip", "Show total time") : i18nc("@info:tooltip", "Show remaining time")
+                        Controls.ToolTip.text: page.showRemaining ? KI18n.i18nc("@info:tooltip", "Show total time") : KI18n.i18nc("@info:tooltip", "Show remaining time")
                         Controls.ToolTip.visible: hovered || visualFocus
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: { page.showRemaining = !page.showRemaining; page.wakeChrome(); }
@@ -1389,7 +1390,7 @@ Kirigami.Page {
                         objectName: "playerPreviousButton"
                         visible: page.player.hasPrevious
                         icon.name: "media-skip-backward"
-                        text: i18n("Previous")
+                        text: KI18n.i18n("Previous")
                         onClicked: page.skipPrevious()
                     }
                     OsdButton {
@@ -1404,7 +1405,7 @@ Kirigami.Page {
                         objectName: "playerNextButton"
                         visible: page.player.hasNext
                         icon.name: "media-skip-forward"
-                        text: i18n("Next")
+                        text: KI18n.i18n("Next")
                         onClicked: page.skipNext()
                     }
                     // A click mutes; hover, keyboard focus or a long press show the volume slider; the wheel and, with the focus here, Up and Down change the volume by five
@@ -1414,8 +1415,8 @@ Kirigami.Page {
                         // A device whose volume cannot be set has no volume to show
                         visible: !page.player.casting || page.player.castHasVolume
                         icon.name: page.player.muted || page.player.volume === 0 ? "audio-volume-muted" : page.player.volume < 34 ? "audio-volume-low" : page.player.volume < 67 ? "audio-volume-medium" : "audio-volume-high"
-                        text: page.player.muted ? i18n("Unmute") : i18n("Mute")
-                        Accessible.description: i18nc("@info volume level", "Volume %1%", page.player.volume)
+                        text: page.player.muted ? KI18n.i18n("Unmute") : KI18n.i18n("Mute")
+                        Accessible.description: KI18n.i18nc("@info volume level", "Volume %1%", page.player.volume)
                         // The volume slider takes the tooltip's place beside the button (a deliberate HIG exception, see the architecture notes)
                         Controls.ToolTip.visible: (hovered || visualFocus) && !volumePopup.opened
                         onClicked: { page.player.toggleMute(); page.wakeChrome(); }
@@ -1450,7 +1451,7 @@ Kirigami.Page {
                         // The menu role draws the style's menu arrow beside the label
                         Accessible.role: Accessible.ButtonMenu
                         icon.name: "audio-headphones"
-                        text: i18nc("@action:button audio tracks", "Audio")
+                        text: KI18n.i18nc("@action:button audio tracks", "Audio")
                         onClicked: audioMenu.open()
                     }
                     OsdButton {
@@ -1459,7 +1460,7 @@ Kirigami.Page {
                         display: page.narrow ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
                         Accessible.role: Accessible.ButtonMenu
                         icon.name: "media-view-subtitles-symbolic"
-                        text: i18nc("@action:button subtitle tracks", "Subtitles")
+                        text: KI18n.i18nc("@action:button subtitle tracks", "Subtitles")
                         enabled: !page.player.casting
                         onClicked: subtitlesMenu.open()
                     }
@@ -1473,7 +1474,7 @@ Kirigami.Page {
                         id: moreButton
                         objectName: "playerMoreButton"
                         icon.name: "overflow-menu"
-                        text: i18nc("@action:button", "More Actions")
+                        text: KI18n.i18nc("@action:button", "More Actions")
                         onClicked: moreMenu.open()
                     }
                 }
@@ -1521,8 +1522,8 @@ Kirigami.Page {
         id: clipSaveDialog
         property bool gif: false
         fileMode: FileDialog.SaveFile
-        title: gif ? i18n("Save GIF") : i18n("Save Video Clip")
-        nameFilters: gif ? [i18n("GIF images (*.gif)")] : [i18n("Video clips (*.mp4 *.webm)")]
+        title: gif ? KI18n.i18n("Save GIF") : KI18n.i18n("Save Video Clip")
+        nameFilters: gif ? [KI18n.i18n("GIF images (*.gif)")] : [KI18n.i18n("Video clips (*.mp4 *.webm)")]
         currentFile: page.player.suggestedClipUrl(gif)
         onAccepted: page.player.saveClip(gif, selectedFile)
     }
@@ -1531,11 +1532,11 @@ Kirigami.Page {
         id: screenshotSaveDialog
         objectName: "playerScreenshotSaveDialog"
         fileMode: FileDialog.SaveFile
-        title: i18n("Save Screenshot")
-        nameFilters: [i18n("PNG images (*.png)")]
+        title: KI18n.i18n("Save Screenshot")
+        nameFilters: [KI18n.i18n("PNG images (*.png)")]
         onAccepted: {
             if (!page.player.saveScreenshot(selectedFile))
-                page.Window.window?.showPassiveNotification(i18n("Could not save the screenshot"));
+                page.Window.window?.showPassiveNotification(KI18n.i18n("Could not save the screenshot"));
         }
         onRejected: page.player.cancelScreenshot()
     }
@@ -1545,16 +1546,16 @@ Kirigami.Page {
         // The shell tests load the page without a player
         ignoreUnknownSignals: true
         function onRemoteSubtitleDownloaded(subtitleId) {
-            page.Window.window?.showPassiveNotification(i18n("Subtitle downloaded"));
+            page.Window.window?.showPassiveNotification(KI18n.i18n("Subtitle downloaded"));
         }
         function onRemoteSubtitleDownloadFailed(subtitleId, httpStatus) {
-            page.Window.window?.showPassiveNotification(i18n("The subtitle could not be downloaded: check the connection and try again"));
+            page.Window.window?.showPassiveNotification(KI18n.i18n("The subtitle could not be downloaded: check the connection and try again"));
         }
         function onRemoteSubtitleNotSaved(subtitleId) {
-            page.Window.window?.showPassiveNotification(i18n("The server could not save the subtitle: its administrator can check where the library stores subtitles"));
+            page.Window.window?.showPassiveNotification(KI18n.i18n("The server could not save the subtitle: its administrator can check where the library stores subtitles"));
         }
         function onNightModePassthroughDisabled() {
-            page.Window.window?.showPassiveNotification(i18n("Night mode is on: passthrough is off until it is turned off"));
+            page.Window.window?.showPassiveNotification(KI18n.i18n("Night mode is on: passthrough is off until it is turned off"));
         }
     }
 
@@ -1573,7 +1574,7 @@ Kirigami.Page {
             Controls.MenuItem {
                 objectName: "playerMoreMiniItem"
                 icon.name: "window-minimize-pip"
-                text: i18nc("@action:button", "Show Mini Player")
+                text: KI18n.i18nc("@action:button", "Show Mini Player")
                 onTriggered: page.leavePlayer()
             },
             Controls.MenuSeparator {}
@@ -1600,7 +1601,7 @@ Kirigami.Page {
             visible: !!page.player.errorText && !!page.player.canRetry
             height: visible ? implicitHeight : 0
             icon.name: "view-refresh"
-            text: i18nc("@action:inmenu", "Try Again")
+            text: KI18n.i18nc("@action:inmenu", "Try Again")
             onTriggered: page.player.retryPlayback()
         }
         Controls.MenuItem {
@@ -1608,7 +1609,7 @@ Kirigami.Page {
             visible: !!page.player.errorText
             height: visible ? implicitHeight : 0
             icon.name: "window-close"
-            text: i18nc("@action:inmenu", "Close Player")
+            text: KI18n.i18nc("@action:inmenu", "Close Player")
             onTriggered: page.closePlayer()
         }
         Controls.MenuItem {
@@ -1616,7 +1617,7 @@ Kirigami.Page {
             visible: page.player.clipSaving
             height: visible ? implicitHeight : 0
             icon.name: "dialog-cancel"
-            text: page.player.clipSavingGif ? i18nc("@action:inmenu", "Cancel Saving the GIF") : i18nc("@action:inmenu", "Cancel Saving the Clip")
+            text: page.player.clipSavingGif ? KI18n.i18nc("@action:inmenu", "Cancel Saving the GIF") : KI18n.i18nc("@action:inmenu", "Cancel Saving the Clip")
             onTriggered: page.player.cancelClip()
         }
         Controls.MenuItem {
@@ -1624,7 +1625,7 @@ Kirigami.Page {
             visible: page.grouped
             height: visible ? implicitHeight : 0
             icon.name: "system-users"
-            text: i18nc("@action:inmenu", "Show SyncPlay Group")
+            text: KI18n.i18nc("@action:inmenu", "Show SyncPlay Group")
             onTriggered: page.Window.window?.openSyncPlay()
         }
         Controls.MenuSeparator {
@@ -1643,14 +1644,14 @@ Kirigami.Page {
             // A menu keeps its entries in place: an entry with nothing to do is disabled, not hidden
             enabled: page.player.hasPrevious
             icon.name: "media-skip-backward"
-            text: i18n("Previous")
+            text: KI18n.i18n("Previous")
             onTriggered: page.skipPrevious()
         }
         Controls.MenuItem {
             objectName: "playerContextNextItem"
             enabled: page.player.hasNext
             icon.name: "media-skip-forward"
-            text: i18n("Next")
+            text: KI18n.i18n("Next")
             onTriggered: page.skipNext()
         }
         Controls.MenuSeparator {}
@@ -1658,14 +1659,14 @@ Kirigami.Page {
             objectName: "playerContextAudioMenu"
             namePrefix: "playerContext"
             enabled: page.player.audioTracks.length > 0 && !page.player.casting
-            title: i18nc("@action:button audio tracks", "Audio")
+            title: KI18n.i18nc("@action:button audio tracks", "Audio")
             icon.name: "audio-headphones"
         }
         SubtitlesMenu {
             objectName: "playerContextSubtitlesMenu"
             namePrefix: "playerContext"
             enabled: !page.player.casting
-            title: i18nc("@action:button subtitle tracks", "Subtitles")
+            title: KI18n.i18nc("@action:button subtitle tracks", "Subtitles")
             icon.name: "media-view-subtitles-symbolic"
         }
         Controls.MenuSeparator {}
@@ -1678,14 +1679,14 @@ Kirigami.Page {
         Controls.MenuItem {
             objectName: "playerContextMiniItem"
             icon.name: "window-minimize-pip"
-            text: i18nc("@action:button", "Show Mini Player")
+            text: KI18n.i18nc("@action:button", "Show Mini Player")
             onTriggered: page.leavePlayer()
         }
         MoreMenu {
             id: contextMoreMenu
             objectName: "playerContextMoreMenu"
             namePrefix: "playerContextMore"
-            title: i18n("More Actions")
+            title: KI18n.i18n("More Actions")
             icon.name: "overflow-menu"
         }
     }
@@ -1740,7 +1741,7 @@ Kirigami.Page {
                     value: page.player.volume
                     onMoved: { page.player.setVolume(Math.round(value)); page.wakeChrome(); }
                     onPressedChanged: if (!pressed) volumeCloser.restart()
-                    Accessible.name: i18n("Volume")
+                    Accessible.name: KI18n.i18n("Volume")
                 }
                 // As wide as the widest level, so the popup keeps its width while the level changes
                 Controls.Label {
@@ -1750,14 +1751,14 @@ Kirigami.Page {
                     Layout.preferredWidth: Math.max(implicitWidth, widestVolume.implicitWidth)
                     horizontalAlignment: Text.AlignRight
                     font.features: { "tnum": 1 }
-                    text: i18nc("@label volume level", "%1%", page.player.volume)
+                    text: KI18n.i18nc("@label volume level", "%1%", page.player.volume)
                 }
                 // The level label with the widest level, never shown, measured the way the label renders
                 Controls.Label {
                     id: widestVolume
                     visible: false
                     font: volumeLevel.font
-                    text: i18nc("@label volume level", "%1%", page.player.maxVolume)
+                    text: KI18n.i18nc("@label volume level", "%1%", page.player.maxVolume)
                 }
             }
             // Above the slider for the wheel only: presses go through to it
@@ -1798,7 +1799,7 @@ Kirigami.Page {
         onClosed: page.popupClosed()
         ColumnLayout {
             anchors.fill: parent
-            Controls.Label { text: i18n("Now Playing Queue"); font.bold: true }
+            Controls.Label { text: KI18n.i18n("Now Playing Queue"); font.bold: true }
             ListView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -1929,7 +1930,7 @@ Kirigami.Page {
         Controls.MenuSeparator {}
         Controls.MenuItem {
             objectName: self.namePrefix + "NightMode"
-            text: i18n("Night Mode")
+            text: KI18n.i18n("Night Mode")
             checkable: true
             checked: page.player.nightMode
             onTriggered: page.player.setNightMode(checked)
@@ -1941,7 +1942,7 @@ Kirigami.Page {
         property string namePrefix: "player"
         Controls.MenuItem {
             objectName: self.namePrefix + "SubtitlesOff"
-            text: i18nc("@item:inmenu no subtitles", "Off")
+            text: KI18n.i18nc("@item:inmenu no subtitles", "Off")
             checkable: true
             autoExclusive: true
             checked: !page.player.subtitleTracks.some(track => track.selected)
@@ -1963,11 +1964,11 @@ Kirigami.Page {
         Controls.Menu {
             id: secondarySubtitlesMenu
             objectName: self.namePrefix + "SecondarySubtitlesMenu"
-            title: i18n("Secondary Subtitles")
+            title: KI18n.i18n("Secondary Subtitles")
             enabled: page.player.subtitleTracks.some(track => track.text && !track.selected)
             Controls.MenuItem {
                 objectName: self.namePrefix + "SecondarySubtitlesOff"
-                text: i18nc("@item:inmenu no second subtitle", "Off")
+                text: KI18n.i18nc("@item:inmenu no second subtitle", "Off")
                 checkable: true
                 autoExclusive: true
                 checked: !page.player.subtitleTracks.some(track => track.secondary)
@@ -1991,21 +1992,21 @@ Kirigami.Page {
         Controls.MenuSeparator {}
         Controls.MenuItem {
             objectName: self.namePrefix + "AddFile"
-            text: i18n("Add Subtitle File…")
+            text: KI18n.i18n("Add Subtitle File…")
             enabled: !page.player.casting
             onTriggered: subtitleFileDialog.open()
         }
         Controls.MenuSeparator { visible: page.player.canManageSubtitles }
         Controls.MenuItem {
             objectName: self.namePrefix + "SearchOnline"
-            text: i18n("Search Online Subtitles…")
+            text: KI18n.i18n("Search Online Subtitles…")
             visible: page.player.canManageSubtitles && !page.player.localPlayback
             enabled: !page.player.casting
             onTriggered: subtitleSearchDialog.open()
         }
         Controls.MenuSeparator { visible: page.player.externalSubtitles.length > 0 }
         Controls.MenuItem {
-            text: i18n("Download External Subtitles")
+            text: KI18n.i18n("Download External Subtitles")
             enabled: false
             visible: page.player.externalSubtitles.length > 0
         }
@@ -2036,7 +2037,7 @@ Kirigami.Page {
         }
         Controls.MenuItem {
             objectName: moreRoot.namePrefix + "ShuffleItem"
-            text: i18n("Shuffle")
+            text: KI18n.i18n("Shuffle")
             icon.name: "media-playlist-shuffle"
             checkable: true
             checked: page.player.shuffle
@@ -2046,11 +2047,11 @@ Kirigami.Page {
         }
         Controls.Menu {
             objectName: moreRoot.namePrefix + "RepeatMenu"
-            title: i18n("Repeat")
+            title: KI18n.i18n("Repeat")
             icon.name: "media-playlist-repeat"
             Controls.MenuItem {
                 objectName: moreRoot.namePrefix + "RepeatOff"
-                text: i18nc("@item:inmenu repeat", "Off")
+                text: KI18n.i18nc("@item:inmenu repeat", "Off")
                 checkable: true
                 autoExclusive: true
                 checked: page.player.repeatMode === 0
@@ -2058,7 +2059,7 @@ Kirigami.Page {
             }
             Controls.MenuItem {
                 objectName: moreRoot.namePrefix + "RepeatAll"
-                text: i18nc("@item:inmenu repeat", "All")
+                text: KI18n.i18nc("@item:inmenu repeat", "All")
                 // A lone item repeats as the current item only; a repeat of all that is on can always be turned off
                 enabled: page.groupFollowing || page.player.queueCount > 0 || page.player.hasNext || page.player.hasPrevious || page.player.repeatMode === 1
                 checkable: true
@@ -2068,7 +2069,7 @@ Kirigami.Page {
             }
             Controls.MenuItem {
                 objectName: moreRoot.namePrefix + "RepeatOne"
-                text: i18nc("@item:inmenu repeat", "Current Item")
+                text: KI18n.i18nc("@item:inmenu repeat", "Current Item")
                 checkable: true
                 autoExclusive: true
                 checked: page.player.repeatMode === 2
@@ -2080,7 +2081,7 @@ Kirigami.Page {
             objectName: moreRoot.namePrefix + "SpeedMenu"
             // A group plays at its own pace, and a cast has no local rate
             enabled: !page.groupFollowing && !page.player.casting
-            title: i18n("Playback Speed")
+            title: KI18n.i18n("Playback Speed")
             icon.name: "speedometer"
             readonly property var steps: [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4]
             // The default speed setting takes any value from 0.5 to 4 and the player may be at one that is no step: it shows as an entry of its own, checked, in its place among the steps (a real property, so the entries are built again only when this value changes and not at every change of the player)
@@ -2089,7 +2090,7 @@ Kirigami.Page {
                 model: speedMenu.customRate > 0 ? speedMenu.steps.concat([speedMenu.customRate]).sort((a, b) => a - b) : speedMenu.steps
                 delegate: Controls.MenuItem {
                     required property real modelData
-                    text: i18nc("@item:inmenu playback speed, %1 is the factor", "%1×", modelData)
+                    text: KI18n.i18nc("@item:inmenu playback speed, %1 is the factor", "%1×", modelData)
                     checkable: true
                     autoExclusive: true
                     // mpv round-trips the speed as a double: a near-one value is the 1× step
@@ -2103,22 +2104,22 @@ Kirigami.Page {
         // This playback only
         Controls.Menu {
             objectName: moreRoot.namePrefix + "AspectMenu"
-            title: i18nc("@title:menu", "Aspect Ratio")
+            title: KI18n.i18nc("@title:menu", "Aspect Ratio")
             icon.name: "zoom-fit-best"
             enabled: !page.player.casting
-            AspectItem { namePrefix: moreRoot.namePrefix; mode: "normal"; text: i18nc("@item:inmenu aspect ratio", "Auto") }
-            AspectItem { namePrefix: moreRoot.namePrefix; mode: "zoom"; text: i18nc("@item:inmenu aspect ratio", "Zoom") }
-            AspectItem { namePrefix: moreRoot.namePrefix; mode: "stretch"; text: i18nc("@item:inmenu aspect ratio", "Stretch") }
-            AspectItem { namePrefix: moreRoot.namePrefix; mode: "force_4_3"; text: i18nc("@item:inmenu aspect ratio", "4:3") }
-            AspectItem { namePrefix: moreRoot.namePrefix; mode: "force_16_9"; text: i18nc("@item:inmenu aspect ratio", "16:9") }
-            AspectItem { namePrefix: moreRoot.namePrefix; mode: "force_16_9_if_4_3"; text: i18nc("@item:inmenu aspect ratio", "Widescreen for 4:3 Video") }
-            AspectItem { namePrefix: moreRoot.namePrefix; mode: "noscaling"; text: i18nc("@item:inmenu aspect ratio", "Original Size") }
+            AspectItem { namePrefix: moreRoot.namePrefix; mode: "normal"; text: KI18n.i18nc("@item:inmenu aspect ratio", "Auto") }
+            AspectItem { namePrefix: moreRoot.namePrefix; mode: "zoom"; text: KI18n.i18nc("@item:inmenu aspect ratio", "Zoom") }
+            AspectItem { namePrefix: moreRoot.namePrefix; mode: "stretch"; text: KI18n.i18nc("@item:inmenu aspect ratio", "Stretch") }
+            AspectItem { namePrefix: moreRoot.namePrefix; mode: "force_4_3"; text: KI18n.i18nc("@item:inmenu aspect ratio", "4:3") }
+            AspectItem { namePrefix: moreRoot.namePrefix; mode: "force_16_9"; text: KI18n.i18nc("@item:inmenu aspect ratio", "16:9") }
+            AspectItem { namePrefix: moreRoot.namePrefix; mode: "force_16_9_if_4_3"; text: KI18n.i18nc("@item:inmenu aspect ratio", "Widescreen for 4:3 Video") }
+            AspectItem { namePrefix: moreRoot.namePrefix; mode: "noscaling"; text: KI18n.i18nc("@item:inmenu aspect ratio", "Original Size") }
         }
         // A server max bit rate for this playback; disabled for local files, groups and without the transcode policy
         Controls.Menu {
             id: qualityMenu
             objectName: moreRoot.namePrefix + "QualityMenu"
-            title: i18n("Quality")
+            title: KI18n.i18n("Quality")
             icon.name: "view-statistics"
             enabled: page.player.qualityAvailable && !page.player.qualitySwitching && !page.player.casting
             Instantiator {
@@ -2138,7 +2139,7 @@ Kirigami.Page {
         Controls.Menu {
             id: chaptersMenu
             objectName: moreRoot.namePrefix + "ChaptersMenu"
-            title: i18nc("@title:menu", "Chapters")
+            title: KI18n.i18nc("@title:menu", "Chapters")
             icon.name: "bookmarks"
             enabled: page.chapters.length > 0
             Instantiator {
@@ -2147,7 +2148,7 @@ Kirigami.Page {
                     required property var modelData
                     required property int index
                     objectName: moreRoot.namePrefix + "Chapter_" + index
-                    plainText: i18nc("@item:inmenu chapter, %1 is its start time and %2 its name", "%1 — %2", modelData.time, modelData.name)
+                    plainText: KI18n.i18nc("@item:inmenu chapter, %1 is its start time and %2 its name", "%1 — %2", modelData.time, modelData.name)
                     checkable: true
                     autoExclusive: true
                     checked: page.player.currentChapter === index
@@ -2158,30 +2159,30 @@ Kirigami.Page {
             }
         }
         Controls.Menu {
-            title: i18n("AV Sync")
+            title: KI18n.i18n("AV Sync")
             icon.name: "settings-configure"
             enabled: !page.player.casting
-            Controls.MenuItem { text: i18n("Audio delay: %1 s", page.delayText(page.player.audioDelay)); enabled: false }
-            Controls.MenuItem { text: i18n("Audio earlier (−0.1 s)"); onTriggered: page.stepDelay(true, -0.1) }
-            Controls.MenuItem { text: i18n("Audio later (+0.1 s)"); onTriggered: page.stepDelay(true, 0.1) }
-            Controls.MenuItem { text: i18n("Reset the Audio Delay"); enabled: page.player.audioDelay !== 0; onTriggered: page.setDelay(true, 0) }
+            Controls.MenuItem { text: KI18n.i18n("Audio delay: %1 s", page.delayText(page.player.audioDelay)); enabled: false }
+            Controls.MenuItem { text: KI18n.i18n("Audio earlier (−0.1 s)"); onTriggered: page.stepDelay(true, -0.1) }
+            Controls.MenuItem { text: KI18n.i18n("Audio later (+0.1 s)"); onTriggered: page.stepDelay(true, 0.1) }
+            Controls.MenuItem { text: KI18n.i18n("Reset the Audio Delay"); enabled: page.player.audioDelay !== 0; onTriggered: page.setDelay(true, 0) }
             Controls.MenuSeparator {}
-            Controls.MenuItem { text: i18n("Subtitle delay: %1 s", page.delayText(page.player.subtitleDelay)); enabled: false }
-            Controls.MenuItem { text: i18n("Subtitles earlier (−0.1 s)"); onTriggered: page.stepDelay(false, -0.1) }
-            Controls.MenuItem { text: i18n("Subtitles later (+0.1 s)"); onTriggered: page.stepDelay(false, 0.1) }
-            Controls.MenuItem { text: i18n("Reset the Subtitle Delay"); enabled: page.player.subtitleDelay !== 0; onTriggered: page.setDelay(false, 0) }
+            Controls.MenuItem { text: KI18n.i18n("Subtitle delay: %1 s", page.delayText(page.player.subtitleDelay)); enabled: false }
+            Controls.MenuItem { text: KI18n.i18n("Subtitles earlier (−0.1 s)"); onTriggered: page.stepDelay(false, -0.1) }
+            Controls.MenuItem { text: KI18n.i18n("Subtitles later (+0.1 s)"); onTriggered: page.stepDelay(false, 0.1) }
+            Controls.MenuItem { text: KI18n.i18n("Reset the Subtitle Delay"); enabled: page.player.subtitleDelay !== 0; onTriggered: page.setDelay(false, 0) }
         }
         // Debanding and the shaders of the profile's shaders folder, on or off while the picture plays; the entries are read again each time the menu opens
         Controls.Menu {
             id: enhancementMenu
             objectName: moreRoot.namePrefix + "EnhancementMenu"
-            title: i18nc("@title:menu", "Video Enhancement")
+            title: KI18n.i18nc("@title:menu", "Video Enhancement")
             icon.name: "video-display"
             enabled: !page.player.casting
             onAboutToShow: page.player.refreshEnhancements()
             Controls.MenuItem {
                 objectName: moreRoot.namePrefix + "Deband"
-                text: i18nc("@action:inmenu", "Deband")
+                text: KI18n.i18nc("@action:inmenu", "Deband")
                 checkable: true
                 checked: page.player.deband
                 onTriggered: page.player.setDeband(!page.player.deband)
@@ -2189,7 +2190,7 @@ Kirigami.Page {
             Controls.MenuSeparator {}
             Controls.MenuItem {
                 objectName: moreRoot.namePrefix + "NoShaders"
-                text: i18nc("@info:status in a menu", "No shader files in the profile’s shaders folder")
+                text: KI18n.i18nc("@info:status in a menu", "No shader files in the profile’s shaders folder")
                 visible: page.player.shaders.length === 0
                 enabled: false
             }
@@ -2212,27 +2213,27 @@ Kirigami.Page {
         Controls.Menu {
             id: sleepMenu
             objectName: "playerSleepMenu"
-            title: page.player.sleepAtEndOfItem ? i18n("Sleep: End of Current Item")
-                 : page.player.sleepAtEndOfQueue ? i18n("Sleep: End of Queue")
-                 : page.player.sleepRemainingMinutes > 0 ? i18n("Sleep: %1 min", page.player.sleepRemainingMinutes)
-                 : i18n("Sleep Timer")
+            title: page.player.sleepAtEndOfItem ? KI18n.i18n("Sleep: End of Current Item")
+                 : page.player.sleepAtEndOfQueue ? KI18n.i18n("Sleep: End of Queue")
+                 : page.player.sleepRemainingMinutes > 0 ? KI18n.i18n("Sleep: %1 min", page.player.sleepRemainingMinutes)
+                 : KI18n.i18n("Sleep Timer")
             icon.name: "chronometer"
             Controls.MenuItem {
-                text: i18n("Off")
+                text: KI18n.i18n("Off")
                 checkable: true
                 autoExclusive: true
                 checked: !page.player.sleepAtEndOfItem && !page.player.sleepAtEndOfQueue && page.player.sleepRemainingMinutes === 0
                 onTriggered: page.player.setSleepTimer(0)
             }
             Controls.MenuItem {
-                text: i18n("End of Current Item")
+                text: KI18n.i18n("End of Current Item")
                 checkable: true
                 autoExclusive: true
                 checked: page.player.sleepAtEndOfItem
                 onTriggered: page.player.setSleepAtEndOfItem(true)
             }
             Controls.MenuItem {
-                text: i18n("End of Queue")
+                text: KI18n.i18n("End of Queue")
                 checkable: true
                 autoExclusive: true
                 checked: page.player.sleepAtEndOfQueue
@@ -2243,7 +2244,7 @@ Kirigami.Page {
                 model: [15, 30, 45, 60, 90, 120]
                 delegate: Controls.MenuItem {
                     required property int modelData
-                    text: i18np("%1 minute", "%1 minutes", modelData)
+                    text: KI18n.i18np("%1 minute", "%1 minutes", modelData)
                     onTriggered: page.player.setSleepTimer(modelData)
                 }
                 // After the fixed entries and the separator
@@ -2254,7 +2255,7 @@ Kirigami.Page {
         // The tracks, speed and aspect the next episodes of this series would start with
         Controls.MenuItem {
             objectName: moreRoot.namePrefix + "ForgetSeriesItem"
-            text: i18nc("@action:inmenu", "Forget Series Choices")
+            text: KI18n.i18nc("@action:inmenu", "Forget Series Choices")
             icon.name: "edit-clear-history"
             enabled: page.player.hasSeriesChoices
             onTriggered: page.player.forgetSeriesChoices()
@@ -2262,13 +2263,13 @@ Kirigami.Page {
         Controls.MenuSeparator {}
         Controls.MenuItem {
             objectName: moreRoot.namePrefix + "QueueItem"
-            text: i18n("Now Playing Queue")
+            text: KI18n.i18n("Now Playing Queue")
             icon.name: "media-track-queue-amarok"
             visible: !page.player.localPlayback
             onTriggered: queuePanel.open()
         }
         Controls.MenuItem {
-            text: i18n("Screenshot")
+            text: KI18n.i18n("Screenshot")
             // The full-colour camera-photo of breeze has path data Qt's SVG renderer truncates, with a warning on every draw
             icon.name: "camera-photo-symbolic"
             enabled: !page.player.casting
@@ -2280,24 +2281,24 @@ Kirigami.Page {
         Controls.Menu {
             id: clipMenu
             objectName: moreRoot.namePrefix + "ClipMenu"
-            title: i18n("Clip")
+            title: KI18n.i18n("Clip")
             icon.name: "media-record"
             enabled: !page.player.casting
             Controls.MenuItem {
                 objectName: moreRoot.namePrefix + "ClipStart"
-                text: i18n("Set Start")
+                text: KI18n.i18n("Set Start")
                 enabled: page.player.active
                 onTriggered: page.player.markClipStart()
             }
             Controls.MenuItem {
                 objectName: moreRoot.namePrefix + "ClipEnd"
-                text: i18n("Set End")
+                text: KI18n.i18n("Set End")
                 enabled: page.player.active
                 onTriggered: page.player.markClipEnd()
             }
             Controls.MenuItem {
                 objectName: moreRoot.namePrefix + "ClipLoop"
-                text: i18n("Loop the Marked Part")
+                text: KI18n.i18n("Loop the Marked Part")
                 checkable: true
                 checked: page.player.clipLooping
                 enabled: page.player.canLoopClip || page.player.clipLooping
@@ -2325,7 +2326,7 @@ Kirigami.Page {
             }
             Controls.MenuItem {
                 objectName: moreRoot.namePrefix + "ClipSaveVideo"
-                text: i18n("Save Video Clip…")
+                text: KI18n.i18n("Save Video Clip…")
                 enabled: page.player.clipVideoEnabled
                 onTriggered: {
                     clipSaveDialog.gif = false;
@@ -2334,7 +2335,7 @@ Kirigami.Page {
             }
             Controls.MenuItem {
                 objectName: moreRoot.namePrefix + "ClipSaveGif"
-                text: i18n("Save GIF…")
+                text: KI18n.i18n("Save GIF…")
                 enabled: page.player.clipGifEnabled
                 onTriggered: {
                     clipSaveDialog.gif = true;
@@ -2344,14 +2345,14 @@ Kirigami.Page {
             Controls.MenuSeparator {}
             Controls.MenuItem {
                 objectName: moreRoot.namePrefix + "ClipClear"
-                text: i18n("Clear Clip")
+                text: KI18n.i18n("Clear Clip")
                 enabled: page.player.clipStartTicks >= 0 || page.player.clipEndTicks >= 0
                 onTriggered: page.player.clearClip()
             }
         }
         Controls.MenuItem {
             objectName: moreRoot.namePrefix + "PlaybackInfoItem"
-            text: i18nc("@action:inmenu", "Playback Info")
+            text: KI18n.i18nc("@action:inmenu", "Playback Info")
             icon.name: "dialog-information"
             checkable: true
             checked: page.playbackInfoShown
@@ -2361,7 +2362,7 @@ Kirigami.Page {
         Controls.MenuItem {
             objectName: moreRoot.namePrefix + "LockItem"
             icon.name: "object-locked"
-            text: i18nc("@action:inmenu", "Keep Controls Visible")
+            text: KI18n.i18nc("@action:inmenu", "Keep Controls Visible")
             checkable: true
             checked: page.osdLocked
             onTriggered: page.osdLocked = !page.osdLocked

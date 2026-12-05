@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The external subtitles of one item: upload a local srt, ass, ssa or vtt file or delete one. Embedded tracks are read-only here
@@ -31,13 +32,13 @@ Kirigami.Dialog {
     readonly property real totalHeight: Math.min(Kirigami.Units.gridUnit * 28, absoluteMaximumHeight - Kirigami.Units.gridUnit * 4)
     readonly property real bodyHeight: Math.max(Kirigami.Units.gridUnit * 8, totalHeight - implicitHeaderHeight - implicitFooterHeight)
 
-    title: i18n("Edit Subtitles")
+    title: KI18n.i18n("Edit Subtitles")
     preferredWidth: Kirigami.Units.gridUnit * 30
     standardButtons: Kirigami.Dialog.Cancel
     customFooterActions: [
         Kirigami.Action {
             objectName: "subtitleUpload"
-            text: i18n("Upload…")
+            text: KI18n.i18n("Upload…")
             icon.name: "document-open"
             enabled: dialog.languageValid
             onTriggered: subtitleDialog.open()
@@ -59,13 +60,13 @@ Kirigami.Dialog {
     function removeSubtitle() {
         deleteDialog.close();
         if (!dialog.connection.deleteSubtitle(dialog.details.itemId, deleteIndex))
-            dialog.shell.showPassiveNotification(i18n("The subtitle could not be deleted: wait for the changes on their way and try again"));
+            dialog.shell.showPassiveNotification(KI18n.i18n("The subtitle could not be deleted: wait for the changes on their way and try again"));
     }
 
     function trackLabel(track) {
         if (track.label.length > 0)
             return track.label;
-        return i18nc("@label subtitle track", "Subtitle %1", track.index);
+        return KI18n.i18nc("@label subtitle track", "Subtitle %1", track.index);
     }
 
     // The title of a track is the server's own description (language, codec and flags): only a track without one gets its details written out
@@ -75,9 +76,9 @@ Kirigami.Dialog {
         const parts = [trackLabel(track)];
         if (track.codec.length > 0)
             parts.push(track.codec);
-        parts.push(track.isExternal ? i18n("External") : i18n("Embedded"));
+        parts.push(track.isExternal ? KI18n.i18n("External") : KI18n.i18n("Embedded"));
         if (track.isForced)
-            parts.push(i18n("Forced"));
+            parts.push(KI18n.i18n("Forced"));
         return parts.join(" · ");
     }
 
@@ -87,27 +88,27 @@ Kirigami.Dialog {
             if (itemId !== dialog.details.itemId)
                 return;
             dialog.details.reload();
-            dialog.shell.showPassiveNotification(i18n("Subtitles updated"));
+            dialog.shell.showPassiveNotification(KI18n.i18n("Subtitles updated"));
         }
         function onItemSubtitleUpdateFailed(itemId, status) {
             if (itemId !== dialog.details.itemId)
                 return;
-            dialog.shell.showPassiveNotification(i18n("The subtitle could not be changed: check the file and the connection to the server"));
+            dialog.shell.showPassiveNotification(KI18n.i18n("The subtitle could not be changed: check the file and the connection to the server"));
         }
     }
 
     FileDialog {
         id: subtitleDialog
         objectName: "editSubtitleFileDialog"
-        title: i18n("Choose a Subtitle")
-        nameFilters: [i18n("Subtitles (*.srt *.ass *.ssa *.vtt)")]
+        title: KI18n.i18n("Choose a Subtitle")
+        nameFilters: [KI18n.i18n("Subtitles (*.srt *.ass *.ssa *.vtt)")]
         onAccepted: {
             // The formats of JellyfinClient::uploadSubtitle, which answers false alike for an empty, oversized, unreadable or non-UTF-8 file, an upload already on its way and a lost session
             if (!/\.(srt|ass|ssa|vtt)$/i.test(selectedFile.toString()))
-                dialog.shell.showPassiveNotification(i18n("The file is not an srt, ass, ssa, or vtt subtitle"));
+                dialog.shell.showPassiveNotification(KI18n.i18n("The file is not an srt, ass, ssa, or vtt subtitle"));
             else if (!dialog.connection.uploadSubtitle(dialog.details.itemId, selectedFile,
                                                        languageField.text, forcedSwitch.checked))
-                dialog.shell.showPassiveNotification(i18n("The subtitle could not be uploaded: check the file (not empty, under 2 MiB, in UTF-8) and wait for any upload on its way"));
+                dialog.shell.showPassiveNotification(KI18n.i18n("The subtitle could not be uploaded: check the file (not empty, under 2 MiB, in UTF-8) and wait for any upload on its way"));
         }
     }
 
@@ -115,12 +116,12 @@ Kirigami.Dialog {
         id: deleteDialog
         objectName: "deleteSubtitleDialog"
 
-        title: i18n("Delete Subtitle")
+        title: KI18n.i18n("Delete Subtitle")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
                 objectName: "confirmDeleteSubtitle"
-                text: i18n("Delete")
+                text: KI18n.i18n("Delete")
                 icon.name: "edit-delete"
                 onTriggered: dialog.removeSubtitle()
             }
@@ -130,7 +131,7 @@ Kirigami.Dialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: i18n("Delete this external subtitle? The file is removed from the server and cannot be recovered")
+            text: KI18n.i18n("Delete this external subtitle? The file is removed from the server and cannot be recovered")
         }
     }
 
@@ -159,7 +160,7 @@ Kirigami.Dialog {
                     model: dialog.subtitles
                     activeFocusOnTab: true
                     Accessible.role: Accessible.List
-                    Accessible.name: i18n("Subtitles")
+                    Accessible.name: KI18n.i18n("Subtitles")
                     Controls.ScrollBar.vertical: Controls.ScrollBar {
                         id: bar
                     }
@@ -191,10 +192,10 @@ Kirigami.Dialog {
                             Controls.Button {
                                 objectName: "subtitleDelete_" + row.modelData.index
                                 visible: row.modelData.isExternal && row.modelData.index >= 0
-                                text: i18n("Delete…")
+                                text: KI18n.i18n("Delete…")
                                 icon.name: "edit-delete"
                                 display: Controls.AbstractButton.IconOnly
-                                Accessible.name: i18nc("@action:button", "Delete subtitle %1", dialog.trackLabel(row.modelData))
+                                Accessible.name: KI18n.i18nc("@action:button", "Delete subtitle %1", dialog.trackLabel(row.modelData))
                                 Controls.ToolTip.visible: hovered || visualFocus
                                 Controls.ToolTip.text: text
                                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -208,7 +209,7 @@ Kirigami.Dialog {
                     anchors.centerIn: parent
                     width: parent.width - Kirigami.Units.gridUnit * 2
                     visible: list.count === 0
-                    text: i18nc("@info:placeholder", "No subtitles")
+                    text: KI18n.i18nc("@info:placeholder", "No subtitles")
                 }
             }
 
@@ -227,7 +228,7 @@ Kirigami.Dialog {
                     opacity: 0.7
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
-                    text: i18n("srt, ass, ssa, or vtt, UTF-8, at most 2 MiB")
+                    text: KI18n.i18n("srt, ass, ssa, or vtt, UTF-8, at most 2 MiB")
                 }
 
                 GridLayout {
@@ -238,24 +239,24 @@ Kirigami.Dialog {
 
                     Controls.Label {
                         Layout.columnSpan: 2
-                        text: i18nc("@label:textbox", "Language:")
+                        text: KI18n.i18nc("@label:textbox", "Language:")
                     }
                     Controls.TextField {
                         id: languageField
                         objectName: "subtitleLanguage"
                         Layout.fillWidth: true
-                        placeholderText: i18n("eng")
+                        placeholderText: KI18n.i18n("eng")
                         maximumLength: 3
                         validator: RegularExpressionValidator {
                             regularExpression: /[A-Za-z]{2,3}/
                         }
-                        Accessible.name: i18n("Language")
-                        Accessible.description: i18n("Language code of two or three letters, empty for undetermined")
+                        Accessible.name: KI18n.i18n("Language")
+                        Accessible.description: KI18n.i18n("Language code of two or three letters, empty for undetermined")
                     }
                     Controls.CheckBox {
                         id: forcedSwitch
                         objectName: "subtitleForced"
-                        text: i18n("Forced")
+                        text: KI18n.i18n("Forced")
                     }
                 }
 
@@ -265,7 +266,7 @@ Kirigami.Dialog {
                     Layout.topMargin: Kirigami.Units.largeSpacing
                     visible: !dialog.languageValid && (languageField.length >= 2 || !languageField.activeFocus)
                     type: Kirigami.MessageType.Warning
-                    text: i18n("Use a language code of two or three letters, or leave the field empty")
+                    text: KI18n.i18n("Use a language code of two or three letters, or leave the field empty")
                 }
             }
         }

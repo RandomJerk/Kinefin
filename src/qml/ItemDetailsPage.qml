@@ -5,6 +5,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 Kirigami.ScrollablePage {
@@ -92,23 +93,23 @@ Kirigami.ScrollablePage {
     function extraTypeText(extraType) {
         switch (extraType) {
         case "BehindTheScenes":
-            return i18nc("kind of special feature", "Behind the scenes");
+            return KI18n.i18nc("kind of special feature", "Behind the scenes");
         case "DeletedScene":
-            return i18nc("kind of special feature", "Deleted scene");
+            return KI18n.i18nc("kind of special feature", "Deleted scene");
         case "Featurette":
-            return i18nc("kind of special feature", "Featurette");
+            return KI18n.i18nc("kind of special feature", "Featurette");
         case "Interview":
-            return i18nc("kind of special feature", "Interview");
+            return KI18n.i18nc("kind of special feature", "Interview");
         case "Scene":
-            return i18nc("kind of special feature", "Scene");
+            return KI18n.i18nc("kind of special feature", "Scene");
         case "Short":
-            return i18nc("kind of special feature", "Short");
+            return KI18n.i18nc("kind of special feature", "Short");
         case "Clip":
-            return i18nc("kind of special feature", "Clip");
+            return KI18n.i18nc("kind of special feature", "Clip");
         case "Sample":
-            return i18nc("kind of special feature", "Sample");
+            return KI18n.i18nc("kind of special feature", "Sample");
         case "Trailer":
-            return i18nc("kind of special feature", "Trailer");
+            return KI18n.i18nc("kind of special feature", "Trailer");
         default:
             return "";
         }
@@ -135,8 +136,8 @@ Kirigami.ScrollablePage {
     readonly property string yearText: {
         if (isSeries && startYear > 0) {
             if (details.seriesStatus === "Continuing")
-                return i18nc("years of a series that is still running", "%1–present", String(startYear));
-            return endYear > startYear ? i18nc("years of a series", "%1–%2", String(startYear), String(endYear)) : String(startYear);
+                return KI18n.i18nc("years of a series that is still running", "%1–present", String(startYear));
+            return endYear > startYear ? KI18n.i18nc("years of a series", "%1–%2", String(startYear), String(endYear)) : String(startYear);
         }
         const aired = dateOf(details.premiereDate);
         if (details.type === "Episode" && aired)
@@ -146,9 +147,9 @@ Kirigami.ScrollablePage {
     // The status the years do not already say
     readonly property string statusText: {
         if (details.seriesStatus === "Unreleased")
-            return i18nc("status of a series", "Unreleased");
+            return KI18n.i18nc("status of a series", "Unreleased");
         if (details.seriesStatus === "Ended" && !(endYear > startYear))
-            return i18nc("status of a series", "Ended");
+            return KI18n.i18nc("status of a series", "Ended");
         return "";
     }
 
@@ -174,7 +175,7 @@ Kirigami.ScrollablePage {
     // Play is the hero's button, the others are page actions
     readonly property Kirigami.Action playAction: Kirigami.Action {
         objectName: "playAction"
-        text: page.continueOffered ? ((page.nextUp.positionTicks ?? 0) > 0 ? i18n("Resume") : i18nc("@action:button", "Continue")) : (page.resumesHere ? i18n("Resume") : i18n("Play"))
+        text: page.continueOffered ? ((page.nextUp.positionTicks ?? 0) > 0 ? KI18n.i18n("Resume") : KI18n.i18nc("@action:button", "Continue")) : (page.resumesHere ? KI18n.i18n("Resume") : KI18n.i18n("Play"))
         icon.name: "media-playback-start"
         visible: page.details.playable || (page.playsEpisodes && !!page.startEpisode.itemId)
         enabled: page.details.status === ItemDetailsModel.Ready && !!page.Window.window?.player
@@ -190,17 +191,17 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action playOnAction: Kirigami.Action {
         objectName: "playOnAction"
         displayHint: Kirigami.DisplayHint.KeepVisible
-        text: i18nc("@action:button", "Cast…")
+        text: KI18n.i18nc("@action:button", "Cast…")
         icon.name: "kinefin-cast"
         visible: page.details.status === ItemDetailsModel.Ready && page.details.playable
         enabled: !!page.Window.window?.player && !page.Window.window?.groupRouting
-        tooltip: page.Window.window?.groupRouting ? i18nc("@info:tooltip", "Not available while following a SyncPlay group") : ""
+        tooltip: page.Window.window?.groupRouting ? KI18n.i18nc("@info:tooltip", "Not available while following a SyncPlay group") : ""
         onTriggered: page.Window.window.playOn(page.details.itemId, page.resumeTicks, page.playSourceId, page.audioStreamIndex, page.subtitleStreamIndex)
     }
     // Restart: a movie or an episode in progress starts over from the first second, a series or a season that was watched from its first episode
     readonly property Kirigami.Action playFromBeginningAction: Kirigami.Action {
         objectName: "playFromBeginningAction"
-        text: i18n("Play from Beginning")
+        text: KI18n.i18n("Play from Beginning")
         icon.name: "media-skip-backward"
         visible: page.details.status === ItemDetailsModel.Ready && ((page.details.playable && page.resumesHere) || page.continueOffered)
         enabled: page.playAction.enabled
@@ -211,7 +212,7 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action trailerAction: Kirigami.Action {
         objectName: "trailerAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
-        text: i18n("Play Trailer")
+        text: KI18n.i18n("Play Trailer")
         icon.name: "camera-video-symbolic"
         visible: page.details.status === ItemDetailsModel.Ready && (page.details.localTrailerCount > 0 || page.details.trailers.length > 0)
         enabled: !page.trailerLoading
@@ -237,7 +238,7 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action stopThemeAction: Kirigami.Action {
         objectName: "stopThemeAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
-        text: page.Window.window?.themeMedia?.kind === "video" ? i18n("Stop Theme Video") : i18n("Stop Theme Song")
+        text: page.Window.window?.themeMedia?.kind === "video" ? KI18n.i18n("Stop Theme Video") : KI18n.i18n("Stop Theme Song")
         icon.name: "media-playback-stop"
         visible: !!page.Window.window?.themeMedia?.playing && page.Window.window.themeMedia.page === page
         onTriggered: page.Window.window.themeMedia.stopForOwner()
@@ -245,9 +246,9 @@ Kirigami.ScrollablePage {
     // Only https URLs are kept by the parser
     function openRemoteTrailer() {
         if (page.details.trailers.length === 0)
-            page.Window.window.showPassiveNotification(i18n("Could not load the trailer: check the connection to the server and try again"));
+            page.Window.window.showPassiveNotification(KI18n.i18n("Could not load the trailer: check the connection to the server and try again"));
         else if (!Qt.openUrlExternally(page.details.trailers[0].url))
-            page.Window.window.showPassiveNotification(i18n("Could not open the trailer in the browser"));
+            page.Window.window.showPassiveNotification(KI18n.i18n("Could not open the trailer in the browser"));
     }
     Connections {
         target: page.details
@@ -265,7 +266,7 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action copyStreamUrlAction: Kirigami.Action {
         objectName: "copyStreamUrlAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
-        text: i18n("Copy Stream URL")
+        text: KI18n.i18n("Copy Stream URL")
         icon.name: "edit-copy"
         visible: page.details.status === ItemDetailsModel.Ready && page.details.mediaSources.length > 0
         onTriggered: {
@@ -276,12 +277,12 @@ Kirigami.ScrollablePage {
             clipboard.text = url.toString();
             clipboard.selectAll();
             clipboard.copy();
-            page.Window.window.showPassiveNotification(i18n("Stream URL copied to the clipboard"));
+            page.Window.window.showPassiveNotification(KI18n.i18n("Stream URL copied to the clipboard"));
         }
     }
     readonly property Kirigami.Action refreshMetadataAction: Kirigami.Action {
         objectName: "refreshMetadataAction"
-        text: i18n("Refresh Metadata…")
+        text: KI18n.i18n("Refresh Metadata…")
         icon.name: "view-refresh"
         visible: page.details.status === ItemDetailsModel.Ready
                  && page.connection.currentUserIsAdministrator
@@ -289,7 +290,7 @@ Kirigami.ScrollablePage {
     }
     readonly property Kirigami.Action editMetadataAction: Kirigami.Action {
         objectName: "editMetadataAction"
-        text: i18n("Edit Metadata…")
+        text: KI18n.i18n("Edit Metadata…")
         icon.name: "document-properties"
         visible: page.details.status === ItemDetailsModel.Ready
                  && page.connection.currentUserIsAdministrator
@@ -298,7 +299,7 @@ Kirigami.ScrollablePage {
     }
     readonly property Kirigami.Action identifyAction: Kirigami.Action {
         objectName: "identifyAction"
-        text: i18n("Identify…")
+        text: KI18n.i18n("Identify…")
         icon.name: "edit-find"
         visible: page.details.status === ItemDetailsModel.Ready
                  && page.connection.currentUserIsAdministrator
@@ -307,7 +308,7 @@ Kirigami.ScrollablePage {
     }
     readonly property Kirigami.Action editImagesAction: Kirigami.Action {
         objectName: "editImagesAction"
-        text: i18n("Edit Images…")
+        text: KI18n.i18n("Edit Images…")
         icon.name: "edit-image"
         visible: page.details.status === ItemDetailsModel.Ready
                  && page.connection.currentUserIsAdministrator
@@ -316,7 +317,7 @@ Kirigami.ScrollablePage {
     }
     readonly property Kirigami.Action editSubtitlesAction: Kirigami.Action {
         objectName: "editSubtitlesAction"
-        text: i18n("Edit Subtitles…")
+        text: KI18n.i18n("Edit Subtitles…")
         icon.name: "media-view-subtitles-symbolic"
         visible: page.details.status === ItemDetailsModel.Ready
                  && page.connection.currentUserIsAdministrator
@@ -326,7 +327,7 @@ Kirigami.ScrollablePage {
     // Only versions Group Versions linked can be taken apart: the versions the server found by their file names cannot
     readonly property Kirigami.Action splitVersionsAction: Kirigami.Action {
         objectName: "splitVersionsAction"
-        text: i18n("Split Versions…")
+        text: KI18n.i18n("Split Versions…")
         icon.name: "view-split-left-right"
         visible: page.details.status === ItemDetailsModel.Ready
                  && page.connection.currentUserIsAdministrator
@@ -337,7 +338,7 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action playNextAction: Kirigami.Action {
         objectName: "playNextAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
-        text: i18n("Play Next")
+        text: KI18n.i18n("Play Next")
         icon.name: "media-skip-forward"
         visible: page.queueable
         // A SyncPlay group's queue does not wait for the user's own
@@ -347,7 +348,7 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action addToQueueAction: Kirigami.Action {
         objectName: "addToQueueAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
-        text: i18n("Add to Queue")
+        text: KI18n.i18n("Add to Queue")
         icon.name: "list-add"
         visible: page.queueable
         enabled: !!page.Window.window?.groupRouting || !page.connection.queue.busy
@@ -356,7 +357,7 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action addToPlaylistAction: Kirigami.Action {
         objectName: "addToPlaylistAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
-        text: i18nc("@action:inmenu", "Add to Playlist…")
+        text: KI18n.i18nc("@action:inmenu", "Add to Playlist…")
         icon.name: "media-playlist-append"
         visible: page.details.status === ItemDetailsModel.Ready && page.details.playable
         onTriggered: page.Window.window.addToPlaylist(page.details.itemId)
@@ -365,7 +366,7 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action addToCollectionAction: Kirigami.Action {
         objectName: "addToCollectionAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
-        text: i18nc("@action:inmenu", "Add to Collection…")
+        text: KI18n.i18nc("@action:inmenu", "Add to Collection…")
         icon.name: "folder-new"
         visible: page.details.status === ItemDetailsModel.Ready && (page.details.type === "Movie" || page.details.type === "Series")
                  && page.connection.currentUserCanManageCollections
@@ -375,7 +376,7 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action deleteMediaAction: Kirigami.Action {
         objectName: "deleteMediaAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
-        text: i18n("Delete Media…")
+        text: KI18n.i18n("Delete Media…")
         icon.name: "edit-delete"
         visible: page.details.status === ItemDetailsModel.Ready && page.details.canDelete
                  && page.connection.currentUserIsAdministrator
@@ -394,7 +395,7 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action downloadAction: Kirigami.Action {
         objectName: "downloadAction"
         displayHint: Kirigami.DisplayHint.KeepVisible
-        text: page.downloadRemovable ? i18n("Delete Download…") : page.downloadCancellable ? i18n("Cancel Download") : i18n("Download")
+        text: page.downloadRemovable ? KI18n.i18n("Delete Download…") : page.downloadCancellable ? KI18n.i18n("Cancel Download") : KI18n.i18n("Download")
         icon.name: page.downloadRemovable ? "edit-delete" : page.downloadCancellable ? "process-stop" : "download-symbolic"
         visible: page.downloadable
         onTriggered: {
@@ -413,7 +414,7 @@ Kirigami.ScrollablePage {
                                       ? page.connection.downloads.seriesRule(ruleSeriesId) : ({})
     readonly property Kirigami.Action automaticDownloadsAction: Kirigami.Action {
         objectName: "automaticDownloadsAction"
-        text: page.seriesRule.kind ? i18n("Edit Automatic Downloads…") : i18n("Automatic Downloads…")
+        text: page.seriesRule.kind ? KI18n.i18n("Edit Automatic Downloads…") : KI18n.i18n("Automatic Downloads…")
         icon.name: "download-later-symbolic"
         visible: page.details.status === ItemDetailsModel.Ready
                  && (page.details.type === "Series" || page.details.type === "Season")
@@ -423,14 +424,14 @@ Kirigami.ScrollablePage {
     // A series or a season is downloaded by its episodes: the top bar has one action with a menu, as the movie page has Download
     readonly property Kirigami.Action downloadAllAction: Kirigami.Action {
         objectName: "downloadAllAction"
-        text: i18n("Download All…")
+        text: KI18n.i18n("Download All…")
         icon.name: "download-symbolic"
         onTriggered: downloadAllDialog.open()
     }
     readonly property Kirigami.Action downloadMenuAction: Kirigami.Action {
         objectName: "downloadMenuAction"
         displayHint: Kirigami.DisplayHint.KeepVisible
-        text: i18n("Download")
+        text: KI18n.i18n("Download")
         icon.name: "download-symbolic"
         visible: page.automaticDownloadsAction.visible
         children: [page.downloadAllAction, page.automaticDownloadsAction]
@@ -442,15 +443,15 @@ Kirigami.ScrollablePage {
         series: page.details.type === "Series"
         onQueued: (count, expected) => {
             if (count < expected)
-                page.Window.window.showPassiveNotification(i18n("Only %1 of %2 downloads could be queued", count, expected), "long", i18n("Show Downloads"), () => page.Window.window.openDownloads());
+                page.Window.window.showPassiveNotification(KI18n.i18n("Only %1 of %2 downloads could be queued", count, expected), "long", KI18n.i18n("Show Downloads"), () => page.Window.window.openDownloads());
             else if (count > 0)
-                page.Window.window.showPassiveNotification(i18np("%1 download queued", "%1 downloads queued", count), "long", i18n("Show Downloads"), () => page.Window.window.openDownloads());
+                page.Window.window.showPassiveNotification(KI18n.i18np("%1 download queued", "%1 downloads queued", count), "long", KI18n.i18n("Show Downloads"), () => page.Window.window.openDownloads());
         }
     }
     readonly property Kirigami.Action stopDownloadsAction: Kirigami.Action {
         objectName: "stopDownloadsAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
-        text: i18n("Stop Automatic Downloads")
+        text: KI18n.i18n("Stop Automatic Downloads")
         icon.name: "edit-delete-remove"
         visible: page.automaticDownloadsAction.visible && page.seriesRule.kind !== undefined
         onTriggered: page.connection.downloads.removeSeriesRule(page.ruleSeriesId)
@@ -469,7 +470,7 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action favoriteAction: Kirigami.Action {
         objectName: "toggleFavoriteAction"
         displayHint: Kirigami.DisplayHint.KeepVisible
-        text: page.details.favorite ? i18n("Remove from Favorites") : i18n("Add to Favorites")
+        text: page.details.favorite ? KI18n.i18n("Remove from Favorites") : KI18n.i18n("Add to Favorites")
         // The icon shows the state too: a narrow toolbar may show the icon alone
         icon.name: page.details.favorite ? "starred-symbolic" : "non-starred-symbolic"
         visible: page.details.status === ItemDetailsModel.Ready
@@ -482,7 +483,7 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action serverEditMenuAction: Kirigami.Action {
         objectName: "serverEditMenuAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
-        text: i18nc("@action:inmenu submenu of the details menu", "Edit")
+        text: KI18n.i18nc("@action:inmenu submenu of the details menu", "Edit")
         icon.name: "document-edit"
         visible: page.editMetadataAction.visible || page.identifyAction.visible || page.editImagesAction.visible || page.editSubtitlesAction.visible || page.splitVersionsAction.visible || page.refreshMetadataAction.visible
         children: [page.editMetadataAction, page.identifyAction, page.editImagesAction, page.editSubtitlesAction, page.splitVersionsAction, page.refreshMetadataAction]
@@ -499,17 +500,17 @@ Kirigami.ScrollablePage {
     function personKind(type) {
         switch (type) {
         case "Actor":
-            return i18nc("kind of cast or crew member", "Actor");
+            return KI18n.i18nc("kind of cast or crew member", "Actor");
         case "GuestStar":
-            return i18nc("kind of cast or crew member", "Guest star");
+            return KI18n.i18nc("kind of cast or crew member", "Guest star");
         case "Director":
-            return i18nc("kind of cast or crew member", "Director");
+            return KI18n.i18nc("kind of cast or crew member", "Director");
         case "Writer":
-            return i18nc("kind of cast or crew member", "Writer");
+            return KI18n.i18nc("kind of cast or crew member", "Writer");
         case "Producer":
-            return i18nc("kind of cast or crew member", "Producer");
+            return KI18n.i18nc("kind of cast or crew member", "Producer");
         case "Composer":
-            return i18nc("kind of cast or crew member", "Composer");
+            return KI18n.i18nc("kind of cast or crew member", "Composer");
         default:
             return "";
         }
@@ -558,7 +559,7 @@ Kirigami.ScrollablePage {
     }
 
     function runtimeText(minutes) {
-        return minutes >= 60 ? i18n("%1 h %2 min", Math.floor(minutes / 60), minutes % 60) : i18n("%1 min", minutes);
+        return minutes >= 60 ? KI18n.i18n("%1 h %2 min", Math.floor(minutes / 60), minutes % 60) : KI18n.i18n("%1 min", minutes);
     }
 
     // The versions of the item are its media sources, the server lists the one in progress first; "" is Default, the server's first, and a pick lasts while the page shows this item
@@ -618,11 +619,11 @@ Kirigami.ScrollablePage {
             facts.push(source.container.toUpperCase());
         const summary = facts.join(", ");
         if (source.name.length > 0)
-            return summary.length > 0 ? i18nc("@item:inlistbox a version: its name, then its resolution, size and container", "%1 (%2)", source.name, summary) : source.name;
-        return summary.length > 0 ? summary : i18nc("@item:inlistbox a version the server gives no name, numbered from 1", "Version %1", position + 1);
+            return summary.length > 0 ? KI18n.i18nc("@item:inlistbox a version: its name, then its resolution, size and container", "%1 (%2)", source.name, summary) : source.name;
+        return summary.length > 0 ? summary : KI18n.i18nc("@item:inlistbox a version the server gives no name, numbered from 1", "Version %1", position + 1);
     }
     readonly property var versionChoices: {
-        const choices = [{ id: "", label: i18nc("@item:inlistbox the version the server lists first", "Default") }];
+        const choices = [{ id: "", label: KI18n.i18nc("@item:inlistbox the version the server lists first", "Default") }];
         page.details.mediaSources.forEach((source, position) => choices.push({ id: source.id, label: page.versionLabel(source, position) }));
         return choices;
     }
@@ -630,16 +631,16 @@ Kirigami.ScrollablePage {
     function trackLabel(track) {
         const title = track.label.length > 0 ? track.label
                     : track.codec.length > 0 ? track.codec
-                    : i18n("Track %1", track.index);
+                    : KI18n.i18n("Track %1", track.index);
         const extra = [];
         if (track.isForced)
-            extra.push(i18n("Forced"));
+            extra.push(KI18n.i18n("Forced"));
         if (track.isExternal)
-            extra.push(i18n("External"));
+            extra.push(KI18n.i18n("External"));
         return extra.length > 0 ? title + " (" + extra.join(", ") + ")" : title;
     }
     readonly property var audioChoices: {
-        const choices = [{ index: -1, label: i18n("Default") }];
+        const choices = [{ index: -1, label: KI18n.i18n("Default") }];
         for (const track of page.audioTracks) {
             if (track.index >= 0)
                 choices.push({ index: track.index, label: page.trackLabel(track) });
@@ -647,7 +648,7 @@ Kirigami.ScrollablePage {
         return choices;
     }
     readonly property var subtitleChoices: {
-        const choices = [{ index: -2, label: i18n("Default") }, { index: -1, label: i18n("Off") }];
+        const choices = [{ index: -2, label: KI18n.i18n("Default") }, { index: -1, label: KI18n.i18n("Off") }];
         for (const track of page.subtitleTracks) {
             if (track.index >= 0)
                 choices.push({ index: track.index, label: page.trackLabel(track) });
@@ -683,14 +684,14 @@ Kirigami.ScrollablePage {
         const end = new Date(now.getTime() + remaining * 60000);
         // A clock time to the minute, whatever the locale's short format shows
         end.setSeconds(0, 0);
-        return i18n("Ends at %1", end.toLocaleTimeString(Qt.locale(), Locale.ShortFormat));
+        return KI18n.i18n("Ends at %1", end.toLocaleTimeString(Qt.locale(), Locale.ShortFormat));
     }
 
     readonly property Kirigami.Action togglePlayedAction: Kirigami.Action {
         objectName: "togglePlayedAction"
         displayHint: Kirigami.DisplayHint.KeepVisible
         // A rewatch stopped halfway is in progress, not watched, as on its card
-        text: page.details.played && !page.details.canResume ? i18n("Mark as Unwatched") : i18n("Mark as Watched")
+        text: page.details.played && !page.details.canResume ? KI18n.i18n("Mark as Unwatched") : KI18n.i18n("Mark as Watched")
         icon.name: page.details.played && !page.details.canResume ? "view-hidden" : "checkmark-symbolic"
         visible: page.details.status === ItemDetailsModel.Ready && page.details.canMarkPlayed
         enabled: !page.details.playedBusy
@@ -699,7 +700,7 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action mediaInfoAction: Kirigami.Action {
         objectName: "mediaInfoAction"
         displayHint: Kirigami.DisplayHint.KeepVisible
-        text: i18n("Show Media Info")
+        text: KI18n.i18n("Show Media Info")
         icon.name: "documentinfo-symbolic"
         visible: page.details.mediaSources.length > 0
         onTriggered: {
@@ -825,14 +826,14 @@ Kirigami.ScrollablePage {
         Kirigami.Heading {
             Layout.fillWidth: true
             level: 2
-            text: i18n("Cast and Crew")
+            text: KI18n.i18n("Cast and Crew")
         }
 
         CardRow {
             Layout.fillWidth: true
             model: castCrew.people
             cardHeight: page.personCardHeight
-            accessibleName: i18n("Cast and Crew")
+            accessibleName: KI18n.i18n("Cast and Crew")
             pageFlickable: page.flickable
 
             delegate: Controls.ItemDelegate {
@@ -920,7 +921,7 @@ Kirigami.ScrollablePage {
         function onItemDeleted(itemId) {
             if (!page.sameId(itemId, page.details.itemId))
                 return;
-            page.Window.window.showPassiveNotification(i18n("Deleted"));
+            page.Window.window.showPassiveNotification(KI18n.i18n("Deleted"));
             if (page.isCurrentPage)
                 page.Window.window.escapeBack();
         }
@@ -928,33 +929,33 @@ Kirigami.ScrollablePage {
             if (!page.sameId(itemId, page.details.itemId))
                 return;
             if (status === 403)
-                page.Window.window.showPassiveNotification(i18n("The server did not allow the deletion of this item"));
+                page.Window.window.showPassiveNotification(KI18n.i18n("The server did not allow the deletion of this item"));
             else
-                page.Window.window.showPassiveNotification(i18n("The item could not be deleted: check the connection to the server and try again"));
+                page.Window.window.showPassiveNotification(KI18n.i18n("The item could not be deleted: check the connection to the server and try again"));
         }
         function onItemUpdated(itemId) {
             if (!page.sameId(itemId, page.details.itemId))
                 return;
             page.details.reload();
-            page.Window.window.showPassiveNotification(i18n("Metadata saved"));
+            page.Window.window.showPassiveNotification(KI18n.i18n("Metadata saved"));
         }
         function onItemUpdateFailed(itemId, status) {
             if (page.sameId(itemId, page.details.itemId))
-                page.Window.window.showPassiveNotification(i18n("The metadata could not be saved: check the connection to the server and try again"));
+                page.Window.window.showPassiveNotification(KI18n.i18n("The metadata could not be saved: check the connection to the server and try again"));
         }
         function onVersionsSplit(itemId) {
             if (!page.sameId(itemId, page.details.itemId))
                 return;
             page.details.reload();
-            page.Window.window.showPassiveNotification(i18n("Versions split"));
+            page.Window.window.showPassiveNotification(KI18n.i18n("Versions split"));
         }
         function onVersionsSplitFailed(itemId, status) {
             if (!page.sameId(itemId, page.details.itemId))
                 return;
             if (status === 403)
-                page.Window.window.showPassiveNotification(i18n("The server did not allow splitting these versions"));
+                page.Window.window.showPassiveNotification(KI18n.i18n("The server did not allow splitting these versions"));
             else
-                page.Window.window.showPassiveNotification(i18n("The versions could not be split: check the connection to the server and try again"));
+                page.Window.window.showPassiveNotification(KI18n.i18n("The versions could not be split: check the connection to the server and try again"));
         }
         // An item grouped with others gains their versions, or becomes one of them
         function onVersionsMerged(itemIds) {
@@ -1005,14 +1006,14 @@ Kirigami.ScrollablePage {
         function confirm() {
             close();
             if (!page.connection.deleteItem(page.details.itemId))
-                page.Window.window.showPassiveNotification(i18n("The item could not be deleted: wait for the changes on their way and try again"));
+                page.Window.window.showPassiveNotification(KI18n.i18n("The item could not be deleted: wait for the changes on their way and try again"));
         }
 
-        title: i18n("Delete Media")
+        title: KI18n.i18n("Delete Media")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
-                text: i18n("Delete")
+                text: KI18n.i18n("Delete")
                 icon.name: "edit-delete"
                 onTriggered: deleteDialog.confirm()
             }
@@ -1022,7 +1023,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: i18n("Delete this item from the server? The file is removed and cannot be recovered")
+            text: KI18n.i18n("Delete this item from the server? The file is removed and cannot be recovered")
         }
     }
 
@@ -1033,15 +1034,15 @@ Kirigami.ScrollablePage {
         function confirm() {
             close();
             if (!page.connection.splitVersions(page.details.itemId))
-                page.Window.window.showPassiveNotification(i18n("The versions could not be split: wait for the changes on their way and try again"));
+                page.Window.window.showPassiveNotification(KI18n.i18n("The versions could not be split: wait for the changes on their way and try again"));
         }
 
-        title: i18n("Split Versions")
+        title: KI18n.i18n("Split Versions")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
                 objectName: "splitVersionsConfirm"
-                text: i18nc("@action:button", "Split")
+                text: KI18n.i18nc("@action:button", "Split")
                 icon.name: "view-split-left-right"
                 onTriggered: splitVersionsDialog.confirm()
             }
@@ -1051,7 +1052,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: i18n("Split the versions of this item into separate items? Group Versions joins them again")
+            text: KI18n.i18n("Split the versions of this item into separate items? Group Versions joins them again")
         }
     }
 
@@ -1067,7 +1068,7 @@ Kirigami.ScrollablePage {
         model: page.childModel.episodes
         Accessible.role: Accessible.List
         // Only a season has episodes: on any other page the list is empty and silent
-        Accessible.name: page.childModel.kind === ItemChildrenModel.Season ? i18n("Episodes") : ""
+        Accessible.name: page.childModel.kind === ItemChildrenModel.Season ? KI18n.i18n("Episodes") : ""
         Accessible.ignored: count === 0
         // The page marks its flickable as a tab stop when it completes, which would undo the binding: set it again afterwards
         Component.onCompleted: Qt.callLater(() => list.activeFocusOnTab = Qt.binding(() => list.count > 0))
@@ -1118,16 +1119,16 @@ Kirigami.ScrollablePage {
                     FadeInOnShow {}
                     Layout.fillWidth: true
                     visible: page.showLoading
-                    text: i18n("Loading…")
+                    text: KI18n.i18n("Loading…")
                 }
 
                 MessageBox {
                     visible: page.shownBox === "item"
                     type: Kirigami.MessageType.Error
-                    text: i18n("Could not load this item: check the connection to the server and try again")
+                    text: KI18n.i18n("Could not load this item: check the connection to the server and try again")
                     actions: [
                         Kirigami.Action {
-                            text: i18n("Retry")
+                            text: KI18n.i18n("Retry")
                             icon.name: "view-refresh"
                             onTriggered: page.details.reload()
                         }
@@ -1141,12 +1142,12 @@ Kirigami.ScrollablePage {
                     type: Kirigami.MessageType.Error
                     text: {
                         if (page.details.favoriteError && page.details.playedError)
-                            return i18n("Could not update Favorites and watched status. Check the connection and try again");
-                        return page.details.favoriteError ? i18n("Could not update Favorites. Check the connection and try again") : i18n("Could not update watched status. Check the connection and try again");
+                            return KI18n.i18n("Could not update Favorites and watched status. Check the connection and try again");
+                        return page.details.favoriteError ? KI18n.i18n("Could not update Favorites. Check the connection and try again") : KI18n.i18n("Could not update watched status. Check the connection and try again");
                     }
                     actions: [
                         Kirigami.Action {
-                            text: i18n("Retry")
+                            text: KI18n.i18n("Retry")
                             icon.name: "view-refresh"
                             onTriggered: {
                                 if (page.details.favoriteError)
@@ -1163,8 +1164,8 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     visible: page.details.status === ItemDetailsModel.NotFound
                     icon.name: "video-x-generic"
-                    text: i18n("This item is not available")
-                    explanation: i18n("It may have been removed from the server")
+                    text: KI18n.i18n("This item is not available")
+                    explanation: KI18n.i18n("It may have been removed from the server")
                 }
 
                 ColumnLayout {
@@ -1504,7 +1505,7 @@ Kirigami.ScrollablePage {
                                         maximumWidth: titleBlock.width
                                         visible: page.showSeasonLink
                                         size: titleBlock.contextSize
-                                        text: page.details.seasonNumber > 0 ? i18n("Season %1", page.details.seasonNumber) : (page.details.seasonNumber === 0 ? i18n("Specials") : i18n("Season"))
+                                        text: page.details.seasonNumber > 0 ? KI18n.i18n("Season %1", page.details.seasonNumber) : (page.details.seasonNumber === 0 ? KI18n.i18n("Specials") : KI18n.i18n("Season"))
                                         onClicked: page.Window.window.openAncestor(page.details.seasonId, page)
                                     }
                                 }
@@ -1575,7 +1576,7 @@ Kirigami.ScrollablePage {
                                         height: facts.rowHeight
                                         visible: page.details.officialRating.length > 0
                                         caption: page.details.officialRating
-                                        accessibleName: i18n("Rated %1", page.details.officialRating)
+                                        accessibleName: KI18n.i18n("Rated %1", page.details.officialRating)
                                     }
 
                                     RowLayout {
@@ -1585,7 +1586,7 @@ Kirigami.ScrollablePage {
                                         visible: page.details.communityRating > 0
                                         spacing: Kirigami.Units.smallSpacing
                                         Accessible.role: Accessible.StaticText
-                                        Accessible.name: i18n("Community Rating")
+                                        Accessible.name: KI18n.i18n("Community Rating")
                                         Accessible.description: ratingLabel.text
 
                                         Kirigami.Icon {
@@ -1611,7 +1612,7 @@ Kirigami.ScrollablePage {
                                         visible: page.details.criticRating >= 0
                                         spacing: Kirigami.Units.smallSpacing
                                         Accessible.role: Accessible.StaticText
-                                        Accessible.name: i18n("Critic Rating: %1", criticLabel.text)
+                                        Accessible.name: KI18n.i18n("Critic Rating: %1", criticLabel.text)
 
                                         Image {
                                             objectName: "factCriticIcon"
@@ -1627,7 +1628,7 @@ Kirigami.ScrollablePage {
                                         Controls.Label {
                                             id: criticLabel
                                             textFormat: Text.PlainText
-                                            text: i18nc("critic rating in percent", "%1%", Math.round(page.details.criticRating))
+                                            text: KI18n.i18nc("critic rating in percent", "%1%", Math.round(page.details.criticRating))
                                         }
                                     }
 
@@ -1637,7 +1638,7 @@ Kirigami.ScrollablePage {
                                         verticalAlignment: Text.AlignVCenter
                                         visible: page.showSeasonCount
                                         textFormat: Text.PlainText
-                                        text: i18np("%1 season", "%1 seasons", page.childModel.seasons.count)
+                                        text: KI18n.i18np("%1 season", "%1 seasons", page.childModel.seasons.count)
                                     }
 
                                     Controls.Label {
@@ -1646,7 +1647,7 @@ Kirigami.ScrollablePage {
                                         verticalAlignment: Text.AlignVCenter
                                         visible: page.showEpisodeCount
                                         textFormat: Text.PlainText
-                                        text: i18np("%1 episode", "%1 episodes", page.childModel.episodes.totalCount)
+                                        text: KI18n.i18np("%1 episode", "%1 episodes", page.childModel.episodes.totalCount)
                                     }
 
                                     Controls.Label {
@@ -1655,7 +1656,7 @@ Kirigami.ScrollablePage {
                                         verticalAlignment: Text.AlignVCenter
                                         visible: (page.isSeries || page.isSeason) && page.details.unplayedCount > 0
                                         textFormat: Text.PlainText
-                                        text: i18np("%1 unplayed", "%1 unplayed", page.details.unplayedCount)
+                                        text: KI18n.i18np("%1 unplayed", "%1 unplayed", page.details.unplayedCount)
                                     }
 
                                     Controls.Label {
@@ -1694,7 +1695,7 @@ Kirigami.ScrollablePage {
                                         Controls.Label {
                                             id: playedLabel
                                             textFormat: Text.PlainText
-                                            text: i18nc("state of an item", "Played")
+                                            text: KI18n.i18nc("state of an item", "Played")
                                         }
                                     }
 
@@ -1716,7 +1717,7 @@ Kirigami.ScrollablePage {
                                         Controls.Label {
                                             id: favoriteLabel
                                             textFormat: Text.PlainText
-                                            text: i18n("Favorite")
+                                            text: KI18n.i18n("Favorite")
                                         }
                                     }
                                 }
@@ -1795,7 +1796,7 @@ Kirigami.ScrollablePage {
                                     Accessible.ignored: true
                                 }
                                 Controls.Label {
-                                    text: i18nc("@label:listbox the file of a movie or an episode to play, when the server has several", "Version")
+                                    text: KI18n.i18nc("@label:listbox the file of a movie or an episode to play, when the server has several", "Version")
                                 }
                             }
                             TextMetrics {
@@ -1814,7 +1815,7 @@ Kirigami.ScrollablePage {
                                 popup.width: Math.min(Math.max(versionSelector.width, versionNameMetrics.advanceWidth + Kirigami.Units.gridUnit * 3), page.width - Kirigami.Units.gridUnit * 2)
                                 model: page.versionChoices
                                 textRole: "label"
-                                Accessible.name: i18nc("@label:listbox accessible name", "Version to play")
+                                Accessible.name: KI18n.i18nc("@label:listbox accessible name", "Version to play")
                                 onActivated: index => {
                                     page.selectedSourceId = page.versionChoices[index].id;
                                     page.revalidateTracks();
@@ -1844,7 +1845,7 @@ Kirigami.ScrollablePage {
                                 }
                                 Controls.Label {
                                     id: audioLabel
-                                    text: i18n("Audio")
+                                    text: KI18n.i18n("Audio")
                                 }
                             }
                             TextMetrics {
@@ -1864,7 +1865,7 @@ Kirigami.ScrollablePage {
                                 popup.width: Math.min(Math.max(audioSelector.width, audioNameMetrics.advanceWidth + Kirigami.Units.gridUnit * 3), page.width - Kirigami.Units.gridUnit * 2)
                                 model: page.audioChoices
                                 textRole: "label"
-                                Accessible.name: i18n("Audio track")
+                                Accessible.name: KI18n.i18n("Audio track")
                                 onActivated: index => page.audioStreamIndex = page.audioChoices[index].index
                                 // Written by the Binding so a reload that drops the choice can move it back
                                 Binding {
@@ -1891,7 +1892,7 @@ Kirigami.ScrollablePage {
                                 }
                                 Controls.Label {
                                     id: subtitleLabel
-                                    text: i18n("Subtitles")
+                                    text: KI18n.i18n("Subtitles")
                                 }
                             }
                             TextMetrics {
@@ -1911,7 +1912,7 @@ Kirigami.ScrollablePage {
                                 popup.width: Math.min(Math.max(subtitleSelector.width, subtitleNameMetrics.advanceWidth + Kirigami.Units.gridUnit * 3), page.width - Kirigami.Units.gridUnit * 2)
                                 model: page.subtitleChoices
                                 textRole: "label"
-                                Accessible.name: i18n("Subtitle track")
+                                Accessible.name: KI18n.i18n("Subtitle track")
                                 onActivated: index => page.subtitleStreamIndex = page.subtitleChoices[index].index
                                 // Written by the Binding so a reload that drops the choice can move it back
                                 Binding {
@@ -1938,7 +1939,7 @@ Kirigami.ScrollablePage {
 
                                 required property var modelData
 
-                                caption: modelData.kind === "subtitles" ? i18np("%1 subtitle", "%1 subtitles", Number(modelData.text)) : modelData.text
+                                caption: modelData.kind === "subtitles" ? KI18n.i18np("%1 subtitle", "%1 subtitles", Number(modelData.text)) : modelData.text
                                 height: Kirigami.Units.gridUnit + Kirigami.Units.smallSpacing
                             }
                         }
@@ -2043,7 +2044,7 @@ Kirigami.ScrollablePage {
                             Layout.alignment: Qt.AlignRight
                             flat: true
                             visible: overviewBlock.foldable
-                            text: page.overviewExpanded ? i18n("Show Less") : i18n("Show More")
+                            text: page.overviewExpanded ? KI18n.i18n("Show Less") : KI18n.i18n("Show More")
                             icon.name: page.overviewExpanded ? "go-up" : "go-down"
                             // The page keeps its place: the text grows or shrinks under the same view
                             onClicked: {
@@ -2071,7 +2072,7 @@ Kirigami.ScrollablePage {
                             visible: page.details.genres.length > 0
                             opacity: 0.7
                             textFormat: Text.PlainText
-                            text: i18np("Genre", "Genres", page.details.genres.length)
+                            text: KI18n.i18np("Genre", "Genres", page.details.genres.length)
                         }
                         Controls.Label {
                             objectName: "creditsGenres"
@@ -2088,7 +2089,7 @@ Kirigami.ScrollablePage {
                             visible: page.details.studios.length > 0
                             opacity: 0.7
                             textFormat: Text.PlainText
-                            text: page.isSeries ? i18np("Network", "Networks", page.details.studios.length) : i18np("Studio", "Studios", page.details.studios.length)
+                            text: page.isSeries ? KI18n.i18np("Network", "Networks", page.details.studios.length) : KI18n.i18np("Studio", "Studios", page.details.studios.length)
                         }
                         Controls.Label {
                             objectName: "creditsStudios"
@@ -2105,7 +2106,7 @@ Kirigami.ScrollablePage {
                             visible: page.details.directors.length > 0
                             opacity: 0.7
                             textFormat: Text.PlainText
-                            text: i18np("Director", "Directors", page.details.directors.length)
+                            text: KI18n.i18np("Director", "Directors", page.details.directors.length)
                         }
                         Controls.Label {
                             objectName: "creditsDirectors"
@@ -2122,7 +2123,7 @@ Kirigami.ScrollablePage {
                             visible: page.details.writers.length > 0
                             opacity: 0.7
                             textFormat: Text.PlainText
-                            text: i18np("Writer", "Writers", page.details.writers.length)
+                            text: KI18n.i18np("Writer", "Writers", page.details.writers.length)
                         }
                         Controls.Label {
                             objectName: "creditsWriters"
@@ -2138,7 +2139,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         visible: page.childModel.kind === ItemChildrenModel.Series && page.childModel.hasNextUp
                         level: 2
-                        text: i18n("Next Up")
+                        text: KI18n.i18n("Next Up")
                     }
 
                     EpisodeRow {
@@ -2166,7 +2167,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         visible: page.childModel.kind === ItemChildrenModel.Series && (page.childModel.seasonsStatus === ItemChildrenModel.Loading || page.childModel.seasonsStatus === ItemChildrenModel.Failed || page.childModel.seasons.count > 0)
                         level: 2
-                        text: i18n("Seasons")
+                        text: KI18n.i18n("Seasons")
                     }
 
                     Controls.BusyIndicator {
@@ -2175,16 +2176,16 @@ Kirigami.ScrollablePage {
                         Layout.preferredHeight: Kirigami.Units.gridUnit * 2
                         visible: page.childModel.kind === ItemChildrenModel.Series && page.childModel.seasonsStatus === ItemChildrenModel.Loading && page.childModel.seasons.count === 0
                         running: visible
-                        Accessible.name: i18n("Loading…")
+                        Accessible.name: KI18n.i18n("Loading…")
                     }
 
                     MessageBox {
                         visible: page.shownBox === "seasons"
                         type: Kirigami.MessageType.Error
-                        text: i18n("Could not load the seasons")
+                        text: KI18n.i18n("Could not load the seasons")
                         actions: [
                             Kirigami.Action {
-                                text: i18n("Retry")
+                                text: KI18n.i18n("Retry")
                                 icon.name: "view-refresh"
                                 onTriggered: page.childModel.retry()
                             }
@@ -2196,7 +2197,7 @@ Kirigami.ScrollablePage {
                         model: page.childModel.seasons
                         listObjectName: "seasonsRow"
                         cardHeight: page.posterCardHeight
-                        accessibleName: i18n("Seasons")
+                        accessibleName: KI18n.i18n("Seasons")
                         pageFlickable: page.flickable
 
                         delegate: MediaCard {
@@ -2214,7 +2215,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         visible: page.childModel.kind === ItemChildrenModel.BoxSet && (page.childModel.itemsStatus === ItemChildrenModel.Loading || page.childModel.itemsStatus === ItemChildrenModel.Failed || page.childModel.items.count > 0)
                         level: 2
-                        text: i18n("In This Collection")
+                        text: KI18n.i18n("In This Collection")
                     }
 
                     Controls.Label {
@@ -2222,7 +2223,7 @@ Kirigami.ScrollablePage {
                         visible: page.childModel.kind === ItemChildrenModel.BoxSet && page.childModel.items.count > 0 && page.childModel.itemsTotal > page.childModel.items.count
                         opacity: 0.7
                         textFormat: Text.PlainText
-                        text: i18n("%1 of %2 items", page.childModel.items.count, page.childModel.itemsTotal)
+                        text: KI18n.i18n("%1 of %2 items", page.childModel.items.count, page.childModel.itemsTotal)
                     }
 
                     Controls.BusyIndicator {
@@ -2231,16 +2232,16 @@ Kirigami.ScrollablePage {
                         Layout.preferredHeight: Kirigami.Units.gridUnit * 2
                         visible: page.childModel.kind === ItemChildrenModel.BoxSet && page.childModel.itemsStatus === ItemChildrenModel.Loading && page.childModel.items.count === 0
                         running: visible
-                        Accessible.name: i18n("Loading…")
+                        Accessible.name: KI18n.i18n("Loading…")
                     }
 
                     MessageBox {
                         visible: page.shownBox === "collection"
                         type: Kirigami.MessageType.Error
-                        text: i18n("Could not load the items of this collection")
+                        text: KI18n.i18n("Could not load the items of this collection")
                         actions: [
                             Kirigami.Action {
-                                text: i18n("Retry")
+                                text: KI18n.i18n("Retry")
                                 icon.name: "view-refresh"
                                 onTriggered: page.childModel.retry()
                             }
@@ -2252,7 +2253,7 @@ Kirigami.ScrollablePage {
                         model: page.childModel.items
                         listObjectName: "collectionRow"
                         cardHeight: page.childModel.items.landscape ? page.similarCardHeight : page.posterCardHeight
-                        accessibleName: i18n("In This Collection")
+                        accessibleName: KI18n.i18n("In This Collection")
                         pageFlickable: page.flickable
 
                         delegate: MediaCard {
@@ -2278,7 +2279,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         visible: page.details.specialFeatures.count > 0
                         level: 2
-                        text: i18n("Special Features")
+                        text: KI18n.i18n("Special Features")
                     }
 
                     CardRow {
@@ -2286,7 +2287,7 @@ Kirigami.ScrollablePage {
                         model: page.details.specialFeatures
                         listObjectName: "specialFeaturesRow"
                         cardHeight: page.extraCardHeight
-                        accessibleName: i18n("Special Features")
+                        accessibleName: KI18n.i18n("Special Features")
                         pageFlickable: page.flickable
 
                         delegate: MediaCard {
@@ -2308,7 +2309,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         visible: page.details.collections.count > 0
                         level: 2
-                        text: i18nc("@title heading of the collections an item belongs to", "Collections")
+                        text: KI18n.i18nc("@title heading of the collections an item belongs to", "Collections")
                     }
 
                     CardRow {
@@ -2316,7 +2317,7 @@ Kirigami.ScrollablePage {
                         model: page.details.collections
                         listObjectName: "itemCollectionsRow"
                         cardHeight: page.posterCardHeight
-                        accessibleName: i18nc("@title heading of the collections an item belongs to", "Collections")
+                        accessibleName: KI18n.i18nc("@title heading of the collections an item belongs to", "Collections")
                         pageFlickable: page.flickable
 
                         delegate: MediaCard {
@@ -2334,7 +2335,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         visible: page.details.chapters.length > 0
                         level: 2
-                        text: i18n("Chapters")
+                        text: KI18n.i18n("Chapters")
                     }
 
                     ColumnLayout {
@@ -2374,7 +2375,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         visible: page.showSimilar
                         level: 2
-                        text: i18n("More Like This")
+                        text: KI18n.i18n("More Like This")
                     }
 
                     Controls.BusyIndicator {
@@ -2383,16 +2384,16 @@ Kirigami.ScrollablePage {
                         Layout.preferredHeight: Kirigami.Units.gridUnit * 2
                         visible: page.details.similarStatus === ItemDetailsModel.Loading
                         running: visible
-                        Accessible.name: i18n("Loading…")
+                        Accessible.name: KI18n.i18n("Loading…")
                     }
 
                     MessageBox {
                         visible: page.shownBox === "similar"
                         type: Kirigami.MessageType.Error
-                        text: i18n("Could not load similar items")
+                        text: KI18n.i18n("Could not load similar items")
                         actions: [
                             Kirigami.Action {
-                                text: i18n("Retry")
+                                text: KI18n.i18n("Retry")
                                 icon.name: "view-refresh"
                                 onTriggered: page.details.retrySimilar()
                             }
@@ -2403,7 +2404,7 @@ Kirigami.ScrollablePage {
                         visible: page.details.similar.count > 0
                         model: page.details.similar
                         cardHeight: page.similarCardHeight
-                        accessibleName: i18n("More Like This")
+                        accessibleName: KI18n.i18n("More Like This")
                         pageFlickable: page.flickable
 
                         delegate: MediaCard {
@@ -2422,23 +2423,23 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         visible: page.childModel.kind === ItemChildrenModel.Season
                         level: 2
-                        text: i18n("Episodes")
+                        text: KI18n.i18n("Episodes")
                     }
 
                     Kirigami.LoadingPlaceholder {
                         FadeInOnShow {}
                         Layout.fillWidth: true
                         visible: page.childModel.kind === ItemChildrenModel.Season && page.childModel.episodes.status === SeasonEpisodesModel.Loading && list.count === 0
-                        text: i18n("Loading…")
+                        text: KI18n.i18n("Loading…")
                     }
 
                     MessageBox {
                         visible: page.shownBox === "episodes"
                         type: Kirigami.MessageType.Error
-                        text: i18n("Could not load the episodes: check the connection to the server and try again")
+                        text: KI18n.i18n("Could not load the episodes: check the connection to the server and try again")
                         actions: [
                             Kirigami.Action {
-                                text: i18n("Retry")
+                                text: KI18n.i18n("Retry")
                                 icon.name: "view-refresh"
                                 onTriggered: page.childModel.episodes.retry()
                             }
@@ -2450,7 +2451,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         visible: page.childModel.kind === ItemChildrenModel.Season && page.childModel.episodes.status === SeasonEpisodesModel.Ready && page.childModel.episodes.totalCount === 0
                         icon.name: "video-x-generic"
-                        text: i18n("This season has no episodes")
+                        text: KI18n.i18n("This season has no episodes")
                     }
                 }
             }
@@ -2504,10 +2505,10 @@ Kirigami.ScrollablePage {
                     id: episodesWarning
                     visible: page.shownBox === "episodesPartial"
                     type: Kirigami.MessageType.Warning
-                    text: i18n("Some episodes could not be loaded")
+                    text: KI18n.i18n("Some episodes could not be loaded")
                     actions: [
                         Kirigami.Action {
-                            text: i18n("Retry")
+                            text: KI18n.i18n("Retry")
                             icon.name: "view-refresh"
                             onTriggered: page.childModel.episodes.retry()
                         }

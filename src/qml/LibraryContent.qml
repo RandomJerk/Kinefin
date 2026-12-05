@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls as Controls
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The items of a LibraryItemsModel as a grid of cards or a list of rows, by its `viewMode`: one tab stop for the view (arrows to move, Return and Space to open, the Menu key and Shift+F10 for the card menu), its scroll position kept for the page's Back, the scroll back at the first row when the order, filters or view change, and the placeholders of the empty, loading and filtered-empty states
@@ -325,13 +326,13 @@ Item {
                     if (type !== "Episode" || episodeNumber < 0)
                         return "";
                     const label = EpisodeLabel.label(seasonNumber, episodeNumber);
-                    return seriesName.length > 0 ? i18nc("series name and episode label", "%1 · %2", seriesName, label) : label;
+                    return seriesName.length > 0 ? KI18n.i18nc("series name and episode label", "%1 · %2", seriesName, label) : label;
                 }
                 spokenSubtitle: {
                     if (type !== "Episode" || episodeNumber < 0)
                         return "";
                     const label = EpisodeLabel.spoken(seasonNumber, episodeNumber);
-                    return seriesName.length > 0 ? i18nc("series name and episode label", "%1 · %2", seriesName, label) : label;
+                    return seriesName.length > 0 ? KI18n.i18nc("series name and episode label", "%1 · %2", seriesName, label) : label;
                 }
                 selectable: content.selecting
                 inSelection: selected
@@ -403,7 +404,7 @@ Item {
         anchors.centerIn: parent
         // Until the view shows the items that are already in
         visible: content.count === 0 && (content.listModel.status === LibraryItemsModel.Loading || (content.listModel.totalCount > 0 && !content.view))
-        text: content.listModel.resolvingFacets ? i18n("Applying the saved filters…") : i18n("Loading…")
+        text: content.listModel.resolvingFacets ? KI18n.i18n("Applying the saved filters…") : KI18n.i18n("Loading…")
     }
 
     // Nothing in the library, and nothing narrows it
@@ -414,7 +415,7 @@ Item {
         width: parent.width - Kirigami.Units.gridUnit * 4
         visible: content.empty && !content.listModel.filtered
         icon.name: "folder-video"
-        text: i18n("No items")
+        text: KI18n.i18n("No items")
         explanation: content.emptyText
     }
 
@@ -426,13 +427,13 @@ Item {
         width: parent.width - Kirigami.Units.gridUnit * 4
         visible: content.empty && content.listModel.filtered
         icon.name: "view-filter"
-        text: i18n("No items")
-        explanation: i18n("No item matches the selected filters")
+        text: KI18n.i18n("No items")
+        explanation: KI18n.i18n("No item matches the selected filters")
         helpfulAction: Kirigami.Action {
             objectName: "libraryClearFiltersAction"
             // The placeholder shows its button for an enabled action
             enabled: content.canClear
-            text: i18n("Clear Filters")
+            text: KI18n.i18n("Clear Filters")
             icon.name: "edit-clear-all"
             onTriggered: content.clearRequested()
         }

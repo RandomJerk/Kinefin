@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // What a scan that did not read everything tells, on the Favorites page and on its Show All pages. One box at a time: a failed library comes first, and its box says the list may be incomplete as well
@@ -19,7 +20,7 @@ ColumnLayout {
         Layout.margins: Kirigami.Units.largeSpacing
         visible: banners.favorites.capped && !banners.favorites.libraryFailed
         type: Kirigami.MessageType.Information
-        text: i18np("Showing %1 favorite: the list may be incomplete", "Showing %1 favorites: the list may be incomplete", banners.favorites.count)
+        text: KI18n.i18np("Showing %1 favorite: the list may be incomplete", "Showing %1 favorites: the list may be incomplete", banners.favorites.count)
     }
 
     MessageBox {
@@ -27,10 +28,10 @@ ColumnLayout {
         Layout.margins: Kirigami.Units.largeSpacing
         visible: banners.favorites.libraryFailed
         type: Kirigami.MessageType.Warning
-        text: i18n("Some libraries could not be read: the list may be incomplete")
+        text: KI18n.i18n("Some libraries could not be read: the list may be incomplete")
         actions: [
             Kirigami.Action {
-                text: i18n("Retry")
+                text: KI18n.i18n("Retry")
                 icon.name: "view-refresh"
                 onTriggered: banners.favorites.reload()
             }

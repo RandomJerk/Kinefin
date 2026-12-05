@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The collection a movie or a show, or the movies and shows of a selection, go into: New Collection… first, then the user's collections by name, read again whenever the dialog opens. A pick closes the dialog and its outcome is a notification
@@ -20,7 +21,7 @@ Kirigami.Dialog {
 
     signal newCollectionRequested(var itemIds, string itemName)
 
-    title: i18nc("@title:window", "Add to Collection")
+    title: KI18n.i18nc("@title:window", "Add to Collection")
     preferredWidth: Kirigami.Units.gridUnit * 22
     maximumHeight: absoluteMaximumHeight - Kirigami.Units.gridUnit * 4
     standardButtons: Kirigami.Dialog.Cancel
@@ -43,9 +44,9 @@ Kirigami.Dialog {
         close();
         if (itemIds.length > 1) {
             if (!connection.bulk.addToCollection(collectionId, itemIds))
-                shell.showPassiveNotification(i18n("Another change of several items is still on its way: try again when it ends"));
+                shell.showPassiveNotification(KI18n.i18n("Another change of several items is still on its way: try again when it ends"));
         } else if (!connection.addToCollection(collectionId, itemIds[0] ?? "")) {
-            shell.showPassiveNotification(i18n("The item could not be added to the collection: wait for the changes on their way and try again"));
+            shell.showPassiveNotification(KI18n.i18n("The item could not be added to the collection: wait for the changes on their way and try again"));
         }
     }
 
@@ -93,12 +94,12 @@ Kirigami.Dialog {
                 Layout.margins: Kirigami.Units.largeSpacing
                 visible: dialog.model.status === CollectionsModel.Failed && list.count > 0
                 type: Kirigami.MessageType.Warning
-                text: i18n("The collections could not be read again: the list may be out of date")
+                text: KI18n.i18n("The collections could not be read again: the list may be out of date")
             }
             Controls.ItemDelegate {
                 objectName: "addToNewCollection"
                 Layout.fillWidth: true
-                text: i18nc("@action:button", "New Collection…")
+                text: KI18n.i18nc("@action:button", "New Collection…")
                 icon.name: "list-add"
                 focusPolicy: Qt.NoFocus
                 highlighted: list.activeFocus && list.currentIndex < 0
@@ -152,9 +153,9 @@ Kirigami.Dialog {
             anchors.verticalCenterOffset: list.headerItem ? list.headerItem.height / 2 : 0
             width: parent.width - Kirigami.Units.gridUnit * 2
             visible: dialog.model.status === CollectionsModel.Failed && list.count === 0
-            text: i18n("Collections could not be loaded")
+            text: KI18n.i18n("Collections could not be loaded")
             helpfulAction: Kirigami.Action {
-                text: i18n("Retry")
+                text: KI18n.i18n("Retry")
                 icon.name: "view-refresh"
                 onTriggered: dialog.model.retry()
             }
@@ -166,7 +167,7 @@ Kirigami.Dialog {
             anchors.verticalCenterOffset: list.headerItem ? list.headerItem.height / 2 : 0
             width: parent.width - Kirigami.Units.gridUnit * 2
             visible: dialog.model.status === CollectionsModel.Ready && list.count === 0
-            text: i18n("No collections")
+            text: KI18n.i18n("No collections")
         }
     }
 }
