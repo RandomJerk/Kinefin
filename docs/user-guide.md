@@ -6,6 +6,7 @@
 - [Install and update](#install-and-update)
   - [Install from the repository](#install-from-the-repository)
   - [Install from a bundle](#install-from-a-bundle)
+  - [Run the AppImage](#run-the-appimage)
   - [Check the signature](#check-the-signature)
   - [Uninstall](#uninstall)
 - [Sign in](#sign-in)
@@ -75,8 +76,8 @@ Kinefin is a native KDE Plasma client for Jellyfin media servers. The interface 
 It needs:
 
 - A Jellyfin server you can sign in to. Kinefin is tested with Jellyfin 12.4.
-- Plasma on Wayland. A native build (one that is not the Flatpak) may also start on X11, which is untested.
-- Flatpak, the only way Kinefin is packaged.
+- Plasma on Wayland. Neither package has an X11 platform plugin; only a build from source may start on X11, which is untested.
+- The Flatpak (x86_64 or aarch64) or, on x86_64, the AppImage.
 
 Kinefin covers movies and shows. Music, audiobooks and Live TV are planned after 1.0: until then those libraries show on Home but stay disabled with "Not supported yet", and they have no rail entries.
 
@@ -86,7 +87,7 @@ The [settings reference](settings.md) lists every setting with its default. Wher
 
 ## Install and update
 
-Kinefin has no Flathub listing yet. It comes from its own signed Flatpak repository, `https://the-beper.github.io/Kinefin`, and needs Flatpak 1.16 or later (`flatpak --version` shows yours).
+Kinefin has no Flathub listing yet. The Flatpak comes from its own signed repository, `https://the-beper.github.io/Kinefin`, and needs Flatpak 1.16 or later (`flatpak --version` shows yours). On x86_64 you can run the [AppImage](#run-the-appimage) instead.
 
 ### Install from the repository
 
@@ -106,15 +107,41 @@ Updates come from Discover or `flatpak update`. Your servers, settings and downl
 
 Download the bundle for your machine from the [releases page](https://github.com/the-beper/Kinefin/releases): `Kinefin-x86_64.flatpak` or `Kinefin-aarch64.flatpak` (`uname -m` prints `x86_64` or `aarch64`). In its folder, run `flatpak install` followed by the file name, for example `flatpak install Kinefin-x86_64.flatpak`. Releases below 1.0.0 are pre-releases, and the page lists them too. The bundle does not update itself: install the next bundle the same way with `--reinstall` added.
 
-Release candidates are pre-releases named `X.Y.Z-rc.N`, published on the same page, as a bundle only; the `kinefin` remote carries stable releases. A candidate installs as `io.github.the_beper.Kinefin//beta` beside the stable app, which stays installed and keeps updating from the `kinefin` remote. Run `flatpak make-current io.github.the_beper.Kinefin stable` to go back to the stable app after trying one. Both share the data folder under `~/.var/app/io.github.the_beper.Kinefin/`: once a candidate has migrated your data to a newer format, the stable app may set it aside as `.broken` and start empty, so back the folder up before you try a candidate.
+Release candidates are pre-releases named `X.Y.Z-rc.N`, published on the same page with the bundles and the AppImage; the `kinefin` remote carries stable releases. A candidate installs as `io.github.the_beper.Kinefin//beta` beside the stable app, which stays installed and keeps updating from the `kinefin` remote. Run `flatpak make-current io.github.the_beper.Kinefin stable` to go back to the stable app after trying one. Both share the data folder under `~/.var/app/io.github.the_beper.Kinefin/`: once a candidate has migrated your data to a newer format, the stable app may set it aside as `.broken` and start empty, so back the folder up before you try a candidate.
+
+### Run the AppImage
+
+1. Download `Kinefin-x86_64.AppImage` from the [releases page](https://github.com/the-beper/Kinefin/releases). The name has no version.
+2. Make it executable with `chmod +x Kinefin-x86_64.AppImage` and run it.
+
+A plain run installs nothing: no menu entry and no `jellyfin://` link handler. [Gear Lever](https://github.com/mijorus/gearlever) can install the file instead, which adds a menu entry and follows updates. AppImageLauncher cannot integrate this AppImage, whose image is DwarFS.
+
+| Item              | Detail                                                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Needs             | x86_64, a Wayland session and an OpenGL 3.3 driver. FUSE is not needed: the AppImage extracts itself when FUSE is missing, which makes the start slower |
+| Hardware decoding | Uses the host's VA-API driver. On Fedora, H.264 and HEVC need the RPM Fusion freeworld driver. NVIDIA decoding uses the host's NVIDIA driver (untested) |
+| Updates           | The AppImage carries zsync update information, used by Gear Lever or AppImageUpdate. A release candidate's AppImage follows its own tag                 |
+
+Data folders and single-instance behaviour are in [Where Kinefin keeps its files](#where-kinefin-keeps-its-files), the token keyring under [Sign in with a password or Quick Connect](#sign-in-with-a-password-or-quick-connect). The warning about release candidates in [Install from a bundle](#install-from-a-bundle) applies to the data folders of the AppImage too: back them up before you try a candidate.
+
+GitHub's latest release skips pre-releases, so no 0.x AppImage is offered an update: download the next one and replace the file.
+
+The plugin for [Search from KRunner](#search-from-krunner) is not installed. To add it (expected to work, untried):
+
+1. Run `./Kinefin-x86_64.AppImage --appimage-extract`.
+2. Copy `io.github.the_beper.Kinefin.desktop` from the extracted `share/krunner/dbusplugins/` to `~/.local/share/krunner/dbusplugins/`.
 
 ### Check the signature
 
 The repository's commits are signed with a key whose fingerprint is `CC7D 0664 DB16 683B 6183 927D D94F 2BCB 6876 6A3E`. The `.flatpakref` file and the bundle carry the public key, and Flatpak refuses an update that is not signed by it. The key file is [`signing-key.asc`](https://github.com/the-beper/Kinefin/blob/main/build/flatpak/signing-key.asc).
 
+The AppImage has no signature of its own. Check it with `SHA256SUMS` and the build attestation, as [Verify a downloaded AppImage](../build/release/README.md#verify-a-downloaded-appimage) describes.
+
 ### Uninstall
 
-Run `flatpak uninstall io.github.the_beper.Kinefin`. That keeps your data; add `--delete-data` to remove the servers, settings, downloads and logs as well. `flatpak remote-delete kinefin` removes the repository as a source. The access tokens are in a keyring file inside that data folder, so `--delete-data` removes them too; without it, sign out of each user first if you want the tokens gone. Delete the `Kinefin` folder of your wallet in KWalletManager if an earlier version saved tokens there.
+For the AppImage, delete the file, then the files and folders listed in [Where Kinefin keeps its files](#where-kinefin-keeps-its-files) and the `io.github.the_beper.Kinefin` folder of your wallet in KWalletManager (or the Secret Service entries of that name).
+
+For the Flatpak, run `flatpak uninstall io.github.the_beper.Kinefin`. That keeps your data; add `--delete-data` to remove the servers, settings, downloads and logs as well. `flatpak remote-delete kinefin` removes the repository as a source. The access tokens are in a keyring file inside that data folder, so `--delete-data` removes them too; without it, sign out of each user first if you want the tokens gone. Delete the `Kinefin` folder of your wallet in KWalletManager if an earlier version saved tokens there.
 
 ## Sign in
 
@@ -156,7 +183,7 @@ After the server answers, the sign-in page offers a password or Quick Connect. U
 
 To use Quick Connect, choose it on the sign-in page and confirm the code it shows from a Jellyfin client that is already signed in to the same server. Kinefin asks the server whether Quick Connect is on each time the sign-in page opens; an administrator turns it on in the server's dashboard.
 
-Kinefin never stores your password. The access token is kept in the system keyring. The Flatpak reaches it through the Secret portal (on Plasma 6.2 or later, KWallet's portal backend; on GNOME, GNOME Keyring); a native build uses KWallet on Plasma and the Secret Service, such as GNOME Keyring, elsewhere. Without a keyring the session stays in memory and you sign in again at the next start; see [Security](../SECURITY.md).
+Kinefin never stores your password. The access token is kept in the system keyring. The Flatpak reaches it through the Secret portal (on Plasma 6.2 or later, KWallet's portal backend; on GNOME, GNOME Keyring); the AppImage and a build from source use KWallet on Plasma and the Secret Service, such as GNOME Keyring, elsewhere. Without a keyring the session stays in memory and you sign in again at the next start; see [Security](../SECURITY.md).
 
 ### Approve another device with Quick Connect
 
@@ -770,7 +797,7 @@ All the rules are on one page: **Automatic Downloads** in the toolbar of the **D
 To copy a download out of Kinefin's own storage:
 
 1. Choose **Export…** on a completed download.
-2. Pick a folder in the dialog. Under Flatpak it is the desktop's portal dialog.
+2. Pick a folder in the dialog. In the Flatpak and the AppImage it is the desktop's portal dialog.
 
 Files are named like the library: `Movies/Title (Year).ext`, and `Series/Season XX/Series - SxxEyy - Episode.ext`. `ext` is the container the server reports for the file when it is one of `3g2`, `3gp`, `asf`, `avi`, `flv`, `m2ts`, `m4v`, `mkv`, `mov`, `mp4`, `mpeg`, `mpg`, `mts`, `mxf`, `ogg`, `ogv`, `rm`, `rmvb`, `ts`, `vob`, `webm`, `wmv` or `wtv`, and `bin` for any other. You can add Kodi sidecar files (`.nfo` and `poster.jpg`) in the Downloads settings. Subtitle files are not exported. The copy inside Kinefin is kept. Exporting automatically when a download completes is shown disabled, because it needs a permanent folder permission that is not available.
 
@@ -860,7 +887,7 @@ Kinefin reads SDL3 gamepads and shows no notice when one connects or leaves. The
 
 The pad only works while a Kinefin window has focus. To turn gamepad input off, switch off **Gamepad (Experimental)** in **Settings**, **General**, or set `sdlEnabled=false` in the `[main]` group of `kinefin.conf` while Kinefin is closed; Kinefin then never opens an input device. The mapping is fixed: buttons cannot be remapped. [Where Kinefin keeps its files](#where-kinefin-keeps-its-files) has the folder.
 
-If the Flatpak does not see your pad, check that your user can read the pad's device node, which the desktop session normally grants when the pad is plugged in. The sandbox gets `/dev/input` alone, which is why the app needs Flatpak 1.16 or later to install.
+If the pad is not seen, check that your user can read the pad's device node, which the desktop session normally grants when the pad is plugged in. In the Flatpak the sandbox gets `/dev/input` alone, which is why the app needs Flatpak 1.16 or later to install.
 
 ## Control Kinefin from a script
 
@@ -868,7 +895,7 @@ You can send actions to a running profile through a Unix socket: it takes the sa
 
 | Item       | Value                                                                                                                                                                                                      |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Path       | `$XDG_RUNTIME_DIR/app/io.github.the_beper.Kinefin/kinefin-<profile>`, the same in the Flatpak and a native build                                                                                           |
+| Path       | `$XDG_RUNTIME_DIR/app/io.github.the_beper.Kinefin/kinefin-<profile>`, the same in the Flatpak, the AppImage and a build from source                                                                                        |
 | Format     | One JSON object per line: `{"client": "...", "source": "...", "keycode": "playpause"}`. Only `keycode` is required, and each string is at most 64 characters. `client` and `source` appear only in the log |
 | On connect | Kinefin sends one line, `{"version":"<version>","builddate":""}`, and nothing after it                                                                                                                     |
 | Limits     | 4 KiB per line, 4 clients, 50 lines a second; a client that exceeds one is disconnected                                                                                                                    |
@@ -895,7 +922,7 @@ With `socat`, this sends play or pause to the default profile:
 printf '{"keycode":"playpause"}\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/app/io.github.the_beper.Kinefin/kinefin-default"
 ```
 
-Flatpak shares that folder with the host, so a script outside the sandbox can use the same path.
+The Flatpak shares that folder with the host, so a script outside the sandbox can use the same path.
 
 ## Troubleshooting
 
@@ -919,7 +946,7 @@ Playback stutters when the connection cannot keep up with the stream, when the m
 3. Increase **Cache Size** in **Settings**, **Video**.
 4. Try another **Hardware Decoding** value in **Settings**, **Video**.
 5. Press **Playback Info** in **More Actions** to see whether the item direct-plays or transcodes, and how many frames drop.
-6. If it stutters only while other programs load the CPU, check Kinefin's priority with `ps -o ni,comm -C kinefin`. A value above 0 means it runs below normal programs. Some distributions run a process-priority daemon: CachyOS, for example, ships ananicy-cpp with a rule that gives every Flatpak sandbox (`bwrap`) the priority of a background service, which Kinefin then inherits. A rule that classes `kinefin` as a video player fixes it; with ananicy-cpp, for example, a file `/etc/ananicy.d/99-local/kinefin.rules` with the line `{ "name": "kinefin", "type": "Player-Video" }`, then a restart of the `ananicy-cpp` service.
+6. If it stutters only while other programs load the CPU, check Kinefin's priority with `ps -o ni,comm -C kinefin`. A value above 0 means it runs below normal programs. Some distributions run a process-priority daemon: CachyOS, for example, ships ananicy-cpp with a rule that gives every Flatpak sandbox (`bwrap`, which the AppImage does not use) the priority of a background service, which Kinefin then inherits. A rule that classes `kinefin` as a video player fixes it; with ananicy-cpp, for example, a file `/etc/ananicy.d/99-local/kinefin.rules` with the line `{ "name": "kinefin", "type": "Player-Video" }`, then a restart of the `ananicy-cpp` service.
 
 ### A video transcodes when it should direct-play
 
@@ -986,9 +1013,9 @@ Everything is per profile. A profile is a separate set of servers, users and set
 | Downloads          | `~/.local/share/kinefin/profiles/<id>/downloads/`       |
 | Clips staging      | `~/.local/share/kinefin/profiles/<id>/clips/`           |
 
-These are the paths of a native build. In the Flatpak they are under `~/.var/app/io.github.the_beper.Kinefin/`. Both claim the same single-instance name on the session bus, so starting one while the other runs only raises the running window. They keep separate data and tokens: moving from one to the other means adding the servers and signing in again.
+These are the paths of the AppImage and of a build from source, which share them. In the Flatpak they are under `~/.var/app/io.github.the_beper.Kinefin/`. Every build claims the same single-instance name on the session bus, so starting one while another runs only raises the running window. The Flatpak keeps separate data and tokens: moving between it and another build means adding the servers and signing in again.
 
-The data folder also holds the settings (`kinefin.conf`), the server records (`servers.json`, without tokens), the queue and browse state, and the remembered track choices. Access tokens are in the keyring: in the Flatpak that is `~/.var/app/io.github.the_beper.Kinefin/data/keyrings/default.keyring`, one file for every profile, which deleting a profile's folder does not remove. A native build keeps them in KWallet on Plasma, in the wallet folder `io.github.the_beper.Kinefin`, and in the Secret Service keyring on other desktops.
+The data folder also holds the settings (`kinefin.conf`), the server records (`servers.json`, without tokens), the queue and browse state, and the remembered track choices. Access tokens are in the keyring: in the Flatpak that is `~/.var/app/io.github.the_beper.Kinefin/data/keyrings/default.keyring`, one file for every profile, which deleting a profile's folder does not remove. The AppImage and a build from source keep them in KWallet on Plasma, in the wallet folder `io.github.the_beper.Kinefin`, and in the Secret Service keyring on other desktops.
 
 The log holds the newest 10 sessions: `kinefin.log` and `kinefin.log.1` to `.9`. It holds no request addresses and no server replies, and access tokens, API keys, passwords and cookies are masked in it. `--log-level` on the command line raises or lowers its detail for one run.
 
