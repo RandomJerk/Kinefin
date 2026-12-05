@@ -15,7 +15,7 @@ Kirigami.Dialog {
     required property ConnectionController connection
     readonly property RemoteSessionsModel remote: connection.remoteSessions
     // Null in a window that is not Main
-    readonly property Main shell: body.Window.window as Main
+    readonly property Main shell: body.host as Main
 
     // Send Message… chose its session (RemoteSessionsModel::prepareMessage): the owner closes this dialog and opens the message one, never a dialog over a dialog
     signal messageRequested()
@@ -172,7 +172,7 @@ Kirigami.Dialog {
         function onActiveFocusItemChanged() {
             // A window that loses or regains the focus (alt-tab) is no choice of the user
             const item = dialog.shell?.activeFocusItem;
-            if (dialog.opened && !dialog.focusing && body.Window.active && item && item !== dialog.focusGiven)
+            if (dialog.opened && !dialog.focusing && body.host?.active && item && item !== dialog.focusGiven)
                 dialog.focusMoved = true;
         }
     }
@@ -409,6 +409,7 @@ Kirigami.Dialog {
     QQC2.Control {
         id: body
 
+        readonly property var host: Window.window
         padding: Kirigami.Units.largeSpacing
         // A floor that fits the empty placeholder and the error box, so the dialog opens at the size it keeps when the first answer arrives; only more rows than fit make it taller
         implicitHeight: Math.max(implicitContentHeight + topPadding + bottomPadding, Kirigami.Units.gridUnit * 16)

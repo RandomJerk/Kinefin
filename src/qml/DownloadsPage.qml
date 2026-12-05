@@ -314,12 +314,22 @@ Kirigami.ScrollablePage {
     }
 
     // A section of the downloads as a grid of cards: two columns where the reading width holds two cards, one below that. It grows with its cards and the page scrolls. One tab stop: the arrows move inside it and on to the other section, Return plays a downloaded card, Delete asks to delete one
+    component DownloadCard: Controls.ItemDelegate {
+        required property string serverId
+        required property string userId
+        required property string itemId
+        required property string name
+        required property bool downloaded
+        required property string recordState
+        readonly property bool removable: ["paused", "error", "completed", "exported"].indexOf(recordState) >= 0
+    }
+
     component DownloadGrid: GridView {
         id: grid
 
         // The sections before and after this one, which Up and Down reach past the first and the last row
-        property GridView previous: null
-        property GridView next: null
+        property DownloadGrid previous: null
+        property DownloadGrid next: null
         readonly property real gap: Kirigami.Units.largeSpacing
         readonly property int columns: width >= Kirigami.Units.gridUnit * 52 + gap ? 2 : 1
 
@@ -333,9 +343,9 @@ Kirigami.ScrollablePage {
         }
 
         function playCurrent() {
-            const card = currentItem;
-            if (card && card["downloaded"])
-                page.shell.playDownload(card["serverId"], card["userId"], card["itemId"]);
+            const card = currentItem as DownloadCard;
+            if (card?.downloaded)
+                page.shell.playDownload(card.serverId, card.userId, card.itemId);
         }
 
         Layout.fillWidth: true
@@ -386,33 +396,27 @@ Kirigami.ScrollablePage {
         Keys.onReturnPressed: playCurrent()
         Keys.onEnterPressed: playCurrent()
         Keys.onDeletePressed: {
-            const card = grid.currentItem;
-            if (card && card["removable"])
-                page.askRemove(card["serverId"], card["userId"], card["itemId"], card["name"]);
+            const card = grid.currentItem as DownloadCard;
+            if (card?.removable)
+                page.askRemove(card.serverId, card.userId, card.itemId, card.name);
         }
 
-        delegate: Controls.ItemDelegate {
+        delegate: DownloadCard {
             id: row
 
             required property int index
-            required property string serverId
-            required property string userId
-            required property string itemId
-            required property string name
             required property string seriesName
             required property string type
             required property string primaryTag
             required property int seasonNumber
             required property int episodeNumber
             required property int year
-            required property string recordState
             required property string error
             required property real size
             required property real bytesWritten
             required property real progress
             required property real bytesPerSecond
             required property bool active
-            required property bool downloaded
             required property real runtimeTicks
             required property bool played
             required property real addedAt
@@ -423,7 +427,6 @@ Kirigami.ScrollablePage {
             readonly property string statusText: page.rowStatus(recordState, error, size, statusParts, played, addedAt)
             readonly property string detailText: page.detailText(seriesName, seasonNumber, episodeNumber, year, runtimeTicks)
             readonly property bool cancellable: ["queued", "fetching", "waiting"].indexOf(recordState) >= 0
-            readonly property bool removable: ["paused", "error", "completed", "exported"].indexOf(recordState) >= 0
             // The ring the keyboard and the pad show, as the cards of the other pages
             readonly property bool ring: GridView.isCurrentItem && GridView.view.activeFocus && (page.shell?.keyboardDriven ?? true)
 
@@ -530,7 +533,7 @@ Kirigami.ScrollablePage {
                         readonly property string text: row.statusText
                         Layout.fillWidth: true
                         implicitWidth: statusLabel.implicitWidth
-                        implicitHeight: stepped.item ? stepped.item.implicitHeight : statusLabel.implicitHeight
+                        implicitHeight: (stepped.item as Item)?.implicitHeight ?? statusLabel.implicitHeight
                         Accessible.role: Accessible.StaticText
                         Accessible.name: text
 

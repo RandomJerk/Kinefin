@@ -15,7 +15,7 @@ Kirigami.Dialog {
     required property ConnectionController connection
     readonly property PlayQueue queue: connection.queue
     // Null in a window that is not Main
-    readonly property Main shell: list.Window.window as Main
+    readonly property Main shell: list.host as Main
 
     title: KI18n.i18n("Queue")
     preferredWidth: Kirigami.Units.gridUnit * 40
@@ -205,6 +205,7 @@ Kirigami.Dialog {
     ListView {
         id: list
         objectName: "queueList"
+        readonly property var host: Window.window
         // One height whatever the queue holds, so the dialog does not move under the pointer as rows go and come; the rows scroll in it
         implicitWidth: Kirigami.Units.gridUnit * 40
         implicitHeight: Kirigami.Units.gridUnit * 28

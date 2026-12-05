@@ -18,8 +18,8 @@ Item {
     property bool shownAtCreation: false
 
     Layout.fillWidth: true
-    implicitWidth: loader.item ? loader.item.implicitWidth : 0
-    implicitHeight: loader.item ? loader.item.implicitHeight : 0
+    implicitWidth: (loader.item as Item)?.implicitWidth ?? 0
+    implicitHeight: (loader.item as Item)?.implicitHeight ?? 0
 
     Component.onCompleted: {
         shownAtCreation = visible;

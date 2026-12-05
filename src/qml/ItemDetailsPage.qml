@@ -1151,7 +1151,7 @@ Kirigami.ScrollablePage {
                 }
                 onLoaded: {
                     page.mediaInfoDialog = item;
-                    item.open();
+                    (item as MediaInfoDialog)?.open();
                 }
             }
 

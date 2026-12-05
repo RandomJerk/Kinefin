@@ -62,13 +62,18 @@ Item {
     property int pendingReason: Qt.OtherFocusReason
     property var focusBefore: null
 
+    // The page this row is on, which says whether it is the current one of its stack
+    function pageOf(item: var): var {
+        while (item && item.isCurrentPage === undefined)
+            item = item.parent;
+        return item;
+    }
+
     function focusLeftPage() {
         const focused = Window.activeFocusItem;
         if (!focused || focused === focusBefore)
             return false;
-        let page = root.parent;
-        while (page && page.isCurrentPage === undefined)
-            page = page.parent;
+        const page = pageOf(root.parent);
         for (let item = focused; item; item = item.parent) {
             if (item === page)
                 return false;

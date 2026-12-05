@@ -27,6 +27,10 @@ Kirigami.Dialog {
 
     signal newPlaylistRequested(string itemId, bool library)
 
+    component PlaylistRow: Controls.ItemDelegate {
+        required property string itemId
+    }
+
     title: KI18n.i18nc("@title:window", "Add to Playlist")
     preferredWidth: Kirigami.Units.gridUnit * 22
     maximumHeight: absoluteMaximumHeight - Kirigami.Units.gridUnit * 4
@@ -96,8 +100,9 @@ Kirigami.Dialog {
         function activateCurrent() {
             if (dialog.playlists.writing)
                 return;
-            if (list.currentItem)
-                dialog.pick(list.currentItem.itemId);
+            const row = list.currentItem as PlaylistRow;
+            if (row)
+                dialog.pick(row.itemId);
             else
                 dialog.requestNewPlaylist();
         }
@@ -136,11 +141,10 @@ Kirigami.Dialog {
             }
         }
 
-        delegate: Controls.ItemDelegate {
+        delegate: PlaylistRow {
             id: row
 
             required property int index
-            required property string itemId
             required property string name
 
             objectName: "addToPlaylistRow_" + index

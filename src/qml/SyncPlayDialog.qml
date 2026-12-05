@@ -93,7 +93,7 @@ Kirigami.Dialog {
 
     // Whether the keyboard focus is somewhere in the dialog: a row rebuilt under it (a reload, a join) leaves it nowhere
     function focusInside() {
-        for (let item = body.Window.window?.activeFocusItem ?? null; item; item = item.parent) {
+        for (let item = body.host?.activeFocusItem ?? null; item; item = item.parent) {
             if (item === dialog.contentItem || item === body)
                 return true;
         }
@@ -166,6 +166,7 @@ Kirigami.Dialog {
 
     QQC2.Control {
         id: body
+        readonly property var host: Window.window
         padding: Kirigami.Units.largeSpacing
         implicitHeight: Math.max(implicitContentHeight + topPadding + bottomPadding, Kirigami.Units.gridUnit * 14)
 
