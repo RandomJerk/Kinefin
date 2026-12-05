@@ -3,15 +3,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A stand-in for the gh CLI, for build/release/simulate.sh: it answers the one call the release scripts make, `gh api --paginate repos/OWNER/REPO/releases`, with the releases of a JSON file.
 
+It also answers `gh attestation verify FILE ...`: it succeeds, unless the name of the file is a line of the file FAKE_GH_REJECT, and it appends the name to the file FAKE_GH_VERIFIED when that is set.
+
 Environment:
-  FAKE_GH_STATE    JSON file with {"releases": [...]} (each release has tag_name, draft, prerelease and assets)
+  FAKE_GH_STATE     JSON file with {"releases": [...]} (each release has tag_name, draft, prerelease and assets)
+  FAKE_GH_VERIFIED  file that gets the name of every file an attestation was asked for
+  FAKE_GH_REJECT    file with the names of the files whose attestation is refused
 """
 import json
 import os
 import sys
 from typing import NoReturn
 
-STATE = os.environ["FAKE_GH_STATE"]
+STATE = os.environ.get("FAKE_GH_STATE", "")
 
 
 def die(message: str, code: int = 1) -> NoReturn:
@@ -23,12 +27,23 @@ def main() -> None:
     args = sys.argv[1:]
     if not os.environ.get("GH_TOKEN"):
         die("gh: GH_TOKEN is not set", 4)
+    if args[:2] == ["attestation", "verify"] and len(args) > 2:
+        name = os.path.basename(args[2])
+        if os.environ.get("FAKE_GH_VERIFIED"):
+            with open(os.environ["FAKE_GH_VERIFIED"], "a") as f:
+                f.write(name + "\n")
+        rejected = os.environ.get("FAKE_GH_REJECT")
+        if rejected and os.path.exists(rejected) and name in open(rejected).read().split():
+            die("no attestation for " + name, 1)
+        return
     if len(args) < 2 or args[0] != "api":
         die("unsupported command: " + " ".join(args), 99)
     endpoint = [a for a in args[1:] if not a.startswith("-")][0].split("?")[0]
     parts = endpoint.split("/")
     if len(parts) != 4 or parts[0] != "repos" or parts[3] != "releases":
         die("unsupported api call: " + endpoint, 99)
+    if not STATE:
+        die("FAKE_GH_STATE is not set", 99)
     with open(STATE) as f:
         print(json.dumps(json.load(f)["releases"]))
 

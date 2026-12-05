@@ -88,7 +88,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Verify the signed GitHub Actions attestation of every artifact of a Kinefin release (requires gh and network)",
     )
-    parser.add_argument("files", type=Path, nargs="+", help="downloaded artifacts of the release, e.g. Kinefin-x86_64.flatpak and Kinefin-aarch64.flatpak")
+    parser.add_argument("files", type=Path, nargs="+", help="downloaded artifacts of the release: the Flatpak bundles, the AppImage and its .zsync file")
     parser.add_argument("--complete", action="store_true", help="require every artifact of the release, as the release workflow does")
     parser.add_argument("--repository", default=DEFAULT_REPOSITORY, help="trusted GitHub owner/repo")
     parser.add_argument("--commit", required=True, help="trusted full source commit SHA")

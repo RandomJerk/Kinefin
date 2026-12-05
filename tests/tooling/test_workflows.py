@@ -6,9 +6,13 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import subprocess
+import sys
 import unittest
 
-from test_release_flatpak_workflow import matrix_rows, permissions_of, run_of, split_jobs, steps_of, with_of
+from test_release_flatpak_workflow import (
+    APPIMAGE_CHECK_STEP, WORKFLOW, env_of, matrix_rows, needs_of, permissions_of, run_of, run_update_check, split_jobs, step_named, steps_of, with_of,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -218,6 +222,47 @@ class Workflows(unittest.TestCase):
         self.assertEqual(rows, [{"image": "kinefin-appimage", "file": "build/appimage/Containerfile", "context": "build/appimage",
                                  "tag": "arch", "runner": RUNNER}])
         self.assertTrue((ROOT / rows[0]["file"]).is_file())
+
+    def test_the_appimage_job_builds_on_every_packaging_change_and_is_required(self) -> None:
+        jobs = split_jobs(CI)
+        job = jobs["appimage"]
+        self.assertEqual(runners_of(job), {RUNNER})
+        self.assertEqual(re.findall(r"^    needs: (.*)$", job, flags=re.MULTILINE), ["changes"])
+        self.assertEqual(re.findall(r"^    if: (.*)$", job, flags=re.MULTILINE), ["needs.changes.outputs.packaging == 'true'"])
+        checkout = next(step for step in steps_of(job) if "uses: actions/checkout@" in step)
+        self.assertEqual(with_of(checkout), {"persist-credentials": "false"})
+        # The version `--version` must print comes from the sources, never from the AppImage that is tested
+        steps = steps_of(job)
+        smoke = next(step for step in steps if "build/appimage/test-appimage.sh" in run_of(step))
+        self.assertEqual(run_of(smoke).strip(), "build/appimage/test-appimage.sh dist/Kinefin-x86_64.AppImage")
+        self.assertEqual(re.findall(r"(?m)^          KINEFIN_EXPECT_VERSION: (.*)$", smoke), ["${{ steps.current.outputs.version }}"])
+        current = next(step for step in steps if "id: current" in step)
+        # The version the sources agree on (CMake and the newest AppStream entry), read as the manual run of the release reads it, and not by a pattern on CMakeLists.txt
+        validate = split_jobs(WORKFLOW)["validate"]
+        self.assertEqual(run_of(current).strip(), 'python3 -I build/release/verify_release.py --current --outputs >> "$GITHUB_OUTPUT"')
+        self.assertEqual(run_of(current), run_of(step_named(validate, "Read the version of the sources")))
+        done = subprocess.run([sys.executable, "-I", str(ROOT / "build/release/verify_release.py"), "--current", "--outputs"], capture_output=True, text=True, check=True)
+        self.assertRegex(done.stdout, r"^version=[0-9]+\.[0-9]+\.[0-9]+\nbranch=(?:stable|beta)\n$")
+        # The real AppImage is checked on the same files as a release, as the release v<version> that this job builds the update information for (it builds with the channel latest), after the smoke test and before the upload
+        check = step_named(job, APPIMAGE_CHECK_STEP)
+        self.assertEqual(steps.index(check), steps.index(smoke) + 1)
+        self.assertLess(steps.index(check), min(steps.index(step) for step in steps if "uses: actions/upload-artifact@" in step))
+        self.assertEqual(env_of(check), {"KINEFIN_APPIMAGE_TAG": "v${{ steps.current.outputs.version }}"})
+        release_check = step_named(split_jobs(WORKFLOW)["build-appimage"], APPIMAGE_CHECK_STEP)
+        self.assertEqual(run_of(check), run_of(release_check))
+        for tag in ("v1.2.3", "v0.11.0"):
+            with self.subTest(tag=tag):
+                self.assertEqual(run_update_check(run_of(check), tag, "latest").returncode, 0)
+        self.assertNotEqual(run_update_check(run_of(check), "v1.2.3", "v1.2.3-rc.1").returncode, 0)
+        uploads = [step for step in steps if "uses: actions/upload-artifact@" in step]
+        self.assertEqual([with_of(step)["name"] for step in uploads], ["Kinefin-x86_64.AppImage"])
+        self.assertEqual(with_of(uploads[0])["path"], "dist/Kinefin-x86_64.AppImage")
+        self.assertEqual(with_of(uploads[0])["retention-days"], "1")
+        # A workflow that no job of ci.yml could start with a different one: `required` waits for it and fails on a skip it did not ask for
+        required = jobs["required"]
+        self.assertIn("appimage", needs_of(required))
+        self.assertIn('"appimage": "packaging",', required)
+        self.assertNotIn("appimage", needs_of(jobs["prune-caches"]))
 
 
 if __name__ == "__main__":

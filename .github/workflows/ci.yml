@@ -317,6 +317,68 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+  # The x86_64 AppImage, built and smoke-tested on every packaging change in the image the release builds in (the pin of build/appimage/image.conf): a new QML import or a moved plugin breaks only the AppImage, and a failure found first by a tag run costs a version. There is no aarch64 AppImage
+  appimage:
+    needs: changes
+    # As in `flatpak`
+    if: needs.changes.outputs.packaging == 'true'
+    runs-on: ubuntu-24.04
+    # CI has no compiler cache for it: the whole build runs cold, as in the release
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # The appimage image is private on ghcr: log podman into it with this token
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The script the release runs: it pulls the digest of appimage_image_sha256 in build/appimage/image.conf, so this job tests the image that the release builds in on the same commit
+      - name: Pull the pinned build image
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+        run: build/release/pull-pinned-image.sh kinefin-appimage
+
+      # The version the smoke test expects from --version and the update information is checked against: the one CMake and the newest AppStream entry agree on, read as the manual run of the release reads it
+      - name: Read the version of the sources
+        id: current
+        run: python3 -I build/release/verify_release.py --current --outputs >> "$GITHUB_OUTPUT"
+
+      - name: Build the AppImage
+        run: build/appimage/build-appimage.sh
+
+      - name: Smoke test (mandatory after packaging succeeds)
+        env:
+          KINEFIN_EXPECT_VERSION: ${{ steps.current.outputs.version }}
+        run: build/appimage/test-appimage.sh dist/Kinefin-x86_64.AppImage
+
+      # What verify and publish check on the files of a release, on the real AppImage before any tag: the .zsync file describes it, and its update information follows latest, as for the release of this version (this job builds with the channel latest)
+      - name: Check the zsync file and the update information
+        env:
+          KINEFIN_APPIMAGE_TAG: v${{ steps.current.outputs.version }}
+        run: |
+          python3 -I - "$KINEFIN_APPIMAGE_TAG" <<'EOF'
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "build/release")
+          import verify_release_assets as audit
+
+          appimage = Path("dist") / audit.APPIMAGE
+          audit.check_zsync(Path("dist") / audit.ZSYNC, appimage)
+          audit.check_update_info(appimage, sys.argv[1])
+          EOF
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Kinefin-x86_64.AppImage
+          path: dist/Kinefin-x86_64.AppImage
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
   # The one job with `actions: write`, so that the build jobs, which run the tests and the Flatpak build, do not hold it. Every cache save adds an entry that nothing replaces: keep the two newest, or the 10 GB of the repository fill up and push out the other caches. A failed `check` or `flatpak` still prunes, and a cancelled run does not. The steps never fail the run, so this job is not in `required` (the release gate needs the whole run green)
   prune-caches:
     needs: [check, minimum, flatpak]
@@ -395,7 +457,7 @@ jobs:
 
   required:
     if: always()
-    needs: [changes, images, gates, check, minimum, flatpak, repo-update]
+    needs: [changes, images, gates, check, minimum, flatpak, appimage, repo-update]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -416,6 +478,7 @@ jobs:
               "check": "code",
               "minimum": "code",
               "flatpak": "packaging",
+              "appimage": "packaging",
               "repo-update": "packaging",
           }
 

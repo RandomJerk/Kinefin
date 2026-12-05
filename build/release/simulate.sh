@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Runs the Flatpak repository scripts of the release against fixtures, with fake gh, flatpak and ostree and ephemeral GnuPG keys
+# Runs the Flatpak repository scripts and the checks of the release files (provenance, audit, attestation, the AppImage and its zsync file) against fixtures, with fake gh, flatpak and ostree and ephemeral GnuPG keys
 usage() {
     cat >&2 <<'EOF'
 usage: simulate.sh
@@ -50,7 +50,7 @@ mkdir -m 700 "$GNUPGHOME"
 
 rel=$repo_root/build/release
 app_id=io.github.the_beper.Kinefin
-total=26
+total=29
 n=0
 passed=0
 failed=0
@@ -1668,6 +1668,156 @@ unset KINEFIN_FLATPAK_BRANCH
 GH_TOKEN=$world_token
 export GH_TOKEN
 end_case "release candidate: beta ref, empty repository, no gh-pages or release list, bundle for beta and no site archive; a stable ref in a candidate run, a beta ref in a stable run, a base and a clone of gh-pages are refused"
+
+# the files of a release: the AppImage and its zsync file, which the AppImage job makes, with the two bundles, the provenance and the sums
+commit=$(printf 'a%.0s' $(seq 40))
+digest_flatpak=sha256:$(printf 'b%.0s' $(seq 64))
+digest_appimage=sha256:$(printf 'c%.0s' $(seq 64))
+asset_files="Kinefin-x86_64.flatpak Kinefin-aarch64.flatpak Kinefin-x86_64.AppImage Kinefin-x86_64.AppImage.zsync"
+make_appimage() { # make_appimage DIR CHANNEL: what the build writes, taken from the folder of its artifact as the jobs do
+    mkdir -p "$1"
+    python3 -I "$td/fake_appimage.py" "$1" "$2"
+}
+make_bundles() { # make_bundles DIR
+    mkdir -p "$1"
+    printf 'x86_64 bundle\n' > "$1/Kinefin-x86_64.flatpak"
+    printf 'aarch64 bundle\n' > "$1/Kinefin-aarch64.flatpak"
+}
+seal() { # seal DIR TAG: the provenance and the sums of the four files of DIR, as the verify job writes them
+    rm -f "$1/PROVENANCE.json" "$1/SHA256SUMS"
+    run python3 -I "$rel/create_provenance.py" --tag "$2" --commit "$commit" --repository the-beper/Kinefin --run-id 12345 \
+        --artifact "$1/Kinefin-x86_64.flatpak" "$(sha256_of "$1/Kinefin-x86_64.flatpak")" "$digest_flatpak" \
+        --artifact "$1/Kinefin-aarch64.flatpak" "$(sha256_of "$1/Kinefin-aarch64.flatpak")" "$digest_flatpak" \
+        --artifact "$1/Kinefin-x86_64.AppImage" "$(sha256_of "$1/Kinefin-x86_64.AppImage")" "$digest_appimage" \
+        --artifact "$1/Kinefin-x86_64.AppImage.zsync" "$(sha256_of "$1/Kinefin-x86_64.AppImage.zsync")" "$digest_appimage" \
+        --output "$1/PROVENANCE.json"
+    [ "$rc" -eq 0 ] || return 0
+    # shellcheck disable=SC2086 # the names are fixed words
+    (cd "$1" && sha256sum $asset_files PROVENANCE.json > SHA256SUMS)
+}
+audit() { # audit DIR TAG: the offline audit of the release workflow, with the hashes and the images the jobs reported (the hash of a file that is not there is not given)
+    audit_dir=$1
+    audit_tag=$2
+    set -- --image-digest "Kinefin-x86_64.flatpak=$digest_flatpak" --image-digest "Kinefin-aarch64.flatpak=$digest_flatpak" \
+        --image-digest "Kinefin-x86_64.AppImage=$digest_appimage" --image-digest "Kinefin-x86_64.AppImage.zsync=$digest_appimage"
+    for audit_name in Kinefin-x86_64.AppImage Kinefin-x86_64.AppImage.zsync; do
+        if [ -f "$audit_dir/$audit_name" ]; then set -- "$@" --expected-sha256 "$audit_name=$(sha256_of "$audit_dir/$audit_name")"; fi
+    done
+    run python3 -I "$rel/verify_release_assets.py" "$audit_tag" "$audit_dir" --commit "$commit" --repository the-beper/Kinefin --run-id 12345 "$@"
+}
+attest_all() { # attest_all DIR TAG: the check of the attestation of every artifact, with a gh that answers for each file
+    : > "$work/attested"
+    run env GH_TOKEN=ephemeral-test-token FAKE_GH_VERIFIED="$work/attested" FAKE_GH_REJECT="$work/attest-rejected" \
+        python3 -I "$rel/verify_attestation.py" "$1/Kinefin-x86_64.flatpak" "$1/Kinefin-aarch64.flatpak" "$1/Kinefin-x86_64.AppImage" "$1/Kinefin-x86_64.AppImage.zsync" \
+        --complete --repository the-beper/Kinefin --commit "$commit" --tag "$2"
+}
+: > "$work/attest-rejected"
+
+# a release: the AppImage follows latest
+a=$work/assets-release
+make_bundles "$a"
+make_appimage "$a" latest
+seal "$a" v0.11.0
+check "the provenance and the sums are written for the four artifacts" test "$rc" -eq 0
+check "the sums list the four artifacts in order, then the provenance" same "$(sed 's/^[0-9a-f]*  //' "$a/SHA256SUMS" | tr '\n' ' ')" "$asset_files PROVENANCE.json "
+audit "$a" v0.11.0
+check "the audit accepts the six files of a release" rc_is 0
+check "it counts six files" out_has "Verified 6 local release files"
+check "the AppImage and its zsync file are listed with their image" out_has "Kinefin-x86_64.AppImage.zsync build image (self-reported unless pinned): $digest_appimage"
+attest_all "$a" v0.11.0
+check "the attestation is asked for every artifact of the release" rc_is 0
+check "and for exactly the four files" same "$(sort "$work/attested" | tr '\n' ' ')" "$(printf '%s\n' $asset_files | sort | tr '\n' ' ')"
+printf 'Kinefin-x86_64.AppImage.zsync\n' > "$work/attest-rejected"
+attest_all "$a" v0.11.0
+check "a zsync file without an attestation fails the set" rc_fails
+: > "$work/attest-rejected"
+# the folders of the artifacts: each file comes out of the folder of its own artifact, which holds nothing else
+mkdir -p "$work/leg/appimage" "$work/leg/zsync"
+cp "$a/Kinefin-x86_64.AppImage" "$work/leg/appimage/"
+cp "$a/Kinefin-x86_64.AppImage.zsync" "$work/leg/zsync/"
+run "$rel/place-leg-file.sh" "$work/leg/appimage" Kinefin-x86_64.AppImage "$work/placed"
+check "the AppImage is taken from the folder of its artifact" test -f "$work/placed/Kinefin-x86_64.AppImage"
+run "$rel/place-leg-file.sh" "$work/leg/zsync" Kinefin-x86_64.AppImage "$work/placed"
+check "a folder that does not hold the file asked for is refused" rc_fails
+cp "$a/Kinefin-x86_64.AppImage.zsync" "$work/leg/appimage/"
+run "$rel/place-leg-file.sh" "$work/leg/appimage" Kinefin-x86_64.AppImage "$work/placed-again"
+check "a folder with a second file in it is refused" rc_fails
+check "nothing was placed by the refused calls" test ! -e "$work/placed-again"
+end_case "release assets: a release with the AppImage and its zsync file (update information latest) gets its provenance, sums, audit and attestation; each file is taken from the folder of its own artifact"
+
+# a candidate: the AppImage follows its own tag
+a=$work/assets-candidate
+make_bundles "$a"
+make_appimage "$a" v0.11.0-rc.1
+seal "$a" v0.11.0-rc.1
+audit "$a" v0.11.0-rc.1
+check "the audit accepts the six files of a candidate whose AppImage names its own tag" rc_is 0
+check "it counts six files" out_has "Verified 6 local release files"
+# the same files under the tag of another candidate, and as a release
+seal "$a" v0.11.0-rc.2
+audit "$a" v0.11.0-rc.2
+check "a candidate's AppImage is refused under the tag of another candidate" rc_fails
+check "and the message names the update information" out_has "update information of Kinefin-x86_64.AppImage"
+seal "$a" v0.11.0
+audit "$a" v0.11.0
+check "a release is refused an AppImage that follows a candidate" rc_fails
+check "and the message names the update information" out_has "update information of Kinefin-x86_64.AppImage"
+end_case "release assets: a candidate has the same six files with its own tag as update information; that AppImage is refused as a release or as another candidate"
+
+# what must not be published
+a=$work/assets-wrong
+make_bundles "$a"
+make_appimage "$a" v0.11.0-rc.1
+seal "$a" v0.11.0
+check "the provenance is written, the channel is only read by the audit" rc_is 0
+audit "$a" v0.11.0
+check "a release built with the channel of a candidate (a tag where latest belongs) is refused" rc_fails
+rm -rf "$a"
+make_bundles "$a"
+make_appimage "$a" latest
+seal "$a" v0.11.0-rc.1
+audit "$a" v0.11.0-rc.1
+check "a candidate built with latest, which would offer its users the stable release, is refused" rc_fails
+# the zsync file of another AppImage, sealed so that only its header is wrong
+make_appimage "$work/other" v0.11.0-rc.1
+rm -rf "$a"
+make_bundles "$a"
+make_appimage "$a" latest
+cp "$work/other/Kinefin-x86_64.AppImage.zsync" "$a/"
+seal "$a" v0.11.0
+audit "$a" v0.11.0
+check "a zsync file that describes another AppImage is refused" rc_fails
+check "and the message names the zsync file" out_has "Kinefin-x86_64.AppImage.zsync says"
+# a missing and a renamed AppImage
+rm -rf "$a"
+make_bundles "$a"
+make_appimage "$a" latest
+rm "$a/Kinefin-x86_64.AppImage"
+seal "$a" v0.11.0
+check "no provenance is written without the AppImage" rc_fails
+check "and the message says what is missing" out_has "missing, symlinked or not a regular file"
+rm -rf "$a"
+make_bundles "$a"
+make_appimage "$a" latest
+seal "$a" v0.11.0
+mv "$a/Kinefin-x86_64.AppImage" "$a/Kinefin-x86_64-0.11.0.AppImage"
+audit "$a" v0.11.0
+check "an AppImage under another name is refused by the audit" rc_fails
+check "as a missing asset" out_has "missing or symlinked release asset"
+rm -rf "$a"
+make_bundles "$a"
+make_appimage "$a" latest
+seal "$a" v0.11.0
+mv "$a/Kinefin-x86_64.AppImage" "$a/Kinefin-x86_64-0.11.0.AppImage"
+run python3 -I "$rel/create_provenance.py" --tag v0.11.0 --commit "$commit" --repository the-beper/Kinefin --run-id 12345 \
+    --artifact "$a/Kinefin-x86_64.flatpak" "$(sha256_of "$a/Kinefin-x86_64.flatpak")" "$digest_flatpak" \
+    --artifact "$a/Kinefin-aarch64.flatpak" "$(sha256_of "$a/Kinefin-aarch64.flatpak")" "$digest_flatpak" \
+    --artifact "$a/Kinefin-x86_64-0.11.0.AppImage" "$(sha256_of "$a/Kinefin-x86_64-0.11.0.AppImage")" "$digest_appimage" \
+    --artifact "$a/Kinefin-x86_64.AppImage.zsync" "$(sha256_of "$a/Kinefin-x86_64.AppImage.zsync")" "$digest_appimage" \
+    --output "$a/PROVENANCE-renamed.json"
+check "the provenance of a set with a renamed AppImage is refused" rc_fails
+check "and the message says which files it must have" out_has "must be exactly"
+end_case "release assets: an AppImage built for the wrong channel, a zsync file of another AppImage, a missing and a renamed AppImage are refused"
 
 # no secret anywhere
 leaks=$keys/leaks

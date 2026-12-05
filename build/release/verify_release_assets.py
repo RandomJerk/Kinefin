@@ -4,17 +4,18 @@
 """Offline integrity audit of the files of a Kinefin GitHub release.
 
 Reuse the publisher's strict local checks without invoking the GitHub CLI.
-The artifacts, PROVENANCE.json and SHA256SUMS of a release are audited; the
-releases up to v0.10.0, before the schema 2 provenance (a single Flatpak bundle),
-are audited too, and only against schema 1: a tag above them takes schema 2 only.
+The artifacts, PROVENANCE.json and SHA256SUMS of a release are audited, and the AppImage is read as far as its update information: the .zsync file must describe it, and its ELF section .upd_info must name the release it was built for (latest for a release, the tag of a candidate).
+The releases up to v0.10.0, before the schema 2 provenance (a single Flatpak bundle), are audited too, and only against schema 1: a tag above them takes schema 2 only.
 These files are unsigned: the result is NOT proof of who built the bundle.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 from pathlib import Path
 import re
+import struct
 import sys
 from typing import Sequence
 
@@ -23,11 +24,20 @@ from typing import Sequence
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import publish_release as publisher  # noqa: E402
 
-IMAGE_PREFIX = "ghcr.io/the-beper/kinefin-flatpak@"
+LEGACY_IMAGE_PREFIX = publisher.FLATPAK_IMAGE + "@"
 SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
 IMAGE_DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}\Z")
 DEFAULT_REPOSITORY = "the-beper/Kinefin"
 LEGACY_BUNDLE = "Kinefin-x86_64.flatpak"
+APPIMAGE = "Kinefin-x86_64.AppImage"
+ZSYNC = APPIMAGE + ".zsync"
+# What build-appimage.sh embeds, with the channel (latest, or the tag of a candidate) between the repository and the .zsync file
+UPDATE_INFO = "gh-releases-zsync|the-beper|Kinefin|{channel}|" + ZSYNC
+UPDATE_INFO_SECTION = ".upd_info"
+ZSYNC_HEADER_MAX_BYTES = 64 * 1024
+ELF_SECTIONS_MAX = 256
+ELF_HEADER_BYTES = 64
+ELF_SECTION_BYTES = 64
 
 
 def legacy_schema1_assets(
@@ -71,7 +81,7 @@ def legacy_schema1_assets(
     if source != {"tag": tag, "commit": commit}:
         raise publisher.ReleasePublishError("provenance tag or commit does not match release workflow")
     builder = publisher.checked_object(metadata["build"], {"github_run_id", "image"}, "provenance build")
-    if builder["github_run_id"] != run_id or builder["image"] != IMAGE_PREFIX + image_digest:
+    if builder["github_run_id"] != run_id or builder["image"] != LEGACY_IMAGE_PREFIX + image_digest:
         raise publisher.ReleasePublishError("provenance run ID or image differs from the build job")
     if (not isinstance(builder["github_run_id"], str)
             or not publisher.RUN_RE.fullmatch(builder["github_run_id"])
@@ -110,18 +120,96 @@ def parse_pins(values: Sequence[str] | None, names: tuple[str, ...], what: str, 
     return pins
 
 
-def claimed_images(metadata: dict) -> dict[str, str]:
-    """The image digest each artifact of a schema 2 provenance claims, by file name"""
+def claimed_images(metadata: dict, tag: str) -> dict[str, str]:
+    """The image digest each artifact of a schema 2 provenance claims, by file name: the digest of the repository its table entry names"""
     artifacts = metadata.get("artifacts")
     if not isinstance(artifacts, list):
         raise publisher.ReleasePublishError("invalid provenance artifacts")
+    prefixes = {artifact.name: artifact.image + "@" for artifact in publisher.release_artifacts(tag)}
     claimed: dict[str, str] = {}
     for entry in artifacts:
         if (not isinstance(entry, dict) or not isinstance(entry.get("name"), str)
-                or not isinstance(entry.get("image"), str) or not entry["image"].startswith(IMAGE_PREFIX)):
+                or not isinstance(entry.get("image"), str) or entry["name"] not in prefixes
+                or not entry["image"].startswith(prefixes[entry["name"]])):
             raise publisher.ReleasePublishError("invalid provenance artifact image")
-        claimed[entry["name"]] = entry["image"][len(IMAGE_PREFIX):]
+        claimed[entry["name"]] = entry["image"][len(prefixes[entry["name"]]):]
     return claimed
+
+
+def check_zsync(zsync: Path, appimage: Path) -> None:
+    """The header of the .zsync file must describe this AppImage, or AppImageUpdate gets a wrong delta or refuses it"""
+    with zsync.open("rb") as stream:
+        head, separator, _ = stream.read(ZSYNC_HEADER_MAX_BYTES).partition(b"\n\n")
+    if not separator:
+        raise publisher.ReleasePublishError(f"{ZSYNC} has no end of header")
+    try:
+        lines = head.decode("ascii").split("\n")
+    except UnicodeError as error:
+        raise publisher.ReleasePublishError(f"{ZSYNC} has a header that is not ASCII") from error
+    fields: dict[str, str] = {}
+    for line in lines:
+        key, colon, value = line.partition(": ")
+        if not colon or key in fields:
+            raise publisher.ReleasePublishError(f"{ZSYNC} has a malformed or repeated header line: {line[:80]!r}")
+        fields[key] = value
+    if "zsync" not in fields:
+        raise publisher.ReleasePublishError(f"{ZSYNC} is not a zsync header")
+    sha1 = hashlib.sha1(usedforsecurity=False)
+    with appimage.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            sha1.update(chunk)
+    for key, want in (("Filename", APPIMAGE), ("URL", APPIMAGE), ("Length", str(appimage.stat().st_size)), ("SHA-1", sha1.hexdigest())):
+        if fields.get(key) != want:
+            raise publisher.ReleasePublishError(f"{ZSYNC} says {key} is {fields.get(key)!r}, {APPIMAGE} has {want!r}")
+
+
+def elf_section(path: Path, wanted: str) -> bytes:
+    """The content of the one section of a little-endian 64-bit ELF file that is named wanted, read through its section header table, so that the file is not loaded"""
+    def fail(why: str) -> publisher.ReleasePublishError:
+        return publisher.ReleasePublishError(f"{path.name} {why}")
+
+    size = path.stat().st_size
+    with path.open("rb") as stream:
+        header = stream.read(ELF_HEADER_BYTES)
+        if len(header) < ELF_HEADER_BYTES or header[:4] != b"\x7fELF" or header[4] != 2 or header[5] != 1:
+            raise fail("is not a little-endian 64-bit ELF file")
+        (table_offset,) = struct.unpack_from("<Q", header, 0x28)
+        entry_size, count, names_index = struct.unpack_from("<HHH", header, 0x3A)
+        if entry_size != ELF_SECTION_BYTES or not 1 < count <= ELF_SECTIONS_MAX or not 0 < names_index < count:
+            raise fail("has an unexpected ELF section table")
+        if table_offset + entry_size * count > size:
+            raise fail("has an ELF section table beyond its end")
+        stream.seek(table_offset)
+        table = stream.read(entry_size * count)
+        # name offset, type, flags, address, file offset, size
+        sections = [struct.unpack_from("<IIQQQQ", table, index * entry_size) for index in range(count)]
+        names_offset, names_size = sections[names_index][4:6]
+        if names_offset + names_size > size or names_size > 64 * 1024:
+            raise fail("has an unreadable ELF section name table")
+        stream.seek(names_offset)
+        names = stream.read(names_size)
+        found = [section for section in sections if names[section[0]:].split(b"\0", 1)[0] == wanted.encode("ascii")]
+        if len(found) != 1:
+            raise fail(f"has {len(found)} ELF sections named {wanted}, not one")
+        _, kind, _, _, offset, length = found[0]
+        if kind != 1 or offset + length > size or length > 64 * 1024:
+            raise fail(f"has an unreadable ELF section {wanted}")
+        stream.seek(offset)
+        return stream.read(length)
+
+
+def check_update_info(appimage: Path, tag: str) -> None:
+    """A release follows latest and a candidate its own tag: an updater that was given anything else would offer the wrong release"""
+    expected = UPDATE_INFO.format(channel=tag if publisher.release_version(tag).is_candidate else "latest")
+    text, _, padding = elf_section(appimage, UPDATE_INFO_SECTION).partition(b"\0")
+    if padding.strip(b"\0"):
+        raise publisher.ReleasePublishError(f"{APPIMAGE} has data after the end of its update information")
+    try:
+        found = text.decode("ascii")
+    except UnicodeError as error:
+        raise publisher.ReleasePublishError(f"{APPIMAGE} has update information that is not ASCII") from error
+    if found != expected:
+        raise publisher.ReleasePublishError(f"the update information of {APPIMAGE} is {found!r}, a {tag} release needs {expected!r}")
 
 
 def verify(
@@ -171,13 +259,17 @@ def verify(
     expected_run_id = builder["github_run_id"] if run_id is None else run_id
     if schema == 1:
         image = builder.get("image")
-        if not isinstance(image, str) or not image.startswith(IMAGE_PREFIX):
+        if not isinstance(image, str) or not image.startswith(LEGACY_IMAGE_PREFIX):
             raise publisher.ReleasePublishError("invalid provenance build image")
-        digests = {LEGACY_BUNDLE: pinned_images.get(LEGACY_BUNDLE, image[len(IMAGE_PREFIX):])}
+        digests = {LEGACY_BUNDLE: pinned_images.get(LEGACY_BUNDLE, image[len(LEGACY_IMAGE_PREFIX):])}
         assets = legacy_schema1_assets(directory, tag, repository, commit, expected_run_id, digests[LEGACY_BUNDLE])
     else:
-        digests = {**claimed_images(metadata), **pinned_images}
+        digests = {**claimed_images(metadata, tag), **pinned_images}
         assets = publisher.local_assets(directory, tag, repository, commit, expected_run_id, digests)
+        # An AppImage is in the release from the first version of its table entry on: every release before it has none to check
+        if APPIMAGE in names:
+            check_zsync(assets[ZSYNC].path, assets[APPIMAGE].path)
+            check_update_info(assets[APPIMAGE].path, tag)
     # Reuse the already computed hashes; re-hashing a large Flatpak is expensive.
     artifacts = {}
     for name in names:

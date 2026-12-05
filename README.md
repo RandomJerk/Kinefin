@@ -32,7 +32,7 @@ Kinefin is written for Plasma instead. The interface is Kirigami and follows the
 
 - Home with Continue Watching, Next Up, Favorites and Recently Added; Movies and Shows pages with filters, saved filter sets, sort orders and grid or list views.
 - Details pages for movies, series, seasons and episodes, with the audio and subtitle track chosen before you play and the special features of a movie or series. Search, Favorites, video playlists and a play queue.
-- Several servers, and several users per server. Sign in with a password or Quick Connect; the access token is kept in the system keyring (through the Secret portal in the Flatpak), never in plain text.
+- Several servers, and several users per server. Sign in with a password or Quick Connect; the access token is kept in the system keyring (through the Secret portal in the Flatpak, KWallet or the Secret Service in the AppImage), never in plain text.
 
 ### Play
 
@@ -83,13 +83,18 @@ The screenshots follow your browser's light or dark mode. They show the open fil
 
 ## Install
 
-Kinefin is packaged only as a Flatpak (Flatpak 1.16 or later), for Linux on x86-64 or ARM64 (aarch64) with Plasma on Wayland.
+Kinefin runs on Linux with Plasma on Wayland and comes in two packages:
+
+| Package  | Machines      | Needs                                  | Get it                                                                                            |
+| -------- | ------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Flatpak  | x86-64, ARM64 | Flatpak 1.16                           | The command below                                                                                 |
+| AppImage | x86-64        | No runtime to install; FUSE not needed | `Kinefin-x86_64.AppImage` from the [releases page](https://github.com/the-beper/Kinefin/releases) |
 
 ```sh
 flatpak install https://the-beper.github.io/Kinefin/kinefin.flatpakref
 ```
 
-A signed bundle is also available. The [user guide](docs/user-guide.md#install-and-update) covers it, updating, uninstalling and the signing key.
+A signed Flatpak bundle is also available. The [user guide](docs/user-guide.md#install-and-update) covers both packages, updating, uninstalling and checking a download.
 
 ## Getting started
 

@@ -57,23 +57,29 @@ SUMS = "SHA256SUMS"
 
 class Artifact(NamedTuple):
     name: str
-    # The variable that carries the digest of the image it was built in
+    # The ghcr repository of the image it was built in
+    image: str
+    # The variable that carries the digest of that image
     image_variable: str
     # The first release version that carries it (X.Y.Z or X.Y.Z-rc.N, ordered as verify_release.py does), None for every release
     since: str | None = None
 
 
-# The artifacts of a release, in the order of SHA256SUMS and PROVENANCE.json
+FLATPAK_IMAGE = "ghcr.io/the-beper/kinefin-flatpak"
+APPIMAGE_IMAGE = "ghcr.io/the-beper/kinefin-appimage"
+# The artifacts of a release, in the order of SHA256SUMS and PROVENANCE.json. The AppImage and its .zsync file come from one build, in one image
 ARTIFACTS = (
-    Artifact("Kinefin-x86_64.flatpak", "RELEASE_IMAGE_DIGEST_X86_64"),
-    Artifact("Kinefin-aarch64.flatpak", "RELEASE_IMAGE_DIGEST_AARCH64", since="0.10.1-rc.1"),
+    Artifact("Kinefin-x86_64.flatpak", FLATPAK_IMAGE, "RELEASE_IMAGE_DIGEST_X86_64"),
+    Artifact("Kinefin-aarch64.flatpak", FLATPAK_IMAGE, "RELEASE_IMAGE_DIGEST_AARCH64", since="0.10.1-rc.1"),
+    Artifact("Kinefin-x86_64.AppImage", APPIMAGE_IMAGE, "RELEASE_IMAGE_DIGEST_APPIMAGE", since="0.10.1-rc.1"),
+    Artifact("Kinefin-x86_64.AppImage.zsync", APPIMAGE_IMAGE, "RELEASE_IMAGE_DIGEST_APPIMAGE", since="0.10.1-rc.1"),
 )
 # The newest version whose release is a legacy one: a schema 1 PROVENANCE.json and the x86_64 bundle only. Every later tag has a schema 2 provenance
 LEGACY_LAST = "0.10.0"
 TAG_RE = verify_release.TAG
 REPO_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
 SUMS_MAX_BYTES = 4096
-IMAGE_RE = re.compile(r"ghcr\.io/the-beper/kinefin-flatpak@sha256:[0-9a-f]{64}\Z")
+IMAGE_RE = re.compile(r"ghcr\.io/the-beper/kinefin-(?:flatpak|appimage)@sha256:[0-9a-f]{64}\Z")
 RUN_RE = re.compile(r"[1-9][0-9]*\Z")
 COMMIT_RE = re.compile(r"[0-9a-f]{40}\Z")
 SITE_URL_RE = re.compile(r"https://[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?(?:/[A-Za-z0-9._~-]+)*\Z")
@@ -196,7 +202,8 @@ def validate_provenance(
     names = artifact_names(tag)
     if not isinstance(listed, list) or len(listed) != len(names):
         raise ReleasePublishError("provenance must describe exactly the release artifacts, in order")
-    for name, entry in zip(names, listed):
+    for artifact, entry in zip(release_artifacts(tag), listed):
+        name = artifact.name
         entry = checked_object(entry, {"name", "sha256", "size", "image"}, "provenance artifact")
         if entry["name"] != name:
             raise ReleasePublishError("provenance must describe exactly the release artifacts, in order")
@@ -204,7 +211,7 @@ def validate_provenance(
         if (entry["sha256"] != bundle.digest or type(entry["size"]) is not int or entry["size"] != bundle.size):
             raise ReleasePublishError(f"provenance identity, hash or size of {name} differs from the uploaded file")
         image = entry["image"]
-        if image != f"ghcr.io/the-beper/kinefin-flatpak@{image_digests[name]}":
+        if image != f"{artifact.image}@{image_digests[name]}":
             raise ReleasePublishError(f"provenance image of {name} differs from the build job")
         if not isinstance(image, str) or not IMAGE_RE.fullmatch(image) or image.endswith("0" * 64):
             raise ReleasePublishError(f"invalid pinned image of {name} in the provenance")
@@ -272,10 +279,16 @@ def release_notes(metainfo: str, version: str) -> str:
     return "\n\n".join(blocks) + "\n"
 
 
+# The seconds a request may take: an upload sends the assets still missing from the draft and the AppImage alone is 108 MB, which 180 s would ask for at 5 Mbit/s, while 480 s asks 2 Mbit/s and, with the other caps of the publish job (the gh-pages push 10 minutes, the Pages wait 10, the list wait 1), stays inside its 30 minutes
+API_TIMEOUT = 180
+UPLOAD_TIMEOUT = 480
+
+
 def gh(*args: str) -> str:
     try:
         process = subprocess.run(
-            ["gh", *args], check=False, capture_output=True, text=True, timeout=180,
+            ["gh", *args], check=False, capture_output=True, text=True,
+            timeout=UPLOAD_TIMEOUT if args[:2] == ("release", "upload") else API_TIMEOUT,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise ReleasePublishError(f"could not run GitHub CLI: {error}") from error
@@ -590,7 +603,7 @@ def site_step(tag: str, environ: Mapping[str, str], repo: str, scratch: Path) ->
 def image_digests_from(environ: Mapping[str, str], tag: str) -> dict[str, str]:
     """The build image digest of every artifact of the release of tag, from the variable of its table entry"""
     artifacts = release_artifacts(tag)
-    missing = [artifact.image_variable for artifact in artifacts if not environ.get(artifact.image_variable)]
+    missing = sorted({artifact.image_variable for artifact in artifacts if not environ.get(artifact.image_variable)})
     if missing:
         raise ReleasePublishError(f"{', '.join(missing)} must be the immutable SHA256 digest of the build image")
     return {artifact.name: environ[artifact.image_variable] for artifact in artifacts}

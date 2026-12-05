@@ -21,11 +21,11 @@ body:
     id: system
     attributes:
       label: System
-      description: Fedora (or other distro) and Plasma versions, Flatpak or not, and the Jellyfin server version you connected to.
+      description: Fedora (or other distro) and Plasma versions, Flatpak, AppImage or built from source, and the Jellyfin server version you connected to.
       placeholder: "Fedora 45, Plasma 6.5, Flatpak, Jellyfin 12.4"
   - type: textarea
     id: logs
     attributes:
       label: Log output
-      description: "Optional. The logs of the running profile: `~/.var/app/io.github.the_beper.Kinefin/data/kinefin/profiles/<id>/logs/` (Flatpak) or `~/.local/share/kinefin/profiles/<id>/logs/`, newest file, around the problem. Do not paste the whole file if it contains URLs with your token (it should not; report it if it does)."
+      description: "Optional. The logs of the running profile: `~/.var/app/io.github.the_beper.Kinefin/data/kinefin/profiles/<id>/logs/` (Flatpak) or `~/.local/share/kinefin/profiles/<id>/logs/` (AppImage or built from source), newest file, around the problem. Do not paste the whole file if it contains URLs with your token (it should not; report it if it does)."
       render: shell

@@ -6,9 +6,10 @@
 This is not a substitute for the GitHub CI gate, real-tag release, Flatpak smoke
 or Jellyfin/Plasma host acceptance. It can be run before release credentials
 are available. Optional --tag verifies the release metadata of the tag. The
-Flatpak build image digest is the
-flatpak_image_sha256 pin of build/flatpak/runtime-pins.conf, which
-verify_runtime_pins.py checks with the other source gates.
+Flatpak build image digest is the flatpak_image_sha256 pin of
+build/flatpak/runtime-pins.conf and the AppImage one the appimage_image_sha256
+pin of build/appimage/image.conf, which verify_runtime_pins.py checks with the
+other source gates.
 """
 
 from __future__ import annotations

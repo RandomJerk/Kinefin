@@ -2,10 +2,6 @@
 
 ## Planned
 
-### Before 1.0
-
-- AppImage for x86_64
-
 ### After 1.0
 
 - Plasma Bigscreen support, with a backdrop screensaver

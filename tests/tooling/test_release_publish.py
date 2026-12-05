@@ -28,7 +28,7 @@ NOTES_XML = "<description><p>Notes of {version}.</p><ul><li>Faster &amp; smoothe
 EXPECTED_COMMIT = "a" * 40
 MOVED_COMMIT = "b" * 40
 ANNOTATED_SHA = "c" * 40
-X86_BUNDLE, ARM_BUNDLE = (artifact.name for artifact in sut.ARTIFACTS)
+X86_BUNDLE, ARM_BUNDLE, APPIMAGE, ZSYNC = (artifact.name for artifact in sut.ARTIFACTS)
 DIGEST = "sha256:" + "b" * 64
 DIGESTS = {artifact.name: DIGEST for artifact in sut.ARTIFACTS}
 
@@ -167,6 +167,10 @@ class ReleasePublishTest(unittest.TestCase):
         self.sums = self.root / sut.SUMS
         self.bundle.write_bytes(b"fake Flatpak bundle\n" * 200)
         self.bundle_arm.write_bytes(b"fake aarch64 Flatpak bundle\n" * 200)
+        self.appimage = self.root / APPIMAGE
+        self.zsync = self.root / ZSYNC
+        self.appimage.write_bytes(b"fake AppImage\n" * 200)
+        self.zsync.write_bytes(b"fake zsync file\n" * 20)
         self.provenance = self.root / sut.PROVENANCE
         self.tag = "v1.2.3"
         # The publisher reads the notes from the metainfo of the checkout; the fixture stands in for it
@@ -217,6 +221,13 @@ class ReleasePublishTest(unittest.TestCase):
         self.write_provenance()
         self.write_sums()
 
+    def artifacts(self) -> tuple[Path, ...]:
+        return (self.bundle, self.bundle_arm, self.appimage, self.zsync)
+
+    @staticmethod
+    def image_of(name: str) -> str:
+        return sut.APPIMAGE_IMAGE if name in (APPIMAGE, ZSYNC) else sut.FLATPAK_IMAGE
+
     def write_provenance(self) -> None:
         self.provenance.write_text(json.dumps({
             "schema_version": 2,
@@ -227,19 +238,19 @@ class ReleasePublishTest(unittest.TestCase):
                 "name": path.name,
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 "size": path.stat().st_size,
-                "image": "ghcr.io/the-beper/kinefin-flatpak@" + DIGEST,
-            } for path in (self.bundle, self.bundle_arm)],
+                "image": self.image_of(path.name) + "@" + DIGEST,
+            } for path in self.artifacts()],
         }, sort_keys=True) + "\n", encoding="utf-8")
 
     def write_sums(self) -> None:
         lines = "".join(
             f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
-            for path in (self.bundle, self.bundle_arm, self.provenance)
+            for path in (*self.artifacts(), self.provenance)
         )
         self.sums.write_text(lines, encoding="ascii")
 
     def all_assets(self) -> list[dict]:
-        return [self.gh.asset(path) for path in (self.bundle, self.bundle_arm, self.provenance, self.sums)]
+        return [self.gh.asset(path) for path in (*self.artifacts(), self.provenance, self.sums)]
 
     def assets_without(self, *paths: Path) -> list[dict]:
         return [asset for asset in self.all_assets() if asset["name"] not in {path.name for path in paths}]
@@ -358,8 +369,8 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertEqual(self.gh.calls, [])
 
     def test_the_asset_set_is_owned_by_one_table(self) -> None:
-        self.assertEqual(sut.artifact_names("v1.2.3"), (X86_BUNDLE, ARM_BUNDLE))
-        self.assertEqual(sut.asset_names("v1.2.3"), (X86_BUNDLE, ARM_BUNDLE, sut.PROVENANCE, sut.SUMS))
+        self.assertEqual(sut.artifact_names("v1.2.3"), (X86_BUNDLE, ARM_BUNDLE, APPIMAGE, ZSYNC))
+        self.assertEqual(sut.asset_names("v1.2.3"), (X86_BUNDLE, ARM_BUNDLE, APPIMAGE, ZSYNC, sut.PROVENANCE, sut.SUMS))
         self.assertEqual(sut.asset_names("v1.2.3-rc.1"), sut.asset_names("v1.2.3"))
         with self.assertRaises(sut.ReleasePublishError):
             sut.asset_names("v1.2")
@@ -374,7 +385,7 @@ class ReleasePublishTest(unittest.TestCase):
         for tag in ("v0.10.1-rc.1", "v0.10.1", "v0.11.0-rc.1", "v1.0.0"):
             with self.subTest(tag=tag):
                 self.assertFalse(sut.is_legacy(tag))
-                self.assertEqual(sut.artifact_names(tag), (X86_BUNDLE, ARM_BUNDLE))
+                self.assertEqual(sut.artifact_names(tag), (X86_BUNDLE, ARM_BUNDLE, APPIMAGE, ZSYNC))
         # every entry that is not for every release comes in above the legacy ones, so that no legacy set has more than the x86_64 bundle
         legacy_last = sut.verify_release.parse_version(sut.LEGACY_LAST)
         for artifact in sut.ARTIFACTS:
@@ -382,18 +393,29 @@ class ReleasePublishTest(unittest.TestCase):
                 self.assertGreater(sut.verify_release.parse_version(artifact.since).key, legacy_last.key, artifact.name)
         self.assertEqual(sut.artifact_names("v" + sut.LEGACY_LAST), (X86_BUNDLE,))
 
+    def test_the_appimage_and_its_zsync_file_arrive_with_the_aarch64_bundle_and_share_one_image(self) -> None:
+        entries = {artifact.name: artifact for artifact in sut.ARTIFACTS}
+        self.assertEqual({entries[name].since for name in (ARM_BUNDLE, APPIMAGE, ZSYNC)}, {"0.10.1-rc.1"})
+        self.assertIsNone(entries[X86_BUNDLE].since)
+        self.assertEqual(entries[X86_BUNDLE].image, "ghcr.io/the-beper/kinefin-flatpak")
+        self.assertEqual(entries[ARM_BUNDLE].image, "ghcr.io/the-beper/kinefin-flatpak")
+        self.assertEqual({entries[name].image for name in (APPIMAGE, ZSYNC)}, {"ghcr.io/the-beper/kinefin-appimage"})
+        self.assertEqual({entries[name].image_variable for name in (APPIMAGE, ZSYNC)}, {"RELEASE_IMAGE_DIGEST_APPIMAGE"})
+        self.assertEqual(len({entry.image_variable for entry in sut.ARTIFACTS}), 3)
+
     def test_an_entry_with_a_first_version_is_carried_from_that_version_on(self) -> None:
-        table = (*sut.ARTIFACTS, sut.Artifact("Kinefin-x86_64.AppImage", "RELEASE_IMAGE_DIGEST_APPIMAGE", since="1.0.0-rc.2"))
+        table = (*sut.ARTIFACTS, sut.Artifact("Kinefin-extra.bin", sut.FLATPAK_IMAGE, "RELEASE_IMAGE_DIGEST_EXTRA", since="1.0.0-rc.2"))
+        four = (X86_BUNDLE, ARM_BUNDLE, APPIMAGE, ZSYNC)
         with mock.patch.object(sut, "ARTIFACTS", table):
             for tag in ("v0.10.1", "v1.0.0-rc.1"):
                 with self.subTest(tag=tag):
-                    self.assertEqual(sut.artifact_names(tag), (X86_BUNDLE, ARM_BUNDLE))
+                    self.assertEqual(sut.artifact_names(tag), four)
             for tag in ("v1.0.0-rc.2", "v1.0.0-rc.3", "v1.0.0", "v1.0.1-rc.1", "v1.1.0"):
                 with self.subTest(tag=tag):
-                    self.assertEqual(sut.artifact_names(tag), (X86_BUNDLE, ARM_BUNDLE, "Kinefin-x86_64.AppImage"))
-            environ = {"RELEASE_IMAGE_DIGEST_X86_64": DIGEST, "RELEASE_IMAGE_DIGEST_AARCH64": DIGEST}
+                    self.assertEqual(sut.artifact_names(tag), (*four, "Kinefin-extra.bin"))
+            environ = {"RELEASE_IMAGE_DIGEST_X86_64": DIGEST, "RELEASE_IMAGE_DIGEST_AARCH64": DIGEST, "RELEASE_IMAGE_DIGEST_APPIMAGE": DIGEST}
             self.assertEqual(sut.image_digests_from(environ, "v1.0.0-rc.1"), DIGESTS)
-            with self.assertRaisesRegex(sut.ReleasePublishError, "RELEASE_IMAGE_DIGEST_APPIMAGE"):
+            with self.assertRaisesRegex(sut.ReleasePublishError, "RELEASE_IMAGE_DIGEST_EXTRA"):
                 sut.image_digests_from(environ, "v1.0.0")
 
     def test_the_image_digests_are_those_of_the_artifacts_of_the_tag(self) -> None:
@@ -401,20 +423,26 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertEqual(sut.image_digests_from(environ, "v0.10.0"), {X86_BUNDLE: DIGEST})
         with self.assertRaisesRegex(sut.ReleasePublishError, "RELEASE_IMAGE_DIGEST_AARCH64"):
             sut.image_digests_from(environ, "v0.10.1")
+        # One variable serves the AppImage and its zsync file, and is named once when it is missing
+        environ = {"RELEASE_IMAGE_DIGEST_X86_64": DIGEST, "RELEASE_IMAGE_DIGEST_AARCH64": DIGEST}
+        with self.assertRaises(sut.ReleasePublishError) as caught:
+            sut.image_digests_from(environ, "v0.11.0")
+        self.assertEqual(str(caught.exception).count("RELEASE_IMAGE_DIGEST_APPIMAGE"), 1)
+        self.assertEqual(sut.image_digests_from({**environ, "RELEASE_IMAGE_DIGEST_APPIMAGE": DIGEST}, "v0.11.0"), DIGESTS)
 
     def test_a_new_table_entry_joins_every_file_list(self) -> None:
         extra = self.root / "Kinefin-extra.bin"
         extra.write_bytes(b"another artifact\n" * 10)
-        table = (*sut.ARTIFACTS, sut.Artifact(extra.name, "RELEASE_IMAGE_DIGEST_EXTRA"))
+        table = (*sut.ARTIFACTS, sut.Artifact(extra.name, sut.FLATPAK_IMAGE, "RELEASE_IMAGE_DIGEST_EXTRA"))
         with mock.patch.object(sut, "ARTIFACTS", table):
-            self.assertEqual(sut.asset_names("v1.2.3"), (X86_BUNDLE, ARM_BUNDLE, extra.name, sut.PROVENANCE, sut.SUMS))
-            paths = (self.bundle, self.bundle_arm, extra)
+            self.assertEqual(sut.asset_names("v1.2.3"), (X86_BUNDLE, ARM_BUNDLE, APPIMAGE, ZSYNC, extra.name, sut.PROVENANCE, sut.SUMS))
+            paths = (*self.artifacts(), extra)
             self.provenance.write_text(json.dumps({
                 "schema_version": 2, "repository": "the-beper/Kinefin",
                 "source": {"tag": "v1.2.3", "commit": EXPECTED_COMMIT}, "build": {"github_run_id": "12345"},
                 "artifacts": [{
                     "name": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                    "size": path.stat().st_size, "image": "ghcr.io/the-beper/kinefin-flatpak@" + DIGEST,
+                    "size": path.stat().st_size, "image": self.image_of(path.name) + "@" + DIGEST,
                 } for path in paths],
             }) + "\n", encoding="utf-8")
             self.sums.write_text("".join(
@@ -425,9 +453,9 @@ class ReleasePublishTest(unittest.TestCase):
                 "v1.2.3", self.root, "the-beper/Kinefin", EXPECTED_COMMIT, "12345", images, self.gh,
                 site=self.site, sleep=self.sleeps.append,
             )
-            self.assertIn("all 5 assets", message)
+            self.assertIn("all 7 assets", message)
             self.assertEqual({a["name"] for a in self.gh.release["assets"]}, set(sut.asset_names("v1.2.3")))
-            environ = {"RELEASE_IMAGE_DIGEST_X86_64": DIGEST, "RELEASE_IMAGE_DIGEST_AARCH64": DIGEST, "RELEASE_IMAGE_DIGEST_EXTRA": DIGEST}
+            environ = {"RELEASE_IMAGE_DIGEST_X86_64": DIGEST, "RELEASE_IMAGE_DIGEST_AARCH64": DIGEST, "RELEASE_IMAGE_DIGEST_APPIMAGE": DIGEST, "RELEASE_IMAGE_DIGEST_EXTRA": DIGEST}
             self.assertEqual(sut.image_digests_from(environ, "v1.2.3"), images)
         # The files of the three-entry set no longer describe the table of two
         with self.assertRaises(sut.ReleasePublishError):
@@ -435,8 +463,8 @@ class ReleasePublishTest(unittest.TestCase):
 
     def test_the_checksums_list_the_artifacts_in_order_then_the_provenance(self) -> None:
         lines = self.sums.read_text(encoding="ascii").splitlines()
-        self.assertEqual([line.split("  ")[1] for line in lines], [X86_BUNDLE, ARM_BUNDLE, sut.PROVENANCE])
-        swapped = "\n".join([lines[1], lines[0], lines[2]]) + "\n"
+        self.assertEqual([line.split("  ")[1] for line in lines], [X86_BUNDLE, ARM_BUNDLE, APPIMAGE, ZSYNC, sut.PROVENANCE])
+        swapped = "\n".join([lines[1], lines[0], *lines[2:]]) + "\n"
         self.sums.write_text(swapped, encoding="ascii")
         with self.assertRaisesRegex(sut.ReleasePublishError, "canonical checksums"):
             self.publish()
@@ -444,7 +472,7 @@ class ReleasePublishTest(unittest.TestCase):
 
     def test_a_provenance_that_misses_an_artifact_or_reorders_them_is_refused(self) -> None:
         data = json.loads(self.provenance.read_text(encoding="utf-8"))
-        for artifacts in (data["artifacts"][:1], data["artifacts"][::-1], [*data["artifacts"], data["artifacts"][0]]):
+        for artifacts in (data["artifacts"][:1], data["artifacts"][:2], data["artifacts"][:3], data["artifacts"][::-1], [*data["artifacts"], data["artifacts"][0]]):
             with self.subTest(names=[a["name"] for a in artifacts]):
                 self.provenance.write_text(json.dumps({**data, "artifacts": artifacts}) + "\n", encoding="utf-8")
                 self.write_sums()
@@ -463,7 +491,7 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertFalse(self.asset_calls("edit"))
 
     def test_main_needs_the_build_image_of_every_artifact(self) -> None:
-        for missing in ("RELEASE_IMAGE_DIGEST_X86_64", "RELEASE_IMAGE_DIGEST_AARCH64"):
+        for missing in ("RELEASE_IMAGE_DIGEST_X86_64", "RELEASE_IMAGE_DIGEST_AARCH64", "RELEASE_IMAGE_DIGEST_APPIMAGE"):
             with self.subTest(missing=missing):
                 code, message = self.run_main(**{missing: None})
                 self.assertEqual(code, 1)
@@ -472,6 +500,10 @@ class ReleasePublishTest(unittest.TestCase):
         code, message = self.run_main(RELEASE_IMAGE_DIGEST_AARCH64="latest")
         self.assertEqual(code, 1)
         self.assertIn("image digest of Kinefin-aarch64.flatpak", message)
+        self.assertEqual(self.gh.calls, [])
+        code, message = self.run_main(RELEASE_IMAGE_DIGEST_APPIMAGE="latest")
+        self.assertEqual(code, 1)
+        self.assertIn("image digest of Kinefin-x86_64.AppImage", message)
         self.assertEqual(self.gh.calls, [])
 
     def test_new_release_stays_draft_until_all_asset_digests_match(self) -> None:
@@ -487,8 +519,11 @@ class ReleasePublishTest(unittest.TestCase):
         upload, = self.asset_calls("upload")
         self.assertEqual(
             set(upload[3:upload.index("--clobber")]),
-            {str(self.bundle), str(self.bundle_arm), str(self.provenance), str(self.sums)},
+            {str(path) for path in (*self.artifacts(), self.provenance, self.sums)},
         )
+        # Six assets, in the order of the table: the artifacts, the provenance, the checksums
+        self.assertEqual(upload[3:upload.index("--clobber")], tuple(str(self.root / name) for name in sut.asset_names(self.tag)))
+        self.assertEqual(len(sut.asset_names(self.tag)), 6)
         self.assertEqual(len(self.asset_calls("edit")), 1)
         self.assertLess(self.gh.calls.index(upload), self.gh.calls.index(("site",)))
         self.assertLess(self.gh.calls.index(("site",)), self.gh.calls.index(self.asset_calls("edit")[0]))
@@ -601,7 +636,7 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertFalse(self.gh.release["draft"])
 
     def test_retry_uploads_only_the_missing_asset(self) -> None:
-        for missing in (self.bundle, self.bundle_arm):
+        for missing in self.artifacts():
             with self.subTest(missing=missing.name):
                 self.gh = FakeGitHub()
                 self.gh.release = {"tag_name": "v1.2.3", "draft": True, "assets": self.assets_without(missing)}
@@ -618,6 +653,22 @@ class ReleasePublishTest(unittest.TestCase):
         self.publish()
         upload, = self.asset_calls("upload")
         self.assertEqual(set(upload[3:upload.index("--clobber")]), {str(self.bundle), str(self.bundle_arm)})
+
+    def test_a_resume_uploads_only_the_appimage_files_that_are_missing(self) -> None:
+        self.gh.release = {"tag_name": "v1.2.3", "draft": True, "assets": self.assets_without(self.appimage, self.zsync)}
+        self.publish()
+        upload, = self.asset_calls("upload")
+        self.assertEqual(upload[3:upload.index("--clobber")], (str(self.appimage), str(self.zsync)))
+        self.assertEqual(len(self.asset_calls("edit")), 1)
+        self.assertEqual({a["name"] for a in self.gh.release["assets"]}, set(sut.asset_names(self.tag)))
+
+    def test_a_remote_appimage_that_differs_is_replaced_and_nothing_else(self) -> None:
+        bad = self.gh.asset(self.appimage)
+        bad["digest"] = "sha256:" + "0" * 64
+        self.gh.release = {"tag_name": "v1.2.3", "draft": True, "assets": [*self.assets_without(self.appimage), bad]}
+        self.publish()
+        upload, = self.asset_calls("upload")
+        self.assertEqual(upload[3:upload.index("--clobber")], (str(self.appimage),))
 
     def test_retry_uploads_only_missing_provenance(self) -> None:
         self.gh.release = {
@@ -861,6 +912,9 @@ class ReleasePublishTest(unittest.TestCase):
             ("build", "image", DIGEST, "provenance build fields"),
             ("artifacts", (0, "image"), "ghcr.io/the-beper/kinefin-flatpak:fedora45", "image of Kinefin-x86_64.flatpak differs"),
             ("artifacts", (1, "image"), "ghcr.io/the-beper/kinefin-flatpak@sha256:" + "c" * 64, "image of Kinefin-aarch64.flatpak differs"),
+            ("artifacts", (2, "image"), "ghcr.io/the-beper/kinefin-flatpak@" + DIGEST, "image of Kinefin-x86_64.AppImage differs"),
+            ("artifacts", (3, "image"), "ghcr.io/the-beper/kinefin-appimage@sha256:" + "c" * 64, "image of Kinefin-x86_64.AppImage.zsync differs"),
+            ("artifacts", (0, "image"), "ghcr.io/the-beper/kinefin-appimage@" + DIGEST, "image of Kinefin-x86_64.flatpak differs"),
             ("artifacts", (1, "sha256"), "f" * 64, "of Kinefin-aarch64.flatpak differs from the uploaded file"),
             ("artifacts", (0, "size"), 1, "of Kinefin-x86_64.flatpak differs from the uploaded file"),
             ("artifacts", (0, "size"), True, "of Kinefin-x86_64.flatpak differs from the uploaded file"),
@@ -1313,6 +1367,21 @@ class ReleasePublishTest(unittest.TestCase):
                         sut.gh("api", "repos/x/y/releases/latest")
                 self.assertIs(type(caught.exception), expected)
 
+    def test_gh_gives_an_upload_more_time_than_any_other_request(self) -> None:
+        self.assertGreater(sut.UPLOAD_TIMEOUT, sut.API_TIMEOUT)
+        done = mock.Mock(returncode=0, stderr="", stdout="")
+        for args, expected in (
+            (("release", "upload", "v0.11.0", "Kinefin-x86_64.AppImage", "--clobber"), sut.UPLOAD_TIMEOUT),
+            (("release", "create", "v0.11.0", "--draft"), sut.API_TIMEOUT),
+            (("release", "edit", "v0.11.0", "--draft=false"), sut.API_TIMEOUT),
+            (("api", "repos/x/y/releases/latest"), sut.API_TIMEOUT),
+            (("api",), sut.API_TIMEOUT),
+        ):
+            with self.subTest(args=args):
+                with mock.patch.object(sut.subprocess, "run", return_value=done) as run:
+                    sut.gh(*args)
+                self.assertEqual(run.call_args.kwargs["timeout"], expected)
+
     def run_main(self, **overrides: str | None) -> tuple[int, str]:
         env = {
             "GITHUB_REPOSITORY": "the-beper/Kinefin",
@@ -1320,6 +1389,7 @@ class ReleasePublishTest(unittest.TestCase):
             "GITHUB_RUN_ID": "12345",
             "RELEASE_IMAGE_DIGEST_X86_64": DIGEST,
             "RELEASE_IMAGE_DIGEST_AARCH64": DIGEST,
+            "RELEASE_IMAGE_DIGEST_APPIMAGE": DIGEST,
             "SITE_TAR": str(self.site_tar),
             "EXPECT_SITE_SHA256": self.site_sha256,
             "SITE_BASE_SHA": "-",

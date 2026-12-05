@@ -113,6 +113,10 @@ class BuildScript(unittest.TestCase):
                 run = next(call for call in calls if call.startswith("run "))
                 self.assertIn("-e KINEFIN_APPIMAGE_CHANNEL", run)
                 self.assertIn("-v kinefin-appimage:/cache", run)
+                # The checkout is read-only and dist/ is the one writable folder of it: a compromised image cannot rewrite what a later job runs
+                self.assertIn(f"-v {ROOT}:{ROOT}:ro ", run)
+                self.assertIn(f"-v {ROOT}/dist:{ROOT}/dist ", run)
+                self.assertNotRegex(run, rf"-v {re.escape(str(ROOT))}:{re.escape(str(ROOT))}(?::rw)?(?: |$)")
                 self.assertIn("localhost/kinefin-appimage:arch", run)
                 self.assertNotIn("--privileged", run)
                 self.assertNotIn("--network", run)

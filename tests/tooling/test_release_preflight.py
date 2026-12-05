@@ -107,7 +107,8 @@ class PreflightTests(unittest.TestCase):
         command = "python3 -I build/release/preflight.py"
         self.assertEqual(ci.count(command), 1)
         self.assertIn(command, split_jobs(ci)["changes"])
-        self.assertNotIn("build/release/verify_", ci)
+        # The one verifier that CI calls by itself reads the version of the sources for the AppImage job, as the manual run of the release does
+        self.assertEqual(re.findall(r"build/release/(verify_\w+\.py)([^\n]*)", ci), [("verify_release.py", ' --current --outputs >> "$GITHUB_OUTPUT"')])
 
     def test_release_validate_checks_only_the_tag(self):
         release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")

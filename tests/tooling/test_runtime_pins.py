@@ -20,8 +20,9 @@ FILES = (
     "build/flatpak/test-flatpak.sh",
     "build/flatpak/io.github.the_beper.Kinefin.yml",
     "build/release/verify_runtime_pins.py",
+    "build/appimage/image.conf",
 )
-PIN_FILE, BUILD, SMOKE, MANIFEST, VERIFIER = FILES
+PIN_FILE, BUILD, SMOKE, MANIFEST, VERIFIER, IMAGE_FILE = FILES
 ARCHES = ("x86_64", "aarch64")
 COMMIT_KEYS = tuple(f"{name}_{arch}" for arch in ARCHES for name in ("sdk_commit", "platform_commit"))
 # The lines of build-flatpak.sh and test-flatpak.sh that pick the commits of the host's arch, from the first to the last
@@ -124,6 +125,32 @@ class RuntimePinsTest(unittest.TestCase):
         self.assert_fails("missing keys: flatpak_image_sha256")
         (self.root / PIN_FILE).write_text(original + "flatpak_image_sha256=" + "b" * 64 + "\n", encoding="utf-8")
         self.assert_fails("duplicate runtime-pins.conf key: flatpak_image_sha256")
+
+    def test_the_appimage_image_pin_is_one_nonzero_digest_and_nothing_else(self) -> None:
+        original = (self.root / IMAGE_FILE).read_text(encoding="utf-8")
+        digest = re.search(r"(?m)^appimage_image_sha256=([0-9a-f]{64})$", original).group(1)
+        # What pull-pinned-image.sh sources: nothing but comments, blank lines and the one assignment
+        for text, message in (
+            (original.replace(digest, "0" * 64), "must be a nonzero lowercase SHA-256"),
+            (original.replace(digest, "A" * 64), "must be a nonzero lowercase SHA-256"),
+            (original.replace(digest, digest[:63]), "must be a nonzero lowercase SHA-256"),
+            (original.replace(digest, "arch"), "must be a nonzero lowercase SHA-256"),
+            (original.replace(digest, "sha256:" + digest), "invalid image.conf assignment"),
+            (original.replace(digest, f'"{digest}"'), "invalid image.conf assignment"),
+            (original.replace(digest, f"{digest} --tls-verify=false"), "invalid image.conf assignment"),
+            (original.replace(digest, "$(rm -rf anything)"), "invalid image.conf assignment"),
+            (original + f"appimage_image_sha256={'b' * 64}\n", "duplicate image.conf key: appimage_image_sha256"),
+            (original + "flatpak_image_sha256=" + "b" * 64 + "\n", "unknown image.conf key: flatpak_image_sha256"),
+            (original + "other=anything\n", "unknown image.conf key: other"),
+            (original + "export appimage_image_sha256=" + "b" * 64 + "\n", "invalid image.conf assignment"),
+            (original + "; echo dangerous\n", "invalid image.conf assignment"),
+            (original.replace(f"appimage_image_sha256={digest}\n", ""), "image.conf is missing the key appimage_image_sha256"),
+        ):
+            with self.subTest(message=message, text=text.splitlines()[-1]):
+                (self.root / IMAGE_FILE).write_text(text, encoding="utf-8")
+                self.assert_fails(message)
+        (self.root / IMAGE_FILE).write_text(original, encoding="utf-8")
+        self.assertEqual(self.run_verify().returncode, 0)
 
     def test_duplicate_unknown_and_unsafe_shell_assignments_are_rejected(self) -> None:
         original = (self.root / PIN_FILE).read_text(encoding="utf-8")

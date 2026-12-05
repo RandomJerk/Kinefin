@@ -1,23 +1,24 @@
 name: Release
 
-# Pushing a tag vX.Y.Z builds, signs, verifies and publishes a Flatpak-only release in jobs of one run, all for the same commit (github.sha), with one Flatpak per arch (x86_64 and aarch64, each built and checked natively) in one signed repository. A tag vX.Y.Z-rc.N is a release candidate: the same jobs on the Flatpak branch beta, in a repository of its own that is built on no gh-pages, and published as pre-release bundles alone
+# Pushing a tag vX.Y.Z builds, signs, verifies and publishes a release in jobs of one run, all for the same commit (github.sha), with one Flatpak per arch (x86_64 and aarch64, each built and checked natively) in one signed repository, and an x86_64 AppImage with its .zsync file. A tag vX.Y.Z-rc.N is a release candidate: the same jobs on the Flatpak branch beta, in a repository of its own that is built on no gh-pages, whose AppImage follows its own tag, and published as pre-release assets alone
 #
 # validate        the tag names the version of the sources and is above the other release tags, its commit is on main, and it names the Flatpak branch of the run: stable for a release, beta for a candidate
 # ci-gate         the environment release-signing still has its required reviewer and its tag-only deployment policy, and the CI run for that commit, pushed to main, finished green
 # build-flatpak-x86_64   the build of one arch on a runner of that arch: build and smoke-test the unsigned bundle on top of the published repository, export the new commit. No secret, no write permission. Each build job reports only its own hashes, image digest and artifact ids, and every later job reads those of an arch from the job of that arch alone. The approval below is asked only when both build jobs are green
 # build-flatpak-aarch64  the same job for aarch64, identical to the one above apart from the arch and the runner (a test checks it)
+# build-appimage  the x86_64 AppImage and its .zsync file, built, smoke-tested and checked for its update information in the image pinned in build/appimage/image.conf, which the release pulls by its digest. No secret, no write permission. It reports its own hashes, image digest and artifact ids like a build job, and the approval below waits for it too
 # prepare-flatpak the repository on top of gh-pages, unsigned, with the commits of every arch: everything that parses the builds' output. No secret
 # check-flatpak   another keyless machine: checks everything prepare made and archives the checked repository
 # sign-flatpak    the only job with the signing key (environment release-signing): checks the protection of that environment again, signs the listed commits and the summary, makes nothing new
 # finish-flatpak  another machine, no secret and no write permission: checks the signed repository as a client with only the public key, writes the signed bundle of each arch and, for a release, the site archive. It does not install the bundles
 # check-bundle    one leg per arch, on a runner of that arch, the only job that deploys a signed bundle (flatpak does it even with --no-deploy) and passes nothing on: with only its embedded key the installed commit is the listed app commit of the arch, signed by the pinned key. No write permission, token or secret, no output
-# attest          the only job that attests: the bundle bytes whose hash finish-flatpak reported, once every check-bundle leg has passed
-# verify          the attestation of every bundle, PROVENANCE.json and the exact SHA256SUMS
+# attest          the only job that attests: the bundle bytes whose hash finish-flatpak reported and the AppImage files whose hashes build-appimage reported, once every check-bundle leg has passed
+# verify          the attestation of every artifact, the update information of the AppImage, PROVENANCE.json and the exact SHA256SUMS
 # publish         the only job with write permission: draft release, assets, gh-pages (a release only), then publishes the release. Rebuilds nothing and can be re-run after a failure
 #
 # A manual run (Actions, Release, Run workflow, no input) builds, prepares and checks on the runners and never signs or publishes: validate takes the version and the branch from the sources, and sign-flatpak, which every later job needs, runs on a tag push only
 #
-# The build image is selected by its immutable SHA-256 digest, flatpak_image_sha256 in build/flatpak/runtime-pins.conf: it is fixed at the tagged commit, so a retry builds in the same image
+# The build images are selected by their immutable SHA-256 digests, flatpak_image_sha256 in build/flatpak/runtime-pins.conf and appimage_image_sha256 in build/appimage/image.conf: they are fixed at the tagged commit, so a retry builds in the same images
 on:
   push:
     tags: ["v*"]
@@ -302,6 +303,92 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+  # The x86_64 AppImage and its .zsync file, on the plain runner like the Flatpak builds: the scripts start the build image with rootless podman. No secret, no write permission. A candidate embeds its own tag as update information and a release embeds latest: the channel is passed in the environment and checked by the build script, and verify reads it back from the AppImage. The two files are two artifacts, so that every consumer can take one file from the folder of one artifact by its id, as for the Flatpak legs
+  build-appimage:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # The appimage image is private on ghcr: log podman into it with this token
+      packages: read
+    outputs:
+      image_digest: ${{ steps.hash.outputs.image_digest }}
+      appimage_sha256: ${{ steps.hash.outputs.appimage_sha256 }}
+      zsync_sha256: ${{ steps.hash.outputs.zsync_sha256 }}
+      appimage_artifact_id: ${{ steps.upload-appimage.outputs.artifact-id }}
+      zsync_artifact_id: ${{ steps.upload-zsync.outputs.artifact-id }}
+    env:
+      # The tag of a candidate (a tag push on the beta branch), latest for everything else: a manual run is never published
+      KINEFIN_APPIMAGE_CHANNEL: ${{ github.event_name == 'push' && needs.validate.outputs.branch == 'beta' && github.ref_name || 'latest' }}
+      # The tag the run is for, which the update information of its AppImage is checked against: the pushed tag, and in a manual run (whose ref is a branch) the release tag of the version of the sources
+      KINEFIN_APPIMAGE_TAG: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', needs.validate.outputs.version) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      # Fails closed when appimage_image_sha256 in build/appimage/image.conf is malformed, and records the digest it pulled as the output digest. The mutable :arch tag is never used by a release
+      - name: Pull the pinned AppImage release image
+        id: pull
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+        run: build/release/pull-pinned-image.sh kinefin-appimage
+
+      - name: Build the AppImage
+        run: build/appimage/build-appimage.sh
+
+      - name: Smoke test
+        env:
+          KINEFIN_EXPECT_VERSION: ${{ needs.validate.outputs.version }}
+        run: build/appimage/test-appimage.sh dist/Kinefin-x86_64.AppImage
+
+      # What verify and publish check on the files, on the real AppImage before anything is uploaded: the .zsync file describes it, and its update information follows latest for a release and its own tag for a candidate, so that a wrong channel costs this job and not a tag
+      - name: Check the zsync file and the update information
+        run: |
+          python3 -I - "$KINEFIN_APPIMAGE_TAG" <<'EOF'
+          import sys
+          from pathlib import Path
+
+          sys.path.insert(0, "build/release")
+          import verify_release_assets as audit
+
+          appimage = Path("dist") / audit.APPIMAGE
+          audit.check_zsync(Path("dist") / audit.ZSYNC, appimage)
+          audit.check_update_info(appimage, sys.argv[1])
+          EOF
+
+      - name: Hash
+        id: hash
+        env:
+          IMAGE_DIGEST: ${{ steps.pull.outputs.digest }}
+        run: |
+          {
+            echo "image_digest=$IMAGE_DIGEST"
+            echo "appimage_sha256=$(sha256sum dist/Kinefin-x86_64.AppImage | cut -d' ' -f1)"
+            echo "zsync_sha256=$(sha256sum dist/Kinefin-x86_64.AppImage.zsync | cut -d' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload-appimage
+        with:
+          name: asset-appimage
+          path: dist/Kinefin-x86_64.AppImage
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload-zsync
+        with:
+          name: asset-appimage-zsync
+          path: dist/Kinefin-x86_64.AppImage.zsync
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
   # Everything that parses what the build made, and everything that is generated: the unsigned repository on top of gh-pages, its summary and appstream data, the list of refs to sign. No environment, no secret (the script refuses to run with one), no write token
   prepare-flatpak:
     needs: [validate, build-flatpak-x86_64, build-flatpak-aarch64]
@@ -441,9 +528,9 @@ jobs:
           retention-days: 14
           compression-level: 0
 
-  # The only job that sees the signing key and the only one with an environment. The environment release-signing must exist with the secret FLATPAK_GPG_PRIVATE_KEY and a required reviewer: a job that names a missing environment makes GitHub create it unprotected, and then a repository secret of the same name is readable here. It needs check-flatpak, so the approval is asked only after every check is green. The secret is given to the --sign step alone, which makes no commit, no appstream data and no delta. It runs on a tag push only: a manual run stops before it (the deployment policy of the environment, tags v*, would refuse a branch anyway), and every later job needs it. The protection of the environment is checked again as the first step, with the read access that ci-gate uses: the ci-gate check is long before this job starts, and the approval it waits for can take days
+  # The only job that sees the signing key and the only one with an environment. The environment release-signing must exist with the secret FLATPAK_GPG_PRIVATE_KEY and a required reviewer: a job that names a missing environment makes GitHub create it unprotected, and then a repository secret of the same name is readable here. It needs check-flatpak and build-appimage, so the approval is asked only after every check is green and the AppImage passed its smoke test. The secret is given to the --sign step alone, which makes no commit, no appstream data and no delta. It runs on a tag push only: a manual run stops before it (the deployment policy of the environment, tags v*, would refuse a branch anyway), and every later job needs it. The protection of the environment is checked again as the first step, with the read access that ci-gate uses: the ci-gate check is long before this job starts, and the approval it waits for can take days
   sign-flatpak:
-    needs: [validate, ci-gate, build-flatpak-x86_64, build-flatpak-aarch64, prepare-flatpak, check-flatpak]
+    needs: [validate, ci-gate, build-flatpak-x86_64, build-flatpak-aarch64, build-appimage, prepare-flatpak, check-flatpak]
     if: github.event_name == 'push'
     # Ubuntu 26.04 for its flatpak, as in prepare-flatpak
     runs-on: ubuntu-26.04
@@ -686,14 +773,14 @@ jobs:
           EXPECT_REFS_SHA256_AARCH64: ${{ needs.build-flatpak-aarch64.outputs.refs_sha256 }}
         run: build/release/check-flatpak-bundle.sh "asset-flatpak/Kinefin-$KINEFIN_FLATPAK_ARCH.flatpak" flatpak-refs
 
-  # The only job that may attest. It runs no project script on the bundles: it checks the bytes against the hashes finish-flatpak reported and attests them in one statement, one subject per bundle
+  # The only job that may attest. It has no checkout and runs no script of the repository: it checks the bytes against the hashes finish-flatpak and build-appimage reported and attests them in one statement, one subject per artifact
   attest:
-    needs: [finish-flatpak, check-bundle]
+    needs: [finish-flatpak, check-bundle, build-appimage]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
-      # Sign the exact signed Flatpaks with an OIDC-bound Sigstore identity
+      # Sign the exact signed Flatpaks and the AppImage files with an OIDC-bound Sigstore identity
       id-token: write
       attestations: write
       artifact-metadata: write
@@ -708,23 +795,41 @@ jobs:
           name: asset-flatpak-aarch64
           path: asset-flatpak
 
-      - name: Check the bundles against the hashes of finish-flatpak
+      # The files of build-appimage by the ids that job reported, each into a folder of its own: only the two named files are checked and attested, so anything else in a folder is never attested
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-appimage.outputs.appimage_artifact_id }}
+          merge-multiple: true
+          path: leg-appimage/appimage
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-appimage.outputs.zsync_artifact_id }}
+          merge-multiple: true
+          path: leg-appimage/zsync
+
+      - name: Check the files against the hashes of finish-flatpak and build-appimage
         env:
           EXPECT_SHA256_X86_64: ${{ needs.finish-flatpak.outputs.flatpak_sha256_x86_64 }}
           EXPECT_SHA256_AARCH64: ${{ needs.finish-flatpak.outputs.flatpak_sha256_aarch64 }}
+          EXPECT_SHA256_APPIMAGE: ${{ needs.build-appimage.outputs.appimage_sha256 }}
+          EXPECT_SHA256_ZSYNC: ${{ needs.build-appimage.outputs.zsync_sha256 }}
         run: |
-          printf '%s  %s\n' "$EXPECT_SHA256_X86_64" asset-flatpak/Kinefin-x86_64.flatpak "$EXPECT_SHA256_AARCH64" asset-flatpak/Kinefin-aarch64.flatpak | sha256sum -c --strict -
+          printf '%s  %s\n' "$EXPECT_SHA256_X86_64" asset-flatpak/Kinefin-x86_64.flatpak "$EXPECT_SHA256_AARCH64" asset-flatpak/Kinefin-aarch64.flatpak \
+            "$EXPECT_SHA256_APPIMAGE" leg-appimage/appimage/Kinefin-x86_64.AppImage "$EXPECT_SHA256_ZSYNC" leg-appimage/zsync/Kinefin-x86_64.AppImage.zsync | sha256sum -c --strict -
 
       # GitHub stores the Sigstore attestation separately from the release assets. The subjects are listed one per line (the action splits on lines and commas, and takes a glob too, at most 1024 subjects)
-      - name: Attest the signed Flatpaks
+      - name: Attest the signed Flatpaks and the AppImage files
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
             asset-flatpak/Kinefin-x86_64.flatpak
             asset-flatpak/Kinefin-aarch64.flatpak
+            leg-appimage/appimage/Kinefin-x86_64.AppImage
+            leg-appimage/zsync/Kinefin-x86_64.AppImage.zsync
 
   verify:
-    needs: [build-flatpak-x86_64, build-flatpak-aarch64, finish-flatpak, attest]
+    needs: [build-flatpak-x86_64, build-flatpak-aarch64, build-appimage, finish-flatpak, attest]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -746,6 +851,24 @@ jobs:
           name: asset-flatpak-aarch64
           path: release-assets
 
+      # The files of build-appimage by the ids that job reported, each into a folder of its own, and taken from it by name: a folder that holds anything else fails the job
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-appimage.outputs.appimage_artifact_id }}
+          merge-multiple: true
+          path: leg-appimage/appimage
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-appimage.outputs.zsync_artifact_id }}
+          merge-multiple: true
+          path: leg-appimage/zsync
+
+      - name: Take the AppImage files
+        run: |
+          build/release/place-leg-file.sh leg-appimage/appimage Kinefin-x86_64.AppImage release-assets
+          build/release/place-leg-file.sh leg-appimage/zsync Kinefin-x86_64.AppImage.zsync release-assets
+
       - name: Verify signed build attestation
         env:
           GH_TOKEN: ${{ github.token }}
@@ -756,6 +879,8 @@ jobs:
           python3 -I build/release/verify_attestation.py \
             release-assets/Kinefin-x86_64.flatpak \
             release-assets/Kinefin-aarch64.flatpak \
+            release-assets/Kinefin-x86_64.AppImage \
+            release-assets/Kinefin-x86_64.AppImage.zsync \
             --complete \
             --repository "$RELEASE_REPOSITORY" \
             --commit "$RELEASE_COMMIT" --tag "$RELEASE_TAG"
@@ -764,47 +889,59 @@ jobs:
         env:
           EXPECT_SHA256_X86_64: ${{ needs.finish-flatpak.outputs.flatpak_sha256_x86_64 }}
           EXPECT_SHA256_AARCH64: ${{ needs.finish-flatpak.outputs.flatpak_sha256_aarch64 }}
+          EXPECT_SHA256_APPIMAGE: ${{ needs.build-appimage.outputs.appimage_sha256 }}
+          EXPECT_SHA256_ZSYNC: ${{ needs.build-appimage.outputs.zsync_sha256 }}
           RELEASE_IMAGE_DIGEST_X86_64: ${{ needs.build-flatpak-x86_64.outputs.image_digest }}
           RELEASE_IMAGE_DIGEST_AARCH64: ${{ needs.build-flatpak-aarch64.outputs.image_digest }}
+          RELEASE_IMAGE_DIGEST_APPIMAGE: ${{ needs.build-appimage.outputs.image_digest }}
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_COMMIT: ${{ github.sha }}
           RELEASE_REPOSITORY: ${{ github.repository }}
           RELEASE_RUN_ID: ${{ github.run_id }}
         run: |
-          # Validate the downloaded bundles against the digests produced by
-          # the finish job, before producing or uploading any provenance.
-          printf '%s  %s\n' "$EXPECT_SHA256_X86_64" release-assets/Kinefin-x86_64.flatpak "$EXPECT_SHA256_AARCH64" release-assets/Kinefin-aarch64.flatpak | sha256sum -c --strict -
+          # Validate the downloaded files against the digests produced by the finish and AppImage jobs, before producing or uploading any provenance
+          printf '%s  %s\n' "$EXPECT_SHA256_X86_64" release-assets/Kinefin-x86_64.flatpak "$EXPECT_SHA256_AARCH64" release-assets/Kinefin-aarch64.flatpak \
+            "$EXPECT_SHA256_APPIMAGE" release-assets/Kinefin-x86_64.AppImage "$EXPECT_SHA256_ZSYNC" release-assets/Kinefin-x86_64.AppImage.zsync | sha256sum -c --strict -
           python3 -I build/release/create_provenance.py \
             --tag "$RELEASE_TAG" --commit "$RELEASE_COMMIT" \
             --repository "$RELEASE_REPOSITORY" --run-id "$RELEASE_RUN_ID" \
             --artifact release-assets/Kinefin-x86_64.flatpak "$EXPECT_SHA256_X86_64" "$RELEASE_IMAGE_DIGEST_X86_64" \
             --artifact release-assets/Kinefin-aarch64.flatpak "$EXPECT_SHA256_AARCH64" "$RELEASE_IMAGE_DIGEST_AARCH64" \
+            --artifact release-assets/Kinefin-x86_64.AppImage "$EXPECT_SHA256_APPIMAGE" "$RELEASE_IMAGE_DIGEST_APPIMAGE" \
+            --artifact release-assets/Kinefin-x86_64.AppImage.zsync "$EXPECT_SHA256_ZSYNC" "$RELEASE_IMAGE_DIGEST_APPIMAGE" \
             --output release-assets/PROVENANCE.json
           (cd release-assets && \
-            sha256sum Kinefin-x86_64.flatpak Kinefin-aarch64.flatpak PROVENANCE.json > SHA256SUMS && \
+            sha256sum Kinefin-x86_64.flatpak Kinefin-aarch64.flatpak Kinefin-x86_64.AppImage Kinefin-x86_64.AppImage.zsync PROVENANCE.json > SHA256SUMS && \
             sha256sum -c --strict SHA256SUMS)
-          # Verify the downloadable file set with the same strict
-          # offline audit documented for users, before uploading it.
+          # Verify the downloadable file set with the same strict offline audit documented for users (it reads the zsync header and the update information of the AppImage too), before uploading it
           python3 -I build/release/verify_release_assets.py \
             "$RELEASE_TAG" release-assets \
             --commit "$RELEASE_COMMIT" --repository "$RELEASE_REPOSITORY" \
             --run-id "$RELEASE_RUN_ID" \
             --image-digest "Kinefin-x86_64.flatpak=$RELEASE_IMAGE_DIGEST_X86_64" \
             --image-digest "Kinefin-aarch64.flatpak=$RELEASE_IMAGE_DIGEST_AARCH64" \
+            --image-digest "Kinefin-x86_64.AppImage=$RELEASE_IMAGE_DIGEST_APPIMAGE" \
+            --image-digest "Kinefin-x86_64.AppImage.zsync=$RELEASE_IMAGE_DIGEST_APPIMAGE" \
             --expected-sha256 "Kinefin-x86_64.flatpak=$EXPECT_SHA256_X86_64" \
-            --expected-sha256 "Kinefin-aarch64.flatpak=$EXPECT_SHA256_AARCH64"
+            --expected-sha256 "Kinefin-aarch64.flatpak=$EXPECT_SHA256_AARCH64" \
+            --expected-sha256 "Kinefin-x86_64.AppImage=$EXPECT_SHA256_APPIMAGE" \
+            --expected-sha256 "Kinefin-x86_64.AppImage.zsync=$EXPECT_SHA256_ZSYNC"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-assets
-          path: release-assets/*
+          # Not the AppImage files: publish takes them from build-appimage again, by artifact id
+          path: |
+            release-assets/*
+            !release-assets/Kinefin-x86_64.AppImage
+            !release-assets/Kinefin-x86_64.AppImage.zsync
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
 
   # The only job with write permission. It rebuilds nothing and can be run again after a failure: it does only what is missing. The 30 minutes cover the caps of its long steps (the gh-pages push 10, the Pages wait 10, the list wait 1) and the asset uploads
   publish:
-    needs: [validate, ci-gate, build-flatpak-x86_64, build-flatpak-aarch64, finish-flatpak, check-bundle, verify]
+    needs: [validate, ci-gate, build-flatpak-x86_64, build-flatpak-aarch64, build-appimage, finish-flatpak, check-bundle, verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -820,6 +957,32 @@ jobs:
         with:
           name: release-assets
           path: release-assets
+
+      # The files of build-appimage by the ids that job reported, each into a folder of its own, and taken from it by name: a folder that holds anything else fails the job
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-appimage.outputs.appimage_artifact_id }}
+          merge-multiple: true
+          path: leg-appimage/appimage
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-appimage.outputs.zsync_artifact_id }}
+          merge-multiple: true
+          path: leg-appimage/zsync
+
+      - name: Take the AppImage files
+        run: |
+          build/release/place-leg-file.sh leg-appimage/appimage Kinefin-x86_64.AppImage release-assets
+          build/release/place-leg-file.sh leg-appimage/zsync Kinefin-x86_64.AppImage.zsync release-assets
+
+      # The AppImage files are those build-appimage reported, not whatever an earlier job left in an artifact
+      - name: Check the AppImage files against the hashes of build-appimage
+        env:
+          EXPECT_SHA256_APPIMAGE: ${{ needs.build-appimage.outputs.appimage_sha256 }}
+          EXPECT_SHA256_ZSYNC: ${{ needs.build-appimage.outputs.zsync_sha256 }}
+        run: |
+          printf '%s  %s\n' "$EXPECT_SHA256_APPIMAGE" release-assets/Kinefin-x86_64.AppImage "$EXPECT_SHA256_ZSYNC" release-assets/Kinefin-x86_64.AppImage.zsync | sha256sum -c --strict -
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.validate.outputs.branch == 'stable'
@@ -838,6 +1001,8 @@ jobs:
           python3 -I build/release/verify_attestation.py \
             release-assets/Kinefin-x86_64.flatpak \
             release-assets/Kinefin-aarch64.flatpak \
+            release-assets/Kinefin-x86_64.AppImage \
+            release-assets/Kinefin-x86_64.AppImage.zsync \
             --complete \
             --repository "$RELEASE_REPOSITORY" \
             --commit "$RELEASE_COMMIT" --tag "$RELEASE_TAG"
@@ -851,6 +1016,7 @@ jobs:
           RELEASE_COMMIT: ${{ github.sha }}
           RELEASE_IMAGE_DIGEST_X86_64: ${{ needs.build-flatpak-x86_64.outputs.image_digest }}
           RELEASE_IMAGE_DIGEST_AARCH64: ${{ needs.build-flatpak-aarch64.outputs.image_digest }}
+          RELEASE_IMAGE_DIGEST_APPIMAGE: ${{ needs.build-appimage.outputs.image_digest }}
           # A candidate has no site: it gets none of the site inputs, and publish_release.py reads none for it
           SITE_TAR: ${{ needs.validate.outputs.branch == 'stable' && 'flatpak-site/site.tar' || '' }}
           EXPECT_SITE_SHA256: ${{ needs.validate.outputs.branch == 'stable' && needs.finish-flatpak.outputs.site_sha256 || '' }}
