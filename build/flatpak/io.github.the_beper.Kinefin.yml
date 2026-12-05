@@ -54,8 +54,9 @@ modules:
       - /share/doc
       - /share/fish
       - /share/icons
+      - /share/metainfo/mpv.metainfo.xml
       - /share/zsh
-    # The module chain (libplacebo, libass, uchardet) and the pins follow the upstream Flathub recipe of Jellyfin Desktop (flathub/org.jellyfin.JellyfinDesktop), minus its X11 parts:
+    # The module chain (libplacebo, libass, uchardet) and the pins follow the upstream Flathub recipe of Jellyfin Desktop (flathub/org.jellyfin.JellyfinDesktop), minus its X11 parts; libass drops an option it no longer has and uchardet sets CMAKE_POLICY_VERSION_MINIMUM, only to keep the build log free of warnings:
     # Kinefin plays through the same libmpv, built Wayland-only.
     sources:
       - type: archive
@@ -103,7 +104,6 @@ modules:
         config-opts:
           - --disable-static
           - --enable-asm
-          - --enable-harfbuzz
           - --enable-fontconfig
         sources:
           - type: archive
@@ -120,7 +120,7 @@ modules:
         config-opts:
           - -DCMAKE_BUILD_TYPE=Release
           - -DBUILD_STATIC=0
-          - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          - -DCMAKE_POLICY_VERSION_MINIMUM=3.10
         cleanup:
           - /bin
         sources:

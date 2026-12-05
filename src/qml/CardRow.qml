@@ -35,7 +35,7 @@ Item {
             listKept = true;
     }
     Component.onCompleted: listKept = listKept || itemCount !== 0
-    readonly property ListView list: loader.item
+    readonly property ListView list: loader.item as ListView
 
     Layout.fillWidth: true
     implicitHeight: cardHeight
