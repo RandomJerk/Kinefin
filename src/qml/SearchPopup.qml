@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The search of the libraries, in a popup near the top of the window: the field above the results in five groups (movies, series, episodes, collections, people). The shell opens it (Ctrl+F, the rail's Search entry, the Search row of the Compact drawer); a title opens its details page and a person their page, above the page in front, and the popup closes. While a new term is searched the previous results stay, and a thin progress bar under the field shows only for a slow search
@@ -132,7 +133,7 @@ Controls.Popup {
     contentItem: ColumnLayout {
         // A popup has no Accessible attached property: its content names it
         Accessible.role: Accessible.Dialog
-        Accessible.name: i18n("Search")
+        Accessible.name: KI18n.i18n("Search")
         spacing: 0
 
         // The session ends under an open popup: it closes with it
@@ -161,7 +162,7 @@ Controls.Popup {
             focusSequences: []
             maximumLength: 128
             autoAccept: false
-            placeholderText: i18nc("@info:placeholder", "Search")
+            placeholderText: KI18n.i18nc("@info:placeholder", "Search")
 
             // The field is the source of truth while it holds the focus, and follows the term of the search
             onTextChanged: {
@@ -204,7 +205,7 @@ Controls.Popup {
                 padding: 0
                 indeterminate: true
                 visible: popup.slowSearch && popup.searching
-                Accessible.name: i18n("Loading…")
+                Accessible.name: KI18n.i18n("Loading…")
             }
         }
 
@@ -230,10 +231,10 @@ Controls.Popup {
                 MessageBox {
                     visible: popup.searchState === SearchModel.AllFailed
                     type: Kirigami.MessageType.Error
-                    text: i18n("Could not load these results: check the connection to the server and try again")
+                    text: KI18n.i18n("Could not load these results: check the connection to the server and try again")
                     actions: [
                         Kirigami.Action {
-                            text: i18n("Retry")
+                            text: KI18n.i18n("Retry")
                             icon.name: "view-refresh"
                             onTriggered: popup.connection.search.searchNow()
                         }
@@ -252,21 +253,21 @@ Controls.Popup {
                         text: {
                             switch (popup.placeholderState) {
                             case SearchModel.TooShort:
-                                return i18n("Keep typing");
+                                return KI18n.i18n("Keep typing");
                             case SearchModel.NoResults:
-                                return i18n("No results");
+                                return KI18n.i18n("No results");
                             default:
-                                return i18n("Search your libraries");
+                                return KI18n.i18n("Search your libraries");
                             }
                         }
                         explanation: {
                             switch (popup.placeholderState) {
                             case SearchModel.TooShort:
-                                return i18np("Type at least %1 character", "Type at least %1 characters", popup.connection.search.minTermLength);
+                                return KI18n.i18np("Type at least %1 character", "Type at least %1 characters", popup.connection.search.minTermLength);
                             case SearchModel.NoResults:
-                                return i18n("Nothing in your libraries matches");
+                                return KI18n.i18n("Nothing in your libraries matches");
                             default:
-                                return i18n("Type the name of a movie, series, episode, or person");
+                                return KI18n.i18n("Type the name of a movie, series, episode, or person");
                             }
                         }
                         icon.name: popup.placeholderState === SearchModel.NoResults ? "edit-none" : "system-search"
@@ -295,15 +296,15 @@ Controls.Popup {
                         readonly property string title: {
                             switch (kind) {
                             case SearchModel.Movies:
-                                return i18n("Movies");
+                                return KI18n.i18n("Movies");
                             case SearchModel.Series:
-                                return i18n("Series");
+                                return KI18n.i18n("Series");
                             case SearchModel.Episodes:
-                                return i18n("Episodes");
+                                return KI18n.i18n("Episodes");
                             case SearchModel.Collections:
-                                return i18n("Collections");
+                                return KI18n.i18n("Collections");
                             default:
-                                return i18n("People");
+                                return KI18n.i18n("People");
                             }
                         }
 
@@ -324,10 +325,10 @@ Controls.Popup {
                         MessageBox {
                             visible: row.status === SearchModel.Failed
                             type: Kirigami.MessageType.Error
-                            text: i18n("Could not load these results: check the connection to the server and try again")
+                            text: KI18n.i18n("Could not load these results: check the connection to the server and try again")
                             actions: [
                                 Kirigami.Action {
-                                    text: i18n("Retry")
+                                    text: KI18n.i18n("Retry")
                                     icon.name: "view-refresh"
                                     onTriggered: popup.connection.search.retry(row.index)
                                 }
@@ -364,14 +365,14 @@ Controls.Popup {
                                 subtitle: {
                                     if (episodeNumber >= 0) {
                                         const label = EpisodeLabel.label(seasonNumber, episodeNumber);
-                                        return episodeTitle.length > 0 ? i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
+                                        return episodeTitle.length > 0 ? KI18n.i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
                                     }
                                     return year > 0 ? String(year) : "";
                                 }
                                 spokenSubtitle: {
                                     if (episodeNumber >= 0) {
                                         const label = EpisodeLabel.spoken(seasonNumber, episodeNumber);
-                                        return episodeTitle.length > 0 ? i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
+                                        return episodeTitle.length > 0 ? KI18n.i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
                                     }
                                     return year > 0 ? String(year) : "";
                                 }

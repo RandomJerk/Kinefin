@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The tile of a library on Home: its image, which Jellyfin draws the library's name into, so the name shows as text only while there is no image (and in the tooltip). A type the app cannot browse yet stays disabled and says so. Home gives the width
@@ -16,7 +17,7 @@ Kirigami.AbstractCard {
     enabled: library.browsable
     showClickFeedback: true
     Accessible.name: library.name
-    Accessible.description: library.browsable ? "" : i18n("Not supported yet")
+    Accessible.description: library.browsable ? "" : KI18n.i18n("Not supported yet")
 
     // Opens the library menu of the window: at the given point of the tile, below the tile when none is given
     function openMenu(x, y) {
@@ -161,8 +162,8 @@ Kirigami.AbstractCard {
                         source: "overflow-menu"
                     }
                 }
-                Accessible.name: i18n("More Actions for %1", tile.library.name)
-                Controls.ToolTip.text: i18n("More Actions")
+                Accessible.name: KI18n.i18n("More Actions for %1", tile.library.name)
+                Controls.ToolTip.text: KI18n.i18n("More Actions")
                 Controls.ToolTip.visible: hovered
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: tile.Window.window?.openLibraryMenuFrom?.(menuButton, tile.library)
@@ -175,7 +176,7 @@ Kirigami.AbstractCard {
             visible: !tile.library.browsable
             opacity: 0.7
             textFormat: Text.PlainText
-            text: i18n("Not supported yet")
+            text: KI18n.i18n("Not supported yet")
         }
     }
 }

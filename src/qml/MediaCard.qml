@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // A poster tile for one library or home row item: the size comes from the view that places it, the poster takes what the two label lines leave
@@ -62,7 +63,7 @@ Controls.ItemDelegate {
     property bool focusVisible: true
 
     readonly property real posterAspect: imageAspect > 0 ? imageAspect : (landscape ? 9 / 16 : 3 / 2)
-    readonly property string countsLine: seasonCount > 0 && episodeCount > 0 ? i18nc("seasons and episodes of a series", "%1 · %2", i18np("%1 season", "%1 seasons", seasonCount), i18np("%1 episode", "%1 episodes", episodeCount)) : ""
+    readonly property string countsLine: seasonCount > 0 && episodeCount > 0 ? KI18n.i18nc("seasons and episodes of a series", "%1 · %2", KI18n.i18np("%1 season", "%1 seasons", seasonCount), KI18n.i18np("%1 episode", "%1 episodes", episodeCount)) : ""
     readonly property string secondLine: countsLine.length > 0 ? countsLine : (subtitle.length > 0 ? subtitle : (year > 0 ? String(year) : ""))
 
     // The watched share, 0 to 1: a series counts its episodes, anything else its playback position
@@ -98,19 +99,19 @@ Controls.ItemDelegate {
             return "";
         const parts = [];
         if (watched)
-            parts.push(i18nc("state of an item", "Played"));
+            parts.push(KI18n.i18nc("state of an item", "Played"));
         if (favorite)
-            parts.push(i18n("Favorite"));
+            parts.push(KI18n.i18n("Favorite"));
         if (showsNew)
-            parts.push(i18nc("badge on a recently added item", "New"));
+            parts.push(KI18n.i18nc("badge on a recently added item", "New"));
         if (rating > 0)
-            parts.push(i18n("Rated %1 out of 10", Number(rating).toLocaleString(Qt.locale(), "f", 1)));
+            parts.push(KI18n.i18n("Rated %1 out of 10", Number(rating).toLocaleString(Qt.locale(), "f", 1)));
         if (!played && unplayedCount > 0)
-            parts.push(i18np("%1 unplayed item", "%1 unplayed items", unplayedCount));
+            parts.push(KI18n.i18np("%1 unplayed item", "%1 unplayed items", unplayedCount));
         if (inProgress)
-            parts.push(i18np("%1 percent watched", "%1 percent watched", Math.round(progress * 100)));
+            parts.push(KI18n.i18np("%1 percent watched", "%1 percent watched", Math.round(progress * 100)));
         if (remainingMinutes > 0)
-            parts.push(i18np("%1 minute left", "%1 minutes left", remainingMinutes));
+            parts.push(KI18n.i18np("%1 minute left", "%1 minutes left", remainingMinutes));
         return parts.join(", ");
     }
 
@@ -301,7 +302,7 @@ Controls.ItemDelegate {
                     visible: active
                     sourceComponent: Pill {
                         objectName: "cardRemaining"
-                        text: i18np("%1 min left", "%1 min left", card.remainingMinutes)
+                        text: KI18n.i18np("%1 min left", "%1 min left", card.remainingMinutes)
                     }
                 }
             }
@@ -330,7 +331,7 @@ Controls.ItemDelegate {
                             anchors.centerIn: parent
                             focusPolicy: Qt.NoFocus
                             checked: card.inSelection
-                            Accessible.name: i18nc("@action:button %1 is an item name", "Select %1", card.name)
+                            Accessible.name: KI18n.i18nc("@action:button %1 is an item name", "Select %1", card.name)
                             // The card's click toggles the selection; the box then shows what the list holds
                             onToggled: {
                                 card.clicked();
@@ -345,7 +346,7 @@ Controls.ItemDelegate {
                     visible: active
                     sourceComponent: Pill {
                         objectName: "cardNew"
-                        text: i18nc("badge on a recently added item", "New")
+                        text: KI18n.i18nc("badge on a recently added item", "New")
                     }
                 }
 
@@ -437,9 +438,9 @@ Controls.ItemDelegate {
                     display: Controls.AbstractButton.IconOnly
                     icon.name: "checkmark-symbolic"
                     icon.color: "white"
-                    text: i18n("Mark as Watched")
+                    text: KI18n.i18n("Mark as Watched")
                     // The card name is plain server text
-                    Accessible.name: i18nc("@action:button %1 is the name of a movie or an episode", "Mark %1 as Watched", card.name)
+                    Accessible.name: KI18n.i18nc("@action:button %1 is the name of a movie or an episode", "Mark %1 as Watched", card.name)
                     Controls.ToolTip.text: text
                     Controls.ToolTip.visible: hovered
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -533,9 +534,9 @@ Controls.ItemDelegate {
                             color: quickPlayButton.icon.color
                         }
                     }
-                    text: card.resumeTicks > 0 ? i18n("Resume") : i18n("Play")
+                    text: card.resumeTicks > 0 ? KI18n.i18n("Resume") : KI18n.i18n("Play")
                     // No tooltip: the disc on the poster says it all and a popup covers the card. The card name is plain server text
-                    Accessible.name: card.resumeTicks > 0 ? i18n("Resume %1", card.name) : i18n("Play %1", card.name)
+                    Accessible.name: card.resumeTicks > 0 ? KI18n.i18n("Resume %1", card.name) : KI18n.i18n("Play %1", card.name)
 
                     // The press never reaches the card, so the card becomes current here and Back returns to it
                     onClicked: {
@@ -604,8 +605,8 @@ Controls.ItemDelegate {
                     }
                 }
                 // No text either: with no icon the style would paint it, elided to a row of dots. The tooltip has the short text, a screen reader hears which card the button belongs to
-                Accessible.name: i18n("More Actions for %1", card.name)
-                Controls.ToolTip.text: i18n("More Actions")
+                Accessible.name: KI18n.i18n("More Actions for %1", card.name)
+                Controls.ToolTip.text: KI18n.i18n("More Actions")
                 Controls.ToolTip.visible: hovered
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: card.openMenu(0, 0, menuButton)

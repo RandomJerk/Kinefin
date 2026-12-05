@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // One row of a list of videos (the queue, a playlist): the image, the title (an episode with its series and number), the year and runtime, a check when played. The values come from the model roles; the list owns the keys and the menu
@@ -28,16 +29,16 @@ Controls.ItemDelegate {
         if (episodeNumber < 0)
             return name;
         const label = EpisodeLabel.label(seasonNumber, episodeNumber);
-        const episode = name.length > 0 ? i18nc("episode label and episode title", "%1 — %2", label, name) : label;
-        return seriesName.length > 0 ? i18nc("series name and episode", "%1 — %2", seriesName, episode) : episode;
+        const episode = name.length > 0 ? KI18n.i18nc("episode label and episode title", "%1 — %2", label, name) : label;
+        return seriesName.length > 0 ? KI18n.i18nc("series name and episode", "%1 — %2", seriesName, episode) : episode;
     }
     readonly property string details: {
         const parts = [];
         if (year > 0)
             parts.push(String(year));
         if (runtimeMinutes > 0)
-            parts.push(i18n("%1 min", runtimeMinutes));
-        return parts.join(i18nc("separator between items of a list", ", "));
+            parts.push(KI18n.i18n("%1 min", runtimeMinutes));
+        return parts.join(KI18n.i18nc("separator between items of a list", ", "));
     }
 
     // The row spans the list and its visible part is capped at the shell's reading width and centred: a ListView resets the x of its delegates, so the side margins are insets
@@ -75,8 +76,8 @@ Controls.ItemDelegate {
     }
 
     Accessible.role: Accessible.ListItem
-    Accessible.name: i18n("%1, %2 of %3", title, index + 1, ListView.view.count)
-    Accessible.description: played ? i18nc("state of an item", "Played") : ""
+    Accessible.name: KI18n.i18n("%1, %2 of %3", title, index + 1, ListView.view.count)
+    Accessible.description: played ? KI18n.i18nc("state of an item", "Played") : ""
 
     contentItem: RowLayout {
         spacing: Kirigami.Units.largeSpacing

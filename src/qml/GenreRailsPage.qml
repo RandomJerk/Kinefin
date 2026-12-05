@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 Kirigami.ScrollablePage {
@@ -15,7 +16,7 @@ Kirigami.ScrollablePage {
 
     readonly property var rails: connection.genreRails
 
-    title: i18n("Genres")
+    title: KI18n.i18n("Genres")
     // The row of the page carries the way back and the name, as on the Movies and Shows tabs
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     // Without Kirigami's title row the page names itself to a screen reader

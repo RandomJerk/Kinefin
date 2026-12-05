@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // Identify: search the metadata providers of a movie, a series, a collection or a person by name, year or provider ID, and apply one match
@@ -39,14 +40,14 @@ Kirigami.Dialog {
     readonly property real totalHeight: Math.min(Kirigami.Units.gridUnit * 28, absoluteMaximumHeight - Kirigami.Units.gridUnit * 4)
     readonly property real bodyHeight: Math.max(Kirigami.Units.gridUnit * 8, totalHeight - implicitHeaderHeight - implicitFooterHeight)
 
-    title: i18n("Identify")
+    title: KI18n.i18n("Identify")
     preferredWidth: Kirigami.Units.gridUnit * 30
     standardButtons: Kirigami.Dialog.Cancel
     customFooterActions: [
         Kirigami.Action {
             id: applyAction
             objectName: "identifyApply"
-            text: i18nc("@action:button", "Apply Match")
+            text: KI18n.i18nc("@action:button", "Apply Match")
             icon.name: "dialog-ok-apply"
             enabled: list.currentIndex >= 0 && !dialog.searching
             onTriggered: dialog.applyResult(list.currentIndex)
@@ -70,7 +71,7 @@ Kirigami.Dialog {
         if (!connection.remoteSearch(itemId, itemType, nameField.text, hasYear ? yearField.value : 0, ids)) {
             searching = false;
             problemType = Kirigami.MessageType.Error;
-            problem = i18n("The search could not be started: wait for the previous one or check the connection");
+            problem = KI18n.i18n("The search could not be started: wait for the previous one or check the connection");
         }
     }
 
@@ -85,24 +86,24 @@ Kirigami.Dialog {
         if (searching || index < 0 || index >= results.length)
             return;
         if (!connection.applyRemoteSearch(itemId, results[index]))
-            shell.showPassiveNotification(i18n("The match could not be applied: wait for the previous change or check the connection"));
+            shell.showPassiveNotification(KI18n.i18n("The match could not be applied: wait for the previous change or check the connection"));
     }
 
     // What a provider's id names, when it is not the kind of item being identified
     function kindName(type) {
         switch (type) {
         case "Movie":
-            return i18nc("@item kind of item a provider id names", "Movie");
+            return KI18n.i18nc("@item kind of item a provider id names", "Movie");
         case "Series":
-            return i18nc("@item kind of item a provider id names", "Series");
+            return KI18n.i18nc("@item kind of item a provider id names", "Series");
         case "Season":
-            return i18nc("@item kind of item a provider id names", "Season");
+            return KI18n.i18nc("@item kind of item a provider id names", "Season");
         case "Episode":
-            return i18nc("@item kind of item a provider id names", "Episode");
+            return KI18n.i18nc("@item kind of item a provider id names", "Episode");
         case "BoxSet":
-            return i18nc("@item kind of item a provider id names", "Collection");
+            return KI18n.i18nc("@item kind of item a provider id names", "Collection");
         case "Person":
-            return i18nc("@item kind of item a provider id names", "Person");
+            return KI18n.i18nc("@item kind of item a provider id names", "Person");
         }
         return "";
     }
@@ -133,9 +134,9 @@ Kirigami.Dialog {
             if (results.length > 0)
                 dialog.problem = "";
             else if (dialog.hasYear)
-                dialog.problem = byId ? i18n("No matches: try another name, year or provider ID") : i18n("No matches: try another name or year");
+                dialog.problem = byId ? KI18n.i18n("No matches: try another name, year or provider ID") : KI18n.i18n("No matches: try another name or year");
             else
-                dialog.problem = byId ? i18n("No matches: try another name or provider ID") : i18n("No matches: try another name");
+                dialog.problem = byId ? KI18n.i18n("No matches: try another name or provider ID") : KI18n.i18n("No matches: try another name");
         }
         function onMetadataEditorReady(itemId, ratings, providers) {
             if (!dialog.providersWanted || !dialog.sameItem(itemId))
@@ -144,7 +145,7 @@ Kirigami.Dialog {
             dialog.providerRows = providers.map(provider => {
                 const kind = provider.type !== dialog.itemType ? dialog.kindName(provider.type) : "";
                 return {
-                    text: kind.length > 0 ? i18nc("@item:inlistbox %1 provider name, %2 kind of item it identifies", "%1 (%2)", provider.name, kind) : provider.name,
+                    text: kind.length > 0 ? KI18n.i18nc("@item:inlistbox %1 provider name, %2 kind of item it identifies", "%1 (%2)", provider.name, kind) : provider.name,
                     value: provider.key
                 };
             });
@@ -158,19 +159,19 @@ Kirigami.Dialog {
                 return;
             dialog.searching = false;
             dialog.problemType = Kirigami.MessageType.Error;
-            dialog.problem = i18n("The search failed: check the server’s metadata providers and the connection");
+            dialog.problem = KI18n.i18n("The search failed: check the server’s metadata providers and the connection");
         }
         function onRemoteSearchApplied(itemId) {
             if (!dialog.sameItem(itemId))
                 return;
             dialog.matchApplied();
             dialog.close();
-            dialog.shell.showPassiveNotification(i18n("Metadata updated from the selected match"));
+            dialog.shell.showPassiveNotification(KI18n.i18n("Metadata updated from the selected match"));
         }
         function onRemoteSearchApplyFailed(itemId, status) {
             if (!dialog.sameItem(itemId))
                 return;
-            dialog.shell.showPassiveNotification(i18n("The match could not be applied: check the connection to the server and try again"));
+            dialog.shell.showPassiveNotification(KI18n.i18n("The match could not be applied: check the connection to the server and try again"));
         }
     }
 
@@ -200,13 +201,13 @@ Kirigami.Dialog {
                     Controls.Label {
                         Layout.row: 0
                         Layout.column: 0
-                        text: i18nc("@label:textbox", "Name:")
+                        text: KI18n.i18nc("@label:textbox", "Name:")
                     }
                     Controls.Label {
                         Layout.row: 0
                         Layout.column: 1
                         visible: dialog.hasYear
-                        text: i18nc("@label:spinbox", "Year:")
+                        text: KI18n.i18nc("@label:spinbox", "Year:")
                     }
                     Controls.TextField {
                         id: nameField
@@ -215,7 +216,7 @@ Kirigami.Dialog {
                         Layout.column: 0
                         Layout.fillWidth: true
                         maximumLength: 512
-                        Accessible.name: i18n("Name")
+                        Accessible.name: KI18n.i18n("Name")
                         onAccepted: dialog.search()
                     }
                     Controls.SpinBox {
@@ -226,13 +227,13 @@ Kirigami.Dialog {
                         visible: dialog.hasYear
                         from: 0
                         to: 9999
-                        Accessible.name: i18n("Year")
+                        Accessible.name: KI18n.i18n("Year")
                     }
                     Controls.Button {
                         objectName: "identifySearch"
                         Layout.row: 1
                         Layout.column: 2
-                        text: i18nc("@action:button", "Search")
+                        text: KI18n.i18nc("@action:button", "Search")
                         icon.name: "edit-find"
                         enabled: !dialog.searching && (nameField.text.trim().length > 0 || dialog.providerId.length > 0)
                         onClicked: dialog.search()
@@ -244,7 +245,7 @@ Kirigami.Dialog {
                         // Apart from the fields above, as each label stands over its own field
                         Layout.topMargin: Kirigami.Units.largeSpacing
                         visible: dialog.providerRows.length > 0
-                        text: i18nc("@label:textbox", "Provider ID:")
+                        text: KI18n.i18nc("@label:textbox", "Provider ID:")
                     }
                     RowLayout {
                         objectName: "identifyProviderRow"
@@ -264,14 +265,14 @@ Kirigami.Dialog {
                             textRole: "text"
                             valueRole: "value"
                             choicePrefix: "identifyProvider_"
-                            Accessible.name: i18n("Provider")
+                            Accessible.name: KI18n.i18n("Provider")
                         }
                         Controls.TextField {
                             id: providerIdField
                             objectName: "identifyProviderId"
                             Layout.fillWidth: true
                             maximumLength: 128
-                            Accessible.name: i18n("Provider ID")
+                            Accessible.name: KI18n.i18n("Provider ID")
                             onAccepted: dialog.search()
                         }
                     }
@@ -309,7 +310,7 @@ Kirigami.Dialog {
                     activeFocusOnTab: true
                     currentIndex: -1
                     Accessible.role: Accessible.List
-                    Accessible.name: i18n("Matches")
+                    Accessible.name: KI18n.i18n("Matches")
                     Keys.onReturnPressed: dialog.focusApply()
                     Keys.onEnterPressed: dialog.focusApply()
                     Controls.ScrollBar.vertical: Controls.ScrollBar {

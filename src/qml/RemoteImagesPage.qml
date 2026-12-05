@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The images the metadata providers offer for one item (administrators only), above its Edit Images page: pick the image type (not when the Edit Images page offers one type, as for a person), a provider and whether to include every language, and choose one of the pictures, a page at a time, to have the server download it as that type of image of the item. The page goes back to Edit Images once the server has saved the image
@@ -33,9 +34,9 @@ Kirigami.ScrollablePage {
     readonly property bool downloading: offers?.downloadState === RemoteImagesModel.Downloading
     // The choices of the two boxes: the types and the providers the model offers (provider names are server text)
     readonly property var typeChoices: (offers?.imageTypes ?? []).filter(type => imageTypes.length === 0 || imageTypes.includes(type)).map(type => ({ value: type, text: types.label(type) }))
-    readonly property var providerChoices: [{ value: "", text: i18n("All providers") }].concat((offers?.providerNames ?? []).map(name => ({ value: name, text: name })))
+    readonly property var providerChoices: [{ value: "", text: KI18n.i18n("All providers") }].concat((offers?.providerNames ?? []).map(name => ({ value: name, text: name })))
 
-    title: i18n("Search Online")
+    title: KI18n.i18n("Search Online")
     // The row of the page carries the way back and the name, as on the Movies and Shows tabs
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     // Without Kirigami's title row the page names itself to a screen reader
@@ -78,7 +79,7 @@ Kirigami.ScrollablePage {
     function infoLine(imageWidth, imageHeight, language) {
         const parts = [];
         if (imageWidth > 0 && imageHeight > 0)
-            parts.push(i18nc("@info image size in pixels, width then height", "%1 × %2", String(imageWidth), String(imageHeight)));
+            parts.push(KI18n.i18nc("@info image size in pixels, width then height", "%1 × %2", String(imageWidth), String(imageHeight)));
         if (language.length > 0)
             parts.push(language);
         return parts.join(" · ");
@@ -89,21 +90,21 @@ Kirigami.ScrollablePage {
         if (rating <= 0)
             return "";
         if (ratingType === "Likes")
-            return i18np("%1 like", "%1 likes", Math.round(rating));
+            return KI18n.i18np("%1 like", "%1 likes", Math.round(rating));
         const score = Number(rating).toLocaleString(Qt.locale(), "f", 1);
-        return voteCount > 0 ? i18np("%2 (%1 vote)", "%2 (%1 votes)", voteCount, score) : score;
+        return voteCount > 0 ? KI18n.i18np("%2 (%1 vote)", "%2 (%1 votes)", voteCount, score) : score;
     }
 
     function downloadErrorText() {
         if (offers.downloadStatus === 403)
-            return i18n("The server did not allow changing the images of this item");
-        return i18n("The image could not be downloaded: try another one, or check the connection to the server");
+            return KI18n.i18n("The server did not allow changing the images of this item");
+        return KI18n.i18n("The image could not be downloaded: try another one, or check the connection to the server");
     }
 
     Connections {
         target: page.offers
         function onDownloaded() {
-            page.Window.window?.showPassiveNotification(i18n("Image updated"));
+            page.Window.window?.showPassiveNotification(KI18n.i18n("Image updated"));
             // Back to the Edit Images page, which shows the new image
             if (page.isCurrentPage)
                 page.Window.window?.pageStack.goBack();
@@ -125,12 +126,12 @@ Kirigami.ScrollablePage {
         id: replaceDialog
         objectName: "replaceImageDialog"
 
-        title: i18n("Replace Image")
+        title: KI18n.i18n("Replace Image")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
                 objectName: "confirmReplaceImage"
-                text: i18n("Replace")
+                text: KI18n.i18n("Replace")
                 icon.name: "dialog-ok-apply"
                 onTriggered: {
                     replaceDialog.close();
@@ -144,7 +145,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: page.single ? i18n("Replace the current image on the server? It cannot be recovered") : i18n("Replace the current image of this type on the server? It cannot be recovered")
+            text: page.single ? KI18n.i18n("Replace the current image on the server? It cannot be recovered") : KI18n.i18n("Replace the current image of this type on the server? It cannot be recovered")
         }
     }
 
@@ -169,7 +170,7 @@ Kirigami.ScrollablePage {
             wrapMode: Text.Wrap
             opacity: 0.7
             textFormat: Text.PlainText
-            text: i18n("Choose an image to use it for this item")
+            text: KI18n.i18n("Choose an image to use it for this item")
         }
 
         Controls.Label {
@@ -194,7 +195,7 @@ Kirigami.ScrollablePage {
             Controls.Label {
                 visible: !page.single
                 textFormat: Text.PlainText
-                text: i18nc("@label:listbox", "Image type:")
+                text: KI18n.i18nc("@label:listbox", "Image type:")
             }
             ChoiceBox {
                 id: typeBox
@@ -206,7 +207,7 @@ Kirigami.ScrollablePage {
                 model: page.typeChoices
                 textRole: "text"
                 currentIndex: page.indexOfValue(page.typeChoices, page.offers.imageType)
-                Accessible.name: i18nc("@label:listbox", "Image type")
+                Accessible.name: KI18n.i18nc("@label:listbox", "Image type")
                 onActivated: index => {
                     page.offers.dismissDownloadError();
                     page.offers.imageType = page.typeChoices[index].value;
@@ -215,7 +216,7 @@ Kirigami.ScrollablePage {
             }
             Controls.Label {
                 textFormat: Text.PlainText
-                text: i18nc("@label:listbox", "Provider:")
+                text: KI18n.i18nc("@label:listbox", "Provider:")
             }
             ChoiceBox {
                 id: providerBox
@@ -226,7 +227,7 @@ Kirigami.ScrollablePage {
                 model: page.providerChoices
                 textRole: "text"
                 currentIndex: page.indexOfValue(page.providerChoices, page.offers.provider)
-                Accessible.name: i18nc("@label:listbox", "Provider")
+                Accessible.name: KI18n.i18nc("@label:listbox", "Provider")
                 onActivated: index => {
                     page.offers.dismissDownloadError();
                     page.offers.provider = page.providerChoices[index].value;
@@ -240,7 +241,7 @@ Kirigami.ScrollablePage {
             Layout.leftMargin: Kirigami.Units.largeSpacing
             Layout.rightMargin: Kirigami.Units.largeSpacing
             enabled: !page.downloading
-            text: i18n("Include all languages")
+            text: KI18n.i18n("Include all languages")
             checked: page.offers.allLanguages
             // A click, not toggled: that also fires when the binding above sets checked
             onClicked: {
@@ -255,10 +256,10 @@ Kirigami.ScrollablePage {
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.offers.status === RemoteImagesModel.Failed
             type: Kirigami.MessageType.Error
-            text: i18n("Could not load the images from the providers: check the connection to the server and try again")
+            text: KI18n.i18n("Could not load the images from the providers: check the connection to the server and try again")
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.offers.reload()
                 }
@@ -303,7 +304,7 @@ Kirigami.ScrollablePage {
 
             Controls.Button {
                 objectName: "remoteImagesPrevious"
-                text: i18nc("@action:button previous page of images", "Previous")
+                text: KI18n.i18nc("@action:button previous page of images", "Previous")
                 icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-next" : "go-previous"
                 enabled: page.offers.hasPrevious && page.offers.status !== RemoteImagesModel.Loading && !page.downloading
                 onClicked: page.offers.previousPage()
@@ -314,11 +315,11 @@ Kirigami.ScrollablePage {
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
-                text: i18nc("@info the range of images shown and how many there are", "%1 to %2 of %3", String(page.offers.firstShown), String(page.offers.lastShown), String(page.offers.total))
+                text: KI18n.i18nc("@info the range of images shown and how many there are", "%1 to %2 of %3", String(page.offers.firstShown), String(page.offers.lastShown), String(page.offers.total))
             }
             Controls.Button {
                 objectName: "remoteImagesNext"
-                text: i18nc("@action:button next page of images", "Next")
+                text: KI18n.i18nc("@action:button next page of images", "Next")
                 icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-previous" : "go-next"
                 enabled: page.offers.hasNext && page.offers.status !== RemoteImagesModel.Loading && !page.downloading
                 onClicked: page.offers.nextPage()
@@ -369,7 +370,7 @@ Kirigami.ScrollablePage {
             parent: grid
             anchors.centerIn: parent
             visible: page.offers.status === RemoteImagesModel.Loading
-            text: i18n("Loading…")
+            text: KI18n.i18n("Loading…")
         }
 
         Kirigami.PlaceholderMessage {
@@ -380,8 +381,8 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: page.offers.status === RemoteImagesModel.Ready && grid.count === 0
             icon.name: "edit-find"
-            text: i18n("No images found")
-            explanation: i18n("Try another provider or image type, or include all languages")
+            text: KI18n.i18n("No images found")
+            explanation: KI18n.i18n("Try another provider or image type, or include all languages")
         }
 
         // The server fetches the picture from the provider while the request waits: the grid holds still
@@ -403,7 +404,7 @@ Kirigami.ScrollablePage {
                 objectName: "remoteImagesDownloadingText"
                 FadeInOnShow {}
                 anchors.centerIn: parent
-                text: i18n("Downloading…")
+                text: KI18n.i18n("Downloading…")
             }
         }
 
@@ -432,7 +433,7 @@ Kirigami.ScrollablePage {
             padding: Kirigami.Units.smallSpacing
             // The focus ring shows only once the keys are in use, as on the cards of the other pages
             highlighted: GridView.isCurrentItem && grid.activeFocus && (page.Window.window?.keyboardDriven ?? true)
-            Accessible.name: provider.length > 0 ? provider + (info.length > 0 ? ", " + info : "") : (info.length > 0 ? info : i18nc("@info accessible name of an image with no details, %1 is its place in the list", "Image %1", String(index + 1)))
+            Accessible.name: provider.length > 0 ? provider + (info.length > 0 ? ", " + info : "") : (info.length > 0 ? info : KI18n.i18nc("@info accessible name of an image with no details, %1 is its place in the list", "Image %1", String(index + 1)))
             Accessible.description: ratingLine
 
             // A click makes this tile the current one and gives its grid the focus, so the focus comes back to this tile after Back

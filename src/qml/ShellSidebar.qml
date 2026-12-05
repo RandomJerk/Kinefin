@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.components as Components
 
@@ -90,7 +91,7 @@ Item {
     // The name a screen reader and the tooltip give a section: the count is part of it, since the badge is not read on its own
     function entryName(section, text, badge) {
         if (section === "downloads" && badge > 0)
-            return i18ncp("@info accessible name of the Downloads section, %1 is how many downloads are queued or running", "Downloads, %1 active", "Downloads, %1 active", badge);
+            return KI18n.i18ncp("@info accessible name of the Downloads section, %1 is how many downloads are queued or running", "Downloads, %1 active", "Downloads, %1 active", badge);
         return text;
     }
 
@@ -282,7 +283,7 @@ Item {
         id: badge
 
         property int count
-        property string overflowText: i18nc("@label more than 99 downloads in the badge of the sidebar", "99+")
+        property string overflowText: KI18n.i18nc("@label more than 99 downloads in the badge of the sidebar", "99+")
 
         implicitHeight: Math.round(Kirigami.Units.gridUnit * 0.9)
         implicitWidth: Math.max(implicitHeight, badgeLabel.implicitWidth + Kirigami.Units.smallSpacing)
@@ -322,7 +323,7 @@ Item {
         // A menu of the entry is open
         property bool opened: false
         property int badgeCount: 0
-        property string overflowText: i18nc("@label more than 99 downloads in the badge of the sidebar", "99+")
+        property string overflowText: KI18n.i18nc("@label more than 99 downloads in the badge of the sidebar", "99+")
         // A dot on the icon's corner, for a state that the accessible name says in words
         property bool dot: false
         property string dotObjectName
@@ -540,7 +541,7 @@ Item {
     }
 
     component SearchEntry: RailEntry {
-        text: i18nc("@action:button", "Search")
+        text: KI18n.i18nc("@action:button", "Search")
         iconName: "search"
         current: root.shell.currentSection === "search"
         accessibleRole: Accessible.Button
@@ -550,12 +551,12 @@ Item {
         readonly property int queued: root.navigation.signedIn ? root.shell.connection.queue.count : 0
 
         visible: root.navigation.signedIn
-        text: i18nc("@action:button", "Queue")
+        text: KI18n.i18nc("@action:button", "Queue")
         // Not the icon of the Playlists tab, which would read as the same entry
         iconName: "media-track-queue-amarok"
-        entryLabel: queued > 0 ? i18ncp("@info:tooltip the queue button and how many items the queue holds", "Queue, %1 item", "Queue, %1 items", queued) : text
+        entryLabel: queued > 0 ? KI18n.i18ncp("@info:tooltip the queue button and how many items the queue holds", "Queue, %1 item", "Queue, %1 items", queued) : text
         badgeCount: queued
-        overflowText: i18nc("@label more than 99 items in the queue badge", "99+")
+        overflowText: KI18n.i18nc("@label more than 99 items in the queue badge", "99+")
         opened: root.shell.header?.queueOpened ?? false
         accessibleRole: Accessible.Button
     }
@@ -564,8 +565,8 @@ Item {
     component RemoteEntry: RailEntry {
         visible: root.navigation.signedIn
         // The rail has room for a short label only; the drawer names it whole
-        text: labelled ? entryLabel : i18nc("@action:button short label under the icon of the Remote Sessions button", "Remote")
-        entryLabel: i18nc("@action:inmenu", "Remote Sessions")
+        text: labelled ? entryLabel : KI18n.i18nc("@action:button short label under the icon of the Remote Sessions button", "Remote")
+        entryLabel: KI18n.i18nc("@action:inmenu", "Remote Sessions")
         iconName: "input-tvremote"
         accessibleRole: Accessible.Button
     }
@@ -578,15 +579,15 @@ Item {
         readonly property string summary: {
             if (!joined)
                 return "";
-            const name = syncPlay.groupName.length > 0 ? syncPlay.groupName : i18n("Unnamed group");
-            const parts = [i18ncp("@info:tooltip %2 is the name of the group", "SyncPlay group %2: %1 person", "SyncPlay group %2: %1 people", syncPlay.participants.length, name)];
+            const name = syncPlay.groupName.length > 0 ? syncPlay.groupName : KI18n.i18n("Unnamed group");
+            const parts = [KI18n.i18ncp("@info:tooltip %2 is the name of the group", "SyncPlay group %2: %1 person", "SyncPlay group %2: %1 people", syncPlay.participants.length, name)];
             if (stateText.length > 0)
                 parts.push(stateText);
             return parts.join(" · ");
         }
 
         visible: root.syncPlayShown
-        text: i18nc("@action:button Watching together with other users, the server's feature name", "SyncPlay")
+        text: KI18n.i18nc("@action:button Watching together with other users, the server's feature name", "SyncPlay")
         iconName: "system-users-symbolic"
         entryLabel: joined ? summary : text
         opened: joined && root.shell.groupMenuOpened
@@ -595,9 +596,9 @@ Item {
             if (!joined)
                 return "";
             if (!syncPlay.following)
-                return i18nc("@info:tooltip the playback does not keep in step with the group", "Not following");
+                return KI18n.i18nc("@info:tooltip the playback does not keep in step with the group", "Not following");
             if (syncPlay.waiting)
-                return i18nc("@info:tooltip the group waits for someone", "Waiting for others");
+                return KI18n.i18nc("@info:tooltip the group waits for someone", "Waiting for others");
             return "";
         }
         // Not following is the state to see: the icon dims, the label does not
@@ -610,8 +611,8 @@ Item {
 
     // The header's main menu hangs from it; it marks where the menu's entries lead while one of them shows
     component MenuEntry: RailEntry {
-        text: labelled ? entryLabel : i18nc("@action:button short label under the icon of the main menu button", "Menu")
-        entryLabel: i18nc("@action:button", "Main Menu")
+        text: labelled ? entryLabel : KI18n.i18nc("@action:button short label under the icon of the main menu button", "Menu")
+        entryLabel: KI18n.i18nc("@action:button", "Main Menu")
         // The drawer opens from the hamburger of the Compact window: its row shows the overflow icon, as the other menu buttons outside the rail do
         iconName: labelled ? "view-more-symbolic" : "application-menu"
         current: root.shell.currentSection === "settings"
@@ -622,12 +623,12 @@ Item {
 
     // The users of the server, the signed-in one marked: in the rail the avatar alone, larger than an icon as it has no label; the row of the drawer names the user
     component UserEntry: RailEntry {
-        readonly property string switchLabel: i18nc("@action:button Opens the users of this server", "Switch User")
+        readonly property string switchLabel: KI18n.i18nc("@action:button Opens the users of this server", "Switch User")
 
         visible: root.navigation.signedIn
         // The user name is server text: the labels and the tooltip are plain text
         text: labelled ? (root.currentUser?.name ?? switchLabel) : ""
-        entryLabel: root.currentUser ? i18nc("@info:tooltip %1 is a user name", "Switch User, signed in as %1", root.currentUser.name) : switchLabel
+        entryLabel: root.currentUser ? KI18n.i18nc("@info:tooltip %1 is a user name", "Switch User, signed in as %1", root.currentUser.name) : switchLabel
         // The row of the drawer says under the name where it leads
         stateText: labelled && root.currentUser ? switchLabel : ""
         iconName: "system-switch-user"

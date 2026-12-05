@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The metadata fields Kinefin edits: name, overview, year, official rating (picked from the server's list once it arrives) and genres, and only the overview of a library. Only the changed fields are sent
@@ -47,13 +48,13 @@ Kirigami.Dialog {
     readonly property real totalHeight: Math.min(Kirigami.Units.gridUnit * 28, absoluteMaximumHeight - Kirigami.Units.gridUnit * 4)
     readonly property real bodyHeight: Math.max(Kirigami.Units.gridUnit * 8, totalHeight - implicitHeaderHeight - implicitFooterHeight)
 
-    title: i18n("Edit Metadata")
+    title: KI18n.i18n("Edit Metadata")
     preferredWidth: Kirigami.Units.gridUnit * 30
     standardButtons: Kirigami.Dialog.Cancel
     customFooterActions: [
         Kirigami.Action {
             objectName: "editMetadataSave"
-            text: i18n("Save")
+            text: KI18n.i18n("Save")
             icon.name: "document-save"
             enabled: dialog.acceptable && !dialog.saving
             onTriggered: dialog.save()
@@ -89,7 +90,7 @@ Kirigami.Dialog {
             // A rating typed while the list loaded stays in the field
             if (ratings.length === 0 || ratingField.text.trim() !== current)
                 return;
-            const rows = [{ text: i18nc("@item:inlistbox no official rating", "None"), value: "" }];
+            const rows = [{ text: KI18n.i18nc("@item:inlistbox no official rating", "None"), value: "" }];
             for (const name of ratings)
                 rows.push({ text: name, value: name });
             if (current.length > 0 && ratings.indexOf(current) < 0)
@@ -125,7 +126,7 @@ Kirigami.Dialog {
                 fields.Genres = newGenres;
         }
         if (!connection.updateItem(details.itemId, fields)) {
-            shell.showPassiveNotification(i18n("The metadata could not be saved: wait for the changes on their way and try again"));
+            shell.showPassiveNotification(KI18n.i18n("The metadata could not be saved: wait for the changes on their way and try again"));
             return;
         }
         saving = true;
@@ -162,14 +163,14 @@ Kirigami.Dialog {
                 spacing: Kirigami.Units.smallSpacing
 
                 Controls.Label {
-                    text: i18nc("@label:textbox", "Name:")
+                    text: KI18n.i18nc("@label:textbox", "Name:")
                 }
                 Controls.TextField {
                     id: nameField
                     objectName: "editMetadataName"
                     Layout.fillWidth: true
                     maximumLength: 512
-                    Accessible.name: i18n("Name")
+                    Accessible.name: KI18n.i18n("Name")
                 }
             }
 
@@ -179,7 +180,7 @@ Kirigami.Dialog {
                 spacing: Kirigami.Units.smallSpacing
 
                 Controls.Label {
-                    text: i18nc("@label:textbox", "Overview:")
+                    text: KI18n.i18nc("@label:textbox", "Overview:")
                 }
                 // The text scrolls inside the box: a long overview neither moves the fields under it nor resizes the dialog
                 Controls.ScrollView {
@@ -193,7 +194,7 @@ Kirigami.Dialog {
                         id: overviewField
                         objectName: "editMetadataOverview"
                         wrapMode: Text.Wrap
-                        Accessible.name: i18n("Overview")
+                        Accessible.name: KI18n.i18n("Overview")
                         // Tab leaves the field instead of typing a tab: for a library, which shows no other field, along the focus chain of the dialog
                         Keys.priority: Keys.BeforeItem
                         Keys.onTabPressed: (dialog.library ? overviewField.nextItemInFocusChain(true) : yearField)?.forceActiveFocus(Qt.TabFocusReason)
@@ -212,14 +213,14 @@ Kirigami.Dialog {
                     spacing: Kirigami.Units.smallSpacing
 
                     Controls.Label {
-                        text: i18nc("@label:spinbox", "Year:")
+                        text: KI18n.i18nc("@label:spinbox", "Year:")
                     }
                     Controls.SpinBox {
                         id: yearField
                         objectName: "editMetadataYear"
                         from: 0
                         to: 9999
-                        Accessible.name: i18n("Year")
+                        Accessible.name: KI18n.i18n("Year")
                     }
                 }
                 ColumnLayout {
@@ -228,7 +229,7 @@ Kirigami.Dialog {
                     spacing: Kirigami.Units.smallSpacing
 
                     Controls.Label {
-                        text: i18nc("@label:textbox", "Official rating:")
+                        text: KI18n.i18nc("@label:textbox", "Official rating:")
                     }
                     Controls.TextField {
                         id: ratingField
@@ -236,7 +237,7 @@ Kirigami.Dialog {
                         Layout.fillWidth: true
                         visible: !dialog.ratingsLoaded
                         maximumLength: 64
-                        Accessible.name: i18n("Official rating")
+                        Accessible.name: KI18n.i18n("Official rating")
                     }
                     ChoiceBox {
                         id: ratingChoice
@@ -247,7 +248,7 @@ Kirigami.Dialog {
                         textRole: "text"
                         valueRole: "value"
                         choicePrefix: "editMetadataRatingChoice_"
-                        Accessible.name: i18n("Official rating")
+                        Accessible.name: KI18n.i18n("Official rating")
                     }
                 }
             }
@@ -258,14 +259,14 @@ Kirigami.Dialog {
                 spacing: Kirigami.Units.smallSpacing
 
                 Controls.Label {
-                    text: i18nc("@label:textbox", "Genres:")
+                    text: KI18n.i18nc("@label:textbox", "Genres:")
                 }
                 Controls.TextField {
                     id: genresField
                     objectName: "editMetadataGenres"
                     Layout.fillWidth: true
-                    placeholderText: i18n("Drama, Thriller")
-                    Accessible.name: i18n("Genres")
+                    placeholderText: KI18n.i18n("Drama, Thriller")
+                    Accessible.name: KI18n.i18n("Genres")
                 }
             }
 
@@ -276,7 +277,7 @@ Kirigami.Dialog {
                 Layout.topMargin: Kirigami.Units.largeSpacing
                 visible: !dialog.overviewValid || !dialog.genresValid
                 type: Kirigami.MessageType.Warning
-                text: !dialog.overviewValid ? i18n("The overview is limited to 16384 characters") : i18n("Use at most 20 genres, each of 128 characters at most")
+                text: !dialog.overviewValid ? KI18n.i18n("The overview is limited to 16384 characters") : KI18n.i18n("Use at most 20 genres, each of 128 characters at most")
             }
         }
     }

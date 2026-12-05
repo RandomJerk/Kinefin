@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The Save bar of the User entry of Settings: its own file because a bound inline component cannot be instantiated from another file
@@ -50,13 +51,13 @@ Controls.ToolBar {
         Controls.Label {
             visible: bar.saving
             textFormat: Text.PlainText
-            text: i18n("Saving…")
+            text: KI18n.i18n("Saving…")
         }
         Controls.Label {
             objectName: "prefsUnsavedLabel"
             visible: !bar.saving && bar.prefs.dirty
             textFormat: Text.PlainText
-            text: i18n("Unsaved changes")
+            text: KI18n.i18n("Unsaved changes")
         }
         Item {
             Layout.fillWidth: true
@@ -64,7 +65,7 @@ Controls.ToolBar {
         Controls.Button {
             objectName: "prefsDiscardButton"
 
-            text: i18nc("@action:button", "Discard")
+            text: KI18n.i18nc("@action:button", "Discard")
             icon.name: "edit-delete"
             enabled: bar.prefs.dirty && !bar.busy
             onClicked: bar.prefs.discard()
@@ -72,7 +73,7 @@ Controls.ToolBar {
         Controls.Button {
             objectName: "prefsSaveButton"
 
-            text: i18nc("@action:button", "Save")
+            text: KI18n.i18nc("@action:button", "Save")
             icon.name: "document-save"
             enabled: bar.prefs.canSave
             onClicked: bar.prefs.save()

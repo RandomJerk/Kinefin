@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The sections of the shell (Home, Movies, Shows, Favorites, Playlists and Downloads) as actions, with their Ctrl+N shortcuts and the keys that cycle through them; a view that shows the sections reads them from here and binds no shortcut of its own, since two shortcuts on one sequence fire neither
@@ -60,7 +61,7 @@ Item {
         objectName: "homeTabAction"
 
         property string section: "home"
-        text: i18nc("@title:tab", "Home")
+        text: KI18n.i18nc("@title:tab", "Home")
         icon.name: "go-home"
         visible: root.signedIn
         enabled: root.signedIn
@@ -74,7 +75,7 @@ Item {
         objectName: "moviesTabAction"
 
         property string section: "movies"
-        text: i18nc("@title:tab", "Movies")
+        text: KI18n.i18nc("@title:tab", "Movies")
         icon.name: "video-symbolic"
         visible: root.signedIn && root.connection.movieLibraries.length > 0
         enabled: root.signedIn
@@ -86,7 +87,7 @@ Item {
         objectName: "tvShowsTabAction"
 
         property string section: "tvshows"
-        text: i18nc("@title:tab", "Shows")
+        text: KI18n.i18nc("@title:tab", "Shows")
         icon.name: "video-television"
         visible: root.signedIn && root.connection.showLibraries.length > 0
         enabled: root.signedIn
@@ -98,7 +99,7 @@ Item {
         objectName: "favoritesTabAction"
 
         property string section: "favorites"
-        text: i18nc("@title:tab", "Favorites")
+        text: KI18n.i18nc("@title:tab", "Favorites")
         icon.name: "favorite"
         visible: root.signedIn
         enabled: root.signedIn
@@ -110,7 +111,7 @@ Item {
         objectName: "playlistsTabAction"
 
         property string section: "playlists"
-        text: i18nc("@title:tab", "Playlists")
+        text: KI18n.i18nc("@title:tab", "Playlists")
         icon.name: "view-media-playlist"
         visible: root.signedIn
         enabled: root.signedIn
@@ -122,7 +123,7 @@ Item {
         objectName: "downloadsTabAction"
 
         property string section: "downloads"
-        text: i18nc("@title:tab", "Downloads")
+        text: KI18n.i18nc("@title:tab", "Downloads")
         icon.name: "folder-download-symbolic"
         visible: root.signedIn || root.offline
         enabled: root.signedIn || root.offline

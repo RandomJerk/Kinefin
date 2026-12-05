@@ -3,6 +3,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigamiaddons.formcard as FormCard
 
 // One row of a SettingsSectionModel, shown with the form delegate of its kind. Changes go back through the model (`model.value`), which refuses what the setting definition does not allow
@@ -26,7 +27,7 @@ Loader {
     // The HDR output of the shell: the row is disabled with the reason it gives while the build or the desktop cannot offer it
     readonly property var hdrOutput: row.Window.window?.hdrOutput ?? null
     readonly property bool hdrUnavailable: key === "hdr_output" && hdrOutput !== null && !hdrOutput.available
-    readonly property string accessibleLabel: groupTitle.length > 0 ? i18nc("@info:accessible a settings group heading and a setting under it", "%1: %2", groupTitle, label) : label
+    readonly property string accessibleLabel: groupTitle.length > 0 ? KI18n.i18nc("@info:accessible a settings group heading and a setting under it", "%1: %2", groupTitle, label) : label
 
     Layout.fillWidth: true
     sourceComponent: {
@@ -52,34 +53,34 @@ Loader {
             description: {
                 switch (row.key) {
                 case "fullscreenOnPlayback":
-                    return i18n("Also when another Jellyfin client starts the playback. Not while casting");
+                    return KI18n.i18n("Also when another Jellyfin client starts the playback. Not while casting");
                 case "clickToPlayPause":
-                    return i18n("In the full player. A double click toggles full screen whether this is on or off");
+                    return KI18n.i18n("In the full player. A double click toggles full screen whether this is on or off");
                 case "newBadge":
-                    return i18n("Items added within the last 7 days are marked New until they are played");
+                    return KI18n.i18n("Items added within the last 7 days are marked New until they are played");
                 case "themeSongs":
-                    return i18n("Plays the item’s theme songs while its details page is open");
+                    return KI18n.i18n("Plays the item’s theme songs while its details page is open");
                 case "themeVideos":
-                    return i18n("Plays the item’s theme video in place of its backdrop while its details page is open");
+                    return KI18n.i18n("Plays the item’s theme video in place of its backdrop while its details page is open");
                 case "ignoreSSLErrors":
-                    return row.forced ? i18n("On for this run: Kinefin was started with --ignore-certificate-errors")
-                                      : i18n("Accepts invalid server certificates. Unsafe on networks you do not trust");
+                    return row.forced ? KI18n.i18n("On for this run: Kinefin was started with --ignore-certificate-errors")
+                                      : KI18n.i18n("Accepts invalid server certificates. Unsafe on networks you do not trust");
                 case "kodiSidecars":
-                    return i18n("Writes a .nfo and a poster next to each exported file");
+                    return KI18n.i18n("Writes a .nfo and a poster next to each exported file");
                 case "night_mode":
-                    return i18n("Quiet dialogue louder and loud scenes quieter. Audio passthrough is off while it is on");
+                    return KI18n.i18n("Quiet dialogue louder and loud scenes quieter. Audio passthrough is off while it is on");
                 case "volume_boost":
-                    return i18n("Raises the volume limit of the player to 200%");
+                    return KI18n.i18n("Raises the volume limit of the player to 200%");
                 case "cinema_mode":
-                    return i18n("Plays the intros the server offers before a video you start from the beginning. The server needs an intros plugin");
+                    return KI18n.i18n("Plays the intros the server offers before a video you start from the beginning. The server needs an intros plugin");
                 case "adaptive_bitrate":
-                    return i18n("Measures the connection before playing from outside the server’s network, and lowers the quality when the stream keeps stalling");
+                    return KI18n.i18n("Measures the connection before playing from outside the server’s network, and lowers the quality when the stream keeps stalling");
                 case "exportOnCompletion":
-                    return i18n("Disabled until a persistent folder is granted on this system");
+                    return KI18n.i18n("Disabled until a persistent folder is granted on this system");
                 case "deleteWatched":
-                    return i18n("Deletes a download when you close it in this player after 90 percent. Exported copies stay");
+                    return KI18n.i18n("Deletes a download when you close it in this player after 90 percent. Exported copies stay");
                 case "desktopNotifications":
-                    return i18n("Shows the progress in Plasma’s notifications and Task Manager, and notifies when the queue is done or a download fails");
+                    return KI18n.i18n("Shows the progress in Plasma’s notifications and Task Manager, and notifies when the queue is done or a download fails");
                 }
                 return "";
             }
@@ -95,7 +96,7 @@ Loader {
             enabled: !row.disabled && !row.hdrUnavailable
             Accessible.name: row.accessibleLabel
             text: row.label
-            description: row.hdrUnavailable ? row.hdrOutput.unavailableReason : row.key === "uiScale" ? i18n("Takes effect the next time Kinefin starts") : ""
+            description: row.hdrUnavailable ? row.hdrOutput.unavailableReason : row.key === "uiScale" ? KI18n.i18n("Takes effect the next time Kinefin starts") : ""
             model: row.options
             textRole: "text"
             valueRole: "value"

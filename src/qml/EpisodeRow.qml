@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // One episode as a list row: a 16:9 image beside the label, the runtime and the first lines of the overview. The values are plain properties so a list delegate and a single entry can both bind them
@@ -33,7 +34,7 @@ Controls.ItemDelegate {
 
     readonly property bool inProgress: loaded && playedPercentage > 0 && playedPercentage < 100
     readonly property real thumbnailWidth: Kirigami.Units.gridUnit * 10
-    readonly property string availabilityText: !loaded || !virtualItem ? "" : (unaired ? i18nc("badge on an episode that has not premiered yet", "Unaired") : i18nc("badge on an episode that is not in the library", "Missing"))
+    readonly property string availabilityText: !loaded || !virtualItem ? "" : (unaired ? KI18n.i18nc("badge on an episode that has not premiered yet", "Unaired") : KI18n.i18nc("badge on an episode that is not in the library", "Missing"))
 
     readonly property string numberText: {
         if (episodeNumber < 0)
@@ -45,9 +46,9 @@ Controls.ItemDelegate {
             return "";
         if (numberText.length === 0)
             return name;
-        return name.length > 0 ? i18nc("episode label and episode title", "%1 — %2", numberText, name) : numberText;
+        return name.length > 0 ? KI18n.i18nc("episode label and episode title", "%1 — %2", numberText, name) : numberText;
     }
-    readonly property string runtimeText: runtimeMinutes > 0 ? (runtimeMinutes >= 60 ? i18n("%1 h %2 min", Math.floor(runtimeMinutes / 60), runtimeMinutes % 60) : i18n("%1 min", runtimeMinutes)) : ""
+    readonly property string runtimeText: runtimeMinutes > 0 ? (runtimeMinutes >= 60 ? KI18n.i18n("%1 h %2 min", Math.floor(runtimeMinutes / 60), runtimeMinutes % 60) : KI18n.i18n("%1 min", runtimeMinutes)) : ""
     // The description lists only what applies to the episode, and stays empty for a placeholder row
     readonly property string description: {
         if (!loaded)
@@ -59,12 +60,12 @@ Controls.ItemDelegate {
             parts.push(runtimeText);
         // A rewatch stopped halfway is in progress, not watched, as on its card
         if (played && !inProgress)
-            parts.push(i18nc("state of an item", "Played"));
+            parts.push(KI18n.i18nc("state of an item", "Played"));
         if (favorite)
-            parts.push(i18n("Favorite"));
+            parts.push(KI18n.i18n("Favorite"));
         if (inProgress)
-            parts.push(i18np("%1 percent watched", "%1 percent watched", Math.round(playedPercentage)));
-        return parts.join(i18nc("separator between items of a list", ", "));
+            parts.push(KI18n.i18np("%1 percent watched", "%1 percent watched", Math.round(playedPercentage)));
+        return parts.join(KI18n.i18nc("separator between items of a list", ", "));
     }
 
     padding: Kirigami.Units.smallSpacing

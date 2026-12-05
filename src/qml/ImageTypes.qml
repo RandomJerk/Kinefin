@@ -1,33 +1,34 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
+import org.kde.ki18n
 
 // The image types of Jellyfin as the Edit Images pages present them: the name of each, the shape of its usual picture and the width of a tile of the online grid
 QtObject {
     function label(type) {
         switch (type) {
         case "Primary":
-            return i18nc("@label image type", "Primary");
+            return KI18n.i18nc("@label image type", "Primary");
         case "Backdrop":
-            return i18nc("@label image type", "Backdrop");
+            return KI18n.i18nc("@label image type", "Backdrop");
         case "Logo":
-            return i18nc("@label image type", "Logo");
+            return KI18n.i18nc("@label image type", "Logo");
         case "Banner":
-            return i18nc("@label image type", "Banner");
+            return KI18n.i18nc("@label image type", "Banner");
         case "Thumb":
-            return i18nc("@label image type", "Thumbnail");
+            return KI18n.i18nc("@label image type", "Thumbnail");
         case "Art":
-            return i18nc("@label image type", "Art");
+            return KI18n.i18nc("@label image type", "Art");
         case "Disc":
-            return i18nc("@label image type", "Disc");
+            return KI18n.i18nc("@label image type", "Disc");
         case "Box":
-            return i18nc("@label image type", "Box");
+            return KI18n.i18nc("@label image type", "Box");
         case "BoxRear":
-            return i18nc("@label image type", "Box (rear)");
+            return KI18n.i18nc("@label image type", "Box (rear)");
         case "Menu":
-            return i18nc("@label image type", "Menu");
+            return KI18n.i18nc("@label image type", "Menu");
         case "Screenshot":
-            return i18nc("@label image type", "Screenshot");
+            return KI18n.i18nc("@label image type", "Screenshot");
         }
         return type;
     }

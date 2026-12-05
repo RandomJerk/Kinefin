@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The devices connected to the server, with pause, resume, stop and the position for the ones that are playing and controllable, and a menu of the other commands each session lists. The model polls while the dialog is open and keeps the rows of the sessions that stay, so a focused button survives a poll
@@ -29,7 +30,7 @@ Kirigami.Dialog {
     property bool retrying: false
     readonly property bool showsEmpty: answer === RemoteSessionsModel.Ready && remote.count === 0
 
-    title: i18nc("@title:window", "Remote Sessions")
+    title: KI18n.i18nc("@title:window", "Remote Sessions")
     preferredWidth: Kirigami.Units.gridUnit * 30
     maximumWidth: Kirigami.Units.gridUnit * 34
     maximumHeight: absoluteMaximumHeight - Kirigami.Units.gridUnit * 4
@@ -37,7 +38,7 @@ Kirigami.Dialog {
         Kirigami.Action {
             id: refreshAction
             objectName: "remoteRefreshAction"
-            text: i18nc("@action:button", "Refresh")
+            text: KI18n.i18nc("@action:button", "Refresh")
             icon.name: "view-refresh"
             // Always shown, also under the empty placeholder: a footer that came and went would resize the dialog
             onTriggered: dialog.remote.reload()
@@ -90,7 +91,7 @@ Kirigami.Dialog {
     // The line that names who watches along on a session, empty when nobody does
     function alsoWatchingText(users) {
         const names = users.map(user => user.name);
-        return names.length > 0 ? i18nc("@info %1 is a list of user names", "Also watching: %1", names.join(", ")) : "";
+        return names.length > 0 ? KI18n.i18nc("@info %1 is a list of user names", "Also watching: %1", names.join(", ")) : "";
     }
 
     // Who watches along on a session (a row's or this device's own), checked when they do: a submenu of a row's menu and the menu of This Device's button. The choices are read again whenever the users or the session's list change
@@ -107,12 +108,12 @@ Kirigami.Dialog {
             return sessionId.length > 0 ? dialog.remote.watchChoices(sessionId) : [];
         }
 
-        title: i18nc("@title:menu users who watch along on a session and get its watched marks", "Also Watching")
+        title: KI18n.i18nc("@title:menu users who watch along on a session and get its watched marks", "Also Watching")
         icon.name: "system-users"
 
         QQC2.MenuItem {
             objectName: "remoteWatchUsersFailed"
-            text: i18n("Could not load the users of the server")
+            text: KI18n.i18n("Could not load the users of the server")
             enabled: false
             visible: dialog.remote.usersFailed && watchMenu.choices.length === 0
             height: visible ? implicitHeight : 0
@@ -234,7 +235,7 @@ Kirigami.Dialog {
 
         QQC2.MenuItem {
             objectName: "remotePreviousItem"
-            text: i18n("Previous")
+            text: KI18n.i18n("Previous")
             icon.name: "media-skip-backward"
             visible: !!sessionMenu.groups.transport
             height: visible ? implicitHeight : 0
@@ -242,7 +243,7 @@ Kirigami.Dialog {
         }
         QQC2.MenuItem {
             objectName: "remoteNextItem"
-            text: i18n("Next")
+            text: KI18n.i18n("Next")
             icon.name: "media-skip-forward"
             visible: !!sessionMenu.groups.transport
             height: visible ? implicitHeight : 0
@@ -250,7 +251,7 @@ Kirigami.Dialog {
         }
         QQC2.MenuItem {
             objectName: "remoteRewindItem"
-            text: i18n("Rewind")
+            text: KI18n.i18n("Rewind")
             icon.name: "media-seek-backward"
             visible: !!sessionMenu.groups.transport
             height: visible ? implicitHeight : 0
@@ -258,7 +259,7 @@ Kirigami.Dialog {
         }
         QQC2.MenuItem {
             objectName: "remoteFastForwardItem"
-            text: i18n("Fast Forward")
+            text: KI18n.i18n("Fast Forward")
             icon.name: "media-seek-forward"
             visible: !!sessionMenu.groups.transport
             height: visible ? implicitHeight : 0
@@ -271,7 +272,7 @@ Kirigami.Dialog {
         }
         QQC2.MenuItem {
             objectName: "remoteMuteItem"
-            text: i18n("Mute")
+            text: KI18n.i18n("Mute")
             icon.name: "audio-volume-muted"
             checkable: true
             checked: sessionMenu.row?.muted ?? false
@@ -286,7 +287,7 @@ Kirigami.Dialog {
         }
         QQC2.MenuItem {
             objectName: "remoteVolumeUpItem"
-            text: i18n("Volume Up")
+            text: KI18n.i18n("Volume Up")
             icon.name: "audio-volume-high"
             visible: sessionMenu.has("VolumeUp")
             height: visible ? implicitHeight : 0
@@ -294,7 +295,7 @@ Kirigami.Dialog {
         }
         QQC2.MenuItem {
             objectName: "remoteVolumeDownItem"
-            text: i18n("Volume Down")
+            text: KI18n.i18n("Volume Down")
             icon.name: "audio-volume-low"
             visible: sessionMenu.has("VolumeDown")
             height: visible ? implicitHeight : 0
@@ -308,13 +309,13 @@ Kirigami.Dialog {
             id: audioMenu
             objectName: "remoteAudioMenu"
             readonly property bool shown: !!sessionMenu.groups.audio
-            title: i18nc("@action:button audio tracks", "Audio")
+            title: KI18n.i18nc("@action:button audio tracks", "Audio")
             icon.name: "audio-headphones"
             Instantiator {
                 model: audioMenu.shown ? sessionMenu.row?.audioTracks ?? [] : []
                 delegate: PlainMenuItem {
                     objectName: "remoteAudioTrack"
-                    plainText: modelData.label.length > 0 ? modelData.label : i18n("Track %1", modelData.index)
+                    plainText: modelData.label.length > 0 ? modelData.label : KI18n.i18n("Track %1", modelData.index)
                     checkable: true
                     autoExclusive: true
                     checked: modelData.index === sessionMenu.row?.audioIndex
@@ -328,11 +329,11 @@ Kirigami.Dialog {
             id: subtitlesMenu
             objectName: "remoteSubtitlesMenu"
             readonly property bool shown: !!sessionMenu.groups.subtitles
-            title: i18nc("@action:button subtitle tracks", "Subtitles")
+            title: KI18n.i18nc("@action:button subtitle tracks", "Subtitles")
             icon.name: "media-view-subtitles-symbolic"
             QQC2.MenuItem {
                 objectName: "remoteSubtitlesOff"
-                text: i18nc("@item:inmenu no subtitles", "Off")
+                text: KI18n.i18nc("@item:inmenu no subtitles", "Off")
                 checkable: true
                 autoExclusive: true
                 checked: (sessionMenu.row?.subtitleIndex ?? -1) < 0
@@ -342,7 +343,7 @@ Kirigami.Dialog {
                 model: subtitlesMenu.shown ? sessionMenu.row?.subtitleTracks ?? [] : []
                 delegate: PlainMenuItem {
                     objectName: "remoteSubtitleTrack"
-                    plainText: modelData.label.length > 0 ? modelData.label : i18n("Track %1", modelData.index)
+                    plainText: modelData.label.length > 0 ? modelData.label : KI18n.i18n("Track %1", modelData.index)
                     checkable: true
                     autoExclusive: true
                     checked: modelData.index === sessionMenu.row?.subtitleIndex
@@ -354,7 +355,7 @@ Kirigami.Dialog {
         }
         QQC2.MenuItem {
             objectName: "remoteFullScreenItem"
-            text: i18n("Toggle Full Screen")
+            text: KI18n.i18n("Toggle Full Screen")
             icon.name: "view-fullscreen"
             visible: sessionMenu.has("ToggleFullscreen")
             height: visible ? implicitHeight : 0
@@ -372,7 +373,7 @@ Kirigami.Dialog {
         }
         QQC2.MenuItem {
             objectName: "remoteSendMessageItem"
-            text: i18n("Send Message…")
+            text: KI18n.i18n("Send Message…")
             icon.name: "mail-message-new"
             visible: !!sessionMenu.groups.message
             height: visible ? implicitHeight : 0
@@ -417,7 +418,7 @@ Kirigami.Dialog {
                 Layout.fillWidth: true
                 visible: dialog.showsEmpty
                 icon.name: "input-tvremote"
-                text: i18n("No connected devices found")
+                text: KI18n.i18n("No connected devices found")
             }
 
             // One box at a time, the first that applies: the list that failed to load, then the command that failed
@@ -426,10 +427,10 @@ Kirigami.Dialog {
                 Layout.fillWidth: true
                 visible: dialog.answer === RemoteSessionsModel.Failed && !dialog.retrying
                 type: Kirigami.MessageType.Error
-                text: i18n("Could not load connected devices")
+                text: KI18n.i18n("Could not load connected devices")
                 actions: [
                     Kirigami.Action {
-                        text: i18n("Retry")
+                        text: KI18n.i18n("Retry")
                         icon.name: "view-refresh"
                         onTriggered: {
                             dialog.retrying = true;
@@ -444,16 +445,16 @@ Kirigami.Dialog {
                 Layout.fillWidth: true
                 visible: dialog.remote.commandFailed && dialog.answer !== RemoteSessionsModel.Failed
                 type: Kirigami.MessageType.Error
-                text: dialog.remote.failedUserChangeStatus === 403 ? i18n("The server did not allow this change")
-                    : dialog.remote.failedUserChangeStatus >= 0 ? i18n("Could not change who is watching: refresh the devices and try again")
-                    : i18n("The remote command failed. Refresh the devices and try again")
+                text: dialog.remote.failedUserChangeStatus === 403 ? KI18n.i18n("The server did not allow this change")
+                    : dialog.remote.failedUserChangeStatus >= 0 ? KI18n.i18n("Could not change who is watching: refresh the devices and try again")
+                    : KI18n.i18n("The remote command failed. Refresh the devices and try again")
             }
 
             QQC2.Label {
                 Layout.fillWidth: true
                 visible: dialog.remote.truncated
                 wrapMode: Text.Wrap
-                text: i18n("Only the first 100 connected devices are shown")
+                text: KI18n.i18n("Only the first 100 connected devices are shown")
             }
 
             // This computer's own session, which the rows leave out, for an administrator: who watches along on it. Anyone else could only add themselves, which the server refuses on their own session
@@ -480,7 +481,7 @@ Kirigami.Dialog {
                             Layout.fillWidth: true
                             level: 4
                             elide: Text.ElideRight
-                            text: i18nc("@title this computer's own session", "This Device")
+                            text: KI18n.i18nc("@title this computer's own session", "This Device")
                         }
                         QQC2.Label {
                             objectName: "remoteOwnAlsoWatching"
@@ -496,7 +497,7 @@ Kirigami.Dialog {
                     QQC2.Button {
                         id: ownWatchButton
                         objectName: "remoteOwnWatchButton"
-                        text: i18nc("@action:button", "Also Watching")
+                        text: KI18n.i18nc("@action:button", "Also Watching")
                         icon.name: "system-users"
                         onClicked: ownWatchPlacement.openFor(ownWatchButton)
                     }
@@ -532,9 +533,9 @@ Kirigami.Dialog {
                     required property bool watchable
 
                     // The name for the screen reader of the buttons: a tooltip never carries it
-                    readonly property string shownName: deviceName.length > 0 ? deviceName : i18n("Unknown device")
+                    readonly property string shownName: deviceName.length > 0 ? deviceName : KI18n.i18n("Unknown device")
                     readonly property Item primary: pauseButton
-                    readonly property string stateText: paused ? i18nc("@info a session that is paused, %1 title", "Paused: %1", nowPlaying) : playing ? i18n("Playing: %1", nowPlaying) : i18n("Nothing playing")
+                    readonly property string stateText: paused ? KI18n.i18nc("@info a session that is paused, %1 title", "Paused: %1", nowPlaying) : playing ? KI18n.i18n("Playing: %1", nowPlaying) : KI18n.i18n("Nothing playing")
                     readonly property var menuGroups: dialog.menuGroups(deviceFrame)
 
                     // The position of the last answer that moved it, and when it came: between polls it runs on while the session plays, up to the runtime
@@ -655,7 +656,7 @@ Kirigami.Dialog {
                                     maximumLineCount: 1
                                     textFormat: Text.PlainText
                                     opacity: deviceFrame.playing ? 1 : 0.7
-                                    text: deviceFrame.playing ? deviceFrame.nowPlaying : i18n("Nothing playing")
+                                    text: deviceFrame.playing ? deviceFrame.nowPlaying : KI18n.i18n("Nothing playing")
                                     Accessible.name: deviceFrame.stateText
                                 }
                             }
@@ -682,7 +683,7 @@ Kirigami.Dialog {
                                     // Ten seconds a key step
                                     stepSize: 100000000
                                     enabled: deviceFrame.canControl && deviceFrame.canSeek
-                                    Accessible.name: i18nc("@label:slider %1 device", "Position on %1", deviceFrame.shownName)
+                                    Accessible.name: KI18n.i18nc("@label:slider %1 device", "Position on %1", deviceFrame.shownName)
 
                                     // Where the user moved it: the binding below may set the value back before the release is handled
                                     property real target: 0
@@ -738,12 +739,12 @@ Kirigami.Dialog {
                             id: pauseButton
                             objectName: "remotePauseButton"
                             visible: deviceFrame.canControl
-                            text: deviceFrame.paused ? i18nc("@action:button", "Resume") : i18nc("@action:button", "Pause")
+                            text: deviceFrame.paused ? KI18n.i18nc("@action:button", "Resume") : KI18n.i18nc("@action:button", "Pause")
                             icon.name: deviceFrame.paused ? "media-playback-start" : "media-playback-pause"
                             display: QQC2.AbstractButton.IconOnly
                             Accessible.name: deviceFrame.paused
-                                ? i18nc("@action:button %1 device", "Resume %1", deviceFrame.shownName)
-                                : i18nc("@action:button %1 device", "Pause %1", deviceFrame.shownName)
+                                ? KI18n.i18nc("@action:button %1 device", "Resume %1", deviceFrame.shownName)
+                                : KI18n.i18nc("@action:button %1 device", "Pause %1", deviceFrame.shownName)
                             QQC2.ToolTip.text: text
                             QQC2.ToolTip.visible: hovered || visualFocus
                             QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -752,10 +753,10 @@ Kirigami.Dialog {
                         QQC2.ToolButton {
                             objectName: "remoteStopButton"
                             visible: deviceFrame.canControl
-                            text: i18nc("@action:button", "Stop")
+                            text: KI18n.i18nc("@action:button", "Stop")
                             icon.name: "media-playback-stop"
                             display: QQC2.AbstractButton.IconOnly
-                            Accessible.name: i18nc("@action:button %1 device", "Stop %1", deviceFrame.shownName)
+                            Accessible.name: KI18n.i18nc("@action:button %1 device", "Stop %1", deviceFrame.shownName)
                             QQC2.ToolTip.text: text
                             QQC2.ToolTip.visible: hovered || visualFocus
                             QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -765,10 +766,10 @@ Kirigami.Dialog {
                             id: moreButton
                             objectName: "remoteMoreButton"
                             visible: deviceFrame.menuGroups.transport || deviceFrame.menuGroups.volume || deviceFrame.menuGroups.tracks || deviceFrame.menuGroups.other
-                            text: i18nc("@action:button", "More Controls")
+                            text: KI18n.i18nc("@action:button", "More Controls")
                             icon.name: "overflow-menu"
                             display: QQC2.AbstractButton.IconOnly
-                            Accessible.name: i18nc("@action:button %1 device", "More Controls for %1", deviceFrame.shownName)
+                            Accessible.name: KI18n.i18nc("@action:button %1 device", "More Controls for %1", deviceFrame.shownName)
                             QQC2.ToolTip.text: text
                             QQC2.ToolTip.visible: hovered || visualFocus
                             QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay

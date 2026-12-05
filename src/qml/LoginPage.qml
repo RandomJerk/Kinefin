@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 Kirigami.ScrollablePage {
@@ -38,11 +39,11 @@ Kirigami.ScrollablePage {
         }
     }
 
-    readonly property string usersTitle: i18nc("@title", "Users on This Server")
+    readonly property string usersTitle: KI18n.i18nc("@title", "Users on This Server")
     // The name Sign In and Forgot Password send: the known account's own spelling while the page shows it as fixed text, else what is typed
     readonly property string nameToSend: page.connection.loginNameFixed ? page.connection.loginUserName : username.text
 
-    title: i18n("Sign In")
+    title: KI18n.i18n("Sign In")
 
     // The keyboard starts in the sign-in form: the password when the user is known from the picker, else the username. Quick Connect has no field to take
     function focusPrimary() {
@@ -228,7 +229,7 @@ Kirigami.ScrollablePage {
                             imageUrl: modelData.imageUrl
                             size: Kirigami.Units.gridUnit * 7
                             visible: index < publicUsers.shown
-                            accessibleLabel: i18nc("@label %1 is a user name", "Use %1", modelData.name)
+                            accessibleLabel: KI18n.i18nc("@label %1 is a user name", "Use %1", modelData.name)
                             highlighted: publicUsers.currentIndex === index && publicUsers.activeFocus
 
                             onPressed: {
@@ -252,7 +253,7 @@ Kirigami.ScrollablePage {
                 visible: publicUsers.visible && publicUsers.truncated
                 enabled: !page.signingIn
                 flat: true
-                text: publicUsers.expanded ? i18n("Show Less") : i18n("Show All")
+                text: publicUsers.expanded ? KI18n.i18n("Show Less") : KI18n.i18n("Show All")
                 onClicked: publicUsers.expanded = !publicUsers.expanded
             }
 
@@ -293,7 +294,7 @@ Kirigami.ScrollablePage {
                             level: 2
                             textFormat: Text.PlainText
                             text: page.connection.loginDisplayName
-                            Accessible.name: i18nc("@label %1 is the user name of the account being signed in to", "Signing in as %1", page.connection.loginDisplayName)
+                            Accessible.name: KI18n.i18nc("@label %1 is the user name of the account being signed in to", "Signing in as %1", page.connection.loginDisplayName)
                         }
                         Controls.Button {
                             id: otherUsername
@@ -301,7 +302,7 @@ Kirigami.ScrollablePage {
                             Layout.alignment: Qt.AlignHCenter
                             flat: true
                             enabled: !page.signingIn
-                            text: i18nc("@action:button Replaces the fixed user name of the sign-in with a field to type another one", "Use Another Username")
+                            text: KI18n.i18nc("@action:button Replaces the fixed user name of the sign-in with a field to type another one", "Use Another Username")
                             onClicked: {
                                 page.connection.useOtherLoginUser();
                                 username.text = "";
@@ -317,7 +318,7 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         visible: !page.connection.loginNameFixed
                         enabled: !page.signingIn
-                        Accessible.name: i18n("Username")
+                        Accessible.name: KI18n.i18n("Username")
                         onAccepted: password.forceActiveFocus()
 
                         Controls.Label {
@@ -327,7 +328,7 @@ Kirigami.ScrollablePage {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: form.labelsFit
                             horizontalAlignment: Text.AlignRight
-                            text: i18n("Username:")
+                            text: KI18n.i18n("Username:")
                         }
                         Keys.onUpPressed: event => {
                             event.accepted = publicUsers.visible;
@@ -355,7 +356,7 @@ Kirigami.ScrollablePage {
                         objectName: "passwordField"
                         Layout.fillWidth: true
                         enabled: !page.signingIn
-                        Accessible.name: i18n("Password")
+                        Accessible.name: KI18n.i18n("Password")
                         onAccepted: signIn.clicked()
 
                         Controls.Label {
@@ -365,7 +366,7 @@ Kirigami.ScrollablePage {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: form.labelsFit
                             horizontalAlignment: Text.AlignRight
-                            text: i18n("Password:")
+                            text: KI18n.i18n("Password:")
                         }
                     }
                 }
@@ -373,7 +374,7 @@ Kirigami.ScrollablePage {
                     id: signIn
                     Layout.fillWidth: true
                     Layout.topMargin: Kirigami.Units.largeSpacing
-                    text: i18n("Sign In")
+                    text: KI18n.i18n("Sign In")
                     icon.name: "user-identity"
                     // A Jellyfin account may have no password: only the name is required
                     enabled: !page.signingIn && page.nameToSend.length > 0
@@ -383,7 +384,7 @@ Kirigami.ScrollablePage {
                     objectName: "forgotPasswordButton"
                     Layout.alignment: Qt.AlignHCenter
                     flat: true
-                    text: i18nc("@action:button", "Forgot Password…")
+                    text: KI18n.i18nc("@action:button", "Forgot Password…")
                     enabled: !page.signingIn
                     onClicked: forgotPassword.openFor(page.nameToSend)
                 }
@@ -423,7 +424,7 @@ Kirigami.ScrollablePage {
                 Controls.Button {
                     objectName: "useQuickConnectButton"
                     Layout.fillWidth: true
-                    text: i18n("Use Quick Connect")
+                    text: KI18n.i18n("Use Quick Connect")
                     icon.name: "smartphone"
                     visible: page.connection.quickConnectAvailable
                     enabled: !page.signingIn
@@ -431,7 +432,7 @@ Kirigami.ScrollablePage {
                 }
                 Controls.Button {
                     Layout.fillWidth: true
-                    text: i18nc("@action:button Opens the list of the saved users of this server", "Choose Another User")
+                    text: KI18n.i18nc("@action:button Opens the list of the saved users of this server", "Choose Another User")
                     icon.name: "system-switch-user"
                     visible: page.connection.hasSavedUsers
                     enabled: !page.signingIn
@@ -439,7 +440,7 @@ Kirigami.ScrollablePage {
                 }
                 Controls.Button {
                     Layout.fillWidth: true
-                    text: i18nc("@action:button Goes back to the list of servers", "Switch Server")
+                    text: KI18n.i18nc("@action:button Goes back to the list of servers", "Switch Server")
                     icon.name: "network-server"
                     enabled: !page.signingIn
                     onClicked: page.connection.cancel()
@@ -455,7 +456,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    text: i18n("On a device that is already signed in, open Quick Connect in the Jellyfin settings and enter this code")
+                    text: KI18n.i18n("On a device that is already signed in, open Quick Connect in the Jellyfin settings and enter this code")
                 }
                 Kirigami.Heading {
                     Layout.alignment: Qt.AlignHCenter
@@ -463,7 +464,7 @@ Kirigami.ScrollablePage {
                     font.letterSpacing: Kirigami.Units.largeSpacing
                     textFormat: Text.PlainText
                     text: page.connection.quickConnectCode
-                    Accessible.name: i18n("Quick Connect code %1", page.connection.quickConnectCode)
+                    Accessible.name: KI18n.i18n("Quick Connect code %1", page.connection.quickConnectCode)
                 }
                 RowLayout {
                     Layout.alignment: Qt.AlignHCenter
@@ -472,12 +473,12 @@ Kirigami.ScrollablePage {
                         running: page.quick
                     }
                     Controls.Label {
-                        text: i18n("Waiting for approval…")
+                        text: KI18n.i18n("Waiting for approval…")
                     }
                 }
                 Controls.Button {
                     Layout.alignment: Qt.AlignHCenter
-                    text: i18n("Cancel")
+                    text: KI18n.i18n("Cancel")
                     onClicked: page.connection.cancelQuickConnect()
                 }
             }
@@ -485,7 +486,7 @@ Kirigami.ScrollablePage {
             Controls.BusyIndicator {
                 objectName: "loginQuickOpeningBusy"
                 Layout.alignment: Qt.AlignHCenter
-                Accessible.name: i18n("Connecting…")
+                Accessible.name: KI18n.i18n("Connecting…")
                 FadeInOnShow {}
                 visible: page.quickOpening
                 running: page.quickOpening

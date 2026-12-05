@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The dialogs of the playlists, one set for the window: the name of a new or renamed playlist, the delete question and the Add to Playlist picker (the card menu, the details page, the library menus and the playlist pages open them). The answers come back through PlaylistsController; neither the dialogs nor the notifications quote a playlist name
@@ -90,16 +91,16 @@ Item {
             close();
             // Refused at once: a write of the playlist is already on its way, or the session is gone. Several items go in after the create, which carries at most one write's worth
             if (creating && !(libraryId.length > 0 ? root.playlists.createWithLibrary(nameField.text, libraryId) : itemIds.length > 1 ? root.playlists.createWithItems(nameField.text, itemIds) : root.playlists.create(nameField.text, itemIds)))
-                root.shell.showPassiveNotification(i18n("The playlist could not be created: wait for the changes on their way and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The playlist could not be created: wait for the changes on their way and try again"));
             else if (!creating && !root.playlists.rename(playlistId, nameField.text))
-                root.shell.showPassiveNotification(i18n("The playlist could not be renamed: wait for the changes on their way and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The playlist could not be renamed: wait for the changes on their way and try again"));
         }
 
-        title: creating ? i18nc("@title:window", "New Playlist") : i18nc("@title:window", "Rename Playlist")
+        title: creating ? KI18n.i18nc("@title:window", "New Playlist") : KI18n.i18nc("@title:window", "Rename Playlist")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
-                text: nameDialog.creating ? i18nc("@action:button", "Create") : i18nc("@action:button", "Rename")
+                text: nameDialog.creating ? KI18n.i18nc("@action:button", "Create") : KI18n.i18nc("@action:button", "Rename")
                 icon.name: nameDialog.creating ? "list-add" : "edit-rename"
                 enabled: nameDialog.acceptable
                 onTriggered: nameDialog.accept()
@@ -112,7 +113,7 @@ Item {
 
         Controls.Label {
             Layout.fillWidth: true
-            text: i18nc("@label:textbox", "Name:")
+            text: KI18n.i18nc("@label:textbox", "Name:")
         }
         // Server text in an editable field: a TextField shows it as plain text
         Controls.TextField {
@@ -120,7 +121,7 @@ Item {
             objectName: "playlistNameField"
             Layout.fillWidth: true
             maximumLength: root.playlists.maxNameLength
-            Accessible.name: i18nc("@label:textbox", "Name")
+            Accessible.name: KI18n.i18nc("@label:textbox", "Name")
             onAccepted: nameDialog.accept()
         }
         // Text that is only spaces or invisible characters
@@ -130,7 +131,7 @@ Item {
             Layout.topMargin: Kirigami.Units.largeSpacing
             visible: nameField.text.length > 0 && nameDialog.newName.length === 0
             type: Kirigami.MessageType.Warning
-            text: i18n("The name needs at least one visible character")
+            text: KI18n.i18n("The name needs at least one visible character")
         }
     }
 
@@ -143,15 +144,15 @@ Item {
         function confirm() {
             close();
             if (!root.playlists.deletePlaylist(playlistId))
-                root.shell.showPassiveNotification(i18n("The playlist could not be deleted: wait for the changes on their way and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The playlist could not be deleted: wait for the changes on their way and try again"));
         }
 
-        title: i18nc("@title:window", "Delete Playlist")
-        subtitle: i18n("Delete this playlist from the server? The videos in it stay in the library")
+        title: KI18n.i18nc("@title:window", "Delete Playlist")
+        subtitle: KI18n.i18n("Delete this playlist from the server? The videos in it stay in the library")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
-                text: i18nc("@action:button", "Delete")
+                text: KI18n.i18nc("@action:button", "Delete")
                 icon.name: "edit-delete"
                 enabled: !root.playlists.writing
                 onTriggered: deleteDialog.confirm()
@@ -171,58 +172,58 @@ Item {
     Connections {
         target: root.playlists
         function onRenameFailed(playlistId, forbidden) {
-            root.shell.showPassiveNotification(forbidden ? i18n("Missing permission to change this playlist") : i18n("The playlist could not be renamed: check the connection to the server and try again"));
+            root.shell.showPassiveNotification(forbidden ? KI18n.i18n("Missing permission to change this playlist") : KI18n.i18n("The playlist could not be renamed: check the connection to the server and try again"));
         }
         function onDeleteFailed(playlistId, forbidden) {
-            root.shell.showPassiveNotification(forbidden ? i18n("Missing permission to delete this playlist") : i18n("The playlist could not be deleted: check the connection to the server and try again"));
+            root.shell.showPassiveNotification(forbidden ? KI18n.i18n("Missing permission to delete this playlist") : KI18n.i18n("The playlist could not be deleted: check the connection to the server and try again"));
         }
         // An empty playlist shows up in the list; one made from an item has no other sign of it
         function onCreated(playlistId, withItems) {
             if (withItems)
-                root.shell.showPassiveNotification(i18n("Added to the new playlist"));
+                root.shell.showPassiveNotification(KI18n.i18n("Added to the new playlist"));
         }
         function onCreateFailed(forbidden) {
-            root.shell.showPassiveNotification(forbidden ? i18n("Missing permission to create playlists") : i18n("The playlist could not be created: check the connection to the server and try again"));
+            root.shell.showPassiveNotification(forbidden ? KI18n.i18n("Missing permission to create playlists") : KI18n.i18n("The playlist could not be created: check the connection to the server and try again"));
         }
         function onAdded(playlistId, count) {
             if (root.addingSelection)
-                root.shell.showPassiveNotification(i18np("Added %1 item to the playlist", "Added %1 items to the playlist", count));
+                root.shell.showPassiveNotification(KI18n.i18np("Added %1 item to the playlist", "Added %1 items to the playlist", count));
             else
-                root.shell.showPassiveNotification(i18n("Added to the playlist"));
+                root.shell.showPassiveNotification(KI18n.i18n("Added to the playlist"));
         }
         function onAlreadyInPlaylist(playlistId) {
-            root.shell.showPassiveNotification(root.addingSelection ? i18n("Every selected item is already in the playlist") : i18n("Already in the playlist"));
+            root.shell.showPassiveNotification(root.addingSelection ? KI18n.i18n("Every selected item is already in the playlist") : KI18n.i18n("Already in the playlist"));
         }
         function onLibraryAdded(playlistId, count, listed, capped) {
             if (listed === 0)
-                root.shell.showPassiveNotification(i18n("The library holds no videos to add"));
+                root.shell.showPassiveNotification(KI18n.i18n("The library holds no videos to add"));
             else if (capped)
-                root.shell.showPassiveNotification(i18np("The playlist holds the first video of the library: the others were not added", "The playlist holds the first %1 videos of the library: the others were not added", listed));
+                root.shell.showPassiveNotification(KI18n.i18np("The playlist holds the first video of the library: the others were not added", "The playlist holds the first %1 videos of the library: the others were not added", listed));
             else if (count === 0)
-                root.shell.showPassiveNotification(i18n("The playlist already holds every video of the library"));
+                root.shell.showPassiveNotification(KI18n.i18n("The playlist already holds every video of the library"));
             else
-                root.shell.showPassiveNotification(i18np("%1 video of the library was added to the playlist", "%1 videos of the library were added to the playlist", count));
+                root.shell.showPassiveNotification(KI18n.i18np("%1 video of the library was added to the playlist", "%1 videos of the library were added to the playlist", count));
         }
         function onAddBusy(playlistId, library) {
             if (library)
-                root.shell.showPassiveNotification(i18n("The library could not be added to the playlist: wait for the changes on their way and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The library could not be added to the playlist: wait for the changes on their way and try again"));
             else if (root.addingSelection)
-                root.shell.showPassiveNotification(i18n("The selected items could not be added to the playlist: wait for the changes on their way and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The selected items could not be added to the playlist: wait for the changes on their way and try again"));
             else
-                root.shell.showPassiveNotification(i18n("The video could not be added to the playlist: wait for the changes on their way and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The video could not be added to the playlist: wait for the changes on their way and try again"));
         }
         function onAddTooLarge(playlistId, library) {
-            root.shell.showPassiveNotification(i18n("This playlist is too large to check for duplicates, so nothing was added"));
+            root.shell.showPassiveNotification(KI18n.i18n("This playlist is too large to check for duplicates, so nothing was added"));
         }
         function onAddFailed(playlistId, forbidden, library) {
             if (forbidden)
-                root.shell.showPassiveNotification(i18n("Missing permission to change this playlist"));
+                root.shell.showPassiveNotification(KI18n.i18n("Missing permission to change this playlist"));
             else if (library)
-                root.shell.showPassiveNotification(i18n("The library could not be added to the playlist: check the connection to the server and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The library could not be added to the playlist: check the connection to the server and try again"));
             else if (root.addingSelection)
-                root.shell.showPassiveNotification(i18n("The selected items could not be added to the playlist: check the connection to the server and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The selected items could not be added to the playlist: check the connection to the server and try again"));
             else
-                root.shell.showPassiveNotification(i18n("The video could not be added to the playlist: check the connection to the server and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The video could not be added to the playlist: check the connection to the server and try again"));
         }
     }
 }

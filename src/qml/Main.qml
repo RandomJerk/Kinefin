@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 Kirigami.ApplicationWindow {
@@ -195,7 +196,7 @@ Kirigami.ApplicationWindow {
         height: PageMetrics.cornerButton
         x: Qt.application.layoutDirection === Qt.RightToLeft ? (parent?.width ?? 0) - width - PageMetrics.margin : PageMetrics.margin
         y: Math.round((PageMetrics.barHeight - height) / 2)
-        text: i18nc("@action:button", "Open Navigation")
+        text: KI18n.i18nc("@action:button", "Open Navigation")
         icon.name: "application-menu"
         display: QQC2.AbstractButton.IconOnly
         QQC2.ToolTip.text: text
@@ -340,13 +341,13 @@ Kirigami.ApplicationWindow {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Kirigami.Units.gridUnit * 12
                 indeterminate: true
-                Accessible.name: i18n("Preparing Kinefin…")
+                Accessible.name: KI18n.i18n("Preparing Kinefin…")
             }
             QQC2.Button {
                 objectName: "startupCoverCancel"
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: window.connectCover
-                text: i18nc("@action:button", "Cancel")
+                text: KI18n.i18nc("@action:button", "Cancel")
                 onClicked: window.connection.cancel()
             }
         }
@@ -582,7 +583,7 @@ Kirigami.ApplicationWindow {
             window.fullscreenOutput = window.settings.value("main", "forceFSScreen");
         }
         function onSaveFailed() {
-            window.showPassiveNotification(i18n("The settings could not be saved: check the free space and the permissions of the profile folder. Changes last until Kinefin closes"));
+            window.showPassiveNotification(KI18n.i18n("The settings could not be saved: check the free space and the permissions of the profile folder. Changes last until Kinefin closes"));
         }
     }
 
@@ -806,7 +807,7 @@ Kirigami.ApplicationWindow {
             onRendererFailed: {
                 if (window.playbackMode !== "pip")
                     return;
-                window.showPassiveNotification(i18n("The video could not be shown in its own window"));
+                window.showPassiveNotification(KI18n.i18n("The video could not be shown in its own window"));
                 window.expandPlayer();
             }
 
@@ -1094,26 +1095,26 @@ Kirigami.ApplicationWindow {
         // The stream kept starving: in every mode the notification says what it plays at now
         function onQualityLowered(bitsPerSecond) {
             const mbps = bitsPerSecond / 1000000;
-            window.showPassiveNotification(i18nc("@info %1 is a bit rate in Mbit/s", "Slow connection: playing at a lower quality (%1 Mbps)", Number(mbps).toLocaleString(Qt.locale(), "f", Number.isInteger(mbps) ? 0 : 1)));
+            window.showPassiveNotification(KI18n.i18nc("@info %1 is a bit rate in Mbit/s", "Slow connection: playing at a lower quality (%1 Mbps)", Number(mbps).toLocaleString(Qt.locale(), "f", Number.isInteger(mbps) ? 0 : 1)));
         }
         function onQualityUnavailable() {
-            window.showPassiveNotification(i18n("No lower quality available. Playback continues at the current quality"));
+            window.showPassiveNotification(KI18n.i18n("No lower quality available. Playback continues at the current quality"));
         }
         function onQualityChangeFailed() {
-            window.showPassiveNotification(i18n("This quality is not available: playback goes on at the current one"));
+            window.showPassiveNotification(KI18n.i18n("This quality is not available: playback goes on at the current one"));
         }
         function onNextPartFailed() {
-            window.showPassiveNotification(i18n("The next part of this movie could not be loaded"));
+            window.showPassiveNotification(KI18n.i18n("The next part of this movie could not be loaded"));
         }
         // A clip or GIF saved while the user is anywhere in the app
         function onClipSaved(fileName, gif) {
-            window.showPassiveNotification(gif ? i18n("GIF saved: %1", fileName) : i18n("Clip saved: %1", fileName));
+            window.showPassiveNotification(gif ? KI18n.i18n("GIF saved: %1", fileName) : KI18n.i18n("Clip saved: %1", fileName));
         }
         function onSubtitleBusy() {
-            window.showPassiveNotification(i18n("Another subtitle is still downloading: choose this one again once it has loaded"));
+            window.showPassiveNotification(KI18n.i18n("Another subtitle is still downloading: choose this one again once it has loaded"));
         }
         function onSubtitleExtracting() {
-            window.showPassiveNotification(i18n("The server is extracting these subtitles from the video: the first time it can take a few minutes"), "long");
+            window.showPassiveNotification(KI18n.i18n("The server is extracting these subtitles from the video: the first time it can take a few minutes"), "long");
         }
         function onClipMarkChanged(text) {
             window.showPassiveNotification(text);
@@ -1123,15 +1124,15 @@ Kirigami.ApplicationWindow {
             const itemId = window.player.itemId;
             const itemName = window.player.title;
             if (window.player.canUploadAddedSubtitles())
-                window.showPassiveNotification(i18n("Subtitle added"), "long", i18nc("@action:button", "Upload to Server…"), () => uploadSubtitleDialog.openFor(itemId, itemName, copy, title));
+                window.showPassiveNotification(KI18n.i18n("Subtitle added"), "long", KI18n.i18nc("@action:button", "Upload to Server…"), () => uploadSubtitleDialog.openFor(itemId, itemName, copy, title));
             else
-                window.showPassiveNotification(i18n("Subtitle added"));
+                window.showPassiveNotification(KI18n.i18n("Subtitle added"));
         }
         function onSubtitleFileRefused(reason) {
             window.showPassiveNotification(reason, "long");
         }
         function onClipSaveFailed(noSpace) {
-            window.showPassiveNotification(noSpace ? i18n("The clip could not be saved: not enough free disk space. Free some space and try again") : i18n("The clip could not be saved. Try again"));
+            window.showPassiveNotification(noSpace ? KI18n.i18n("The clip could not be saved: not enough free disk space. Free some space and try again") : KI18n.i18n("The clip could not be saved. Try again"));
         }
     }
 
@@ -1144,16 +1145,16 @@ Kirigami.ApplicationWindow {
             return false;
         const info = connection.downloads.playableDownload(serverId, userId, itemId);
         if (!info.path) {
-            window.showPassiveNotification(i18n("The downloaded file is not available: download the item again"));
+            window.showPassiveNotification(KI18n.i18n("The downloaded file is not available: download the item again"));
             return false;
         }
         const episode = info.type === "Episode" && info.seriesName.length > 0;
         const title = episode ? info.seriesName : info.name;
         const subtitle = episode && info.seasonNumber > 0 && info.episodeNumber > 0
-            ? i18nc("episode label and episode title", "%1 — %2", EpisodeLabel.label(info.seasonNumber, info.episodeNumber), info.name)
+            ? KI18n.i18nc("episode label and episode title", "%1 — %2", EpisodeLabel.label(info.seasonNumber, info.episodeNumber), info.name)
             : "";
         if (!window.player.playLocalFile(info.path, itemId, title, subtitle, info.positionTicks || 0, info)) {
-            window.showPassiveNotification(i18n("The downloaded file could not be played: try again, or download the item again"));
+            window.showPassiveNotification(KI18n.i18n("The downloaded file could not be played: try again, or download the item again"));
             return false;
         }
         // Set only once the file plays: the player reports the previous file's last position while it is replaced, and that one belongs to the previous owner
@@ -1239,9 +1240,9 @@ Kirigami.ApplicationWindow {
     function queueItem(itemId, next) {
         if (groupRouting) {
             if (syncPlay.queueItems([itemId], next))
-                showPassiveNotification(next ? i18n("Added to play next in the SyncPlay group") : i18n("Added to the SyncPlay group’s queue"));
+                showPassiveNotification(next ? KI18n.i18n("Added to play next in the SyncPlay group") : KI18n.i18n("Added to the SyncPlay group’s queue"));
             else
-                showPassiveNotification(i18n("Could not add this to the SyncPlay group’s queue. Check the connection and try again"));
+                showPassiveNotification(KI18n.i18n("Could not add this to the SyncPlay group’s queue. Check the connection and try again"));
             return;
         }
         connection.queue.add(itemId, next ? PlayQueue.Next : PlayQueue.Last);
@@ -1430,17 +1431,17 @@ Kirigami.ApplicationWindow {
     function downloadFailureText(reason) {
         switch (reason) {
         case "forbidden":
-            return i18n("The server does not allow downloads for this user: check the permissions of the account on the server or sign in again");
+            return KI18n.i18n("The server does not allow downloads for this user: check the permissions of the account on the server or sign in again");
         case "notfound":
-            return i18n("The item is no longer on the server: refresh the page to update it");
+            return KI18n.i18n("The item is no longer on the server: refresh the page to update it");
         case "unsupported":
-            return i18n("This item cannot be downloaded");
+            return KI18n.i18n("This item cannot be downloaded");
         case "network":
-            return i18n("Could not reach the server. Check the connection and try again");
+            return KI18n.i18n("Could not reach the server. Check the connection and try again");
         case "queue":
-            return i18n("The download could not be queued: try again");
+            return KI18n.i18n("The download could not be queued: try again");
         }
-        return i18n("The download could not be started: try again");
+        return KI18n.i18n("The download could not be started: try again");
     }
 
     // The confirmation of Delete Download, from the card menu and the details page
@@ -1468,7 +1469,7 @@ Kirigami.ApplicationWindow {
         }
         // The device stopped on its own or another controller took it: the player has closed
         function onCastStoppedElsewhere(deviceName) {
-            window.showPassiveNotification(i18nc("@info %1 is a device name", "Playback was stopped on %1", window.plainNotificationText(deviceName)));
+            window.showPassiveNotification(KI18n.i18nc("@info %1 is a device name", "Playback was stopped on %1", window.plainNotificationText(deviceName)));
         }
     }
 
@@ -1478,13 +1479,13 @@ Kirigami.ApplicationWindow {
             window.showPassiveNotification(window.downloadFailureText(reason), "long");
         }
         function onDownloadEnqueued(itemId) {
-            window.showPassiveNotification(i18n("Download queued"), "long", i18n("Show Downloads"), () => window.openDownloads());
+            window.showPassiveNotification(KI18n.i18n("Download queued"), "long", KI18n.i18n("Show Downloads"), () => window.openDownloads());
         }
         function onExportBusy(itemId) {
-            window.showPassiveNotification(i18n("Another export is still running. Try again when it ends"));
+            window.showPassiveNotification(KI18n.i18n("Another export is still running. Try again when it ends"));
         }
         function onExportFinished(itemId, ok) {
-            window.showPassiveNotification(ok ? i18n("Exported to the chosen folder") : i18n("Could not export the download. Choose another folder and try again"));
+            window.showPassiveNotification(ok ? KI18n.i18n("Exported to the chosen folder") : KI18n.i18n("Could not export the download. Choose another folder and try again"));
         }
     }
 
@@ -1835,7 +1836,7 @@ Kirigami.ApplicationWindow {
             return;
         const message = text.length > 0 ? title + "\n" + text : title;
         if (signedIn || offline)
-            window.showPassiveNotification(message, "long", i18n("Show Downloads"), () => window.openDownloads());
+            window.showPassiveNotification(message, "long", KI18n.i18n("Show Downloads"), () => window.openDownloads());
         else
             window.showPassiveNotification(message, "long");
     }
@@ -1958,7 +1959,7 @@ Kirigami.ApplicationWindow {
                 if (status === ItemDetailsModel.Ready) {
                     libraryMetadataDialog.open();
                 } else if (status === ItemDetailsModel.NotFound || status === ItemDetailsModel.Failed) {
-                    window.showPassiveNotification(i18n("Could not read the library from the server: try again"));
+                    window.showPassiveNotification(KI18n.i18n("Could not read the library from the server: try again"));
                     Qt.callLater(window.closeLibraryMetadataEditor);
                 }
             }
@@ -1987,11 +1988,11 @@ Kirigami.ApplicationWindow {
         enabled: libraryMetadataEditor.libraryId !== ""
         function onItemUpdated(itemId) {
             if (window.isEditedLibrary(itemId))
-                window.showPassiveNotification(i18n("Metadata saved"));
+                window.showPassiveNotification(KI18n.i18n("Metadata saved"));
         }
         function onItemUpdateFailed(itemId, status) {
             if (window.isEditedLibrary(itemId))
-                window.showPassiveNotification(i18n("The metadata could not be saved: check the connection to the server and try again"));
+                window.showPassiveNotification(KI18n.i18n("The metadata could not be saved: check the connection to the server and try again"));
         }
     }
 
@@ -2012,7 +2013,7 @@ Kirigami.ApplicationWindow {
             if (window.groupRouting)
                 return;
             if (!window.connection.sessionTargets.play(sessionId, castDialog.itemId, castDialog.startTicks, castDialog.sourceId, castDialog.audioStreamIndex, castDialog.subtitleStreamIndex))
-                window.showPassiveNotification(i18nc("@info %1 is a device name", "Could not start playback on %1: check that the app is still open, then try again", window.plainNotificationText(window.deviceLabel(name))));
+                window.showPassiveNotification(KI18n.i18nc("@info %1 is a device name", "Could not start playback on %1: check that the app is still open, then try again", window.plainNotificationText(window.deviceLabel(name))));
         }
         onTargetChosen: (udn, name) => {
             if (!window.player)
@@ -2028,7 +2029,7 @@ Kirigami.ApplicationWindow {
                 started = window.player.castTo(udn);
             }
             if (!started)
-                window.showPassiveNotification(udn === "local" ? i18n("Could not start playback: try again") : i18nc("@info %1 is a device name", "Could not start playback on %1: open Cast again to search for it", window.plainNotificationText(name)));
+                window.showPassiveNotification(udn === "local" ? KI18n.i18n("Could not start playback: try again") : KI18n.i18nc("@info %1 is a device name", "Could not start playback on %1: open Cast again to search for it", window.plainNotificationText(name)));
         }
     }
 
@@ -2039,16 +2040,16 @@ Kirigami.ApplicationWindow {
 
     // A session's device name for a message, a placeholder when it sent none
     function deviceLabel(name) {
-        return name.length > 0 ? name : i18n("Unknown device");
+        return name.length > 0 ? name : KI18n.i18n("Unknown device");
     }
 
     Connections {
         target: window.connection.sessionTargets
         function onPlaySucceeded(sessionId, deviceName) {
-            window.showPassiveNotification(i18nc("@info %1 is a device name", "Playing on %1", window.plainNotificationText(window.deviceLabel(deviceName))), "long", i18nc("@action:button", "Show Remote Sessions"), () => shellHeader.openRemoteSessions());
+            window.showPassiveNotification(KI18n.i18nc("@info %1 is a device name", "Playing on %1", window.plainNotificationText(window.deviceLabel(deviceName))), "long", KI18n.i18nc("@action:button", "Show Remote Sessions"), () => shellHeader.openRemoteSessions());
         }
         function onPlayFailed(sessionId, deviceName) {
-            window.showPassiveNotification(i18nc("@info %1 is a device name", "Could not start playback on %1: check that the app is still open, then try again", window.plainNotificationText(window.deviceLabel(deviceName))));
+            window.showPassiveNotification(KI18n.i18nc("@info %1 is a device name", "Could not start playback on %1: check that the app is still open, then try again", window.plainNotificationText(window.deviceLabel(deviceName))));
         }
     }
 
@@ -2193,14 +2194,14 @@ Kirigami.ApplicationWindow {
             const index = window.playlistStartAt.length > 0 ? window.connection.queue.indexOf(window.playlistStartAt) : 0;
             // The entry asked for did not fit in the queue (its cap, or it is not a video): nothing starts in its place
             if (index < 0) {
-                window.showPassiveNotification(i18np("The queue holds the first %1 item of the playlist: this entry is not among them", "The queue holds the first %1 items of the playlist: this entry is not among them", count));
+                window.showPassiveNotification(KI18n.i18np("The queue holds the first %1 item of the playlist: this entry is not among them", "The queue holds the first %1 items of the playlist: this entry is not among them", count));
                 return;
             }
             window.playQueue(index);
-            const message = window.playlistRandomVideos ? i18np("The queue now holds %1 random video", "The queue now holds %1 random videos", count)
-                          : truncated ? i18np("Only the first %1 item went into the queue", "Only the first %1 items went into the queue", count) : i18n("The queue now holds the playlist");
+            const message = window.playlistRandomVideos ? KI18n.i18np("The queue now holds %1 random video", "The queue now holds %1 random videos", count)
+                          : truncated ? KI18n.i18np("Only the first %1 item went into the queue", "Only the first %1 items went into the queue", count) : KI18n.i18n("The queue now holds the playlist");
             if (window.playlistQueueBefore > 0)
-                window.showPassiveNotification(message, "long", i18nc("@action:button takes the queue back", "Undo"), () => window.connection.queue.undo());
+                window.showPassiveNotification(message, "long", KI18n.i18nc("@action:button takes the queue back", "Undo"), () => window.connection.queue.undo());
             else if (truncated)
                 window.showPassiveNotification(message);
         }
@@ -2262,7 +2263,7 @@ Kirigami.ApplicationWindow {
         }
         // A text another session sent for this screen, always framed as such: its header is a title the sender chose, which could pose as the server
         function onMessageRequested(header, text) {
-            const message = header.length > 0 ? i18nc("@info %1 title the sending session gave its message, %2 message", "Message from another session (%1): %2", header, text) : i18nc("@info %1 message", "Message from another session: %1", text);
+            const message = header.length > 0 ? KI18n.i18nc("@info %1 title the sending session gave its message, %2 message", "Message from another session (%1): %2", header, text) : KI18n.i18nc("@info %1 message", "Message from another session: %1", text);
             window.showPassiveNotification(window.plainNotificationText(message), "long");
         }
     }
@@ -2324,7 +2325,7 @@ Kirigami.ApplicationWindow {
             const index = window.connection.queue.indexOf(window.remoteStartAt);
             window.playQueue(Math.max(0, index), index >= 0 ? window.remoteStartTicks : 0, index >= 0 ? window.remoteSourceId : "");
             if (window.remoteQueueBefore > 0)
-                window.showPassiveNotification(i18n("Another device replaced the queue"), "long", i18nc("@action:button takes the queue back", "Undo"), () => window.connection.queue.undo());
+                window.showPassiveNotification(KI18n.i18n("Another device replaced the queue"), "long", KI18n.i18nc("@action:button takes the queue back", "Undo"), () => window.connection.queue.undo());
         }
         function onVideoAlone(itemId) {
             window.remotePlayWaiting = false;
@@ -2459,31 +2460,31 @@ Kirigami.ApplicationWindow {
         function onFinished(action, succeeded, failed, forbidden) {
             if (failed > 0) {
                 if (forbidden && action === BulkItemActions.AddToCollection)
-                    window.showPassiveNotification(i18n("The server did not allow changes to collections"));
+                    window.showPassiveNotification(KI18n.i18n("The server did not allow changes to collections"));
                 else if (forbidden && action === BulkItemActions.Refresh)
-                    window.showPassiveNotification(i18n("The server did not allow a metadata refresh"));
+                    window.showPassiveNotification(KI18n.i18n("The server did not allow a metadata refresh"));
                 else
-                    window.showPassiveNotification(i18np("%1 item could not be changed: check the connection to the server and try again", "%1 items could not be changed: check the connection to the server and try again", failed));
+                    window.showPassiveNotification(KI18n.i18np("%1 item could not be changed: check the connection to the server and try again", "%1 items could not be changed: check the connection to the server and try again", failed));
                 return;
             }
             switch (action) {
             case BulkItemActions.MarkWatched:
-                window.showPassiveNotification(i18np("Marked %1 item as watched", "Marked %1 items as watched", succeeded));
+                window.showPassiveNotification(KI18n.i18np("Marked %1 item as watched", "Marked %1 items as watched", succeeded));
                 break;
             case BulkItemActions.MarkUnwatched:
-                window.showPassiveNotification(i18np("Marked %1 item as unwatched", "Marked %1 items as unwatched", succeeded));
+                window.showPassiveNotification(KI18n.i18np("Marked %1 item as unwatched", "Marked %1 items as unwatched", succeeded));
                 break;
             case BulkItemActions.AddFavorite:
-                window.showPassiveNotification(i18np("Added %1 item to the favorites", "Added %1 items to the favorites", succeeded));
+                window.showPassiveNotification(KI18n.i18np("Added %1 item to the favorites", "Added %1 items to the favorites", succeeded));
                 break;
             case BulkItemActions.RemoveFavorite:
-                window.showPassiveNotification(i18np("Removed %1 item from the favorites", "Removed %1 items from the favorites", succeeded));
+                window.showPassiveNotification(KI18n.i18np("Removed %1 item from the favorites", "Removed %1 items from the favorites", succeeded));
                 break;
             case BulkItemActions.Refresh:
-                window.showPassiveNotification(i18np("Metadata refresh requested for %1 item", "Metadata refresh requested for %1 items", succeeded));
+                window.showPassiveNotification(KI18n.i18np("Metadata refresh requested for %1 item", "Metadata refresh requested for %1 items", succeeded));
                 break;
             case BulkItemActions.AddToCollection:
-                window.showPassiveNotification(i18np("Added %1 item to the collection", "Added %1 items to the collection", succeeded));
+                window.showPassiveNotification(KI18n.i18np("Added %1 item to the collection", "Added %1 items to the collection", succeeded));
                 break;
             }
         }
@@ -2493,20 +2494,20 @@ Kirigami.ApplicationWindow {
     Connections {
         target: window.connection
         function onVersionsMerged(itemIds) {
-            window.showPassiveNotification(i18n("Versions grouped"));
+            window.showPassiveNotification(KI18n.i18n("Versions grouped"));
         }
         function onVersionsMergeFailed(itemIds, status) {
             if (status === 400)
-                window.showPassiveNotification(i18n("The server could not group these items as versions"));
+                window.showPassiveNotification(KI18n.i18n("The server could not group these items as versions"));
             else
-                window.showPassiveNotification(i18n("The versions could not be grouped: check the connection to the server and try again"));
+                window.showPassiveNotification(KI18n.i18n("The versions could not be grouped: check the connection to the server and try again"));
         }
         function onFavoriteUpdateFailed() {
-            window.showPassiveNotification(i18n("Could not update Favorites. Check the connection and try again"));
+            window.showPassiveNotification(KI18n.i18n("Could not update Favorites. Check the connection and try again"));
         }
         function onPlayedUpdateFailed(itemId) {
             delete window.watchedUndo[itemId];
-            window.showPassiveNotification(i18n("Could not change the watched state. Check the connection and try again"));
+            window.showPassiveNotification(KI18n.i18n("Could not change the watched state. Check the connection and try again"));
         }
         // A Mark as Watched from a card took the item off Continue Watching: the notification offers it back, with its resume point
         function onPlayedUpdated(itemId, played) {
@@ -2514,12 +2515,12 @@ Kirigami.ApplicationWindow {
                 return;
             const undo = window.watchedUndo[itemId];
             delete window.watchedUndo[itemId];
-            window.showPassiveNotification(i18n("Marked as watched"), "long", i18nc("@action:button", "Undo"), () => {
+            window.showPassiveNotification(KI18n.i18n("Marked as watched"), "long", KI18n.i18nc("@action:button", "Undo"), () => {
                 // The notification can outlive the session it was for: another user's data is never touched
                 if (!window.signedIn || window.connection.currentUserId !== undo.userId)
                     return;
                 if (!window.connection.undoPlayed(itemId, undo.positionTicks, undo.played))
-                    window.showPassiveNotification(i18n("Could not change the watched state. Check the connection and try again"));
+                    window.showPassiveNotification(KI18n.i18n("Could not change the watched state. Check the connection and try again"));
             });
         }
     }
@@ -2532,7 +2533,7 @@ Kirigami.ApplicationWindow {
         if (!signedIn)
             return;
         if (!connection.setPlayed(itemId, played)) {
-            showPassiveNotification(i18n("Could not change the watched state: another change to this item is still being saved. Try again in a moment"));
+            showPassiveNotification(KI18n.i18n("Could not change the watched state: another change to this item is still being saved. Try again in a moment"));
             return;
         }
         if (played)
@@ -2547,16 +2548,16 @@ Kirigami.ApplicationWindow {
     Connections {
         target: window.connection.queue
         function onAdded(count, truncated) {
-            window.showPassiveNotification(truncated ? i18n("The queue is full: some items were left out, remove some to add more") : i18np("%1 item added to the queue", "%1 items added to the queue", count));
+            window.showPassiveNotification(truncated ? KI18n.i18n("The queue is full: some items were left out, remove some to add more") : KI18n.i18np("%1 item added to the queue", "%1 items added to the queue", count));
         }
         function onNothingToAdd() {
-            window.showPassiveNotification(i18n("There is nothing to play in this item"));
+            window.showPassiveNotification(KI18n.i18n("There is nothing to play in this item"));
         }
         function onSaveFailed() {
-            window.showPassiveNotification(i18n("The queue could not be saved: check the free space and the permissions of the profile folder. It lasts until Kinefin closes"));
+            window.showPassiveNotification(KI18n.i18n("The queue could not be saved: check the free space and the permissions of the profile folder. It lasts until Kinefin closes"));
         }
         function onAddFailed() {
-            window.showPassiveNotification(i18n("Could not add this to the queue: check the connection to the server and try again"));
+            window.showPassiveNotification(KI18n.i18n("Could not add this to the queue: check the connection to the server and try again"));
         }
     }
 
@@ -2612,13 +2613,13 @@ Kirigami.ApplicationWindow {
 
         property string itemId
 
-        title: i18n("Delete Download")
+        title: KI18n.i18n("Delete Download")
         preferredWidth: Kirigami.Units.gridUnit * 26
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
                 objectName: "removeDownloadConfirm"
-                text: i18n("Delete Download")
+                text: KI18n.i18n("Delete Download")
                 icon.name: "edit-delete"
                 onTriggered: {
                     window.connection.downloads.removeCurrentDownload(removeDownloadDialog.itemId);
@@ -2631,7 +2632,7 @@ Kirigami.ApplicationWindow {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: i18n("Delete this download? The file stays on the server")
+            text: KI18n.i18n("Delete this download? The file stays on the server")
         }
     }
 

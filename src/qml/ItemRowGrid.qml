@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls as Controls
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // A flat list of cards from an ItemRowModel (the upcoming episodes, the networks, the TV suggestions) as a grid: the one tab stop of its page, arrows to move, Return and Space to open. `activated` carries the id of the card opened
@@ -75,14 +76,14 @@ GridView {
         subtitle: {
             if (episodeNumber >= 0) {
                 const label = EpisodeLabel.label(seasonNumber, episodeNumber);
-                return episodeTitle.length > 0 ? i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
+                return episodeTitle.length > 0 ? KI18n.i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
             }
             return year > 0 ? String(year) : "";
         }
         spokenSubtitle: {
             if (episodeNumber >= 0) {
                 const label = EpisodeLabel.spoken(seasonNumber, episodeNumber);
-                return episodeTitle.length > 0 ? i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
+                return episodeTitle.length > 0 ? KI18n.i18nc("episode label and episode title", "%1 — %2", label, episodeTitle) : label;
             }
             return year > 0 ? String(year) : "";
         }

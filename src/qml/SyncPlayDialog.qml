@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // Watching together through the server's SyncPlay groups: outside a group the groups to join and a new one to create, in a group its name, its members and the way out. Group and member names are server text: plain-text labels only, never an action's text or tooltip
@@ -24,14 +25,14 @@ Kirigami.Dialog {
     readonly property bool listing: !joined && !joining
     readonly property bool groupsAnswered: groups?.status === SyncPlayGroupsModel.Ready || groups?.status === SyncPlayGroupsModel.Failed
 
-    title: i18nc("@title:window", "SyncPlay")
+    title: KI18n.i18nc("@title:window", "SyncPlay")
     preferredWidth: Kirigami.Units.gridUnit * 28
     maximumWidth: Kirigami.Units.gridUnit * 34
     maximumHeight: absoluteMaximumHeight - Kirigami.Units.gridUnit * 4
     customFooterActions: [
         Kirigami.Action {
             objectName: "syncPlayRefreshAction"
-            text: i18nc("@action:button", "Refresh")
+            text: KI18n.i18nc("@action:button", "Refresh")
             icon.name: "view-refresh"
             visible: dialog.listing
             onTriggered: dialog.groups?.reload()
@@ -39,7 +40,7 @@ Kirigami.Dialog {
         Kirigami.Action {
             objectName: "syncPlayFollowAction"
             // Not following, the group plays on without waiting for this player
-            text: dialog.following ? i18nc("@action:button", "Stop Following") : i18nc("@action:button", "Follow Again")
+            text: dialog.following ? KI18n.i18nc("@action:button", "Stop Following") : KI18n.i18nc("@action:button", "Follow Again")
             icon.name: dialog.following ? "network-disconnect" : "network-connect"
             visible: dialog.joined
             enabled: !(dialog.syncPlay?.offline ?? false)
@@ -48,7 +49,7 @@ Kirigami.Dialog {
         Kirigami.Action {
             objectName: "syncPlayLeaveAction"
             // While joining it gives up waiting for the server
-            text: dialog.joining ? i18nc("@action:button", "Cancel") : i18nc("@action:button", "Leave Group")
+            text: dialog.joining ? KI18n.i18nc("@action:button", "Cancel") : KI18n.i18nc("@action:button", "Leave Group")
             icon.name: dialog.joining ? "dialog-cancel" : "im-user-offline"
             visible: dialog.joined || dialog.joining
             onTriggered: dialog.syncPlay.leaveGroup()
@@ -64,24 +65,24 @@ Kirigami.Dialog {
     function failureText(failure) {
         switch (failure) {
         case SyncPlayController.CreateDenied:
-            return i18n("Missing permission to create SyncPlay groups. Ask the server administrator");
+            return KI18n.i18n("Missing permission to create SyncPlay groups. Ask the server administrator");
         case SyncPlayController.JoinDenied:
-            return i18n("Missing permission to join this SyncPlay group. Ask the server administrator");
+            return KI18n.i18n("Missing permission to join this SyncPlay group. Ask the server administrator");
         case SyncPlayController.GroupGone:
-            return i18n("The SyncPlay group no longer exists. Choose another group or create one");
+            return KI18n.i18n("The SyncPlay group no longer exists. Choose another group or create one");
         case SyncPlayController.LibraryAccessDenied:
-            return i18n("Missing access to what the SyncPlay group plays. Ask the server administrator");
+            return KI18n.i18n("Missing access to what the SyncPlay group plays. Ask the server administrator");
         case SyncPlayController.NoAnswer:
-            return i18n("The server did not answer. Try again");
+            return KI18n.i18n("The server did not answer. Try again");
         case SyncPlayController.RequestFailed:
-            return i18n("The SyncPlay group did not take the request. Try again");
+            return KI18n.i18n("The SyncPlay group did not take the request. Try again");
         }
         return "";
     }
 
     // At most the 128 UTF-16 units a group name may have, never half a character
     function defaultGroupName() {
-        let name = userName.length > 0 ? i18nc("@info the name of a new SyncPlay group, %1 user name", "%1’s group", userName) : i18nc("@info the name of a new SyncPlay group", "Watching together");
+        let name = userName.length > 0 ? KI18n.i18nc("@info the name of a new SyncPlay group, %1 user name", "%1’s group", userName) : KI18n.i18nc("@info the name of a new SyncPlay group", "Watching together");
         if (name.length > 128) {
             const cut = name.charCodeAt(127) >= 0xd800 && name.charCodeAt(127) <= 0xdbff ? 127 : 128;
             name = name.slice(0, cut);
@@ -184,7 +185,7 @@ Kirigami.Dialog {
                     running: dialog.joining
                 }
                 QQC2.Label {
-                    text: i18n("Joining the group…")
+                    text: KI18n.i18n("Joining the group…")
                 }
             }
 
@@ -201,12 +202,12 @@ Kirigami.Dialog {
                     level: 3
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
-                    text: (dialog.syncPlay?.groupName ?? "").length > 0 ? dialog.syncPlay.groupName : i18n("Unnamed group")
+                    text: (dialog.syncPlay?.groupName ?? "").length > 0 ? dialog.syncPlay.groupName : KI18n.i18n("Unnamed group")
                 }
                 QQC2.Label {
                     Layout.fillWidth: true
                     opacity: 0.7
-                    text: i18np("%1 member", "%1 members", dialog.syncPlay?.participants.length ?? 0)
+                    text: KI18n.i18np("%1 member", "%1 members", dialog.syncPlay?.participants.length ?? 0)
                 }
                 Repeater {
                     model: dialog.joined ? dialog.syncPlay.participants : []
@@ -225,7 +226,7 @@ Kirigami.Dialog {
                     Layout.topMargin: Kirigami.Units.largeSpacing
                     visible: dialog.following && (dialog.syncPlay?.waiting ?? false)
                     wrapMode: Text.Wrap
-                    text: i18n("Waiting for the other members to be ready")
+                    text: KI18n.i18n("Waiting for the other members to be ready")
                 }
                 // One box at a time, the first that applies: a failed request, offline, then not following
                 MessageBox {
@@ -234,7 +235,7 @@ Kirigami.Dialog {
                     Layout.topMargin: Kirigami.Units.largeSpacing
                     visible: (dialog.syncPlay?.offline ?? false) && dialog.failure < 0
                     type: Kirigami.MessageType.Warning
-                    text: i18n("The connection to the server was lost. The group is joined again once it is back")
+                    text: KI18n.i18n("The connection to the server was lost. The group is joined again once it is back")
                 }
                 MessageBox {
                     objectName: "syncPlayNotFollowing"
@@ -242,14 +243,14 @@ Kirigami.Dialog {
                     Layout.topMargin: Kirigami.Units.largeSpacing
                     visible: dialog.joined && !dialog.following && !(dialog.syncPlay?.offline ?? false) && dialog.failure < 0
                     type: Kirigami.MessageType.Information
-                    text: i18n("Playback here is independent of the group. Use Follow Again to keep in step with it")
+                    text: KI18n.i18n("Playback here is independent of the group. Use Follow Again to keep in step with it")
                 }
 
                 Kirigami.Heading {
                     Layout.fillWidth: true
                     Layout.topMargin: Kirigami.Units.largeSpacing
                     level: 4
-                    text: i18nc("@title the SyncPlay group's queue", "Queue")
+                    text: KI18n.i18nc("@title the SyncPlay group's queue", "Queue")
                     visible: (dialog.queue?.count ?? 0) > 0
                 }
                 Repeater {
@@ -267,7 +268,7 @@ Kirigami.Dialog {
                         required property bool current
 
                         // An episode under its series, else the item's name; the server's text, plain only
-                        readonly property string title: name.length === 0 ? i18n("Unknown item") : seriesName.length > 0 && seasonNumber >= 0 && episodeNumber >= 0 ? i18nc("@info %1 series, %2 season, %3 episode, %4 episode name", "%1 S%2:E%3 — %4", seriesName, seasonNumber, episodeNumber, name) : name
+                        readonly property string title: name.length === 0 ? KI18n.i18n("Unknown item") : seriesName.length > 0 && seasonNumber >= 0 && episodeNumber >= 0 ? KI18n.i18nc("@info %1 series, %2 season, %3 episode, %4 episode name", "%1 S%2:E%3 — %4", seriesName, seasonNumber, episodeNumber, name) : name
                         readonly property int lastIndex: (dialog.queue?.count ?? 1) - 1
 
                         highlighted: current
@@ -278,7 +279,7 @@ Kirigami.Dialog {
                         focusPolicy: Qt.NoFocus
                         down: false
                         readonly property bool editable: !(dialog.syncPlay?.offline ?? true)
-                        Accessible.name: current ? i18nc("@info %1 the title of what the group plays", "Playing: %1", title) : title
+                        Accessible.name: current ? KI18n.i18nc("@info %1 the title of what the group plays", "Playing: %1", title) : title
 
                         contentItem: RowLayout {
                             spacing: Kirigami.Units.smallSpacing
@@ -302,9 +303,9 @@ Kirigami.Dialog {
                                 // Disabled rather than hidden, so the buttons of the rows stay aligned
                                 enabled: !entryRow.current && dialog.following && entryRow.editable
                                 icon.name: "media-playback-start"
-                                text: i18nc("@action:button", "Play")
+                                text: KI18n.i18nc("@action:button", "Play")
                                 display: QQC2.AbstractButton.IconOnly
-                                Accessible.name: i18nc("@action:button %1 title", "Play %1", entryRow.title)
+                                Accessible.name: KI18n.i18nc("@action:button %1 title", "Play %1", entryRow.title)
                                 QQC2.ToolTip.text: text
                                 QQC2.ToolTip.visible: hovered || visualFocus
                                 QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -316,9 +317,9 @@ Kirigami.Dialog {
                                 objectName: "syncPlayQueueMore"
                                 enabled: entryRow.editable
                                 icon.name: "overflow-menu"
-                                text: i18n("More Actions")
+                                text: KI18n.i18n("More Actions")
                                 display: QQC2.AbstractButton.IconOnly
-                                Accessible.name: i18nc("@action:button %1 is the item", "More Actions for %1", entryRow.title)
+                                Accessible.name: KI18n.i18nc("@action:button %1 is the item", "More Actions for %1", entryRow.title)
                                 QQC2.ToolTip.text: text
                                 QQC2.ToolTip.visible: hovered || visualFocus
                                 QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -331,21 +332,21 @@ Kirigami.Dialog {
                                     objectName: "syncPlayQueueMenu"
                                     QQC2.MenuItem {
                                         objectName: "syncPlayQueueUp"
-                                        text: i18n("Move Up")
+                                        text: KI18n.i18n("Move Up")
                                         icon.name: "arrow-up"
                                         enabled: entryRow.index > 0 && entryRow.editable
                                         onTriggered: dialog.syncPlay.moveEntry(entryRow.playlistItemId, entryRow.index - 1)
                                     }
                                     QQC2.MenuItem {
                                         objectName: "syncPlayQueueDown"
-                                        text: i18n("Move Down")
+                                        text: KI18n.i18n("Move Down")
                                         icon.name: "arrow-down"
                                         enabled: entryRow.index < entryRow.lastIndex && entryRow.editable
                                         onTriggered: dialog.syncPlay.moveEntry(entryRow.playlistItemId, entryRow.index + 1)
                                     }
                                     QQC2.MenuItem {
                                         objectName: "syncPlayQueueRemove"
-                                        text: i18n("Remove")
+                                        text: KI18n.i18n("Remove")
                                         icon.name: "edit-delete-remove"
                                         enabled: entryRow.editable
                                         onTriggered: dialog.syncPlay.removeEntry(entryRow.playlistItemId)
@@ -372,8 +373,8 @@ Kirigami.Dialog {
                 Layout.fillWidth: true
                 visible: dialog.listing && dialog.groups?.status === SyncPlayGroupsModel.Ready && dialog.groups.count === 0
                 icon.name: "system-users"
-                text: i18n("No groups to join")
-                explanation: dialog.syncPlay?.canCreate ? i18n("Create one below, then others can join it from their own apps") : i18n("Ask someone to create a group, then refresh")
+                text: KI18n.i18n("No groups to join")
+                explanation: dialog.syncPlay?.canCreate ? KI18n.i18n("Create one below, then others can join it from their own apps") : KI18n.i18n("Ask someone to create a group, then refresh")
             }
 
             MessageBox {
@@ -381,10 +382,10 @@ Kirigami.Dialog {
                 Layout.fillWidth: true
                 visible: dialog.listing && dialog.groups?.status === SyncPlayGroupsModel.Failed && dialog.failure < 0
                 type: Kirigami.MessageType.Error
-                text: i18n("Could not load the SyncPlay groups")
+                text: KI18n.i18n("Could not load the SyncPlay groups")
                 actions: [
                     Kirigami.Action {
-                        text: i18n("Retry")
+                        text: KI18n.i18n("Retry")
                         icon.name: "view-refresh"
                         onTriggered: dialog.groups.reload()
                     }
@@ -403,18 +404,18 @@ Kirigami.Dialog {
                     required property var members
                     required property int groupState
 
-                    readonly property string shownName: name.length > 0 ? name : i18n("Unnamed group")
+                    readonly property string shownName: name.length > 0 ? name : KI18n.i18n("Unnamed group")
                     readonly property Item primary: joinButton
                     readonly property string stateText: {
                         switch (groupState) {
                         case SyncPlayGroupsModel.Playing:
-                            return i18nc("@info a SyncPlay group's state", "Playing");
+                            return KI18n.i18nc("@info a SyncPlay group's state", "Playing");
                         case SyncPlayGroupsModel.Paused:
-                            return i18nc("@info a SyncPlay group's state", "Paused");
+                            return KI18n.i18nc("@info a SyncPlay group's state", "Paused");
                         case SyncPlayGroupsModel.Waiting:
-                            return i18nc("@info a SyncPlay group's state", "Waiting");
+                            return KI18n.i18nc("@info a SyncPlay group's state", "Waiting");
                         }
-                        return i18nc("@info a SyncPlay group's state", "Nothing playing");
+                        return KI18n.i18nc("@info a SyncPlay group's state", "Nothing playing");
                     }
 
                     contentItem: RowLayout {
@@ -450,8 +451,8 @@ Kirigami.Dialog {
                         QQC2.Button {
                             id: joinButton
                             objectName: "syncPlayJoinButton"
-                            text: i18nc("@action:button", "Join")
-                            Accessible.name: i18nc("@action:button %1 group name", "Join %1", groupFrame.shownName)
+                            text: KI18n.i18nc("@action:button", "Join")
+                            Accessible.name: KI18n.i18nc("@action:button %1 group name", "Join %1", groupFrame.shownName)
                             onClicked: dialog.syncPlay.joinGroup(groupFrame.groupId)
                         }
                     }
@@ -471,14 +472,14 @@ Kirigami.Dialog {
                     objectName: "syncPlayNameField"
                     Layout.fillWidth: true
                     maximumLength: 128
-                    placeholderText: i18n("Enter a group name")
-                    Accessible.name: i18n("Name of the new group")
+                    placeholderText: KI18n.i18n("Enter a group name")
+                    Accessible.name: KI18n.i18n("Name of the new group")
                     onAccepted: createButton.clicked()
                 }
                 QQC2.Button {
                     id: createButton
                     objectName: "syncPlayCreateButton"
-                    text: i18nc("@action:button", "Create Group")
+                    text: KI18n.i18nc("@action:button", "Create Group")
                     icon.name: "group-new"
                     enabled: nameField.text.trim().length > 0
                     onClicked: {

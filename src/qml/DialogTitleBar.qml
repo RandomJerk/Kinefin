@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The header of a dialog: an optional icon, the title, a close button and a separator under them. Every side has its own padding because the desktop style ignores `padding` for the top and bottom; the bar spans the dialog border (1 px at the top and the sides) and the content sits inside it. The icon and the close button are the same size, so the bar has the same room above, below and at the sides of what you see: the icon (or the title without one), and the box of the button (it shows when focused)
@@ -62,7 +63,7 @@ QQC2.Control {
             icon.width: Kirigami.Units.iconSizes.smallMedium
             icon.height: Kirigami.Units.iconSizes.smallMedium
             display: QQC2.AbstractButton.IconOnly
-            text: i18nc("@action:button", "Close")
+            text: KI18n.i18nc("@action:button", "Close")
             Layout.preferredWidth: bar.itemSize
             Layout.preferredHeight: bar.itemSize
             QQC2.ToolTip.text: text

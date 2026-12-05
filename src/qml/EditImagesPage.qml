@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // A backdrop upload adds an image after the others, any other type is replaced, and the details page reads the item again after every write. A page that offers one image type (a person has a Primary image only) shows that image beside its buttons, with no card or type title around it
@@ -41,10 +42,10 @@ Kirigami.ScrollablePage {
     readonly property real previewHeight: Kirigami.Units.gridUnit * 8
     // The one image of a page with a single type is shown larger, in a frame of the shape of the usual picture of the type
     readonly property real singlePreviewHeight: Kirigami.Units.gridUnit * 16
-    readonly property string uploadText: i18n("Upload…")
-    readonly property string searchText: i18n("Search Online…")
+    readonly property string uploadText: KI18n.i18n("Upload…")
+    readonly property string searchText: KI18n.i18n("Search Online…")
 
-    title: i18n("Edit Images")
+    title: KI18n.i18n("Edit Images")
     // The row of the page carries the way back and the name, as on the Movies and Shows tabs
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     // Without Kirigami's title row the page names itself to a screen reader
@@ -75,7 +76,7 @@ Kirigami.ScrollablePage {
     }
 
     function dimensions(image) {
-        return image.width > 0 && image.height > 0 ? i18nc("@info image size in pixels, width then height", "%1 × %2", String(image.width), String(image.height)) : "";
+        return image.width > 0 && image.height > 0 ? KI18n.i18nc("@info image size in pixels, width then height", "%1 × %2", String(image.width), String(image.height)) : "";
     }
 
     function fileSize(image) {
@@ -106,7 +107,7 @@ Kirigami.ScrollablePage {
         if (connection.uploadImage(itemId, uploadType, -1, file))
             beginWrite("upload");
         else
-            notify(i18n("The image could not be sent: choose a JPEG, PNG, or WebP of at most 20 MiB"));
+            notify(KI18n.i18n("The image could not be sent: choose a JPEG, PNG, or WebP of at most 20 MiB"));
     }
 
     function confirmDelete(type, index) {
@@ -120,14 +121,14 @@ Kirigami.ScrollablePage {
         if (connection.deleteImage(itemId, deleteType, deleteIndex))
             beginWrite("delete");
         else
-            notify(i18n("The image could not be deleted: wait for the changes on their way and try again"));
+            notify(KI18n.i18n("The image could not be deleted: wait for the changes on their way and try again"));
     }
 
     function moveImage(type, index, newIndex) {
         if (connection.moveImage(itemId, type, index, newIndex))
             beginWrite("move");
         else
-            notify(i18n("The image could not be moved: wait for the changes on their way and try again"));
+            notify(KI18n.i18n("The image could not be moved: wait for the changes on their way and try again"));
     }
 
     Connections {
@@ -136,18 +137,18 @@ Kirigami.ScrollablePage {
             if (!page.sameId(itemId, page.itemId) || !page.writing)
                 return;
             page.writing = false;
-            page.notify(i18n("Image updated"));
+            page.notify(KI18n.i18n("Image updated"));
         }
         function onItemImageUpdateFailed(itemId, imageType, index, status) {
             if (!page.sameId(itemId, page.itemId) || !page.writing)
                 return;
             page.writing = false;
             if (page.writeKind === "delete")
-                page.notify(i18n("The image could not be deleted: check the connection to the server and try again"));
+                page.notify(KI18n.i18n("The image could not be deleted: check the connection to the server and try again"));
             else if (page.writeKind === "move")
-                page.notify(i18n("The image could not be moved: check the connection to the server and try again"));
+                page.notify(KI18n.i18n("The image could not be moved: check the connection to the server and try again"));
             else
-                page.notify(i18n("The image could not be saved: check the file and the connection to the server"));
+                page.notify(KI18n.i18n("The image could not be saved: check the file and the connection to the server"));
         }
     }
 
@@ -200,10 +201,10 @@ Kirigami.ScrollablePage {
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.failed
             type: Kirigami.MessageType.Error
-            text: i18n("Could not load the images of this item: check the connection to the server and try again")
+            text: KI18n.i18n("Could not load the images of this item: check the connection to the server and try again")
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.imageModel.reload()
                 }
@@ -214,8 +215,8 @@ Kirigami.ScrollablePage {
     FileDialog {
         id: imageDialog
         objectName: "editImageFileDialog"
-        title: i18n("Choose an Image")
-        nameFilters: [i18n("Images (*.jpg *.jpeg *.png *.webp)")]
+        title: KI18n.i18n("Choose an Image")
+        nameFilters: [KI18n.i18n("Images (*.jpg *.jpeg *.png *.webp)")]
         onAccepted: page.upload(selectedFile)
     }
 
@@ -223,12 +224,12 @@ Kirigami.ScrollablePage {
         id: deleteDialog
         objectName: "deleteImageDialog"
 
-        title: i18n("Delete Image")
+        title: KI18n.i18n("Delete Image")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
                 objectName: "confirmDeleteImage"
-                text: i18n("Delete")
+                text: KI18n.i18n("Delete")
                 icon.name: "edit-delete"
                 onTriggered: page.removeImage()
             }
@@ -238,7 +239,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: i18n("Delete this image from the server? It cannot be recovered")
+            text: KI18n.i18n("Delete this image from the server? It cannot be recovered")
         }
     }
 
@@ -316,7 +317,7 @@ Kirigami.ScrollablePage {
                     opacity: 0.7
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
-                    text: i18n("JPEG, PNG, or WebP, at most 20 MiB")
+                    text: KI18n.i18n("JPEG, PNG, or WebP, at most 20 MiB")
                 }
             }
 
@@ -324,7 +325,7 @@ Kirigami.ScrollablePage {
                 FadeInOnShow {}
                 Layout.fillWidth: true
                 visible: page.loading && cards.count === 0
-                text: i18n("Loading…")
+                text: KI18n.i18n("Loading…")
             }
 
             // One card per image type, in the order of the model: left to right, then down
@@ -367,7 +368,7 @@ Kirigami.ScrollablePage {
                             return 0;
                         }
                         // The place of the shown image among those of a type with several
-                        readonly property string place: multiple && images.length > 0 ? i18nc("@info the place of an image among those of its type", "%1 of %2", String(shown + 1), String(images.length)) : ""
+                        readonly property string place: multiple && images.length > 0 ? KI18n.i18nc("@info the place of an image among those of its type", "%1 of %2", String(shown + 1), String(images.length)) : ""
                         // The buttons keep their labels while the card has room for them, and the same for every card, as they all have the width
                         readonly property bool compact: page.single ? (beside ? width - previewWidth - gap : width) < measure.labelledSingle : width - padding * 2 < measure.labelled
 
@@ -420,9 +421,9 @@ Kirigami.ScrollablePage {
                                     id: previous
                                     objectName: "editImagePrevious_" + group.imageType
                                     visible: group.multiple && group.images.length > 1
-                                    text: i18nc("@action:button", "Previous Image")
+                                    text: KI18n.i18nc("@action:button", "Previous Image")
                                     icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-next-view" : "go-previous-view"
-                                    Accessible.name: i18nc("@action:button %1 is an image type", "Show the Previous %1 Image", group.typeLabel)
+                                    Accessible.name: KI18n.i18nc("@action:button %1 is an image type", "Show the Previous %1 Image", group.typeLabel)
                                     // Round from the first to the last: a button that disabled itself at an end would drop the keyboard focus
                                     onClicked: group.showPlace((group.shown + group.images.length - 1) % group.images.length)
                                 }
@@ -436,9 +437,9 @@ Kirigami.ScrollablePage {
                                 IconButton {
                                     objectName: "editImageNext_" + group.imageType
                                     visible: previous.visible
-                                    text: i18nc("@action:button", "Next Image")
+                                    text: KI18n.i18nc("@action:button", "Next Image")
                                     icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-previous-view" : "go-next-view"
-                                    Accessible.name: i18nc("@action:button %1 is an image type", "Show the Next %1 Image", group.typeLabel)
+                                    Accessible.name: KI18n.i18nc("@action:button %1 is an image type", "Show the Next %1 Image", group.typeLabel)
                                     onClicked: group.showPlace((group.shown + 1) % group.images.length)
                                 }
                             }
@@ -467,7 +468,7 @@ Kirigami.ScrollablePage {
                                         visible: group.images.length === 0 && page.imageModel.status !== EditImagesModel.Loading
                                         opacity: 0.7
                                         textFormat: Text.PlainText
-                                        text: i18nc("@info no image of this type", "None")
+                                        text: KI18n.i18nc("@info no image of this type", "None")
                                     }
 
                                     Repeater {
@@ -542,7 +543,7 @@ Kirigami.ScrollablePage {
                                             icon.name: "document-open"
                                             display: group.compact ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
                                             enabled: !page.writing
-                                            Accessible.name: i18nc("@action:button %1 is an image type", "Upload %1 Image", group.typeLabel)
+                                            Accessible.name: KI18n.i18nc("@action:button %1 is an image type", "Upload %1 Image", group.typeLabel)
                                             onClicked: page.choose(group.imageType)
                                         }
                                         ActionButton {
@@ -551,7 +552,7 @@ Kirigami.ScrollablePage {
                                             icon.name: "edit-find"
                                             display: group.compact ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
                                             enabled: !page.writing
-                                            Accessible.name: i18nc("@action:button %1 is an image type", "Search Online for a %1 Image", group.typeLabel)
+                                            Accessible.name: KI18n.i18nc("@action:button %1 is an image type", "Search Online for a %1 Image", group.typeLabel)
                                             onClicked: page.searchOnline(group.imageType)
                                         }
                                         // Pushes the buttons of the shown image to the right of the card; with one image they stay next to the others
@@ -571,8 +572,8 @@ Kirigami.ScrollablePage {
                                                 required property int index
                                                 readonly property var image: modelData
                                                 // A type with several: the place of the image among them
-                                                readonly property string place: group.multiple ? i18nc("@info the place of an image among those of its type", "%1 of %2", String(tools.index + 1), String(group.images.length)) : ""
-                                                readonly property string described: tools.image.imageIndex >= 0 ? i18nc("@info image type and the place of the image among those of its type", "%1 %2", group.typeLabel, tools.place) : group.typeLabel
+                                                readonly property string place: group.multiple ? KI18n.i18nc("@info the place of an image among those of its type", "%1 of %2", String(tools.index + 1), String(group.images.length)) : ""
+                                                readonly property string described: tools.image.imageIndex >= 0 ? KI18n.i18nc("@info image type and the place of the image among those of its type", "%1 %2", group.typeLabel, tools.place) : group.typeLabel
 
                                                 visible: tools.index === group.shown
                                                 spacing: Kirigami.Units.smallSpacing
@@ -580,28 +581,28 @@ Kirigami.ScrollablePage {
                                                 IconButton {
                                                     objectName: "editImageEarlier_" + group.imageType + "_" + tools.image.imageIndex
                                                     visible: group.multiple
-                                                    text: i18nc("@action:button", "Move Earlier")
+                                                    text: KI18n.i18nc("@action:button", "Move Earlier")
                                                     // An arrow with a shaft moves the image, the chevrons of the heading only step through them
                                                     icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "arrow-right" : "arrow-left"
                                                     enabled: !page.writing && !page.loading && !page.failed && tools.image.previousIndex >= 0
-                                                    Accessible.name: i18nc("@action:button %1 is an image type and its place", "Move %1 Earlier", tools.described)
+                                                    Accessible.name: KI18n.i18nc("@action:button %1 is an image type and its place", "Move %1 Earlier", tools.described)
                                                     onClicked: page.moveImage(group.imageType, tools.image.imageIndex, tools.image.previousIndex)
                                                 }
                                                 IconButton {
                                                     objectName: "editImageLater_" + group.imageType + "_" + tools.image.imageIndex
                                                     visible: group.multiple
-                                                    text: i18nc("@action:button", "Move Later")
+                                                    text: KI18n.i18nc("@action:button", "Move Later")
                                                     icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "arrow-left" : "arrow-right"
                                                     enabled: !page.writing && !page.loading && !page.failed && tools.image.nextIndex >= 0
-                                                    Accessible.name: i18nc("@action:button %1 is an image type and its place", "Move %1 Later", tools.described)
+                                                    Accessible.name: KI18n.i18nc("@action:button %1 is an image type and its place", "Move %1 Later", tools.described)
                                                     onClicked: page.moveImage(group.imageType, tools.image.imageIndex, tools.image.nextIndex)
                                                 }
                                                 IconButton {
                                                     objectName: "editImageDelete_" + group.imageType + (tools.image.imageIndex >= 0 ? "_" + tools.image.imageIndex : "")
-                                                    text: i18nc("@action:button", "Delete…")
+                                                    text: KI18n.i18nc("@action:button", "Delete…")
                                                     icon.name: "edit-delete"
                                                     enabled: !page.writing && !page.loading && !page.failed
-                                                    Accessible.name: i18nc("@action:button %1 is an image type and its place", "Delete %1", tools.described)
+                                                    Accessible.name: KI18n.i18nc("@action:button %1 is an image type and its place", "Delete %1", tools.described)
                                                     onClicked: page.confirmDelete(group.imageType, tools.image.imageIndex)
                                                 }
                                             }

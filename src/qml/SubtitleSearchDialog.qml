@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // OpenSubtitles through the server's provider plugin: search the item playing and download a result; on success the player reopens at the same position so the track is in the source
@@ -28,18 +29,18 @@ Kirigami.Dialog {
 
     // Alphabetical by the translated name
     readonly property var languages: [
-        { text: i18n("English"), value: "eng" },
-        { text: i18n("French"), value: "fra" },
-        { text: i18n("German"), value: "deu" },
-        { text: i18n("Italian"), value: "ita" },
-        { text: i18n("Spanish"), value: "spa" }
+        { text: KI18n.i18n("English"), value: "eng" },
+        { text: KI18n.i18n("French"), value: "fra" },
+        { text: KI18n.i18n("German"), value: "deu" },
+        { text: KI18n.i18n("Italian"), value: "ita" },
+        { text: KI18n.i18n("Spanish"), value: "spa" }
     ].sort((a, b) => a.text.localeCompare(b.text))
 
     // One size in every state: the results take the room the search leaves, and the dialog must not move while it searches or when the answer comes. The room the window leaves is a limit too, and the opening animation starts the dialog two grid units lower, so it must not reach the window edge while it moves
     readonly property real totalHeight: Math.min(Kirigami.Units.gridUnit * 28, absoluteMaximumHeight - Kirigami.Units.gridUnit * 4)
     readonly property real bodyHeight: Math.max(Kirigami.Units.gridUnit * 8, totalHeight - implicitHeaderHeight - implicitFooterHeight)
 
-    title: i18nc("@title:window", "Search Online Subtitles")
+    title: KI18n.i18nc("@title:window", "Search Online Subtitles")
     preferredWidth: Kirigami.Units.gridUnit * 30
     standardButtons: Kirigami.Dialog.Close
 
@@ -52,14 +53,14 @@ Kirigami.Dialog {
         if (!dialog.player)
             return "";
         if (dialog.downloadFailed)
-            return i18n("The subtitle could not be downloaded. Try again");
+            return KI18n.i18n("The subtitle could not be downloaded. Try again");
         switch (dialog.player.remoteSubtitleError) {
         case "noprovider":
-            return i18n("No online subtitle provider is installed on the server. Ask the server administrator to install one");
+            return KI18n.i18n("No online subtitle provider is installed on the server. Ask the server administrator to install one");
         case "network":
-            return i18n("Could not reach the server. Check the connection and try again");
+            return KI18n.i18n("Could not reach the server. Check the connection and try again");
         case "failed":
-            return i18n("The search failed. Try again");
+            return KI18n.i18n("The search failed. Try again");
         }
         return "";
     }
@@ -104,13 +105,13 @@ Kirigami.Dialog {
                         enabled: dialog.player ? !dialog.player.remoteSubtitleSearching : false
                         textRole: "text"
                         valueRole: "value"
-                        Accessible.name: i18nc("@label:listbox", "Subtitle language")
+                        Accessible.name: KI18n.i18nc("@label:listbox", "Subtitle language")
                         model: dialog.languages
                         onActivated: dialog.search()
                     }
                     Controls.Button {
                         objectName: "subtitleSearchButton"
-                        text: i18nc("@action:button", "Search")
+                        text: KI18n.i18nc("@action:button", "Search")
                         icon.name: "search"
                         enabled: dialog.player ? !dialog.player.remoteSubtitleSearching : false
                         onClicked: dialog.search()
@@ -145,7 +146,7 @@ Kirigami.Dialog {
                     clip: true
                     model: dialog.player ? dialog.player.remoteSubtitles : []
                     Accessible.role: Accessible.List
-                    Accessible.name: i18nc("@title:group", "Subtitle results")
+                    Accessible.name: KI18n.i18nc("@title:group", "Subtitle results")
                     Controls.ScrollBar.vertical: Controls.ScrollBar {
                         id: bar
                     }
@@ -185,22 +186,22 @@ Kirigami.Dialog {
                                         elide: Text.ElideRight
                                         color: Kirigami.Theme.disabledTextColor
                                         font: Kirigami.Theme.smallFont
-                                        text: i18nc("@info subtitle provider and format", "%1 · %2", modelData.provider, modelData.format)
+                                        text: KI18n.i18nc("@info subtitle provider and format", "%1 · %2", modelData.provider, modelData.format)
                                     }
                                     Controls.Label {
                                         textFormat: Text.PlainText
                                         color: Kirigami.Theme.disabledTextColor
                                         font: Kirigami.Theme.smallFont
-                                        text: i18ncp("@item:info subtitle download count", "%1 download", "%1 downloads", modelData.downloads)
+                                        text: KI18n.i18ncp("@item:info subtitle download count", "%1 download", "%1 downloads", modelData.downloads)
                                     }
                                 }
                             }
                             Controls.Button {
                                 objectName: "subtitleResultDownloadButton"
-                                text: i18n("Download")
+                                text: KI18n.i18n("Download")
                                 icon.name: "download"
                                 enabled: !dialog.downloading
-                                Accessible.name: i18nc("@action:button %1 is the subtitle", "Download %1", modelData.name)
+                                Accessible.name: KI18n.i18nc("@action:button %1 is the subtitle", "Download %1", modelData.name)
                                 onClicked: {
                                     if (!dialog.player)
                                         return;
@@ -222,7 +223,7 @@ Kirigami.Dialog {
                     anchors.centerIn: parent
                     running: dialog.player ? dialog.player.remoteSubtitleSearching : false
                     visible: running
-                    Accessible.name: i18n("Searching")
+                    Accessible.name: KI18n.i18n("Searching")
                     FadeInOnShow {}
                 }
                 Kirigami.PlaceholderMessage {
@@ -233,8 +234,8 @@ Kirigami.Dialog {
                              && dialog.errorText().length === 0
                              && dialog.player?.remoteSubtitles.length === 0
                     icon.name: "edit-find"
-                    text: i18n("No subtitles found")
-                    explanation: i18n("Try another language")
+                    text: KI18n.i18n("No subtitles found")
+                    explanation: KI18n.i18n("Try another language")
                 }
             }
 

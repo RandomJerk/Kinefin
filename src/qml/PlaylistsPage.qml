@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The video playlists of the signed-in user as a grid of cards, read again every time the page comes to the front; a card opens its playlist
@@ -24,7 +25,7 @@ Kirigami.ScrollablePage {
     // One box at a time, the first that applies: a failed read (the cards are stale), the cap
     readonly property string notice: failed && playlists.list.count > 0 ? "failed" : playlists.capped ? "capped" : ""
 
-    title: i18n("Playlists")
+    title: KI18n.i18n("Playlists")
     // The row of the page carries the actions, as on the Movies and Shows tabs
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
     // Without Kirigami's title row the page names itself to a screen reader
@@ -65,7 +66,7 @@ Kirigami.ScrollablePage {
     actions: [
         Kirigami.Action {
             objectName: "newPlaylistAction"
-            text: i18nc("@action:intoolbar", "New Playlist…")
+            text: KI18n.i18nc("@action:intoolbar", "New Playlist…")
             icon.name: "list-add"
             enabled: !page.playlists.writing
             onTriggered: page.Window.window.newPlaylist()
@@ -73,7 +74,7 @@ Kirigami.ScrollablePage {
         Kirigami.Action {
             objectName: "playlistsEditImagesAction"
             displayHint: Kirigami.DisplayHint.AlwaysHide
-            text: i18n("Edit Images…")
+            text: KI18n.i18n("Edit Images…")
             icon.name: "edit-image"
             visible: page.libraryActions.canEditImages
             onTriggered: page.libraryActions.editImages()
@@ -95,10 +96,10 @@ Kirigami.ScrollablePage {
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.notice === "failed"
             type: Kirigami.MessageType.Warning
-            text: i18n("The playlists could not be read again")
+            text: KI18n.i18n("The playlists could not be read again")
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.playlists.reload()
                 }
@@ -109,7 +110,7 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.notice === "capped"
-            text: i18np("Showing the first %1 playlist of %2", "Showing the first %1 playlists of %2", page.playlists.list.count, page.playlists.total)
+            text: KI18n.i18np("Showing the first %1 playlist of %2", "Showing the first %1 playlists of %2", page.playlists.list.count, page.playlists.total)
         }
     }
 
@@ -185,10 +186,10 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: page.failed && page.playlists.list.count === 0
             icon.name: "dialog-warning"
-            text: i18n("Playlists could not be loaded")
-            explanation: i18n("The playlists could not be read from the server: try again")
+            text: KI18n.i18n("Playlists could not be loaded")
+            explanation: KI18n.i18n("The playlists could not be read from the server: try again")
             helpfulAction: Kirigami.Action {
-                text: i18n("Retry")
+                text: KI18n.i18n("Retry")
                 icon.name: "view-refresh"
                 onTriggered: page.playlists.reload()
             }
@@ -201,9 +202,9 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: page.playlists.status === PlaylistsController.Ready && page.playlists.list.count === 0
             icon.name: "view-media-playlist"
-            text: i18n("No playlists")
+            text: KI18n.i18n("No playlists")
             // The row above already carries New Playlist…: the placeholder only says where
-            explanation: i18n("Create one with New Playlist…, or with Add to Playlist… in the menu of a video")
+            explanation: KI18n.i18n("Create one with New Playlist…, or with Add to Playlist… in the menu of a video")
         }
     }
 }

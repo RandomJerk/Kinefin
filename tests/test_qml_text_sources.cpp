@@ -7,14 +7,14 @@
 #include <QtTest>
 
 namespace {
-// A translation of a literal and nothing else: `i18n("text")`, `i18nc("context", "text")` and their plural forms with a count, or a choice between such calls under a condition that is a property or a comparison. A call with an argument that is not a literal (a name, a title) is not one: plain i18n does not escape what it is given, and the result would be read as rich text
+// A translation of a literal and nothing else: `KI18n.i18n("text")`, `KI18n.i18nc("context", "text")` and their plural forms with a count, or a choice between such calls under a condition that is a property or a comparison. A call with an argument that is not a literal (a name, a title) is not one: plain `KI18n.i18n` does not escape what it is given, and the result would be read as rich text
 bool isTranslation(const QString &value)
 {
     // A double quoted string literal
     static const QString literal = QStringLiteral("\"(?:[^\"\\\\]|\\\\.)*\"");
     static const QString call =
-        QStringLiteral("(?:i18nc?\\(\\s*%1(?:\\s*,\\s*%1)*\\s*\\)"
-                       "|i18nc?p\\(\\s*%1(?:\\s*,\\s*%1)*\\s*,\\s*[A-Za-z0-9_.?]+\\s*\\))")
+        QStringLiteral("(?:KI18n\\.i18nc?\\(\\s*%1(?:\\s*,\\s*%1)*\\s*\\)"
+                       "|KI18n\\.i18nc?p\\(\\s*%1(?:\\s*,\\s*%1)*\\s*,\\s*[A-Za-z0-9_.?]+\\s*\\))")
             .arg(literal);
     static const QString condition =
         QStringLiteral("(?:[A-Za-z0-9_.!&|=<>\\s]|\\?\\.|\"[A-Za-z0-9_]*\")+");
@@ -32,15 +32,17 @@ const QList<std::pair<QString, QString>> &knownTooltipBindings()
         // A tooltip made of translated strings and the control's own text
         {QStringLiteral("PlayerPage.qml"),
          QStringLiteral(
-             "blockedByGroup ? i18nc(\"@info:tooltip\", \"Not available while following a "
+             "blockedByGroup ? KI18n.i18nc(\"@info:tooltip\", \"Not available while following a "
              "SyncPlay group\") : text")},
         {QStringLiteral("PlayerPage.qml"),
-         QStringLiteral("page.player.casting ? i18nc(\"@info:tooltip\", \"Not available while "
-                        "casting\") : text")},
+         QStringLiteral(
+             "page.player.casting ? KI18n.i18nc(\"@info:tooltip\", \"Not available while "
+             "casting\") : text")},
         {QStringLiteral("ShellHeader.qml"),
-         QStringLiteral("queued > 0 ? i18ncp(\"@info:tooltip the queue button and how many items "
-                        "the queue holds\", \"Queue, %1 item\", \"Queue, %1 items\", queued) : "
-                        "text")},
+         QStringLiteral(
+             "queued > 0 ? KI18n.i18ncp(\"@info:tooltip the queue button and how many items "
+             "the queue holds\", \"Queue, %1 item\", \"Queue, %1 items\", queued) : "
+             "text")},
         // The text of an action of the application, or a button whose text is set by the page that uses it
         {QStringLiteral("LibraryPage.qml"), QStringLiteral("text")},
         {QStringLiteral("OsdButton.qml"), QStringLiteral("text")},

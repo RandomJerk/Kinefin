@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The collection dialogs of the window: the Add to Collection picker, the name of a new collection holding the items, and the confirmation of Remove from Collection…: one item goes through the connection's own calls, which tell their outcome here, and the items of a selection through its batch, which tells its own
@@ -51,21 +52,21 @@ Item {
                 return;
             if (itemIds.length > 1) {
                 if (!connection.bulk.createCollection(newName, itemIds)) {
-                    root.shell.showPassiveNotification(i18n("Another change of several items is still on its way: try again when it ends"));
+                    root.shell.showPassiveNotification(KI18n.i18n("Another change of several items is still on its way: try again when it ends"));
                     return;
                 }
             } else if (!connection.createCollection(newName, itemIds[0] ?? "")) {
-                root.shell.showPassiveNotification(i18n("The collection could not be created: wait for the changes on their way and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The collection could not be created: wait for the changes on their way and try again"));
                 return;
             }
             close();
         }
 
-        title: i18nc("@title:window", "New Collection")
+        title: KI18n.i18nc("@title:window", "New Collection")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
-                text: i18nc("@action:button", "Create")
+                text: KI18n.i18nc("@action:button", "Create")
                 icon.name: "list-add"
                 enabled: nameDialog.acceptable
                 onTriggered: nameDialog.accept()
@@ -78,7 +79,7 @@ Item {
 
         Controls.Label {
             Layout.fillWidth: true
-            text: i18nc("@label:textbox", "Name:")
+            text: KI18n.i18nc("@label:textbox", "Name:")
         }
         // Server text in an editable field: a TextField shows it as plain text
         Controls.TextField {
@@ -86,7 +87,7 @@ Item {
             objectName: "collectionNameField"
             Layout.fillWidth: true
             maximumLength: 128
-            Accessible.name: i18nc("@label:textbox", "Name")
+            Accessible.name: KI18n.i18nc("@label:textbox", "Name")
             onAccepted: nameDialog.accept()
         }
         MessageBox {
@@ -95,7 +96,7 @@ Item {
             Layout.topMargin: Kirigami.Units.largeSpacing
             visible: nameField.text.length > 0 && nameDialog.newName.length === 0
             type: Kirigami.MessageType.Warning
-            text: i18n("The name needs at least one visible character")
+            text: KI18n.i18n("The name needs at least one visible character")
         }
     }
 
@@ -106,18 +107,18 @@ Item {
         property string itemId: ""
         property string collectionId: ""
 
-        title: i18n("Remove from Collection")
-        subtitle: i18n("Remove this item from the collection? It stays in the library")
+        title: KI18n.i18n("Remove from Collection")
+        subtitle: KI18n.i18n("Remove this item from the collection? It stays in the library")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
                 objectName: "removeFromCollectionConfirm"
-                text: i18nc("@action:button", "Remove")
+                text: KI18n.i18nc("@action:button", "Remove")
                 icon.name: "edit-delete-remove"
                 onTriggered: {
                     removeDialog.close();
                     if (!root.connection.removeFromCollection(removeDialog.collectionId, [removeDialog.itemId]))
-                        root.shell.showPassiveNotification(i18n("The item could not be removed from the collection: wait for the changes on their way and try again"));
+                        root.shell.showPassiveNotification(KI18n.i18n("The item could not be removed from the collection: wait for the changes on their way and try again"));
                 }
             }
         ]
@@ -134,31 +135,31 @@ Item {
     Connections {
         target: root.connection
         function onCollectionCreated(collectionId, name) {
-            root.shell.showPassiveNotification(i18n("Added to the new collection"));
+            root.shell.showPassiveNotification(KI18n.i18n("Added to the new collection"));
         }
         function onCollectionCreateFailed(status) {
             if (status === 403)
-                root.shell.showPassiveNotification(i18n("The server did not allow the creation of collections"));
+                root.shell.showPassiveNotification(KI18n.i18n("The server did not allow the creation of collections"));
             else
-                root.shell.showPassiveNotification(i18n("The collection could not be created: check the connection to the server and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The collection could not be created: check the connection to the server and try again"));
         }
         function onCollectionItemsAdded(collectionId, itemIds) {
-            root.shell.showPassiveNotification(i18n("Added to the collection"));
+            root.shell.showPassiveNotification(KI18n.i18n("Added to the collection"));
         }
         function onCollectionItemsAddFailed(collectionId, itemIds, status) {
             if (status === 403)
-                root.shell.showPassiveNotification(i18n("The server did not allow changes to collections"));
+                root.shell.showPassiveNotification(KI18n.i18n("The server did not allow changes to collections"));
             else
-                root.shell.showPassiveNotification(i18n("The item could not be added to the collection: check the connection to the server and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The item could not be added to the collection: check the connection to the server and try again"));
         }
         function onCollectionItemsRemoved(collectionId, itemIds) {
-            root.shell.showPassiveNotification(i18n("Removed from the collection"));
+            root.shell.showPassiveNotification(KI18n.i18n("Removed from the collection"));
         }
         function onCollectionItemsRemoveFailed(collectionId, itemIds, status) {
             if (status === 403)
-                root.shell.showPassiveNotification(i18n("The server did not allow changes to collections"));
+                root.shell.showPassiveNotification(KI18n.i18n("The server did not allow changes to collections"));
             else
-                root.shell.showPassiveNotification(i18n("The item could not be removed from the collection: check the connection to the server and try again"));
+                root.shell.showPassiveNotification(KI18n.i18n("The item could not be removed from the collection: check the connection to the server and try again"));
         }
     }
 }

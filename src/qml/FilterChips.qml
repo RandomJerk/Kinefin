@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The filters of a list as chips with a remove button each, and Clear Filters for all of them (not the sort or the library). The dialog builds the chips from the filters of its model and takes one off; the bar shows only while the list has a chip or still resolves saved filters. The chips are not `Kirigami.Chip`: it reads the text format of its label by guessing, and these labels are server text
@@ -67,8 +68,8 @@ Flow {
                     icon.name: "window-close-symbolic"
                     icon.width: Kirigami.Units.iconSizes.small
                     icon.height: Kirigami.Units.iconSizes.small
-                    text: i18n("Remove this filter")
-                    Accessible.name: i18nc("accessible name of the button that removes one filter, %1 is the filter", "Remove the filter %1", chip.modelData.label)
+                    text: KI18n.i18n("Remove this filter")
+                    Accessible.name: KI18n.i18nc("accessible name of the button that removes one filter, %1 is the filter", "Remove the filter %1", chip.modelData.label)
                     Controls.ToolTip.text: text
                     Controls.ToolTip.visible: hovered || visualFocus
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -82,7 +83,7 @@ Flow {
         objectName: "resolvingFiltersLabel"
         visible: bar.resolving
         opacity: 0.7
-        text: i18n("Applying the saved filters…")
+        text: KI18n.i18n("Applying the saved filters…")
     }
 
     Controls.Button {
@@ -90,7 +91,7 @@ Flow {
         visible: bar.clearShown
         flat: true
         icon.name: "edit-clear-all"
-        text: i18n("Clear Filters")
+        text: KI18n.i18n("Clear Filters")
         onClicked: bar.list.clearFilters()
     }
 }

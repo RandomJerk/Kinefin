@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 Kirigami.Page {
@@ -64,7 +65,7 @@ Kirigami.Page {
         listContent.heldModel?.clearSelection();
     }
     function showSelectionCap() {
-        Window.window?.showPassiveNotification(i18np("At most %1 item can be selected", "At most %1 items can be selected", listContent.heldModel.maxSelection));
+        Window.window?.showPassiveNotification(KI18n.i18np("At most %1 item can be selected", "At most %1 items can be selected", listContent.heldModel.maxSelection));
     }
     Shortcut {
         sequences: ["Escape"]
@@ -81,7 +82,7 @@ Kirigami.Page {
         onSelectionCapped: page.showSelectionCap()
     }
 
-    title: tabType === "movies" ? i18n("Movies") : tabType === "tvshows" ? i18n("Shows") : libraryName
+    title: tabType === "movies" ? KI18n.i18n("Movies") : tabType === "tvshows" ? KI18n.i18n("Shows") : libraryName
     padding: 0
     // No title row: the page of a tab is named by the tab, a library opened from a tile by its own row (the way back and the name), and the title stays for the accessible name
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
@@ -135,19 +136,19 @@ Kirigami.Page {
     function subtabTitle(id) {
         switch (id) {
         case "suggestions":
-            return i18nc("@title:tab sub-tab of Movies and TV Shows", "Suggestions");
+            return KI18n.i18nc("@title:tab sub-tab of Movies and TV Shows", "Suggestions");
         case "favorites":
-            return i18nc("@title:tab sub-tab of Movies and TV Shows", "Favorites");
+            return KI18n.i18nc("@title:tab sub-tab of Movies and TV Shows", "Favorites");
         case "collections":
-            return i18nc("@title:tab sub-tab of Movies and TV Shows", "Collections");
+            return KI18n.i18nc("@title:tab sub-tab of Movies and TV Shows", "Collections");
         case "genres":
-            return i18nc("@title:tab sub-tab of Movies and TV Shows", "Genres");
+            return KI18n.i18nc("@title:tab sub-tab of Movies and TV Shows", "Genres");
         case "upcoming":
-            return i18nc("@title:tab sub-tab of TV Shows", "Upcoming");
+            return KI18n.i18nc("@title:tab sub-tab of TV Shows", "Upcoming");
         case "networks":
-            return i18nc("@title:tab sub-tab of TV Shows", "Networks");
+            return KI18n.i18nc("@title:tab sub-tab of TV Shows", "Networks");
         case "episodes":
-            return i18nc("@title:tab sub-tab of TV Shows", "Episodes");
+            return KI18n.i18nc("@title:tab sub-tab of TV Shows", "Episodes");
         }
         return title;
     }
@@ -156,21 +157,21 @@ Kirigami.Page {
     readonly property string emptyText: {
         switch (subtab) {
         case "favorites":
-            return tabType === "tvshows" ? i18n("No TV show is marked as a favorite yet") : i18n("No movie is marked as a favorite yet");
+            return tabType === "tvshows" ? KI18n.i18n("No TV show is marked as a favorite yet") : KI18n.i18n("No movie is marked as a favorite yet");
         case "collections":
-            return i18n("There are no collections yet");
+            return KI18n.i18n("There are no collections yet");
         case "episodes":
-            return i18n("There are no episodes yet");
+            return KI18n.i18n("There are no episodes yet");
         case "networks":
-            return i18n("This network has no series");
+            return KI18n.i18n("This network has no series");
         }
         switch (tabType) {
         case "movies":
-            return i18n("There are no movies yet");
+            return KI18n.i18n("There are no movies yet");
         case "tvshows":
-            return i18n("There are no TV shows yet");
+            return KI18n.i18n("There are no TV shows yet");
         }
-        return i18n("This library has no items yet");
+        return KI18n.i18n("This library has no items yet");
     }
 
     // The data of the sub-tab that is no list of the model: suggestions, upcoming episodes, networks. Genres load their own rails
@@ -178,11 +179,11 @@ Kirigami.Page {
     readonly property string flatEmptyText: {
         switch (subtab) {
         case "upcoming":
-            return i18n("No episode is about to air");
+            return KI18n.i18n("No episode is about to air");
         case "networks":
-            return i18n("There are no networks");
+            return KI18n.i18n("There are no networks");
         }
-        return i18n("There are no suggestions yet");
+        return KI18n.i18n("There are no suggestions yet");
     }
 
     // The way back from a network's series, and the count of episodes the server reported
@@ -249,7 +250,7 @@ Kirigami.Page {
     Kirigami.Action {
         id: returnToTopAction
         objectName: "returnToTopAction"
-        text: i18n("Return to Top")
+        text: KI18n.i18n("Return to Top")
         icon.name: "go-top"
         enabled: !(listContent.item?.atStart ?? true)
         onTriggered: {
@@ -311,7 +312,7 @@ Kirigami.Page {
                     objectName: "librarySelector"
 
                     // "*" is no Jellyfin id: openType takes any id that is not a library of the type as All
-                    readonly property var entries: [{ id: "*", name: i18n("All libraries") }].concat(page.libraries)
+                    readonly property var entries: [{ id: "*", name: KI18n.i18n("All libraries") }].concat(page.libraries)
                     function scopeIndex() {
                         const index = entries.findIndex(entry => entry.id === page.model.libraryId);
                         return index < 0 ? 0 : index;
@@ -320,7 +321,7 @@ Kirigami.Page {
                     model: entries
                     textRole: "name"
                     currentIndex: scopeIndex()
-                    Accessible.name: i18nc("@label:listbox", "Library")
+                    Accessible.name: KI18n.i18nc("@label:listbox", "Library")
                     onActivated: index => {
                         page.connection.openType(page.tabType, entries[index].id);
                         currentIndex = Qt.binding(() => selector.scopeIndex());
@@ -334,7 +335,7 @@ Kirigami.Page {
                 flat: false
                 visible: page.networkBackShown
                 icon.name: "go-previous"
-                text: i18n("All Networks")
+                text: KI18n.i18n("All Networks")
                 onClicked: page.subtabs.closeNetwork()
             }
 
@@ -405,8 +406,8 @@ Kirigami.Page {
                     // Over the whole library, so on every sub-tab
                     Kirigami.Action {
                         objectName: "libraryShuffleAction"
-                        text: i18nc("@action:intoolbar", "Shuffle")
-                        tooltip: page.libraryActions.library ? i18nc("@info:tooltip", "Play random videos from this library") : page.libraryActions.collectionType === "tvshows" ? i18nc("@info:tooltip", "Play random episodes from every library") : i18nc("@info:tooltip", "Play random movies from every library")
+                        text: KI18n.i18nc("@action:intoolbar", "Shuffle")
+                        tooltip: page.libraryActions.library ? KI18n.i18nc("@info:tooltip", "Play random videos from this library") : page.libraryActions.collectionType === "tvshows" ? KI18n.i18nc("@info:tooltip", "Play random episodes from every library") : KI18n.i18nc("@info:tooltip", "Play random movies from every library")
                         icon.name: "media-playlist-shuffle"
                         visible: page.libraryActions.canShuffle
                         enabled: page.libraryActions.shuffleEnabled
@@ -414,7 +415,7 @@ Kirigami.Page {
                     },
                     Kirigami.Action {
                         objectName: "filtersAction"
-                        text: i18n("Filters…")
+                        text: KI18n.i18n("Filters…")
                         tooltip: text
                         icon.name: "view-filter"
                         visible: page.listModel !== null
@@ -422,7 +423,7 @@ Kirigami.Page {
                     },
                     Kirigami.Action {
                         objectName: "sortAction"
-                        text: i18n("Sort")
+                        text: KI18n.i18n("Sort")
                         tooltip: text
                         icon.name: "view-sort"
                         visible: page.listModel !== null
@@ -430,67 +431,67 @@ Kirigami.Page {
                         SortAction {
                             token: "SortName"
                             list: page.listModel
-                            text: i18n("Name")
+                            text: KI18n.i18n("Name")
                         }
                         SortAction {
                             token: "AiredEpisodeOrder"
                             list: page.listModel
-                            text: i18n("Episode Order")
+                            text: KI18n.i18n("Episode Order")
                         }
                         SortAction {
                             token: "Random"
                             list: page.listModel
-                            text: i18n("Random")
+                            text: KI18n.i18n("Random")
                         }
                         SortAction {
                             token: "CommunityRating"
                             list: page.listModel
-                            text: i18n("Community Rating")
+                            text: KI18n.i18n("Community Rating")
                         }
                         SortAction {
                             token: "CriticRating"
                             list: page.listModel
-                            text: i18n("Critic Rating")
+                            text: KI18n.i18n("Critic Rating")
                         }
                         SortAction {
                             token: "DateCreated"
                             list: page.listModel
-                            text: i18n("Date Added")
+                            text: KI18n.i18n("Date Added")
                         }
                         SortAction {
                             token: "DateLastContentAdded"
                             list: page.listModel
-                            text: i18n("Date Episode Added")
+                            text: KI18n.i18n("Date Episode Added")
                         }
                         SortAction {
                             token: "DatePlayed"
                             list: page.listModel
-                            text: i18n("Date Played")
+                            text: KI18n.i18n("Date Played")
                         }
                         SortAction {
                             token: "SeriesDatePlayed"
                             list: page.listModel
-                            text: i18n("Date Played")
+                            text: KI18n.i18n("Date Played")
                         }
                         SortAction {
                             token: "OfficialRating"
                             list: page.listModel
-                            text: i18n("Parental Rating")
+                            text: KI18n.i18n("Parental Rating")
                         }
                         SortAction {
                             token: "PlayCount"
                             list: page.listModel
-                            text: i18n("Play Count")
+                            text: KI18n.i18n("Play Count")
                         }
                         SortAction {
                             token: "PremiereDate"
                             list: page.listModel
-                            text: i18n("Release Date")
+                            text: KI18n.i18n("Release Date")
                         }
                         SortAction {
                             token: "Runtime"
                             list: page.listModel
-                            text: i18n("Runtime")
+                            text: KI18n.i18n("Runtime")
                         }
                         Kirigami.Action {
                             separator: true
@@ -498,14 +499,14 @@ Kirigami.Page {
                         // The direction of a random order means nothing
                         ChoiceAction {
                             objectName: "sortAscending"
-                            text: i18n("Ascending Order")
+                            text: KI18n.i18n("Ascending Order")
                             enabled: page.listModel !== null && !page.listModel.random
                             current: page.listModel !== null && !page.listModel.descending
                             onChosen: page.listModel.descending = false
                         }
                         ChoiceAction {
                             objectName: "sortDescending"
-                            text: i18n("Descending Order")
+                            text: KI18n.i18n("Descending Order")
                             enabled: page.listModel !== null && !page.listModel.random
                             current: page.listModel !== null && page.listModel.descending
                             onChosen: page.listModel.descending = true
@@ -513,7 +514,7 @@ Kirigami.Page {
                     },
                     Kirigami.Action {
                         objectName: "reshuffleAction"
-                        text: i18n("Reshuffle")
+                        text: KI18n.i18n("Reshuffle")
                         tooltip: text
                         icon.name: "randomize"
                         visible: page.listModel !== null && page.listModel.random
@@ -521,20 +522,20 @@ Kirigami.Page {
                     },
                     Kirigami.Action {
                         objectName: "viewOptionsAction"
-                        text: i18n("View Options")
+                        text: KI18n.i18n("View Options")
                         tooltip: text
                         icon.name: "configure"
                         visible: page.listModel !== null
 
                         ChoiceAction {
                             objectName: "viewModeGridAction"
-                            text: i18n("Grid View")
+                            text: KI18n.i18n("Grid View")
                             current: page.listModel !== null && page.listModel.viewMode !== "list"
                             onChosen: if (page.listModel) page.listModel.viewMode = "grid"
                         }
                         ChoiceAction {
                             objectName: "viewModeListAction"
-                            text: i18n("List View")
+                            text: KI18n.i18n("List View")
                             current: page.listModel !== null && page.listModel.viewMode === "list"
                             onChosen: if (page.listModel) page.listModel.viewMode = "list"
                         }
@@ -544,53 +545,53 @@ Kirigami.Page {
                         ImageAction {
                             token: "Primary"
                             list: page.listModel
-                            text: i18nc("@item:inmenu type of image shown on the cards", "Poster")
+                            text: KI18n.i18nc("@item:inmenu type of image shown on the cards", "Poster")
                         }
                         ImageAction {
                             token: "Banner"
                             list: page.listModel
-                            text: i18nc("@item:inmenu type of image shown on the cards", "Banner")
+                            text: KI18n.i18nc("@item:inmenu type of image shown on the cards", "Banner")
                         }
                         ImageAction {
                             token: "Disc"
                             list: page.listModel
-                            text: i18nc("@item:inmenu type of image shown on the cards", "Disc")
+                            text: KI18n.i18nc("@item:inmenu type of image shown on the cards", "Disc")
                         }
                         ImageAction {
                             token: "Logo"
                             list: page.listModel
-                            text: i18nc("@item:inmenu type of image shown on the cards", "Logo")
+                            text: KI18n.i18nc("@item:inmenu type of image shown on the cards", "Logo")
                         }
                         ImageAction {
                             token: "Thumb"
                             list: page.listModel
-                            text: i18nc("@item:inmenu type of image shown on the cards", "Thumbnail")
+                            text: KI18n.i18nc("@item:inmenu type of image shown on the cards", "Thumbnail")
                         }
                         Kirigami.Action {
                             separator: true
                         }
                         ChoiceAction {
                             objectName: "showTitleAction"
-                            text: i18n("Show Title")
+                            text: KI18n.i18n("Show Title")
                             current: page.listModel !== null && page.listModel.showTitle
                             onChosen: page.listModel.showTitle = !page.listModel.showTitle
                         }
                         ChoiceAction {
                             objectName: "showYearAction"
-                            text: i18n("Show Year")
+                            text: KI18n.i18n("Show Year")
                             current: page.listModel !== null && page.listModel.showYear
                             onChosen: page.listModel.showYear = !page.listModel.showYear
                         }
                         ChoiceAction {
                             objectName: "cardLayoutAction"
-                            text: i18n("Card Layout")
+                            text: KI18n.i18n("Card Layout")
                             current: page.listModel !== null && page.listModel.cardLayout
                             onChosen: page.listModel.cardLayout = !page.listModel.cardLayout
                         }
                     },
                     Kirigami.Action {
                         objectName: "browseGenresAction"
-                        text: i18n("Browse by Genre")
+                        text: KI18n.i18n("Browse by Genre")
                         tooltip: text
                         icon.name: "tag"
                         visible: page.listModel !== null && page.subtab === "main" && !page.genresSubtab && page.listModel.filterOptions.available
@@ -600,7 +601,7 @@ Kirigami.Page {
                     Kirigami.Action {
                         objectName: "librarySelectAction"
                         displayHint: Kirigami.DisplayHint.AlwaysHide
-                        text: i18nc("@action:inmenu", "Select Items")
+                        text: KI18n.i18nc("@action:inmenu", "Select Items")
                         icon.name: "edit-select"
                         visible: page.listModel !== null
                         enabled: !page.selecting
@@ -609,7 +610,7 @@ Kirigami.Page {
                     Kirigami.Action {
                         objectName: "libraryAddToPlaylistAction"
                         displayHint: Kirigami.DisplayHint.AlwaysHide
-                        text: i18nc("@action:inmenu", "Add to Playlist…")
+                        text: KI18n.i18nc("@action:inmenu", "Add to Playlist…")
                         icon.name: "media-playlist-append"
                         visible: page.libraryActions.canAddToPlaylist
                         onTriggered: page.libraryActions.addToPlaylist()
@@ -618,27 +619,27 @@ Kirigami.Page {
                     Kirigami.Action {
                         objectName: "libraryEditMenuAction"
                         displayHint: Kirigami.DisplayHint.AlwaysHide
-                        text: i18nc("@action:inmenu submenu of the library menu", "Edit")
+                        text: KI18n.i18nc("@action:inmenu submenu of the library menu", "Edit")
                         icon.name: "document-edit"
                         visible: page.libraryActions.canEditMetadata || page.libraryActions.canEditImages || page.libraryActions.canRefresh
 
                         Kirigami.Action {
                             objectName: "libraryEditMetadataAction"
-                            text: i18n("Edit Metadata…")
+                            text: KI18n.i18n("Edit Metadata…")
                             icon.name: "document-properties"
                             visible: page.libraryActions.canEditMetadata
                             onTriggered: page.libraryActions.editMetadata()
                         }
                         Kirigami.Action {
                             objectName: "libraryEditImagesAction"
-                            text: i18n("Edit Images…")
+                            text: KI18n.i18n("Edit Images…")
                             icon.name: "edit-image"
                             visible: page.libraryActions.canEditImages
                             onTriggered: page.libraryActions.editImages()
                         }
                         Kirigami.Action {
                             objectName: "libraryRefreshAction"
-                            text: i18n("Refresh Metadata…")
+                            text: KI18n.i18n("Refresh Metadata…")
                             icon.name: "view-refresh"
                             visible: page.libraryActions.canRefresh
                             onTriggered: page.libraryActions.refresh()
@@ -652,7 +653,7 @@ Kirigami.Page {
                 visible: page.episodeCountShown
                 opacity: 0.7
                 textFormat: Text.PlainText
-                text: i18np("%1 episode", "%1 episodes", page.subtabs.episodeCount)
+                text: KI18n.i18np("%1 episode", "%1 episodes", page.subtabs.episodeCount)
             }
 
             // At the right end, apart from the controls of the view, and never in the toolbar's overflow menu. A narrowing window takes its label first, before the toolbar's: it keeps it only while every action of the toolbar has its own too. The toolbar and the button share the width the row leaves them, whatever the button shows, so the choice never swings back
@@ -718,18 +719,18 @@ Kirigami.Page {
             visible: page.listModel !== null && page.listModel.status === LibraryItemsModel.Failed
             type: Kirigami.MessageType.Error
             readonly property bool tooLong: page.listModel !== null && page.listModel.queryTooLong
-            text: tooLong ? i18n("The filters are too long for the server: clear the filters") : i18n("Could not load this library: check the connection to the server and try again")
+            text: tooLong ? KI18n.i18n("The filters are too long for the server: clear the filters") : KI18n.i18n("Could not load this library: check the connection to the server and try again")
             actions: [
                 Kirigami.Action {
                     visible: !libraryFailedBox.tooLong
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.retryList()
                 },
                 Kirigami.Action {
                     objectName: "libraryFailedClearFilters"
                     visible: libraryFailedBox.tooLong
-                    text: i18n("Clear Filters")
+                    text: KI18n.i18n("Clear Filters")
                     icon.name: "edit-clear-all"
                     onTriggered: page.listModel.clearFilters()
                 }
@@ -741,10 +742,10 @@ Kirigami.Page {
             Layout.topMargin: Kirigami.Units.largeSpacing
             visible: page.listModel !== null && page.listModel.pageError && page.listModel.status !== LibraryItemsModel.Failed
             type: Kirigami.MessageType.Warning
-            text: i18n("Some items could not be loaded")
+            text: KI18n.i18n("Some items could not be loaded")
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.retryList()
                 }
@@ -756,10 +757,10 @@ Kirigami.Page {
             Layout.margins: Kirigami.Units.largeSpacing
             visible: page.flatSubtab && page.subtabs.status === LibrarySubtabController.Failed
             type: Kirigami.MessageType.Error
-            text: i18n("Could not load this section: check the connection to the server and try again")
+            text: KI18n.i18n("Could not load this section: check the connection to the server and try again")
             actions: [
                 Kirigami.Action {
-                    text: i18n("Retry")
+                    text: KI18n.i18n("Retry")
                     icon.name: "view-refresh"
                     onTriggered: page.subtabs.retry()
                 }
@@ -848,7 +849,7 @@ Kirigami.Page {
                 objectName: "subtabLoading"
                 anchors.centerIn: parent
                 visible: page.flatSubtab && page.subtabs.status === LibrarySubtabController.Loading
-                text: i18n("Loading…")
+                text: KI18n.i18n("Loading…")
             }
 
             Kirigami.PlaceholderMessage {
@@ -858,7 +859,7 @@ Kirigami.Page {
                 width: parent.width - Kirigami.Units.gridUnit * 4
                 visible: page.flatSubtab && page.subtabs.empty
                 icon.name: "folder-video"
-                text: i18n("No items")
+                text: KI18n.i18n("No items")
                 explanation: page.flatEmptyText
             }
         }
@@ -895,19 +896,19 @@ Kirigami.Page {
                     readonly property string title: {
                         switch (kind) {
                         case RecommendationRowsModel.SimilarToRecentlyPlayed:
-                            return i18n("Because you watched %1", baselineName);
+                            return KI18n.i18n("Because you watched %1", baselineName);
                         case RecommendationRowsModel.SimilarToLikedItem:
-                            return i18n("Because you liked %1", baselineName);
+                            return KI18n.i18n("Because you liked %1", baselineName);
                         case RecommendationRowsModel.HasDirectorFromRecentlyPlayed:
-                            return i18n("Because you watched movies directed by %1", baselineName);
+                            return KI18n.i18n("Because you watched movies directed by %1", baselineName);
                         case RecommendationRowsModel.HasActorFromRecentlyPlayed:
-                            return i18n("Because you watched movies with %1", baselineName);
+                            return KI18n.i18n("Because you watched movies with %1", baselineName);
                         case RecommendationRowsModel.HasLikedDirector:
-                            return i18n("Because you like movies directed by %1", baselineName);
+                            return KI18n.i18n("Because you like movies directed by %1", baselineName);
                         case RecommendationRowsModel.HasLikedActor:
-                            return i18n("Because you like movies with %1", baselineName);
+                            return KI18n.i18n("Because you like movies with %1", baselineName);
                         }
-                        return i18n("Suggested for you");
+                        return KI18n.i18n("Suggested for you");
                     }
 
                     width: ListView.view ? ListView.view.width : implicitWidth

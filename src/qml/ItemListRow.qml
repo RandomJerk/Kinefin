@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // One item of a library list: a small image, the name with its year or season and episode counts, the watched state and the card menu. The list around it is the one tab stop: the row takes the highlight from `ListView.isCurrentItem && ListView.view.activeFocus`
@@ -39,20 +40,20 @@ Controls.ItemDelegate {
     property bool selectable: false
     property bool inSelection: false
 
-    readonly property string countsLine: seasonCount > 0 && episodeCount > 0 ? i18nc("seasons and episodes of a series", "%1 · %2", i18np("%1 season", "%1 seasons", seasonCount), i18np("%1 episode", "%1 episodes", episodeCount)) : ""
+    readonly property string countsLine: seasonCount > 0 && episodeCount > 0 ? KI18n.i18nc("seasons and episodes of a series", "%1 · %2", KI18n.i18np("%1 season", "%1 seasons", seasonCount), KI18n.i18np("%1 episode", "%1 episodes", episodeCount)) : ""
     // An episode is named by its title: the series and the numbers are its second line
     readonly property string episodeLine: {
         if (type !== "Episode" || episodeNumber < 0)
             return "";
         const label = EpisodeLabel.label(seasonNumber, episodeNumber);
-        return seriesName.length > 0 ? i18nc("series name and episode label", "%1 · %2", seriesName, label) : label;
+        return seriesName.length > 0 ? KI18n.i18nc("series name and episode label", "%1 · %2", seriesName, label) : label;
     }
     // What a screen reader says for the episode line: "S1:E3" would be spelled out
     readonly property string episodeSpoken: {
         if (episodeLine.length === 0)
             return "";
         const label = EpisodeLabel.spoken(seasonNumber, episodeNumber);
-        return seriesName.length > 0 ? i18nc("series name and episode label", "%1 · %2", seriesName, label) : label;
+        return seriesName.length > 0 ? KI18n.i18nc("series name and episode label", "%1 · %2", seriesName, label) : label;
     }
     readonly property string secondLine: countsLine.length > 0 ? countsLine : (episodeLine.length > 0 ? episodeLine : (year > 0 ? String(year) : ""))
     // The watched share, 0 to 1: a series counts its episodes, anything else its playback position
@@ -65,15 +66,15 @@ Controls.ItemDelegate {
             return "";
         const parts = [];
         if (watched)
-            parts.push(i18nc("state of an item", "Played"));
+            parts.push(KI18n.i18nc("state of an item", "Played"));
         if (favorite)
-            parts.push(i18n("Favorite"));
+            parts.push(KI18n.i18n("Favorite"));
         if (rating > 0)
-            parts.push(i18n("Rated %1 out of 10", Number(rating).toLocaleString(Qt.locale(), "f", 1)));
+            parts.push(KI18n.i18n("Rated %1 out of 10", Number(rating).toLocaleString(Qt.locale(), "f", 1)));
         if (!played && unplayedCount > 0)
-            parts.push(i18np("%1 unplayed item", "%1 unplayed items", unplayedCount));
+            parts.push(KI18n.i18np("%1 unplayed item", "%1 unplayed items", unplayedCount));
         if (inProgress)
-            parts.push(i18np("%1 percent watched", "%1 percent watched", Math.round(progress * 100)));
+            parts.push(KI18n.i18np("%1 percent watched", "%1 percent watched", Math.round(progress * 100)));
         return parts.join(", ");
     }
 
@@ -130,7 +131,7 @@ Controls.ItemDelegate {
             visible: row.selectable && row.loaded
             focusPolicy: Qt.NoFocus
             checked: row.inSelection
-            Accessible.name: i18nc("@action:button %1 is an item name", "Select %1", row.name)
+            Accessible.name: KI18n.i18nc("@action:button %1 is an item name", "Select %1", row.name)
             // The row's click toggles the selection; the box then shows what the list holds
             onToggled: {
                 row.clicked();
@@ -248,9 +249,9 @@ Controls.ItemDelegate {
             visible: row.loaded
             display: Controls.AbstractButton.IconOnly
             icon.name: "overflow-menu"
-            text: i18n("More Actions")
+            text: KI18n.i18n("More Actions")
             // The tooltip keeps the short text: a screen reader hears which item the button belongs to
-            Accessible.name: i18n("More Actions for %1", row.name)
+            Accessible.name: KI18n.i18n("More Actions for %1", row.name)
             Controls.ToolTip.text: text
             Controls.ToolTip.visible: hovered
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay

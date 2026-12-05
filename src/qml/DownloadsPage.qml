@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The Downloads tab: the active queue first, then what is available on this device, each a grid of cards. Every card is an item the engine owns; the page never builds a path and never talks to the server. A server that denies downloads still lists what was downloaded before, with the reason at the top
@@ -22,7 +23,7 @@ Kirigami.ScrollablePage {
     // The cards, their headings and the notes above them are capped at the shell's reading width and centred, as the other lists are, and keep the page margin from the edges below that width
     readonly property real sideMargin: Math.max(PageMetrics.margin, (width - (page.Window.window?.readingWidth ?? width)) / 2)
 
-    title: i18n("Downloads")
+    title: KI18n.i18n("Downloads")
     // The sections reach the edges of the page: the margins are the cards' own
     leftPadding: 0
     rightPadding: 0
@@ -48,7 +49,7 @@ Kirigami.ScrollablePage {
     Kirigami.Action {
         id: downloadSettingsAction
         objectName: "downloadSettingsButton"
-        text: i18n("Download Settings")
+        text: KI18n.i18n("Download Settings")
         icon.name: "configure"
         onTriggered: page.Window.window.openSettingsSection("downloads")
     }
@@ -57,7 +58,7 @@ Kirigami.ScrollablePage {
     actions: [
         Kirigami.Action {
             objectName: "downloadRulesAction"
-            text: i18n("Automatic Downloads")
+            text: KI18n.i18n("Automatic Downloads")
             icon.name: "download-later-symbolic"
             onTriggered: page.Window.window.openDownloadRules()
         }
@@ -107,19 +108,19 @@ Kirigami.ScrollablePage {
     function stateText(state) {
         switch (state) {
         case "queued":
-            return i18n("Queued");
+            return KI18n.i18n("Queued");
         case "fetching":
-            return i18n("Downloading");
+            return KI18n.i18n("Downloading");
         case "paused":
-            return i18n("Paused");
+            return KI18n.i18n("Paused");
         case "waiting":
-            return i18n("Waiting for the network");
+            return KI18n.i18n("Waiting for the network");
         case "error":
-            return i18n("Failed");
+            return KI18n.i18n("Failed");
         case "completed":
-            return i18n("Downloaded");
+            return KI18n.i18n("Downloaded");
         case "exported":
-            return i18n("Exported");
+            return KI18n.i18n("Exported");
         }
         return "";
     }
@@ -136,7 +137,7 @@ Kirigami.ScrollablePage {
         // 10 000 000 ticks a second
         const minutes = Math.round(runtimeTicks / 600000000);
         if (minutes > 0)
-            parts.push(minutes >= 60 ? i18n("%1 h %2 min", Math.floor(minutes / 60), minutes % 60) : i18n("%1 min", minutes));
+            parts.push(minutes >= 60 ? KI18n.i18n("%1 h %2 min", Math.floor(minutes / 60), minutes % 60) : KI18n.i18n("%1 min", minutes));
         return parts.join(" · ");
     }
 
@@ -149,11 +150,11 @@ Kirigami.ScrollablePage {
     }
 
     function transferText(written, total) {
-        return i18nc("@info download progress, bytes written of the total size", "%1 of %2", written, total);
+        return KI18n.i18nc("@info download progress, bytes written of the total size", "%1 of %2", written, total);
     }
 
     function percentText(percent) {
-        return i18nc("@info download progress in percent", "%1%", percent);
+        return KI18n.i18nc("@info download progress in percent", "%1%", percent);
     }
 
     // The widest text that `format` makes of a number of bytes up to `most`: the units differ in width, so it is the longest text among the values at the top of each unit (such as 1023.9 KB)
@@ -181,7 +182,7 @@ Kirigami.ScrollablePage {
 
     // The speed in the unit family of the sizes: "12.4 MB/s"; empty when nothing moves
     function speedText(bytesPerSecond) {
-        return bytesPerSecond > 0 ? i18nc("@info a transfer speed, %1 is a size such as 12.4 MB", "%1/s", page.downloads.formattedSize(bytesPerSecond)) : "";
+        return bytesPerSecond > 0 ? KI18n.i18nc("@info a transfer speed, %1 is a size such as 12.4 MB", "%1/s", page.downloads.formattedSize(bytesPerSecond)) : "";
     }
 
     // What is left at the current speed, to the minute; empty without a size or a speed
@@ -190,12 +191,12 @@ Kirigami.ScrollablePage {
             return "";
         const minutes = Math.round((size - bytesWritten) / bytesPerSecond / 60);
         if (minutes < 1)
-            return i18n("less than a minute left");
+            return KI18n.i18n("less than a minute left");
         if (minutes < 60)
-            return i18n("about %1 min left", minutes);
+            return KI18n.i18n("about %1 min left", minutes);
         if (minutes < 24 * 60)
-            return i18nc("@info time left, hours and minutes", "about %1 h %2 min left", Math.floor(minutes / 60), minutes % 60);
-        return i18n("more than a day left");
+            return KI18n.i18nc("@info time left, hours and minutes", "about %1 h %2 min left", Math.floor(minutes / 60), minutes % 60);
+        return KI18n.i18n("more than a day left");
     }
 
     // The parts of the line of a download that fetches, each in the place it keeps: the bytes (written of the total once that is known), the percentage, the speed and the time left; a part that is not known is empty
@@ -218,9 +219,9 @@ Kirigami.ScrollablePage {
         if (state === "completed" || state === "exported") {
             const parts = [page.downloads.formattedSize(size)];
             if (played)
-                parts.push(i18nc("@info the downloaded item was watched", "watched"));
+                parts.push(KI18n.i18nc("@info the downloaded item was watched", "watched"));
             if (addedAt > 0)
-                parts.push(i18nc("@info when the item was put in the download queue, %1 is a date", "added %1", Qt.formatDate(new Date(addedAt), Locale.ShortFormat)));
+                parts.push(KI18n.i18nc("@info when the item was put in the download queue, %1 is a date", "added %1", Qt.formatDate(new Date(addedAt), Locale.ShortFormat)));
             return parts.filter(part => part.length > 0).join(" · ");
         }
         if (state === "error")
@@ -263,12 +264,12 @@ Kirigami.ScrollablePage {
         property string itemId
         property string itemName
 
-        title: i18n("Delete Download")
+        title: KI18n.i18n("Delete Download")
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
             Kirigami.Action {
                 objectName: "removeDownloadConfirm"
-                text: i18n("Delete Download")
+                text: KI18n.i18n("Delete Download")
                 icon.name: "edit-delete"
                 onTriggered: {
                     page.downloads.removeDownload(removeDialog.serverId, removeDialog.userId, removeDialog.itemId);
@@ -282,8 +283,8 @@ Kirigami.ScrollablePage {
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
             text: removeDialog.itemName.length > 0
-                ? i18n("Delete %1? The file stays on the server", removeDialog.itemName)
-                : i18n("Delete this download? The file stays on the server")
+                ? KI18n.i18n("Delete %1? The file stays on the server", removeDialog.itemName)
+                : KI18n.i18n("Delete this download? The file stays on the server")
         }
     }
 
@@ -294,7 +295,7 @@ Kirigami.ScrollablePage {
         property string userId
         property string itemId
 
-        title: i18n("Export Download")
+        title: KI18n.i18n("Export Download")
         onAccepted: page.connection.downloads.exportDownload(serverId, userId, itemId, selectedFolder)
     }
 
@@ -644,14 +645,14 @@ Kirigami.ScrollablePage {
                         visible: rowAction.length > 0
                         // The card's main action stands out from the others
                         flat: false
-                        text: rowAction === "play" ? i18n("Play")
-                            : rowAction === "resume" ? i18n("Resume")
-                            : rowAction === "retry" ? i18n("Retry") : i18n("Pause")
+                        text: rowAction === "play" ? KI18n.i18n("Play")
+                            : rowAction === "resume" ? KI18n.i18n("Resume")
+                            : rowAction === "retry" ? KI18n.i18n("Retry") : KI18n.i18n("Pause")
                         icon.name: rowAction === "retry" ? "view-refresh" : rowAction === "pause" ? "media-playback-pause" : "media-playback-start"
-                        Accessible.name: rowAction === "play" ? i18nc("@action:button %1 is the item", "Play %1", row.name)
-                            : rowAction === "resume" ? i18nc("@action:button %1 is the item", "Resume %1", row.name)
-                            : rowAction === "retry" ? i18nc("@action:button %1 is the item", "Retry %1", row.name)
-                            : i18nc("@action:button %1 is the item", "Pause %1", row.name)
+                        Accessible.name: rowAction === "play" ? KI18n.i18nc("@action:button %1 is the item", "Play %1", row.name)
+                            : rowAction === "resume" ? KI18n.i18nc("@action:button %1 is the item", "Resume %1", row.name)
+                            : rowAction === "retry" ? KI18n.i18nc("@action:button %1 is the item", "Retry %1", row.name)
+                            : KI18n.i18nc("@action:button %1 is the item", "Pause %1", row.name)
                         onClicked: {
                             switch (rowAction) {
                             case "play":
@@ -668,9 +669,9 @@ Kirigami.ScrollablePage {
                     RowButton {
                         objectName: "downloadExport_" + row.itemId
                         visible: row.downloaded
-                        text: i18n("Export…")
+                        text: KI18n.i18n("Export…")
                         icon.name: "document-export"
-                        Accessible.name: i18nc("@action:button %1 is the item", "Export %1", row.name)
+                        Accessible.name: KI18n.i18nc("@action:button %1 is the item", "Export %1", row.name)
                         onClicked: {
                             exportDialog.serverId = row.serverId;
                             exportDialog.userId = row.userId;
@@ -681,17 +682,17 @@ Kirigami.ScrollablePage {
                     RowButton {
                         objectName: "downloadCancel_" + row.itemId
                         visible: row.cancellable
-                        text: i18n("Cancel Download")
+                        text: KI18n.i18n("Cancel Download")
                         icon.name: "process-stop"
-                        Accessible.name: i18nc("@action:button %1 is the item", "Cancel Download of %1", row.name)
+                        Accessible.name: KI18n.i18nc("@action:button %1 is the item", "Cancel Download of %1", row.name)
                         onClicked: page.cancelRow(row.serverId, row.userId, row.itemId)
                     }
                     RowButton {
                         objectName: "downloadDelete_" + row.itemId
                         visible: row.removable
-                        text: i18n("Delete Download…")
+                        text: KI18n.i18n("Delete Download…")
                         icon.name: "edit-delete"
-                        Accessible.name: i18nc("@action:button %1 is the item", "Delete Download of %1", row.name)
+                        Accessible.name: KI18n.i18nc("@action:button %1 is the item", "Delete Download of %1", row.name)
                         onClicked: page.askRemove(row.serverId, row.userId, row.itemId, row.name)
                     }
                 }
@@ -730,16 +731,16 @@ Kirigami.ScrollablePage {
                 visible: page.outboxConflicts.length > 0
                 type: Kirigami.MessageType.Warning
                 text: page.outboxConflicts.length === 1
-                    ? i18n("%1 was played on another device without being marked as watched there. Keep the server’s state or mark it as watched here", page.outboxConflicts[0].name)
-                    : i18n("Several downloads were played on another device without being marked as watched there. Keep the server’s state or mark them all as watched here")
+                    ? KI18n.i18n("%1 was played on another device without being marked as watched there. Keep the server’s state or mark it as watched here", page.outboxConflicts[0].name)
+                    : KI18n.i18n("Several downloads were played on another device without being marked as watched there. Keep the server’s state or mark them all as watched here")
                 actions: [
                     Kirigami.Action {
-                        text: i18n("Keep Server State")
+                        text: KI18n.i18n("Keep Server State")
                         icon.name: "document-save"
                         onTriggered: page.resolveConflicts(true)
                     },
                     Kirigami.Action {
-                        text: i18n("Mark as Watched")
+                        text: KI18n.i18n("Mark as Watched")
                         icon.name: "checkmark-symbolic"
                         onTriggered: page.resolveConflicts(false)
                     }
@@ -750,14 +751,14 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 visible: page.outboxConflicts.length === 0 && page.downloads.storageFailed
                 type: Kirigami.MessageType.Warning
-                text: i18n("The download list could not be saved. Downloads stay available for this session only")
+                text: KI18n.i18n("The download list could not be saved. Downloads stay available for this session only")
             }
             MessageBox {
                 objectName: "downloadsPermissionNote"
                 Layout.fillWidth: true
                 visible: page.outboxConflicts.length === 0 && !page.downloads.storageFailed && !page.downloads.canDownload && !page.connection.offline
                 type: Kirigami.MessageType.Information
-                text: i18n("This server does not allow downloads for this user. Downloaded items stay available on this device")
+                text: KI18n.i18n("This server does not allow downloads for this user. Downloaded items stay available on this device")
             }
         }
 
@@ -771,14 +772,14 @@ Kirigami.ScrollablePage {
             leftPadding: 0
             rightPadding: 0
             topPadding: page.sectionPadding
-            text: i18n("Active Downloads")
+            text: KI18n.i18n("Active Downloads")
         }
         DownloadGrid {
             id: activeGrid
             objectName: "downloadsActive"
             model: page.downloads.activeModel
             next: completedGrid
-            Accessible.name: i18n("Active Downloads")
+            Accessible.name: KI18n.i18n("Active Downloads")
         }
         Kirigami.ListSectionHeader {
             objectName: "downloadsSection_completed"
@@ -789,14 +790,14 @@ Kirigami.ScrollablePage {
             leftPadding: 0
             rightPadding: 0
             topPadding: page.sectionPadding
-            text: i18n("Available on This Device")
+            text: KI18n.i18n("Available on This Device")
         }
         DownloadGrid {
             id: completedGrid
             objectName: "downloadsCompleted"
             model: page.downloads.completedModel
             previous: activeGrid
-            Accessible.name: i18n("Available on This Device")
+            Accessible.name: KI18n.i18n("Available on This Device")
         }
         // The last row of cards keeps the page margin above the footer
         Item {
@@ -812,10 +813,10 @@ Kirigami.ScrollablePage {
         width: parent.width - Kirigami.Units.gridUnit * 4
         visible: page.downloadsModel.count === 0 && (page.downloads.canDownload || page.connection.offline)
         icon.name: "folder-download"
-        text: i18n("No downloads yet")
-        explanation: i18n("Use Download on a movie or an episode to keep it on this device")
+        text: KI18n.i18n("No downloads yet")
+        explanation: KI18n.i18n("Use Download on a movie or an episode to keep it on this device")
         helpfulAction: Kirigami.Action {
-            text: i18n("Browse the Library")
+            text: KI18n.i18n("Browse the Library")
             icon.name: "go-home"
             onTriggered: page.Window.window.goHome()
         }
@@ -847,7 +848,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
-                text: page.downloadsModel.count > 0 ? i18np("%1 download", "%1 downloads", page.downloadsModel.count) : i18nc("@info status line under the list of downloads, with none", "No downloads")
+                text: page.downloadsModel.count > 0 ? KI18n.i18np("%1 download", "%1 downloads", page.downloadsModel.count) : KI18n.i18nc("@info status line under the list of downloads, with none", "No downloads")
             }
             Controls.Label {
                 objectName: "downloadsFooterSpeed"
@@ -860,13 +861,13 @@ Kirigami.ScrollablePage {
                 visible: page.downloads.pendingSyncCount > 0
                 textFormat: Text.PlainText
                 color: Kirigami.Theme.disabledTextColor
-                text: i18np("%1 item to sync", "%1 items to sync", page.downloads.pendingSyncCount)
+                text: KI18n.i18np("%1 item to sync", "%1 items to sync", page.downloads.pendingSyncCount)
             }
             Controls.Label {
                 visible: page.downloadsModel.storedBytes > 0
                 textFormat: Text.PlainText
                 color: Kirigami.Theme.disabledTextColor
-                text: i18nc("@info disk space used by the downloaded items", "%1 used", page.downloads.formattedSize(page.downloadsModel.storedBytes))
+                text: KI18n.i18nc("@info disk space used by the downloaded items", "%1 used", page.downloads.formattedSize(page.downloadsModel.storedBytes))
             }
             // Read again when a download is finished, added or removed, not at every step of the progress
             Controls.Label {
@@ -879,7 +880,7 @@ Kirigami.ScrollablePage {
                 visible: free >= 0
                 textFormat: Text.PlainText
                 color: Kirigami.Theme.disabledTextColor
-                text: i18nc("@info free disk space where the downloads are kept", "%1 free", page.downloads.formattedSize(free))
+                text: KI18n.i18nc("@info free disk space where the downloads are kept", "%1 free", page.downloads.formattedSize(free))
             }
         }
     }

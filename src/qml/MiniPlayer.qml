@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
 // The player docked in the bottom trailing corner of the content area while another page is in front: it floats over the pages and reserves no space, and the shell's video item sits in its slot
@@ -44,7 +45,7 @@ Item {
     // Over the page stack, under the startup cover; the popups are in the window's overlay above both
     z: 10
     Accessible.role: Accessible.Grouping
-    Accessible.name: i18nc("@info accessible name of the docked player", "Mini Player")
+    Accessible.name: KI18n.i18nc("@info accessible name of the docked player", "Mini Player")
     onShownChanged: {
         if (!shown) {
             touchRevealed = false;
@@ -144,7 +145,7 @@ Item {
             Controls.Label {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                text: mini.player?.loading ? i18nc("@info:status %1 is a device name", "Opening on %1…", mini.player?.castTargetName ?? "") : i18nc("@info:status %1 is a device name", "Playing on %1", mini.player?.castTargetName ?? "")
+                text: mini.player?.loading ? KI18n.i18nc("@info:status %1 is a device name", "Opening on %1…", mini.player?.castTargetName ?? "") : KI18n.i18nc("@info:status %1 is a device name", "Playing on %1", mini.player?.castTargetName ?? "")
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
@@ -193,7 +194,7 @@ Item {
             implicitWidth: mini.panelSize
             implicitHeight: mini.panelSize
             icon.name: "window-restore-pip"
-            text: i18nc("@action:button", "Expand Player")
+            text: KI18n.i18nc("@action:button", "Expand Player")
             background: OsdBox { control: expandButton }
             onActivated: mini.shell.expandPlayer()
         }
@@ -206,7 +207,7 @@ Item {
             implicitWidth: mini.panelSize
             implicitHeight: mini.panelSize
             icon.name: "window-close"
-            text: i18nc("@action:button stops playback and closes the mini player", "Close Mini Player")
+            text: KI18n.i18nc("@action:button stops playback and closes the mini player", "Close Mini Player")
             background: OsdBox { control: closeButton }
             onActivated: mini.shell.stopPlayback()
         }
@@ -234,7 +235,7 @@ Item {
                     objectName: "miniPlayerPauseButton"
                     implicitWidth: mini.buttonSize
                     implicitHeight: mini.buttonSize
-                    text: mini.player?.paused ? i18n("Resume") : i18n("Pause")
+                    text: mini.player?.paused ? KI18n.i18n("Resume") : KI18n.i18n("Pause")
                     icon.name: mini.player?.paused ? "media-playback-start" : "media-playback-pause"
                     enabled: !!mini.player?.active && !mini.player.loading
                     onActivated: mini.shell.playerAction("playpause")
@@ -250,7 +251,7 @@ Item {
                     from: 0
                     to: 1
                     value: mini.progress
-                    Accessible.name: i18n("Playback position")
+                    Accessible.name: KI18n.i18n("Playback position")
                     background: Rectangle {
                         color: Qt.alpha(Kirigami.Theme.textColor, 0.3)
                     }
@@ -338,7 +339,7 @@ Item {
                         elide: titleBox.offset > 0 ? Text.ElideNone : Text.ElideRight
                         font.bold: true
                         color: Kirigami.Theme.textColor
-                        text: mini.player?.title || i18n("Now Playing")
+                        text: mini.player?.title || KI18n.i18n("Now Playing")
                     }
 
                     HoverHandler {

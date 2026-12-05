@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.components as Components
 
@@ -24,7 +25,7 @@ Controls.ItemDelegate {
     property real size: Kirigami.Units.gridUnit * 9
     property string accessibleLabel: name
     readonly property real avatarSize: size - Kirigami.Units.gridUnit * (captionShown ? 4 : 3)
-    readonly property string lockedText: i18nc("@info:tooltip", "Asks for the password")
+    readonly property string lockedText: KI18n.i18nc("@info:tooltip", "Asks for the password")
     // The current tile shows only once the keys (or a pad) drive the window, as the cards do: a page that opens with a current tile lights nothing
     readonly property bool ring: highlighted && (Window.window?.keyboardDriven ?? true)
 
@@ -81,8 +82,8 @@ Controls.ItemDelegate {
         icon.name: "document-edit"
         icon.width: Kirigami.Units.iconSizes.small
         icon.height: Kirigami.Units.iconSizes.small
-        text: i18nc("@action:button", "Change Picture…")
-        Accessible.name: i18nc("@label %1 is a user name", "Change Picture of %1", tile.name)
+        text: KI18n.i18nc("@action:button", "Change Picture…")
+        Accessible.name: KI18n.i18nc("@label %1 is a user name", "Change Picture of %1", tile.name)
         Controls.ToolTip.text: text
         Controls.ToolTip.visible: hovered
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -192,9 +193,9 @@ Controls.ItemDelegate {
                 icon.name: "overflow-menu"
                 icon.width: Kirigami.Units.iconSizes.small
                 icon.height: Kirigami.Units.iconSizes.small
-                text: i18nc("@action:button", "More Actions")
+                text: KI18n.i18nc("@action:button", "More Actions")
                 // The tooltip keeps the short text: a screen reader hears which user the button belongs to
-                Accessible.name: i18nc("@label %1 is a user name", "More Actions for %1", tile.name)
+                Accessible.name: KI18n.i18nc("@label %1 is a user name", "More Actions for %1", tile.name)
                 Controls.ToolTip.text: text
                 Controls.ToolTip.visible: hovered
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
