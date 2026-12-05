@@ -3,7 +3,7 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 image=${KINEFIN_SHOTS_IMAGE:-localhost/kinefin-shots:fedora45}
-bdir=${KINEFIN_BUILD_DIR:-/buildtmp/dev}
+bdir=${KINEFIN_BUILD_DIR:-$("$root/build/build-dir.sh" dev)}
 
 usage() {
     cat <<'USAGE'
@@ -11,7 +11,7 @@ Usage: build/screenshots.sh
 
 Builds test_ui_screenshots in the build container, then runs its `documentationScreenshotsWhenRequested` function in a second image (build/screenshots/Containerfile) inside a nested KWin on a virtual output at scale 2 (build/screenshots/shoot.sh), against the fake server and the library of open films of tests/DocScene.h (posters and frames in tests/assets/doc, CC BY, credited in THIRD_PARTY.md). KWin draws the Breeze title bar, the shadow and the rounded corners, which Flathub asks the pictures of a software centre to show; the shadow is the smallest Breeze has, so that the window fills the frame a software centre puts around the picture. KWin composites with OpenGL, so the run needs the host's GPU (/dev/dri).
 
-It writes one PNG per page to docs/images: home, library, filters, details, series, season, player and player-subtitles, and the same pages in the Breeze Dark colour scheme to docs/images/dark, then shrinks them with oxipng. The window is 1000 by 625 (Flathub asks for at most 1000 by 700), English, no user data: nothing of a real server or account is in them. The dark run writes BreezeDark.colors to kdeglobals, as Plasma does when the scheme is chosen. With KINEFIN_BUILD_DIR the test is built in another directory of the build volume.
+It writes one PNG per page to docs/images: home, library, filters, details, series, season, player and player-subtitles, and the same pages in the Breeze Dark colour scheme to docs/images/dark, then shrinks them with oxipng. The window is 1000 by 625 (Flathub asks for at most 1000 by 700), English, no user data: nothing of a real server or account is in them. The dark run writes BreezeDark.colors to kdeglobals, as Plasma does when the scheme is chosen. With KINEFIN_BUILD_DIR the test is built in another directory of the build volume (the default is the dev tree of this checkout, build/build-dir.sh dev).
 
 The picture of the player holds a frame of Tears of Steel in place of the frame mpv draws; the controls around it are the real ones. The time after Ends at is the time of the run, so a rerun changes those PNGs.
 USAGE

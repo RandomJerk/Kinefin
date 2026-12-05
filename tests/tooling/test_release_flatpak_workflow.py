@@ -34,7 +34,7 @@ JOBS = ["validate", "ci-gate", *BUILD_JOBS, "build-appimage", "prepare-flatpak",
         "finish-flatpak", "check-bundle", "attest", "verify", "publish"]
 
 SECRETS = re.compile(r"\bsecrets\b")
-# Every way the workflow token (or the one of the environment) can be named; GHCR_TOKEN is what build-flatpak calls it for podman
+# Every way the workflow token (or the one of the environment) can be named
 TOKENS = re.compile(r"\bGH_TOKEN\b|\bGITHUB_TOKEN\b|\bgithub\.token\b|\bgithub\[\s*['\"]token['\"]\s*\]")
 GH_TOKEN_JOBS = ("ci-gate", "prepare-flatpak", "sign-flatpak", "verify", "publish")
 # The AppImage build is the one more job that builds: no secret, no write permission, and the outputs it reports are its own
@@ -372,11 +372,6 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         self.assertIsNone(re.search(r"\bGHCR_TOKEN\b", before_jobs))
         for name, job in self.jobs.items():
             with self.subTest(job=name):
-                if name in (*BUILD_JOBS, APPIMAGE_JOB):
-                    # the token reaches podman as GHCR_TOKEN and nothing else of the job
-                    self.assertEqual(job.count("GHCR_TOKEN: ${{ github.token }}"), 1)
-                    self.assertIsNone(TOKENS.search(job.replace("GHCR_TOKEN: ${{ github.token }}", "")))
-                    continue
                 self.assertIsNone(re.search(r"\bGHCR_TOKEN\b", job))
                 if name in GH_TOKEN_JOBS:
                     self.assertEqual(job.count("github.token"), job.count("GH_TOKEN: ${{ github.token }}"))
@@ -555,7 +550,7 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
 
     def test_job_permissions_are_as_small_as_designed(self) -> None:
         for name in (*BUILD_JOBS, APPIMAGE_JOB):
-            self.assertEqual(permissions_of(self.jobs[name]), {"contents": "read", "packages": "read"}, name)
+            self.assertEqual(permissions_of(self.jobs[name]), {"contents": "read"}, name)
         # the environment check reads the environment and its deployment policies, as in ci-gate
         self.assertEqual(permissions_of(self.jobs["sign-flatpak"]), permissions_of(self.jobs["ci-gate"]))
         self.assertEqual(permissions_of(self.jobs["sign-flatpak"]), {"contents": "read", "actions": "read"})
@@ -715,7 +710,7 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         job = self.jobs[APPIMAGE_JOB]
         self.assertEqual(needs_of(job), ["validate"])
         self.assertEqual(re.findall(r"(?m)^    runs-on: (.*)$", job), ["ubuntu-24.04"])
-        self.assertEqual(permissions_of(job), {"contents": "read", "packages": "read"})
+        self.assertEqual(permissions_of(job), {"contents": "read"})
         self.assertIsNone(SECRETS.search(job))
         self.assertNotIn("environment:", job)
         self.assertEqual(outputs_of(job), APPIMAGE_OUTPUTS)
@@ -729,7 +724,7 @@ class ReleaseFlatpakWorkflowTest(unittest.TestCase):
         pull = next(step for step in steps if "pull-pinned-image.sh" in run_of(step))
         self.assertEqual(run_of(pull).strip(), "build/release/pull-pinned-image.sh kinefin-appimage")
         self.assertIn("id: pull", normalised(pull))
-        self.assertEqual(env_of(pull), {"GHCR_TOKEN": "${{ github.token }}", "GHCR_USER": "${{ github.actor }}"})
+        self.assertEqual(env_of(pull), {})
         build = step_index_of(steps, "build/appimage/build-appimage.sh")
         smoke = step_index_of(steps, "build/appimage/test-appimage.sh dist/Kinefin-x86_64.AppImage")
         self.assertLess(steps.index(pull), build)

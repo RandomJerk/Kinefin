@@ -22,6 +22,19 @@ find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Quick Qml QuickContro
 find_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto)
 find_package(KF6 6.24 REQUIRED COMPONENTS Config ColorScheme CoreAddons I18n DBusAddons WindowSystem Kirigami JobWidgets Notifications)
 find_package(Qt6Keychain 0.15 REQUIRED)
+# The QML modules the pages import (and the org.kde.desktop style the app selects) are not linked, so only this check tells a distribution or runtime that lacks one before the first start. The versions are the oldest the project builds against: the KDE Frameworks minimum, and kirigami-addons 1.11 of Ubuntu 26.04
+include(ECMFindQmlModule)
+foreach(module QtQuick QtQuick.Controls QtQuick.Dialogs QtQuick.Effects QtQuick.Layouts QtQuick.Shapes QtQuick.Templates)
+    ecm_find_qmlmodule(${module} REQUIRED)
+endforeach()
+foreach(module org.kde.kirigami org.kde.coreaddons org.kde.ki18n org.kde.desktop)
+    ecm_find_qmlmodule(${module} 6.24 REQUIRED)
+endforeach()
+foreach(module components delegates formcard)
+    ecm_find_qmlmodule(org.kde.kirigamiaddons.${module} 1.11 REQUIRED)
+endforeach()
+include(FeatureSummary)
+feature_summary(WHAT REQUIRED_PACKAGES_NOT_FOUND FATAL_ON_MISSING_REQUIRED_PACKAGES)
 # The KDE runtime 6.11 ships SDL 3.2; the gamepad input needs nothing but the library
 find_package(SDL3 3.2 REQUIRED CONFIG)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -553,6 +566,12 @@ qt_add_resources(kinefin "licenses"
     PREFIX "/"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES"
     FILES LICENSES/GPL-3.0-or-later.txt
+)
+# The window icon when the theme does not have the app icon: an uninstalled run (build/dev-run.sh) and an AppImage without desktop integration
+qt_add_resources(kinefin "app_icon"
+    PREFIX "/icons"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/hicolor/scalable/apps"
+    FILES data/icons/hicolor/scalable/apps/io.github.the_beper.Kinefin.svg
 )
 target_link_libraries(kinefin PRIVATE
     kinefin_ui kinefin_uiplugin kinefin_core kinefin_player kinefin_integration

@@ -120,8 +120,6 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      # The flatpak image is private on ghcr: log podman into it with this token
-      packages: read
     # The artifact ids are what the later jobs download by: an id names one artifact of this job, which a name could not
     outputs:
       image_digest: ${{ steps.hash.outputs.image_digest }}
@@ -157,9 +155,6 @@ jobs:
       # Fails closed when flatpak_image_sha256 in build/flatpak/runtime-pins.conf is malformed, and records the digest it pulled as the output digest. The mutable :fedora45 image is never used by a release. The digest is that of an index, and podman pulls the image of the arch of the runner
       - name: Pull the pinned Flatpak release image
         id: pull
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-          GHCR_USER: ${{ github.actor }}
         run: build/release/pull-pinned-image.sh
 
       - name: Build the Flatpak (unsigned)
@@ -215,8 +210,6 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      # The flatpak image is private on ghcr: log podman into it with this token
-      packages: read
     # The artifact ids are what the later jobs download by: an id names one artifact of this job, which a name could not
     outputs:
       image_digest: ${{ steps.hash.outputs.image_digest }}
@@ -252,9 +245,6 @@ jobs:
       # Fails closed when flatpak_image_sha256 in build/flatpak/runtime-pins.conf is malformed, and records the digest it pulled as the output digest. The mutable :fedora45 image is never used by a release. The digest is that of an index, and podman pulls the image of the arch of the runner
       - name: Pull the pinned Flatpak release image
         id: pull
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-          GHCR_USER: ${{ github.actor }}
         run: build/release/pull-pinned-image.sh
 
       - name: Build the Flatpak (unsigned)
@@ -310,8 +300,6 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      # The appimage image is private on ghcr: log podman into it with this token
-      packages: read
     outputs:
       image_digest: ${{ steps.hash.outputs.image_digest }}
       appimage_sha256: ${{ steps.hash.outputs.appimage_sha256 }}
@@ -332,9 +320,6 @@ jobs:
       # Fails closed when appimage_image_sha256 in build/appimage/image.conf is malformed, and records the digest it pulled as the output digest. The mutable :arch tag is never used by a release
       - name: Pull the pinned AppImage release image
         id: pull
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-          GHCR_USER: ${{ github.actor }}
         run: build/release/pull-pinned-image.sh kinefin-appimage
 
       - name: Build the AppImage
