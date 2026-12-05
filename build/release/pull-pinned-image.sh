@@ -56,16 +56,8 @@ case $host in
     aarch64) want=arm64 ;;
 esac
 
-if [[ -z "${GHCR_TOKEN:-}" || -z "${GHCR_USER:-}" ]]; then
-    echo 'release-image: GHCR_TOKEN and GHCR_USER are required' >&2
-    exit 1
-fi
-
 image="ghcr.io/the-beper/${image_name}@sha256:${digest}"
-# The build scripts expect the local name; only the digest reference is pulled, the mutable tag is never looked up
-printf '%s\n' "$GHCR_TOKEN" | podman login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null
-# The token stays in podman's auth file only while this script runs, whatever its outcome
-trap 'podman logout ghcr.io >/dev/null' EXIT
+# The packages are public: the pull is anonymous. The build scripts expect the local name; only the digest reference is pulled, the mutable tag is never looked up
 podman pull "$image"
 # A pin of a single-arch image, or an index without the host's arch, gives an image that runs only under emulation, if at all
 arch=$(podman image inspect --format '{{.Architecture}}' "$image")

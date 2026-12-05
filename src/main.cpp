@@ -137,11 +137,11 @@ int main(int argc, char *argv[])
     // Reversed by KDBusService: io.github.the_beper.Kinefin
     QCoreApplication::setOrganizationDomain(QStringLiteral("the_beper.github.io"));
     QGuiApplication::setDesktopFileName(QStringLiteral("io.github.the_beper.Kinefin"));
-    // Stock icons come from Breeze when the platform theme names a theme that lacks them; the window icon falls back to a stock one while the app icon is not installed
+    // Stock icons come from Breeze when the platform theme names a theme that lacks them; the window icon falls back to the copy of the app icon in the resources while the theme does not have it
     QIcon::setFallbackThemeName(QStringLiteral("breeze"));
     QApplication::setWindowIcon(
         QIcon::fromTheme(QStringLiteral("io.github.the_beper.Kinefin"),
-                         QIcon::fromTheme(QStringLiteral("video-television"))));
+                         QIcon(QStringLiteral(":/icons/io.github.the_beper.Kinefin.svg"))));
     KLocalizedString::setApplicationDomain("kinefin");
     KAboutData aboutData(QStringLiteral("Kinefin"), QStringLiteral("Kinefin"),
                          QStringLiteral(KINEFIN_VERSION));

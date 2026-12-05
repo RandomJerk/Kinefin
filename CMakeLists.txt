@@ -22,6 +22,16 @@ find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Quick Qml QuickContro
 find_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto)
 find_package(KF6 6.24 REQUIRED COMPONENTS Config ColorScheme CoreAddons I18n DBusAddons WindowSystem Kirigami JobWidgets Notifications)
 find_package(Qt6Keychain 0.15 REQUIRED)
+# The QML modules the pages import (and the org.kde.desktop style the app selects) are not linked, so only this check tells a distribution or runtime that lacks one before the first start
+include(ECMFindQmlModule)
+# No minimum versions here: ECM reads a module's version file only under this project's install prefix, which in the Flatpak is /app while the modules are in the runtime, and then falls back to qmlplugindump, which fails in the build sandbox; the KF6 minimum comes from find_package above
+foreach(module QtQuick QtQuick.Controls QtQuick.Dialogs QtQuick.Effects QtQuick.Layouts QtQuick.Shapes QtQuick.Templates
+        org.kde.kirigami org.kde.coreaddons org.kde.ki18n org.kde.desktop
+        org.kde.kirigamiaddons.components org.kde.kirigamiaddons.delegates org.kde.kirigamiaddons.formcard)
+    ecm_find_qmlmodule(${module} REQUIRED)
+endforeach()
+include(FeatureSummary)
+feature_summary(WHAT REQUIRED_PACKAGES_NOT_FOUND FATAL_ON_MISSING_REQUIRED_PACKAGES)
 # The KDE runtime 6.11 ships SDL 3.2; the gamepad input needs nothing but the library
 find_package(SDL3 3.2 REQUIRED CONFIG)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
@@ -553,6 +563,12 @@ qt_add_resources(kinefin "licenses"
     PREFIX "/"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSES"
     FILES LICENSES/GPL-3.0-or-later.txt
+)
+# The window icon when the theme does not have the app icon: an uninstalled run (build/dev-run.sh) and an AppImage without desktop integration
+qt_add_resources(kinefin "app_icon"
+    PREFIX "/icons"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/data/icons/hicolor/scalable/apps"
+    FILES data/icons/hicolor/scalable/apps/io.github.the_beper.Kinefin.svg
 )
 target_link_libraries(kinefin PRIVATE
     kinefin_ui kinefin_uiplugin kinefin_core kinefin_player kinefin_integration
