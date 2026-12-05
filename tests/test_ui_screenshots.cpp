@@ -4,6 +4,8 @@
 #include "DocScene.h"
 #include "UiHarness.h"
 
+#include <QScopeGuard>
+
 class TestUiScreenshots : public UiTestCase {
     Q_OBJECT
 
@@ -337,6 +339,33 @@ class TestUiScreenshots : public UiTestCase {
         QVERIFY(QDir().mkpath(directory.absolutePath()));
         Ui ui(m_home->path());
         ui.serveMovie();
+        // The hard case of the details hero: a white logo, as servers mostly have, over a near-white backdrop
+        {
+            QImage backdrop(QSize(1280, 720), QImage::Format_RGB32);
+            QPainter paint(&backdrop);
+            QLinearGradient light(0, 0, 0, 720);
+            light.setColorAt(0, QColor(0xe8, 0xdc, 0xd0));
+            light.setColorAt(1, QColor(0xfa, 0xf6, 0xf2));
+            paint.fillRect(backdrop.rect(), light);
+            paint.end();
+            QImage logo(QSize(800, 200), QImage::Format_ARGB32_Premultiplied);
+            logo.fill(Qt::transparent);
+            paint.begin(&logo);
+            QFont font = paint.font();
+            font.setPixelSize(120);
+            font.setBold(true);
+            paint.setFont(font);
+            paint.setPen(Qt::white);
+            paint.drawText(logo.rect(), Qt::AlignCenter, QStringLiteral("ARCTURUS"));
+            paint.end();
+            QByteArray png;
+            QBuffer buffer(&png);
+            buffer.open(QIODevice::WriteOnly);
+            logo.save(&buffer, "PNG");
+            ui.server.imageBodies.insert(kMovieId + QStringLiteral("/Backdrop"),
+                                         DocScene::encoded(backdrop));
+            ui.server.imageBodies.insert(kMovieId + QStringLiteral("/Logo"), png);
+        }
         QVERIFY(ui.load());
         QVERIFY(ui.opensWindowOfWidth(1400));
         QVERIFY(ui.signIn());
@@ -460,6 +489,19 @@ class TestUiScreenshots : public UiTestCase {
         QVERIFY(ui.opensWindowOfWidth(500));
         shot(QStringLiteral("details-narrow"));
         QVERIFY(ui.opensWindowOfWidth(1400));
+        // The same hero on Breeze Dark, where the logo has no shadow
+        {
+            Kinefin::followColorScheme(ui.settings);
+            const auto restore = qScopeGuard([&ui] {
+                ui.settings.setValue(QStringLiteral("main"), QStringLiteral("colorScheme"),
+                                     QStringLiteral("auto"));
+            });
+            QVERIFY(ui.settings.setValue(QStringLiteral("main"), QStringLiteral("colorScheme"),
+                                         QStringLiteral("dark")));
+            QTRY_VERIFY(ui.window->color().lightness() < 128);
+            shot(QStringLiteral("details-dark"));
+        }
+        QTRY_VERIFY(ui.window->color().lightness() > 128);
         // The track list of the first source, open, as the styles draw it
         QQuickItem *audio = Ui::itemIn(page, QStringLiteral("audioSelector"));
         QVERIFY(audio);
