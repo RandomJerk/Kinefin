@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -9,6 +10,8 @@ import org.kde.kirigami as Kirigami
 // The automatic download rules, one per series, above the Downloads tab: switch one off to pause it, change what it downloads, or stop it. A rule only adds episodes that are not watched; what it downloaded is on the Downloads tab
 Kirigami.ScrollablePage {
     id: page
+    // Null in a window that is not Main
+    readonly property Main shell: Window.window as Main
     objectName: "downloadRulesPage"
 
     // The darker View background on every page: a page without a list (a plain flickable) would get the lighter Window one, and the sections would not match
@@ -69,7 +72,7 @@ Kirigami.ScrollablePage {
         const rule = { seriesId: row.seriesId, seriesName: row.seriesName, kind: row.kind, seasonNumber: row.seasonNumber, count: row.count, active: row.active };
         if (!downloads.removeSeriesRule(rule.seriesId))
             return;
-        Window.window.showPassiveNotification(KI18n.i18n("Automatic downloads stopped"), "long", KI18n.i18n("Undo"), () => restoreRule(rule));
+        page.shell.showPassiveNotification(KI18n.i18n("Automatic downloads stopped"), "long", KI18n.i18n("Undo"), () => restoreRule(rule));
         Qt.callLater(() => list.forceActiveFocus(Qt.OtherFocusReason));
     }
 
@@ -161,7 +164,7 @@ Kirigami.ScrollablePage {
 
             objectName: "downloadRule_" + seriesId
             width: list.width
-            highlighted: ListView.isCurrentItem && ListView.view.activeFocus && (ListView.view.Window.window?.keyboardDriven ?? true)
+            highlighted: ListView.isCurrentItem && ListView.view.activeFocus && (page.shell?.keyboardDriven ?? true)
             // The style's row background reads this hint, not Kirigami.Theme.useAlternateBackgroundColor, and the row's index
             Kirigami.StyleHints.useAlternateBackgroundColor: true
             hoverEnabled: false

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -194,7 +195,7 @@ Kirigami.ApplicationWindow {
         Accessible.ignored: window.playbackPageShowing
         width: PageMetrics.cornerButton
         height: PageMetrics.cornerButton
-        x: Qt.application.layoutDirection === Qt.RightToLeft ? (parent?.width ?? 0) - width - PageMetrics.margin : PageMetrics.margin
+        x: Application.layoutDirection === Qt.RightToLeft ? (parent?.width ?? 0) - width - PageMetrics.margin : PageMetrics.margin
         y: Math.round((PageMetrics.barHeight - height) / 2)
         text: KI18n.i18nc("@action:button", "Open Navigation")
         icon.name: "application-menu"
@@ -1753,7 +1754,7 @@ Kirigami.ApplicationWindow {
         if (!tabMotionQueued)
             return;
         // The same place (a state change, a page brought back) only fades
-        const fromRight = (tabOrder(toTab) > tabOrder(fromTab)) !== (Qt.application.layoutDirection === Qt.RightToLeft);
+        const fromRight = (tabOrder(toTab) > tabOrder(fromTab)) !== (Application.layoutDirection === Qt.RightToLeft);
         tabShift.x = fromTab === toTab ? 0 : (fromRight ? 1 : -1) * Kirigami.Units.gridUnit * 2;
         tabMotion.restart();
         tabMotionQueued = false;

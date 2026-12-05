@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -23,7 +24,7 @@ Controls.ApplicationWindow {
         return Math.max(3 / 4, Math.min(3, ratio));
     }
     onVideoAspectChanged: if (videoAspect > 0) aspect = shapeOf(videoAspect)
-    readonly property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
+    readonly property bool mirrored: Application.layoutDirection === Qt.RightToLeft
     // The room between the boxes and the window's edges
     readonly property int edgeWidth: OsdMetrics.edge
     // The strips along the edges that resize the window: wider than that room, so they also take the outer rim of the boxes, as a window frame would

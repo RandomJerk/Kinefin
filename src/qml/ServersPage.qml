@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -8,6 +9,8 @@ import org.kde.kirigami as Kirigami
 
 Kirigami.ScrollablePage {
     id: page
+    // Null in a window that is not Main
+    readonly property Main shell: Window.window as Main
     objectName: "serversPage"
 
     // The darker View background on every page: a page without a list (a plain flickable) would get the lighter Window one, and the pages would not match
@@ -61,7 +64,7 @@ Kirigami.ScrollablePage {
     Connections {
         target: page.connection
         function onServerTested(address, reachable, message) {
-            const window = page.Window.window;
+            const window = page.shell;
             if (!window)
                 return;
             // A form address that answered is named in the message already, with the endpoint that answered
@@ -111,7 +114,7 @@ Kirigami.ScrollablePage {
             connection.connectToWithFallback(url);
         else
             connection.connectTo(url);
-        page.Window.window?.showConnectCover();
+        page.shell?.showConnectCover();
     }
 
     Kirigami.PromptDialog {

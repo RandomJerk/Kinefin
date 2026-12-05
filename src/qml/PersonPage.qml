@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import org.kde.ki18n
@@ -15,6 +16,8 @@ Kirigami.ScrollablePage {
     Kirigami.Theme.inherit: false
 
     required property ConnectionController connection
+    // Null in a window that is not Main
+    readonly property Main shell: Window.window as Main
     required property string personId
     required property string personName
 
@@ -27,7 +30,7 @@ Kirigami.ScrollablePage {
             icon.name: "edit-image"
             visible: page.connection.currentUserIsAdministrator
             // A person has a Primary image only
-            onTriggered: page.Window.window.openEditImages(page.personId, page.personName, page, ["Primary"])
+            onTriggered: page.shell.openEditImages(page.personId, page.personName, page, ["Primary"])
         },
         Kirigami.Action {
             objectName: "identifyPersonAction"
@@ -45,7 +48,7 @@ Kirigami.ScrollablePage {
         itemId: page.personId
         itemType: "Person"
         itemName: page.personName
-        shell: page.Window.window
+        shell: page.shell
     }
 
     // The model belongs to the page: the last one to go releases the listing channel
@@ -57,6 +60,29 @@ Kirigami.ScrollablePage {
     // Without Kirigami's title row the page names itself to a screen reader
     Accessible.role: Accessible.Pane
     Accessible.name: title
+
+    component PersonCard: MediaCard {
+        // A series the person only has episodes in: how many (0 for any other card)
+        required property int guestEpisodes
+
+        width: grid.cellWidth - Kirigami.Units.largeSpacing
+        height: grid.cellHeight - Kirigami.Units.largeSpacing
+        // The grid is the one tab stop, the arrow keys move inside it
+        focusPolicy: Qt.NoFocus
+        landscape: true
+        // A guest-series card stands for the person's episodes: a menu would act on the whole series, without its favorite or played state
+        hasMenu: guestEpisodes === 0
+        highlighted: GridView.isCurrentItem && grid.activeFocus
+        onClicked: openTarget()
+        subtitle: guestEpisodes > 0 ? KI18n.i18np("%1 episode", "%1 episodes", guestEpisodes) : (year > 0 ? String(year) : "")
+
+        function openTarget() {
+            if (guestEpisodes > 0)
+                page.shell.openPersonSeries(itemId, name, page.personName);
+            else
+                page.shell.openItem(itemId, page);
+        }
+    }
 
     // The grid takes the keys as soon as the page shows
     function focusPrimary() {
@@ -139,16 +165,22 @@ Kirigami.ScrollablePage {
 
         // The tiles are not tab stops: the grid is, and it opens the current item
         function openCurrent() {
-            if (grid.currentItem?.enabled)
-                grid.currentItem.openTarget();
+            const card = grid.currentItem as PersonCard;
+            if (card?.enabled)
+                card.openTarget();
         }
         Keys.onReturnPressed: openCurrent()
         Keys.onEnterPressed: openCurrent()
         Keys.onSpacePressed: openCurrent()
-        Keys.onMenuPressed: if (grid.currentItem?.enabled) grid.currentItem.openMenu(0, grid.currentItem.height)
+        Keys.onMenuPressed: {
+            const card = grid.currentItem as PersonCard;
+            if (card?.enabled)
+                card.openMenu(0, card.height);
+        }
         Keys.onPressed: event => {
-            if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && grid.currentItem?.enabled) {
-                grid.currentItem.openMenu(0, grid.currentItem.height);
+            const card = grid.currentItem as PersonCard;
+            if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && card?.enabled) {
+                card.openMenu(0, card.height);
                 event.accepted = true;
             }
         }
@@ -170,27 +202,6 @@ Kirigami.ScrollablePage {
             explanation: KI18n.i18n("Movies, shows, and episodes featuring this person show up here")
         }
 
-        delegate: MediaCard {
-            // A series the person only has episodes in: how many (0 for any other card)
-            required property int guestEpisodes
-
-            width: grid.cellWidth - Kirigami.Units.largeSpacing
-            height: grid.cellHeight - Kirigami.Units.largeSpacing
-            // The grid is the one tab stop, the arrow keys move inside it
-            focusPolicy: Qt.NoFocus
-            landscape: true
-            // A guest-series card stands for the person's episodes: a menu would act on the whole series, without its favorite or played state
-            hasMenu: guestEpisodes === 0
-            highlighted: GridView.isCurrentItem && grid.activeFocus
-            onClicked: openTarget()
-            subtitle: guestEpisodes > 0 ? KI18n.i18np("%1 episode", "%1 episodes", guestEpisodes) : (year > 0 ? String(year) : "")
-
-            function openTarget() {
-                if (guestEpisodes > 0)
-                    page.Window.window.openPersonSeries(itemId, name, page.personName);
-                else
-                    page.Window.window.openItem(itemId, page);
-            }
-        }
+        delegate: PersonCard {}
     }
 }

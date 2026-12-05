@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Templates as T
 import QtQuick.Layouts
 import org.kde.ki18n
 import org.kde.kirigami as Kirigami
@@ -137,17 +139,22 @@ Item {
 
             // The cards are not tab stops: the list is, and it activates the current card
             function activateCurrent() {
-                if (cards.currentItem?.enabled)
-                    cards.currentItem.clicked?.();
+                const card = cards.currentItem as T.AbstractButton;
+                if (card?.enabled)
+                    card.clicked();
             }
             Keys.onReturnPressed: activateCurrent()
             Keys.onEnterPressed: activateCurrent()
             Keys.onSpacePressed: activateCurrent()
             // Only the media cards have a menu: the people cards of a details page have no openMenu
-            Keys.onMenuPressed: cards.currentItem?.openMenu?.(0, cards.currentItem.height)
+            Keys.onMenuPressed: {
+                const card = cards.currentItem as MediaCard;
+                card?.openMenu(0, card.height);
+            }
             Keys.onPressed: event => {
-                if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && cards.currentItem?.openMenu) {
-                    cards.currentItem.openMenu(0, cards.currentItem.height);
+                const card = cards.currentItem as MediaCard;
+                if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && card) {
+                    card.openMenu(0, card.height);
                     event.accepted = true;
                 }
             }

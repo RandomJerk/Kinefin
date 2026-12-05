@@ -10,6 +10,8 @@ import org.kde.kirigami as Kirigami
 Controls.ItemDelegate {
     id: row
     objectName: "listRow_" + itemId
+    // Null in a window that is not Main
+    readonly property Main shell: Window.window as Main
     // A placeholder row has nothing to open and does not answer the pointer or the keys
     enabled: loaded
     // The focus ring waits for a user move in a view that starts with a current row (the library lists)
@@ -81,9 +83,9 @@ Controls.ItemDelegate {
     // Opens the card menu of the window: at the given point of the row, below it when none; from the row's menu button when one is given, below the button and never over it
     function openMenu(x, y, button) {
         if (button)
-            Window.window?.openCardMenuFrom?.(button, row, itemId, type, seriesId, -1, favorite, played);
+            shell?.openCardMenuFrom(button, row, itemId, type, seriesId, -1, favorite, played);
         else
-            Window.window?.openCardMenu?.(row, itemId, type, seriesId, x ?? 0, y ?? row.height, -1, favorite, played);
+            shell?.openCardMenu(row, itemId, type, seriesId, x ?? 0, y ?? row.height, -1, favorite, played);
     }
 
     // A click makes this row the current one and gives its list the focus, so the focus comes back to this row after Back
@@ -116,7 +118,7 @@ Controls.ItemDelegate {
     readonly property bool alternate: Kirigami.StyleHints.useAlternateBackgroundColor && index % 2 === 1
 
     background: Rectangle {
-        readonly property bool ring: (row.highlighted || (row.visualFocus && row.focusVisible)) && (row.Window.window?.keyboardDriven ?? true)
+        readonly property bool ring: (row.highlighted || (row.visualFocus && row.focusVisible)) && (row.shell?.keyboardDriven ?? true)
         color: row.hovered ? Qt.alpha(Kirigami.Theme.highlightColor, 0.15) : (row.alternate ? Kirigami.Theme.alternateBackgroundColor : "transparent")
         radius: Kirigami.Units.cornerRadius
         border.width: ring ? 2 : 0

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -12,7 +13,7 @@ Item {
     objectName: "shellHeader"
 
     // The shell window: its functions open the pages, its connection holds the session and the search
-    required property var shell
+    required property Main shell
     // The sections the sidebar draws: their actions and shortcuts live there
     required property ShellNavigation navigation
 
@@ -102,7 +103,7 @@ Item {
         anchors.leftMargin: Kirigami.Units.largeSpacing
         anchors.verticalCenter: parent.verticalCenter
         text: KI18n.i18nc("@action:button", "Back")
-        icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-next" : "go-previous"
+        icon.name: Application.layoutDirection === Qt.RightToLeft ? "go-next" : "go-previous"
         display: QQC2.AbstractButton.IconOnly
         QQC2.ToolTip.text: text
         QQC2.ToolTip.visible: hovered || visualFocus

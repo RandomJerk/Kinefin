@@ -8,6 +8,8 @@ import org.kde.kirigami as Kirigami
 // The row a page puts under the window header, in the style of the Movies and Shows tabs (it replaces Kirigami's title row, so the page sets `globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None`): at its start the way back of a page that sits above another and the page's name, then the page's actions, labelled in the Wide header and icons with tooltips below it, what does not fit in the overflow menu. With nothing to show it takes no room, except in a Compact window, which has no header: the row is the top of the page there, and it leaves the start corner to the navigation button that floats over it
 Item {
     id: bar
+    // Null in a window that is not Main
+    readonly property Main shell: Window.window as Main
 
     // The page's actions (Kirigami.Action): the page keeps them in its own `actions`, the row shows them
     property alias actions: toolbar.actions
@@ -23,7 +25,7 @@ Item {
     property alias toolbarObjectName: toolbar.objectName
     property alias titleObjectName: titleLabel.objectName
 
-    readonly property bool wide: Window.window ? Window.window.wideHeader : true
+    readonly property bool wide: shell ? shell.wideHeader : true
     // Its own content decides, never an ancestor's visibility: a page sliding out must keep its height
     readonly property bool shown: backShown || title.length > 0 || toolbar.actions.length > 0 || trailingAction !== null || PageMetrics.cornerNavigation
 

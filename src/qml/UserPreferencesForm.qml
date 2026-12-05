@@ -11,6 +11,8 @@ import org.kde.kirigamiaddons.formcard as FormCard
 // The preferences the signed-in user keeps on the Jellyfin server (UserConfiguration). The model holds the draft and the whole read-modify-write cycle; this form only edits it, and leaving it with a draft asks first (the Settings page and the shell call askBeforeLeaving before the form is dropped). The Save bar is UserPreferencesSaveBar.qml, shown by the page that holds the form
 ColumnLayout {
     id: page
+    // Null in a window that is not Main
+    readonly property Main shell: Window.window as Main
     objectName: "userPreferencesForm"
 
     required property ConnectionController connection
@@ -106,7 +108,7 @@ ColumnLayout {
     Connections {
         target: page.prefs
         function onSaved() {
-            page.Window.window?.showPassiveNotification(KI18n.i18n("Preferences saved"));
+            page.shell?.showPassiveNotification(KI18n.i18n("Preferences saved"));
             const leave = page.pendingLeave;
             page.pendingLeave = null;
             if (leave)
@@ -118,7 +120,7 @@ ColumnLayout {
                 page.pendingLeave = null;
             const blocked = !page.prefs.editable;
             if (page.wasBlocked && !blocked)
-                Qt.callLater(() => page.Window.window?.focusCurrentPage());
+                Qt.callLater(() => page.shell?.focusCurrentPage());
             page.wasBlocked = blocked;
         }
     }

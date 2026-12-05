@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -142,6 +143,111 @@ Kirigami.Dialog {
         return "network-server";
     }
 
+    component CastHeader: ColumnLayout {
+        width: list.width
+        spacing: 0
+
+        // The row of the Jellyfin app `index`, for the keys
+        function sessionAt(index) {
+            return sessionRows.itemAt(index);
+        }
+        // The row `dialog.headerRow` names: This Computer (0) or a Jellyfin app
+        function rowAt(headerRow) {
+            return headerRow === 0 ? thisComputer : sessionAt(headerRow - 1);
+        }
+
+        CastTargetRow {
+            id: thisComputer
+            objectName: "castThisComputer"
+            Layout.fillWidth: true
+            text: KI18n.i18nc("@item:inlistbox the local player", "This Computer")
+            iconName: "computer"
+            markable: true
+            current: dialog.currentTarget === ""
+            highlighted: list.activeFocus && list.currentIndex < 0 && dialog.headerRow === 0
+            onClicked: dialog.choose("local", "")
+        }
+        // Without the listing the section of the Jellyfin apps stays hidden: say so, the devices still work
+        MessageBox {
+            objectName: "castSessionsFailed"
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            visible: dialog.sessions !== null && dialog.sessions.status === SessionTargetsModel.Failed
+            type: Kirigami.MessageType.Warning
+            text: KI18n.i18n("Your other Jellyfin apps could not be listed: check the connection to the server")
+            actions: [
+                Kirigami.Action {
+                    objectName: "castSessionsRetry"
+                    text: KI18n.i18nc("@action:button", "Try Again")
+                    icon.name: "view-refresh"
+                    onTriggered: dialog.sessions.reload()
+                }
+            ]
+        }
+        // The user's other Jellyfin apps: the server tells them to play the item, which they stream themselves
+        Kirigami.ListSectionHeader {
+            objectName: "castSessionsHeading"
+            Layout.fillWidth: true
+            // The list keeps the keys when a heading is clicked
+            focusPolicy: Qt.NoFocus
+            visible: dialog.sessionCount > 0
+            text: KI18n.i18nc("@title:group apps of Jellyfin signed in elsewhere", "Jellyfin Apps")
+        }
+        Repeater {
+            id: sessionRows
+            model: dialog.sessions
+            delegate: CastTargetRow {
+                required property int index
+                required property string sessionId
+                required property string deviceName
+                required property string clientName
+                required property string userName
+                required property bool otherUser
+                required property string deviceKind
+                objectName: "castSession_" + sessionId
+                Layout.fillWidth: true
+                text: deviceName.length > 0 ? deviceName : KI18n.i18n("Unknown device")
+                subtitle: otherUser && userName.length > 0 ? KI18n.i18nc("@info a Jellyfin app and the user signed in to it", "%1 · %2", clientName, userName) : clientName
+                iconName: dialog.sessionIcon(deviceKind)
+                highlighted: list.activeFocus && list.currentIndex < 0 && dialog.headerRow === index + 1
+                onClicked: dialog.chooseSession(sessionId, deviceName)
+            }
+        }
+        Kirigami.ListSectionHeader {
+            Layout.fillWidth: true
+            focusPolicy: Qt.NoFocus
+            visible: dialog.sessionCount > 0
+            text: KI18n.i18nc("@title:group DLNA and Google Cast devices", "Devices")
+        }
+        Kirigami.Separator {
+            Layout.fillWidth: true
+            visible: dialog.sessionCount === 0
+        }
+        // The search could not start on this network
+        MessageBox {
+            objectName: "castError"
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            visible: dialog.searchError.length > 0
+            type: Kirigami.MessageType.Error
+            text: dialog.searchError
+        }
+    }
+
+    component DeviceRow: CastTargetRow {
+        required property string udn
+        required property string name
+        required property string detail
+        width: ListView.view.width
+        text: name
+        subtitle: detail
+        iconName: "video-television"
+        markable: true
+        current: dialog.currentTarget === udn
+        highlighted: ListView.isCurrentItem && ListView.view.activeFocus
+        onClicked: dialog.choose(udn, name)
+    }
+
     ListView {
         id: list
         objectName: "castTargets"
@@ -181,7 +287,7 @@ Kirigami.Dialog {
         }
         // The list scrolls only to its current device: a row of the header the keys reach is brought into view here
         function showHeaderRow() {
-            const row = list.headerItem ? list.headerItem.rowAt(dialog.headerRow) : null;
+            const row = (list.headerItem as CastHeader)?.rowAt(dialog.headerRow) ?? null;
             if (!row)
                 return;
             const top = row.mapToItem(list.contentItem, 0, 0).y;
@@ -191,9 +297,10 @@ Kirigami.Dialog {
                 list.contentY = top + row.height - list.height;
         }
         function activateCurrent() {
-            const session = list.currentItem || dialog.headerRow === 0 || !list.headerItem ? null : list.headerItem.sessionAt(dialog.headerRow - 1);
-            if (list.currentItem)
-                dialog.choose(list.currentItem.udn, list.currentItem.text);
+            const device = list.currentItem as DeviceRow;
+            const session = device || dialog.headerRow === 0 || !list.headerItem ? null : (list.headerItem as CastHeader).sessionAt(dialog.headerRow - 1);
+            if (device)
+                dialog.choose(device.udn, device.text);
             else if (session)
                 dialog.chooseSession(session.sessionId, session.deviceName);
             else
@@ -203,110 +310,9 @@ Kirigami.Dialog {
         Keys.onEnterPressed: activateCurrent()
         Keys.onSpacePressed: activateCurrent()
 
-        header: ColumnLayout {
-            width: list.width
-            spacing: 0
+        header: CastHeader {}
 
-            // The row of the Jellyfin app `index`, for the keys
-            function sessionAt(index) {
-                return sessionRows.itemAt(index);
-            }
-            // The row `dialog.headerRow` names: This Computer (0) or a Jellyfin app
-            function rowAt(headerRow) {
-                return headerRow === 0 ? thisComputer : sessionAt(headerRow - 1);
-            }
-
-            CastTargetRow {
-                id: thisComputer
-                objectName: "castThisComputer"
-                Layout.fillWidth: true
-                text: KI18n.i18nc("@item:inlistbox the local player", "This Computer")
-                iconName: "computer"
-                markable: true
-                current: dialog.currentTarget === ""
-                highlighted: list.activeFocus && list.currentIndex < 0 && dialog.headerRow === 0
-                onClicked: dialog.choose("local", "")
-            }
-            // Without the listing the section of the Jellyfin apps stays hidden: say so, the devices still work
-            MessageBox {
-                objectName: "castSessionsFailed"
-                Layout.fillWidth: true
-                Layout.margins: Kirigami.Units.largeSpacing
-                visible: dialog.sessions !== null && dialog.sessions.status === SessionTargetsModel.Failed
-                type: Kirigami.MessageType.Warning
-                text: KI18n.i18n("Your other Jellyfin apps could not be listed: check the connection to the server")
-                actions: [
-                    Kirigami.Action {
-                        objectName: "castSessionsRetry"
-                        text: KI18n.i18nc("@action:button", "Try Again")
-                        icon.name: "view-refresh"
-                        onTriggered: dialog.sessions.reload()
-                    }
-                ]
-            }
-            // The user's other Jellyfin apps: the server tells them to play the item, which they stream themselves
-            Kirigami.ListSectionHeader {
-                objectName: "castSessionsHeading"
-                Layout.fillWidth: true
-                // The list keeps the keys when a heading is clicked
-                focusPolicy: Qt.NoFocus
-                visible: dialog.sessionCount > 0
-                text: KI18n.i18nc("@title:group apps of Jellyfin signed in elsewhere", "Jellyfin Apps")
-            }
-            Repeater {
-                id: sessionRows
-                model: dialog.sessions
-                delegate: CastTargetRow {
-                    required property int index
-                    required property string sessionId
-                    required property string deviceName
-                    required property string clientName
-                    required property string userName
-                    required property bool otherUser
-                    required property string deviceKind
-                    objectName: "castSession_" + sessionId
-                    Layout.fillWidth: true
-                    text: deviceName.length > 0 ? deviceName : KI18n.i18n("Unknown device")
-                    subtitle: otherUser && userName.length > 0 ? KI18n.i18nc("@info a Jellyfin app and the user signed in to it", "%1 · %2", clientName, userName) : clientName
-                    iconName: dialog.sessionIcon(deviceKind)
-                    highlighted: list.activeFocus && list.currentIndex < 0 && dialog.headerRow === index + 1
-                    onClicked: dialog.chooseSession(sessionId, deviceName)
-                }
-            }
-            Kirigami.ListSectionHeader {
-                Layout.fillWidth: true
-                focusPolicy: Qt.NoFocus
-                visible: dialog.sessionCount > 0
-                text: KI18n.i18nc("@title:group DLNA and Google Cast devices", "Devices")
-            }
-            Kirigami.Separator {
-                Layout.fillWidth: true
-                visible: dialog.sessionCount === 0
-            }
-            // The search could not start on this network
-            MessageBox {
-                objectName: "castError"
-                Layout.fillWidth: true
-                Layout.margins: Kirigami.Units.largeSpacing
-                visible: dialog.searchError.length > 0
-                type: Kirigami.MessageType.Error
-                text: dialog.searchError
-            }
-        }
-
-        delegate: CastTargetRow {
-            required property string udn
-            required property string name
-            required property string detail
-            width: ListView.view.width
-            text: name
-            subtitle: detail
-            iconName: "video-television"
-            markable: true
-            current: dialog.currentTarget === udn
-            highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-            onClicked: dialog.choose(udn, name)
-        }
+        delegate: DeviceRow {}
 
         // The room under This Computer while nothing is listed: the search, then the empty state, in the same place
         ColumnLayout {

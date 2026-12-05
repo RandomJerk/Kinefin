@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
@@ -45,8 +46,8 @@ Item {
             Component.onCompleted: {
                 for (const item of contentItem?.children ?? []) {
                     // Server text is plain text: the Kirigami label would otherwise read it as HTML
-                    if (item.text !== undefined && item.textFormat !== undefined)
-                        item.textFormat = Text.PlainText;
+                    if (item["text"] !== undefined && item["textFormat"] !== undefined)
+                        item["textFormat"] = Text.PlainText;
                     if (item.states?.length === 2 && item.states[0].name === "multi-line" && item.states[1].name === "single-line")
                         item.states[0].when = false;
                 }

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -90,14 +91,14 @@ Kirigami.ScrollablePage {
         if (!page.isCurrentPage || !page.shell || page.favorites.count === 0)
             return;
         // A row that lost its cards keeps the active focus while it is hidden: that focus is no choice of the user
-        if (page.shell.focusIsIn(rowsColumn) && page.Window.window?.activeFocusItem?.visible)
+        if (page.shell.focusIsIn(rowsColumn) && page.shell?.activeFocusItem?.visible)
             return;
         page.focusPrimary();
     }
 
     // The filters can empty a row whose list holds the focus or take away the Clear Filters button of the placeholder, and a hidden item keeps the focus: the first card still showing takes it (a hidden item is no choice of the user)
     function keepFocusInView() {
-        const focused = page.Window.window?.activeFocusItem;
+        const focused = page.shell?.activeFocusItem;
         if (page.isCurrentPage && page.shell && focused && !focused.visible)
             page.focusPrimary();
     }
@@ -273,7 +274,7 @@ Kirigami.ScrollablePage {
                         text: KI18n.i18n("Show All")
                         icon.name: "go-next"
                         Accessible.name: KI18n.i18n("Show All in %1", row.title)
-                        onClicked: page.Window.window.openFavoritesSection(row.type, row.title, page)
+                        onClicked: page.shell.openFavoritesSection(row.type, row.title, page)
                     }
                 }
 
@@ -289,7 +290,7 @@ Kirigami.ScrollablePage {
                         width: row.cardWidth
                         height: row.cardHeight
                         highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-                        onClicked: page.Window.window.openItem(itemId, page)
+                        onClicked: page.shell.openItem(itemId, page)
                     }
                 }
             }

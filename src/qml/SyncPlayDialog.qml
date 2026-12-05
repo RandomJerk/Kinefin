@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -99,13 +100,18 @@ Kirigami.Dialog {
         return false;
     }
 
+    // The row is the delegate of the repeater, which has no type to name
+    function primaryOf(row) {
+        return row?.primary ?? null;
+    }
+
     // The first Join, else the name of a new group, else the footer's first button
     function focusPrimary() {
         if (!dialog.opened || focusInside())
             return;
         let target = null;
         for (let i = 0; dialog.listing && i < rows.count && !target; ++i)
-            target = rows.itemAt(i)?.primary ?? null;
+            target = primaryOf(rows.itemAt(i));
         if (!target && newGroup.visible)
             target = nameField;
         (target ?? footer?.nextItemInFocusChain(true))?.forceActiveFocus(Qt.TabFocusReason);

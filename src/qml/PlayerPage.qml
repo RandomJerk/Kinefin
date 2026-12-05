@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Dialogs
@@ -10,6 +11,8 @@ import org.kde.kirigami as Kirigami
 Kirigami.Page {
     id: page
     objectName: "playerPage"
+    // Null in a window that is not Main
+    readonly property Main shell: Window.window as Main
     required property var player
     required property ConnectionController connection
     // Watching together (SyncPlayController), null when the application gives none: in a group the speed, shuffle and repeat are the group's
@@ -22,14 +25,14 @@ Kirigami.Page {
     title: player?.title || KI18n.i18n("Now Playing")
     padding: 0
     // The page reaches up under the shell header and out over the sidebar, which stay in the layout (a resize of the page row during the slide would end Kirigami's slide) and fade out while this page is in front: the video, the bars and the overlays span the whole window, and the sizes below are the content item's (availableHeight, availableWidth)
-    topPadding: page.Window.window?.header?.visible ? -page.Window.window.header.height : 0
+    topPadding: page.shell?.header?.visible ? -page.shell.header.height : 0
     // The reach over the sidebar is only while the page is the current one: a page that is leaving, or that waits above the current one, would show it as a strip of black at the edge of the window
-    readonly property real reach: page.isShowing ? (page.Window.window?.sidebarWidth ?? 0) : 0
+    readonly property real reach: page.isShowing ? (page.shell?.sidebarWidth ?? 0) : 0
     leftPadding: page.mirrored ? 0 : -page.reach
     rightPadding: page.mirrored ? -page.reach : 0
     // The video fills the page and the bars float above it: the page row's toolbar would be a strip that never hides
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
-    readonly property bool isShowing: page.Window.window?.pageStack.currentItem === page
+    readonly property bool isShowing: page.shell?.pageStack.currentItem === page
     onIsShowingChanged: {
         if (isShowing)
             return;
@@ -37,10 +40,10 @@ Kirigami.Page {
     }
     property bool showChrome: true
     // Below the window's wide limit the controls row shows icons only, each with its text as tooltip and accessible name
-    readonly property bool narrow: availableWidth < (page.Window.window?.wideLimit ?? 0)
+    readonly property bool narrow: availableWidth < (page.shell?.wideLimit ?? 0)
     // The button at the end of the timeline shows the remaining time instead of the total, for as long as this page lives
     property bool showRemaining: false
-    readonly property bool fullScreen: page.Window.window?.visibility === Window.FullScreen
+    readonly property bool fullScreen: page.shell?.visibility === Window.FullScreen
     // An unknown length has neither a total nor a remaining time
     readonly property string endTimeLabel: {
         if (page.player.durationTicks <= 0)
@@ -124,7 +127,7 @@ Kirigami.Page {
             return;
         // A control of a hidden bar would keep the keys: the page takes them back. The control gives its focus up first, or the page, a focus scope, would hand it back to it unseen when the bars show again
         if (page.focusIsInOsd()) {
-            page.Window.window.activeFocusItem.focus = false;
+            page.shell.activeFocusItem.focus = false;
             page.focusPrimary();
         }
         page.showChrome = false;
@@ -134,19 +137,17 @@ Kirigami.Page {
     // Leaving the page keeps the playback going: the shell parks the video in the mini player before the page goes
     // As Kirigami's Back does, the page in front only moves back one place; the shell takes the page left above once the stack settles, which deletes it (a pop of the page in front does not)
     function leavePlayer() {
-        const shell = page.Window.window;
-        shell.parkVideo();
-        shell.pageStack.currentIndex = Math.max(0, shell.pageStack.currentIndex - 1);
+        page.shell.parkVideo();
+        page.shell.pageStack.currentIndex = Math.max(0, page.shell.pageStack.currentIndex - 1);
     }
     // The video moves into the picture-in-picture window and the page goes
     function pictureInPicture() {
-        const shell = page.Window.window;
-        shell.enterPictureInPicture();
+        page.shell.enterPictureInPicture();
     }
-    function closePlayer() { page.Window.window.stopPlayback(); }
+    function closePlayer() { page.shell.stopPlayback(); }
     function takeScreenshot() {
         if (!page.player.screenshot()) {
-            page.Window.window?.showPassiveNotification(KI18n.i18n("Could not save the screenshot"));
+            page.shell?.showPassiveNotification(KI18n.i18n("Could not save the screenshot"));
             return;
         }
         screenshotSaveDialog.currentFile = page.player.suggestedScreenshotUrl();
@@ -162,7 +163,7 @@ Kirigami.Page {
     }
     // Once a popup is fully closed, after Qt put the focus where it wants: the page takes it again unless another popup is open
     function popupClosed() {
-        if (!page.Window.window?.popupOpen?.())
+        if (!page.shell?.popupOpen?.())
             page.forceActiveFocus(Qt.PopupFocusReason);
     }
     // The name of the segment among `bands` that `ticks` falls in, empty when it falls in none
@@ -196,7 +197,7 @@ Kirigami.Page {
             if (drop.urls.length === 1)
                 page.player.addSubtitleFile(drop.urls[0]);
             else
-                page.Window.window.showPassiveNotification(KI18n.i18n("Drop one subtitle file at a time"));
+                page.shell.showPassiveNotification(KI18n.i18n("Drop one subtitle file at a time"));
             drop.accept();
             page.wakeChrome();
         }
@@ -212,7 +213,7 @@ Kirigami.Page {
         volumePopup.open();
     }
     function stepVolume(steps) {
-        page.Window.window.stepVolume(steps);
+        page.shell.stepVolume(steps);
         // The slider says the same level: the notice is only for when the wheel turns with the slider out of sight
         if (!volumePopup.opened) {
             volumeNotice.custom = "";
@@ -222,7 +223,7 @@ Kirigami.Page {
     }
     // The player commands of the keyboard: the shell runs them, in every mode, and the page only wakes its bars
     function playerAction(name) {
-        page.Window.window.playerAction(name);
+        page.shell.playerAction(name);
         page.wakeChrome();
     }
     // The commands and labels the bars and the context menu share
@@ -258,7 +259,7 @@ Kirigami.Page {
     function togglePlayback() { page.player.togglePause(); page.wakeChrome(); }
     function skipPrevious() { page.player.previous(); page.wakeChrome(); }
     function skipNext() { page.player.next(); page.wakeChrome(); }
-    function toggleFullScreen() { page.Window.window.togglePlayerFullscreen(); page.wakeChrome(); }
+    function toggleFullScreen() { page.shell.togglePlayerFullscreen(); page.wakeChrome(); }
     // The context menu opens at the pointer or, from the keyboard, at the centre of the video; never over another popup
     function showContextMenu(x, y) {
         page.wakeChrome();
@@ -268,7 +269,7 @@ Kirigami.Page {
         return true;
     }
     function focusIsInOsd() {
-        for (let item = page.Window.window?.activeFocusItem; item; item = item.parent) {
+        for (let item = page.shell?.activeFocusItem; item; item = item.parent) {
             if (item === osd)
                 return true;
         }
@@ -289,8 +290,8 @@ Kirigami.Page {
         } else if (page.player.upNextShown) {
             page.player.cancelUpNext();
             event.accepted = true;
-        } else if (page.Window.window.playerFullscreen) {
-            page.Window.window.togglePlayerFullscreen();
+        } else if (page.shell.playerFullscreen) {
+            page.shell.togglePlayerFullscreen();
             page.wakeChrome();
             event.accepted = true;
         }
@@ -312,7 +313,7 @@ Kirigami.Page {
         switch (event.key) {
         // Space is no activity: the pause hold shows the bars and a resume lets them go
         case Qt.Key_Space:
-            page.Window.window.playerAction("playpause");
+            page.shell.playerAction("playpause");
             event.accepted = true;
             return;
         case Qt.Key_M: page.playerAction("togglemute"); break;
@@ -384,7 +385,7 @@ Kirigami.Page {
         enabled: page.isShowing
         autoRepeat: false
         onActivated: {
-            page.Window.window.togglePlayerFullscreen();
+            page.shell.togglePlayerFullscreen();
             page.wakeChrome();
         }
     }
@@ -414,7 +415,7 @@ Kirigami.Page {
     }
     // Moving the keyboard through the bars keeps them up
     Connections {
-        target: page.Window.window
+        target: page.shell
         function onActiveFocusItemChanged() {
             if (page.focusIsInOsd())
                 page.wakeChrome();
@@ -423,7 +424,7 @@ Kirigami.Page {
     focus: true
     Component.onCompleted: { wakeChrome(); Qt.callLater(focusPrimary); }
     // The HDR video is drawn in a surface below the window: the page lets it show through while that path is on
-    readonly property bool hdrActive: page.Window.window?.hdrActive ?? false
+    readonly property bool hdrActive: page.shell?.hdrActive ?? false
     background: Rectangle {
         objectName: "playerPageBackground"
         color: page.hdrActive ? "transparent" : Kirigami.Theme.backgroundColor
@@ -519,7 +520,7 @@ Kirigami.Page {
             // A click that closed a menu or popup is spent on it
             if (eventPoint.device.type === PointerDevice.TouchScreen || page.menuOpen || volumePopup.opened || Date.now() - page.popupClosedAt < Application.styleHints.mouseDoubleClickInterval)
                 return;
-            if (!(page.Window.window?.clickToPlayPause ?? true))
+            if (!(page.shell?.clickToPlayPause ?? true))
                 return;
             // Nothing to pause while an item opens or after it failed
             if (page.player.active && !page.player.loading)
@@ -535,7 +536,7 @@ Kirigami.Page {
                 page.player.togglePause();
                 videoTap.toggledPause = false;
             }
-            page.Window.window.togglePlayerFullscreen();
+            page.shell.togglePlayerFullscreen();
             page.wakeChrome();
         }
     }
@@ -1035,7 +1036,7 @@ Kirigami.Page {
                     icon.name: "system-users"
                     text: KI18n.i18nc("@action:button", "Show SyncPlay Group")
                     Controls.ToolTip.text: text
-                    onClicked: page.Window.window?.openSyncPlay()
+                    onClicked: page.shell?.openSyncPlay()
                 }
                 // Where the video plays: a device for a video that plays here, the way back for a cast
                 TopAction {
@@ -1049,7 +1050,7 @@ Kirigami.Page {
                     Accessible.description: blockedByGroup ? Controls.ToolTip.text : ""
                     Controls.ToolTip.text: blockedByGroup ? KI18n.i18nc("@info:tooltip", "Not available while following a SyncPlay group") : text
                     Controls.ToolTip.visible: (hovered || visualFocus) && (display === Controls.AbstractButton.IconOnly || blockedByGroup)
-                    onClicked: page.Window.window.castCurrent()
+                    onClicked: page.shell.castCurrent()
                 }
                 // The video in a window of its own; the mini player has no button here, it is an entry of More Actions and of the context menu, and Back leads to it as well
                 TopAction {
@@ -1491,7 +1492,7 @@ Kirigami.Page {
         }
         player: page.player
         playerSize: page.videoPixelSize
-        hdrOutput: page.Window.window?.hdrOutput ?? null
+        hdrOutput: page.shell?.hdrOutput ?? null
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.leftMargin: Kirigami.Units.largeSpacing
@@ -1536,7 +1537,7 @@ Kirigami.Page {
         nameFilters: [KI18n.i18n("PNG images (*.png)")]
         onAccepted: {
             if (!page.player.saveScreenshot(selectedFile))
-                page.Window.window?.showPassiveNotification(KI18n.i18n("Could not save the screenshot"));
+                page.shell?.showPassiveNotification(KI18n.i18n("Could not save the screenshot"));
         }
         onRejected: page.player.cancelScreenshot()
     }
@@ -1546,16 +1547,16 @@ Kirigami.Page {
         // The shell tests load the page without a player
         ignoreUnknownSignals: true
         function onRemoteSubtitleDownloaded(subtitleId) {
-            page.Window.window?.showPassiveNotification(KI18n.i18n("Subtitle downloaded"));
+            page.shell?.showPassiveNotification(KI18n.i18n("Subtitle downloaded"));
         }
         function onRemoteSubtitleDownloadFailed(subtitleId, httpStatus) {
-            page.Window.window?.showPassiveNotification(KI18n.i18n("The subtitle could not be downloaded: check the connection and try again"));
+            page.shell?.showPassiveNotification(KI18n.i18n("The subtitle could not be downloaded: check the connection and try again"));
         }
         function onRemoteSubtitleNotSaved(subtitleId) {
-            page.Window.window?.showPassiveNotification(KI18n.i18n("The server could not save the subtitle: its administrator can check where the library stores subtitles"));
+            page.shell?.showPassiveNotification(KI18n.i18n("The server could not save the subtitle: its administrator can check where the library stores subtitles"));
         }
         function onNightModePassthroughDisabled() {
-            page.Window.window?.showPassiveNotification(KI18n.i18n("Night mode is on: passthrough is off until it is turned off"));
+            page.shell?.showPassiveNotification(KI18n.i18n("Night mode is on: passthrough is off until it is turned off"));
         }
     }
 
@@ -1626,7 +1627,7 @@ Kirigami.Page {
             height: visible ? implicitHeight : 0
             icon.name: "system-users"
             text: KI18n.i18nc("@action:inmenu", "Show SyncPlay Group")
-            onTriggered: page.Window.window?.openSyncPlay()
+            onTriggered: page.shell?.openSyncPlay()
         }
         Controls.MenuSeparator {
             visible: skipButton.shown || !!page.player.errorText || page.player.clipSaving || page.grouped
@@ -1918,6 +1919,7 @@ Kirigami.Page {
         Instantiator {
             model: page.player.audioTracks
             delegate: PlainMenuItem {
+                required property var modelData
                 plainText: modelData.name
                 checkable: true
                 autoExclusive: true
@@ -1951,6 +1953,7 @@ Kirigami.Page {
         Instantiator {
             model: page.player.subtitleTracks
             delegate: PlainMenuItem {
+                required property var modelData
                 plainText: modelData.name
                 checkable: true
                 autoExclusive: true
@@ -1977,6 +1980,7 @@ Kirigami.Page {
             Instantiator {
                 model: page.player.subtitleTracks
                 delegate: PlainMenuItem {
+                    required property var modelData
                     visible: Boolean(modelData.text && !modelData.selected)
                     plainText: modelData.name
                     checkable: true
@@ -2013,6 +2017,7 @@ Kirigami.Page {
         Instantiator {
             model: page.player.externalSubtitles
             delegate: PlainMenuItem {
+                required property var modelData
                 plainText: modelData.name
                 onTriggered: page.player.downloadSubtitle(modelData.index)
             }
@@ -2125,6 +2130,7 @@ Kirigami.Page {
             Instantiator {
                 model: page.player.qualitySteps
                 delegate: PlainMenuItem {
+                    required property var modelData
                     plainText: modelData.text
                     checkable: true
                     autoExclusive: true

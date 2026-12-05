@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -50,7 +51,7 @@ Kirigami.Dialog {
     // A search that finds nothing: the pane says so in its middle, as for a source that is loading or failed
     readonly property bool noMatch: searchable && pane.text.trim() !== "" && rows.length === 0
 
-    readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
+    readonly property bool rtl: Application.layoutDirection === Qt.RightToLeft
     // The two panes sit side by side, or one at a time when the window cannot give the dialog its width
     readonly property bool narrow: absoluteMaximumWidth < preferredWidth
     // Narrow windows only: the facet shows in place of the facet list

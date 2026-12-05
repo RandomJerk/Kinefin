@@ -9,7 +9,7 @@ Item {
     id: root
 
     // The shell window: its functions open the pages, its connection holds the session
-    required property var shell
+    required property Main shell
 
     readonly property ConnectionController connection: shell.connection
     // The window's rule: false on the user picker of a session and while a new session opens, so that no section shows there

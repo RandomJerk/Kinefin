@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -8,6 +9,8 @@ import org.kde.kirigami as Kirigami
 
 Kirigami.ScrollablePage {
     id: page
+    // Null in a window that is not Main
+    readonly property Main shell: Window.window as Main
     objectName: "loginPage"
 
     // The darker View background on every page: a page without a list (a plain flickable) would get the lighter Window one, and the pages would not match
@@ -22,11 +25,11 @@ Kirigami.ScrollablePage {
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
 
     // Busy through the sign-in and, once it succeeded, while the session lists its libraries and this page still shows
-    readonly property bool signingIn: connection.state === ConnectionController.SigningIn || (page.Window.window?.sessionOpening ?? false)
+    readonly property bool signingIn: connection.state === ConnectionController.SigningIn || (page.shell?.sessionOpening ?? false)
     readonly property bool quick: connection.state === ConnectionController.QuickConnectPending
     // A Quick Connect approval opened the session: the code is gone and the form had no part in it, so the page only says it is busy until Home comes
     property bool quickApproved: false
-    readonly property bool quickOpening: quickApproved && (page.Window.window?.sessionOpening ?? false)
+    readonly property bool quickOpening: quickApproved && (page.shell?.sessionOpening ?? false)
     // The form and its tiles give way to Quick Connect, and to the wait that follows its approval
     readonly property bool formHidden: quick || quickOpening
     property int lastState: connection.state
@@ -129,7 +132,7 @@ Kirigami.ScrollablePage {
 
                 readonly property real gap: Kirigami.Units.largeSpacing
                 readonly property real cellWidth: Kirigami.Units.gridUnit * 7 + gap
-                readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
+                readonly property bool rtl: Application.layoutDirection === Qt.RightToLeft
                 readonly property int count: publicTiles.count
                 readonly property int maxColumns: Math.max(1, Math.floor((width + gap) / cellWidth))
                 readonly property int columns: Math.max(1, Math.min(count, maxColumns))
@@ -138,10 +141,10 @@ Kirigami.ScrollablePage {
                 readonly property bool truncated: count > maxColumns * 2
                 readonly property int shown: expanded ? count : Math.min(count, maxColumns * 2)
                 property int currentIndex: 0
-                property Item currentItem: null
+                property UserTile currentItem: null
 
                 function refreshCurrent() {
-                    currentItem = publicTiles.itemAt(currentIndex);
+                    currentItem = publicTiles.itemAt(currentIndex) as UserTile;
                 }
 
                 function moveTo(index) {

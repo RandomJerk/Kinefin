@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -11,6 +12,8 @@ import org.kde.kirigamiaddons.formcard as FormCard
 // The settings of this device and, while signed in, the preferences the user keeps on the Jellyfin server: a list of entries beside one content pane. The client settings apply at once; the User entry is a draft with its own Save bar. In a narrow window the list shows alone and an entry opens in place of it (Back closes the entry before it leaves Settings)
 Kirigami.Page {
     id: page
+    // Null in a window that is not Main
+    readonly property Main shell: Window.window as Main
     objectName: "settingsPage"
     required property ClientSettings settings
     required property ConnectionController connection
@@ -99,7 +102,7 @@ Kirigami.Page {
     // Narrow windows only: the entry shows in place of the list
     property bool entryOpen: false
     // The list folds where the shell's wide mode ends (Main.qml owns the limit)
-    readonly property bool narrow: width < (page.Window.window?.wideLimit ?? 0)
+    readonly property bool narrow: width < (page.shell?.wideLimit ?? 0)
     readonly property var activeEntry: entries.find(entry => entry.section === activeSection) ?? entries[0]
     readonly property real contentMargin: Kirigami.Units.largeSpacing * 2
     // The Flickable the scroll view makes of its content
@@ -158,7 +161,7 @@ Kirigami.Page {
 
     // Tab or an arrow through a long form scrolls the view to the row that takes the focus
     function revealFocus() {
-        const target = page.Window.window?.activeFocusItem;
+        const target = page.shell?.activeFocusItem;
         for (let item = target; item; item = item.parent) {
             if (item === page) {
                 Spatial.reveal(target);
@@ -177,7 +180,7 @@ Kirigami.Page {
         if (!hasUnsavedChanges)
             return;
         event.accepted = true;
-        askBeforeLeaving(() => page.Window.window.pageStack.goBack());
+        askBeforeLeaving(() => page.shell.pageStack.goBack());
     }
     onEntryOpenChanged: {
         if (narrow)
@@ -192,7 +195,7 @@ Kirigami.Page {
     }
 
     Connections {
-        target: page.Window.window
+        target: page.shell
         function onActiveFocusItemChanged() {
             page.revealFocus();
         }
@@ -290,7 +293,7 @@ Kirigami.Page {
             PageToolbar {
                 id: settingsBar
                 Layout.fillWidth: true
-                backShown: page.narrow && page.entryOpen && !(page.Window.window?.header?.visible ?? false)
+                backShown: page.narrow && page.entryOpen && !(page.shell?.header?.visible ?? false)
             }
 
             Controls.ScrollView {
@@ -476,7 +479,7 @@ Kirigami.Page {
                                 objectName: "settingsLinkToRules"
                                 text: KI18n.i18n("Automatic Downloads")
                                 description: page.ruleCount === 0 ? KI18n.i18n("No series tracked") : KI18n.i18np("%1 series tracked", "%1 series tracked", page.ruleCount)
-                                onClicked: page.Window.window.openDownloadRules()
+                                onClicked: page.shell.openDownloadRules()
                             }
                         }
                         FormCard.FormHeader {

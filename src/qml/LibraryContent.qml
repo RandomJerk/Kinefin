@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import org.kde.ki18n
@@ -9,6 +10,8 @@ import org.kde.kirigami as Kirigami
 Item {
     id: content
     objectName: "libraryContent"
+    // Null in a window that is not Main
+    readonly property Main shell: Window.window as Main
 
     required property LibraryItemsModel listModel
     // The page the items open from: the pages above it give way to the details
@@ -205,7 +208,7 @@ Item {
     }
     function activate(row, itemId) {
         if (!selecting)
-            ownerPage.Window.window.openItem(itemId, ownerPage);
+            shell.openItem(itemId, ownerPage);
         else if (!listModel.toggleSelected(row) && listModel.selectedCount >= listModel.maxSelection)
             selectionCapped();
     }

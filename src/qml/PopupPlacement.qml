@@ -70,7 +70,7 @@ QtObject {
         if (!placement.control || !placement.window)
             return 0;
         const width = placement.popup.width;
-        const rtl = Qt.application.layoutDirection === Qt.RightToLeft;
+        const rtl = Application.layoutDirection === Qt.RightToLeft;
         if (placement.besideFits) {
             const gap = placement.besideGap;
             const trailing = rtl ? placement.controlAt.x - gap - width : placement.controlAt.x + placement.control.width + gap;
