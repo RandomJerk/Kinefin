@@ -40,7 +40,10 @@ Kirigami.ScrollablePage {
     readonly property string notice: failed && entries.count > 0 ? "failed" : entries.editError !== PlaylistEntriesModel.NoEditError ? "editFailed" : entries.capped ? "capped" : readOnly ? "readOnly" : ""
 
     // Read again with the list of playlists
-    readonly property string knownName: name || (connection.playlists.status, connection.playlists.nameOf(playlistId))
+    readonly property string knownName: {
+        connection.playlists.status;
+        return name || connection.playlists.nameOf(playlistId);
+    }
     // The page row shows it as plain text
     title: knownName || i18n("Playlist")
     // The row of the page carries the way back, the name and the actions, as on the Movies and Shows tabs

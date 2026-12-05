@@ -407,10 +407,11 @@ class TestUiFavorites : public UiTestCase {
         QVERIFY(buildState(ui, QStringLiteral("home")));
         QVERIFY(openFavorites(ui));
         QTRY_COMPARE(favoritesRowCards(ui, QStringLiteral("Movie")), 1);
+        // The list counts its model at once and builds its cards a few per frame: the labels come a moment later
         int found = 0;
-        const QStringList problems = ui.notPlainText(kHostileName, &found);
+        QStringList problems;
+        QTRY_VERIFY((problems = ui.notPlainText(kHostileName, &found), found > 0));
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
-        QVERIFY(found > 0);
     }
 
     // One filter serves the Favorites page and its Show All pages: a row with nothing left goes, a row that still has more than its cards keeps Show All, and the page of a type lists the favorites that pass. The Show All pages edit it with a dialog of their own

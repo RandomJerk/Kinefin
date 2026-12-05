@@ -139,6 +139,12 @@ class RepoConsistency(unittest.TestCase):
         self.assertNotIn("x-scheme-handler/http;", desktop)
         self.assertNotIn("x-scheme-handler/https;", desktop)
 
+    def test_the_desktop_entry_names_the_window_class_of_the_app_id(self) -> None:
+        # Wayland compositors match the window to the entry by app id, and quick-sharun writes the binary name when the key is missing
+        desktop = content("data/io.github.the_beper.Kinefin.desktop")
+        self.assertIn("\nStartupWMClass=io.github.the_beper.Kinefin\n", desktop)
+        self.assertIn('setDesktopFileName(QStringLiteral("io.github.the_beper.Kinefin"))', content("src/main.cpp"))
+
     def test_all_qml_messages_are_in_committed_catalogs(self) -> None:
         potfiles = set(content("po/POTFILES.in").splitlines())
         self.assertIn("src/qml/Main.qml", potfiles)

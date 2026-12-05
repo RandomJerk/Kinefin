@@ -6,6 +6,8 @@
 
 #include <QJsonArray>
 
+#include <iterator>
+
 namespace Kinefin {
 namespace {
 const QString kMovies = QStringLiteral("movies");
@@ -420,9 +422,12 @@ void LibrarySubtabController::request(Source source)
 
 void LibrarySubtabController::setSource(Source source, Status status)
 {
-    if (m_sourceStatus[source] == status)
+    // Every caller passes an enumerator; without the range check GCC at -O2 cannot prove it and warns (-Warray-bounds)
+    const auto index = static_cast<std::size_t>(source);
+    Q_ASSERT(index < std::size(m_sourceStatus));
+    if (index >= std::size(m_sourceStatus) || m_sourceStatus[index] == status)
         return;
-    m_sourceStatus[source] = status;
+    m_sourceStatus[index] = status;
     if (source != EpisodeCounter)
         Q_EMIT stateChanged();
 }

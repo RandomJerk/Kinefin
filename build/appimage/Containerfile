@@ -7,16 +7,16 @@
 FROM docker.io/library/archlinux:latest
 
 # quick-sharun pins and checks sharun, appimagetool, uruntime and cross-libc-dlopen itself (SKIP_INTEGRITY_CHECKS is never set)
-# Bump with the tools list in build/appimage/appimage-tools.txt after reading the diff; this commit renames USE_HOST_DRIVERS_EXPERIMENTAL (the name in KuickShare's c28bb80) to USE_HOST_DRIVERS
-ARG QUICK_SHARUN_REV=0296afe2239405a2d944fa3e3486ac007637d4fa
-ARG QUICK_SHARUN_SHA256=1c7952dc6f1f7e776fc9d228148f51f0b2164f05f268adeca750fcd7f63648c4
+# Bump with the tools list in build/appimage/appimage-tools.txt after reading the diff; the host-driver switch is USE_HOST_DRIVERS from 0296afe on (USE_HOST_DRIVERS_EXPERIMENTAL in KuickShare's c28bb80)
+ARG QUICK_SHARUN_REV=46d1f9e78d96fc5827de30f6bfce0574c07597de
+ARG QUICK_SHARUN_SHA256=5e6f89519515bf82c9511b0fbd6879aa14603da3406cbf0f1fd7fd0b19a5e493
 
 RUN pacman -Syu --noconfirm --needed \
         base-devel cmake ninja meson extra-cmake-modules git python gettext dbus ccache \
         strace patchelf zsync squashfs-tools \
         qt6-base qt6-declarative qt6-svg qt6-wayland qt6-websockets \
         kirigami kirigami-addons knotifications ki18n kconfig kcolorscheme kcoreaddons kdbusaddons kwindowsystem kjobwidgets \
-        qqc2-desktop-style breeze breeze-icons plasma-integration \
+        qqc2-desktop-style breeze breeze-icons plasma-integration qt6ct \
         qtkeychain-qt6 libsecret sdl3 openssl \
         nasm ffnvcodec-headers libdvdread dav1d aom libvpx opus libvorbis libtheora speex libwebp openjpeg2 libjxl libxml2 lame x264 libmysofa lcms2 freetype2 fontconfig fribidi xz bzip2 \
         libplacebo libass uchardet libdisplay-info libdrm libva libpulse wayland wayland-protocols \

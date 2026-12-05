@@ -802,21 +802,22 @@ Kirigami.ScrollablePage {
         Item {
             Layout.preferredHeight: Kirigami.Units.largeSpacing
         }
+    }
 
-        Kirigami.PlaceholderMessage {
-            FadeInOnShow {}
-            parent: page.flickable
-            anchors.centerIn: parent
-            width: parent.width - Kirigami.Units.gridUnit * 4
-            visible: page.downloadsModel.count === 0 && (page.downloads.canDownload || page.connection.offline)
-            icon.name: "folder-download"
-            text: i18n("No downloads yet")
-            explanation: i18n("Use Download on a movie or an episode to keep it on this device")
-            helpfulAction: Kirigami.Action {
-                text: i18n("Browse the Library")
-                icon.name: "go-home"
-                onTriggered: page.Window.window.goHome()
-            }
+    // Over the page, not in the list: the list is a layout, which positions its items
+    Kirigami.PlaceholderMessage {
+        FadeInOnShow {}
+        parent: page.flickable
+        anchors.centerIn: parent
+        width: parent.width - Kirigami.Units.gridUnit * 4
+        visible: page.downloadsModel.count === 0 && (page.downloads.canDownload || page.connection.offline)
+        icon.name: "folder-download"
+        text: i18n("No downloads yet")
+        explanation: i18n("Use Download on a movie or an episode to keep it on this device")
+        helpfulAction: Kirigami.Action {
+            text: i18n("Browse the Library")
+            icon.name: "go-home"
+            onTriggered: page.Window.window.goHome()
         }
     }
 

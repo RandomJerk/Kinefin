@@ -23,7 +23,8 @@ QtObject {
     readonly property Item control: openedFrom && openedFrom === popup.parent ? openedFrom : anchor
     // The coordinates of the popup's x and y are those of its parent: whatever the owner made it
     readonly property Item frame: popup.parent
-    readonly property Window window: control ? control.Window.window : null
+    // A var: the type of `Window.window` is the C++ window class, which the QML Window type does not take
+    readonly property var window: control ? control.Window.window : null
     readonly property bool ready: control !== null && frame !== null && window !== null
 
     // Counts the openings: where the button sits in the window is read again each time

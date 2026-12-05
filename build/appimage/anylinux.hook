@@ -6,7 +6,11 @@
 # Sourced by quick-sharun's AppRun.sh before it starts the binary (installed as $APPDIR/bin/00-kinefin.hook)
 
 # Follow the host's Breeze theme (colors, fonts, icon theme from its kdeglobals) through the bundled plasma-integration
-: "${QT_QPA_PLATFORMTHEME:=kde}"
+# A theme the bundle has no plugin for (lxqt, qt5ct, kvantum) would leave Qt unthemed, so it gets kde too; test-appimage.sh checks that each name below has its plugin
+case ${QT_QPA_PLATFORMTHEME:-} in
+    kde | qt6ct | gtk3 | xdgdesktopportal) ;;
+    *) QT_QPA_PLATFORMTHEME=kde ;;
+esac
 export QT_QPA_PLATFORMTHEME
 
 # plasma-integration then opens the host's portal file dialog, as the Flatpak does, instead of the KIO dialog of the bundle

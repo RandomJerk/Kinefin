@@ -174,6 +174,7 @@ OWN_NOTICES_ONLY: set[tuple[str, str]] = {
     ("qt6-virtualkeyboard", "LicenseRef-Qt-Commercial"), ("qt6-virtualkeyboard", "Qt-GPL-exception-1.0"),
     ("qt6-wayland", "LicenseRef-Qt-Commercial"), ("qt6-wayland", "Qt-GPL-exception-1.0"),
     ("qt6-websockets", "LicenseRef-Qt-Commercial"), ("qt6-websockets", "Qt-GPL-exception-1.0"),
+    ("qt6ct", "BSD-2-Clause"),
     ("qtkeychain-qt6", "BSD-3-Clause"),
     ("rav1e", "BSD-2-Clause"),
     ("sdl2-compat", "Zlib"),

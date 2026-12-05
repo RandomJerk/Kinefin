@@ -191,10 +191,10 @@
     <release version="0.9.0" date="2026-11-24" />
   </releases>
   <content_rating type="oars-1.1"/>
-  <requires>
+  <recommends>
     <control>keyboard</control>
     <control>pointing</control>
-  </requires>
+  </recommends>
   <provides>
     <binary>kinefin</binary>
     <mediatype>x-scheme-handler/jellyfin</mediatype>

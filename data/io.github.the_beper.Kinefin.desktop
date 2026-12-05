@@ -13,4 +13,5 @@ MimeType=x-scheme-handler/jellyfin;
 Keywords=jellyfin;media;video;movies;tv;
 SingleMainWindow=true
 StartupNotify=true
+StartupWMClass=io.github.the_beper.Kinefin
 X-KDE-StartupNotify=true

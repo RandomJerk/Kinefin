@@ -481,6 +481,10 @@ target_link_libraries(kinefin_ui PUBLIC
     Qt6::Gui Qt6::Quick Qt6::Qml Qt6::QuickControls2
     KF6::I18n KF6::I18nQml KF6::WindowSystem
 )
+# AUTOMOC puts <target>_autogen/include on the include path of the target and of its resource libraries but creates it only when a generated header lands there, and KDECompilerSettings turns -Wmissing-include-dirs on
+foreach(autogen_target kinefin_cast kinefin_ui kinefin_uiplugin)
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/${autogen_target}_autogen/include)
+endforeach()
 # KWin's picture-in-picture surface needs QtWaylandClient's private headers: the Flatpak SDK ships them, and so do the Fedora build image (qt6-qtbase-private-devel) and the minimum image (qt6-base-private-dev). Without them PipSurface reports itself unavailable and the window stays an ordinary one
 find_package(Qt6 QUIET COMPONENTS WaylandClient WaylandClientPrivate WaylandScannerTools)
 find_program(KINEFIN_WAYLAND_SCANNER wayland-scanner)
@@ -500,7 +504,8 @@ if(TARGET Qt6::WaylandClientPrivate AND COMMAND qt6_generate_wayland_protocol_cl
     if(KINEFIN_WAYLAND_CLIENT_PRIVATE_DIR AND KINEFIN_XDG_SHELL_XML)
         # The scanner writes the protocols' interface tables as C sources
         enable_language(C)
-        qt6_generate_wayland_protocol_client_sources(kinefin_ui FILES
+        # PUBLIC_CODE is the default that Qt 6.12's policy QTP0006 deprecates: stated, it keeps the generated code and needs no policy (the option exists since Qt 6.8)
+        qt6_generate_wayland_protocol_client_sources(kinefin_ui PUBLIC_CODE FILES
             ${CMAKE_CURRENT_SOURCE_DIR}/third_party/wayland/xx-pip-v1.xml)
         # Only the interface tables of xdg-shell, which xx-pip-v1 refers to: its C++ wrappers come from QtWaylandClient, which exports them, and a second copy of those classes would stand in for Qt's own
         set(KINEFIN_XDG_SHELL_TABLES ${CMAKE_CURRENT_BINARY_DIR}/kinefin-xdg-shell-interfaces.c)
