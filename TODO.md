@@ -2,9 +2,15 @@
 
 ## Planned
 
-- Plasma Bigscreen support, with a backdrop screensaver
+### Before 1.0
+
 - Flatpak ARM64 build
 - AppImage for x86_64
+
+### After 1.0
+
+- Plasma Bigscreen support, with a backdrop screensaver
+- An interface density setting
 - Flathub
 - Music, with lyrics
 - Audiobooks
