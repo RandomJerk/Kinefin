@@ -15,9 +15,9 @@ These hold before any tag:
 - [x] The secret `FLATPAK_GPG_PRIVATE_KEY` exists only in that environment.
 - [x] The tag ruleset and the `main` ruleset are active.
 - [x] `flatpak_image_sha256` in `build/flatpak/runtime-pins.conf` is the reviewed image digest (see [Image and runtime pins](README.md#image-and-runtime-pins)).
-- [ ] `appimage_image_sha256` in `build/appimage/image.conf` is the reviewed digest of the AppImage image (see [Image and runtime pins](README.md#image-and-runtime-pins)).
+- [x] `appimage_image_sha256` in `build/appimage/image.conf` is the reviewed digest of the AppImage image (see [Image and runtime pins](README.md#image-and-runtime-pins)).
 - [x] The repository is public.
-- [ ] After any change to `release.yml`, a [manual run](README.md#manual-run) of the Release workflow (Actions, Release, Run workflow, which builds without releasing) is green on `main` before the first tag.
+- [x] After any change to `release.yml`, a [manual run](README.md#manual-run) of the Release workflow (Actions, Release, Run workflow, which builds without releasing) is green on `main` before the first tag.
 
 ## Before 1.0.0
 
@@ -45,13 +45,13 @@ These hold before any tag:
 ## Release and installation review
 
 - [x] Push the protected `vX.Y.Z` tag at the accepted `main` commit, following the [release flow](../../CONTRIBUTING.md#releasing). Do not move an existing release tag.
-- [ ] Confirm `release.yml` is green from that real tag, every job of the [job table](README.md#signed-flatpak-repository) included: both `build-flatpak-<arch>` jobs, `build-appimage`, the approved `sign-flatpak` deployment, the `check-bundle` install check, the signed attestation and the final tag recheck before the release is published.
+- [x] Confirm `release.yml` is green from that real tag, every job of the [job table](README.md#signed-flatpak-repository) included: both `build-flatpak-<arch>` jobs, `build-appimage`, the approved `sign-flatpak` deployment, the `check-bundle` install check, the signed attestation and the final tag recheck before the release is published.
 - [x] Enable Pages after the first publication, as described in [First publication](README.md#first-publication).
 - [x] After the first pre-release, with a real client: install from `https://the-beper.github.io/Kinefin/kinefin.flatpakref` and check the `GPGKey` bytes of the site files against `build/flatpak/signing-key.asc`.
 - [x] After the second pre-release: `flatpak remote-info --log kinefin io.github.the_beper.Kinefin` shows the commit of the first one as the parent.
 - [ ] Download all six public assets (`Kinefin-x86_64.flatpak`, `Kinefin-aarch64.flatpak`, `Kinefin-x86_64.AppImage`, `Kinefin-x86_64.AppImage.zsync`, `PROVENANCE.json`, `SHA256SUMS`) on a separate machine and check them as [Verify a downloaded release](README.md#verify-a-downloaded-release) describes: the source commit and an independent digest of each bundle with `verify_release_assets.py`, the build signer of every artifact with `verify_attestation.py`. The x86_64 bundle must also install on its own, without the remote.
 - [x] Install and launch the downloaded Flatpak on a KDE Plasma Wayland host. Confirm icon, desktop protocol, localization, first-run login, library browsing, video playback and quit/reopen; preserve anonymized evidence.
-- [ ] On the x86_64 desktop, `flatpak update` brings the installed app to the new release from the remote, and `flatpak info io.github.the_beper.Kinefin` shows it.
+- [x] On the x86_64 desktop, `flatpak update` brings the installed app to the new release from the remote, and `flatpak info io.github.the_beper.Kinefin` shows it.
 
 Not in this round: an aarch64 machine, so neither the aarch64 bundle nor an install from the remote on aarch64.
 
@@ -59,7 +59,7 @@ Not in this round: an aarch64 machine, so neither the aarch64 bundle nor an inst
 
 The AppImage is checked on a real tag and a real desktop. Nothing here is covered by the smoke test, which runs offscreen in containers.
 
-- [ ] From the first real tag that carries the AppImage: the attestation covers the four artifacts (both bundles, the AppImage and its `.zsync` file), the release has six uploads, and `./Kinefin-x86_64.AppImage --appimage-updateinfo` prints `latest` for a release, or the candidate's own tag for a candidate.
+- [x] From the first real tag that carries the AppImage: the attestation covers the four artifacts (both bundles, the AppImage and its `.zsync` file), the release has six uploads, and `./Kinefin-x86_64.AppImage --appimage-updateinfo` prints `latest` for a release, or the candidate's own tag for a candidate.
 - [ ] AppImageUpdate offers nothing for a 0.x release, because `latest` skips pre-releases. The first zsync update, from the last 0.x release to 1.0.0, is checked at 1.0.0 only.
 - [ ] On KDE Plasma Wayland, with a throw-away profile and the Flatpak not running: start the AppImage from a shell; the theme follows the desktop; the portal dialog opens for an export folder, a subtitle file and an image; the token is stored in the KWallet folder `io.github.the_beper.Kinefin` and no password is asked after a restart.
 - [ ] On the same desktop: VA-API hardware decoding (Playback Info), HDR output on an HDR screen, the picture-in-picture surface, passthrough and the audio device list, a gamepad, the media applet with its icon, a notification at the end of a download run, the screen kept on while playing, `LANGUAGE=it`, and subtitles with the host's fonts.

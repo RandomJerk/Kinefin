@@ -24,31 +24,31 @@
   <screenshots>
     <screenshot type="default">
       <caption>A movie library with filters and sorting</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a6bf26132f03c5043de5e4622c459e4cb6ece3e3/docs/images/library.png</image>
     </screenshot>
     <screenshot>
       <caption>The details page of a movie</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/details.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a6bf26132f03c5043de5e4622c459e4cb6ece3e3/docs/images/details.png</image>
     </screenshot>
     <screenshot>
       <caption>The player with its controls</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/player.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a6bf26132f03c5043de5e4622c459e4cb6ece3e3/docs/images/player.png</image>
     </screenshot>
     <screenshot>
       <caption>A series with its next episode</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/series.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a6bf26132f03c5043de5e4622c459e4cb6ece3e3/docs/images/series.png</image>
     </screenshot>
     <screenshot>
       <caption>Home with libraries, Continue Watching, and Next Up</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/home.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a6bf26132f03c5043de5e4622c459e4cb6ece3e3/docs/images/home.png</image>
     </screenshot>
     <screenshot>
       <caption>The subtitle menu in the player</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/player-subtitles.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a6bf26132f03c5043de5e4622c459e4cb6ece3e3/docs/images/player-subtitles.png</image>
     </screenshot>
     <screenshot environment="plasma:dark">
       <caption>A movie library in the dark color scheme</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/01b912960baf234b5809cadc72efa76638caaf02/docs/images/dark/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/a6bf26132f03c5043de5e4622c459e4cb6ece3e3/docs/images/dark/library.png</image>
     </screenshot>
   </screenshots>
   <url type="homepage">https://github.com/the-beper/Kinefin</url>
@@ -60,6 +60,21 @@
     <color type="primary" scheme_preference="dark">#3a2463</color>
   </branding>
   <releases>
+    <release version="1.0.0-rc.1" date="2026-12-05" type="development">
+      <description>
+        <p>This is the first release candidate of Kinefin 1.0.0, which will follow unless testing finds problems. The Flatpak is on the beta branch of Kinefin's repository. The visible changes since 0.11.0 are in the AppImage and the app icon.</p>
+        <p>AppImage:</p>
+        <ul>
+          <li>The AppImage's start-up script now runs when its folder has a space in its name. Before, it did not run there, so the desktop theme, the portal file dialogs and VA-API hardware decoding were not set up</li>
+          <li>qt6ct is now included, so with QT_QPA_PLATFORMTHEME=qt6ct Kinefin follows your qt6ct settings; any other value that the AppImage has no plugin for gives the KDE look instead of leaving Qt unthemed</li>
+          <li>The desktop entry inside the AppImage now names Kinefin's window correctly (it said kinefin), so a menu entry added by a tool such as Gear Lever is matched with the running window</li>
+        </ul>
+        <p>App icon:</p>
+        <ul>
+          <li>The thin light line near the top of the icon is gone</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.11.0" date="2026-12-05">
       <description>
         <p>Kinefin runs on more machines: the Flatpak is built for 64-bit ARM (aarch64) as well as x86_64, and an AppImage, a single file you run without installing it, covers x86_64 distributions without Flatpak.</p>
