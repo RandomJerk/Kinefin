@@ -2631,8 +2631,8 @@ class TestUiDetails : public UiTestCase {
         QCOMPARE(posted.value(QStringLiteral("CriticRating")),
                  stored.value(QStringLiteral("CriticRating")));
         QVERIFY(!posted.contains(QStringLiteral("People")));
-        // The dialog stays open until the server answers, then closes
-        QTRY_VERIFY(!dialog->property("opened").toBool());
+        // The dialog stays open until the server answers, then closes, to the end of its exit transition before the next opening: a popup opened again while it closes may skip its aboutToShow or stay closed
+        QTRY_VERIFY(!dialog->property("visible").toBool());
         // A refusal keeps it open with the typed text
         QVERIFY(QMetaObject::invokeMethod(edit, "trigger"));
         QTRY_VERIFY(dialog->property("opened").toBool());
@@ -2729,7 +2729,8 @@ class TestUiDetails : public UiTestCase {
                      .value(QStringLiteral("OfficialRating"))
                      .toString(),
                  QStringLiteral("R"));
-        QTRY_VERIFY(!dialog->property("opened").toBool());
+        // Closed to the end of its exit transition before the next opening: a popup opened again while it closes may skip its aboutToShow or stay closed
+        QTRY_VERIFY(!dialog->property("visible").toBool());
 
         // Each opening reads the list again, and the None row clears the rating
         QVERIFY(QMetaObject::invokeMethod(edit, "trigger"));
