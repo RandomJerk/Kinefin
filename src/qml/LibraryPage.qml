@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -22,8 +23,10 @@ Kirigami.Page {
     property string tabType: ""
     // The libraries the tab can list (`id` and `name` of each): the selector shows from two
     readonly property var libraries: tabType === "movies" ? connection.movieLibraries : tabType === "tvshows" ? connection.showLibraries : []
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
     // The mode of the window where the toolbar shows its labels
-    readonly property bool wideShell: Window.window ? Window.window.wideHeader : true
+    readonly property bool wideShell: shell ? shell.wideHeader : true
 
     // The sub-tabs exist for the page of a tab only: `subtab` is the id of the one showing ("main" for the tile page)
     readonly property bool hasSubtabs: tabType !== ""
@@ -44,7 +47,7 @@ Kirigami.Page {
     }
     readonly property LibraryActions libraryActions: LibraryActions {
         connection: page.connection
-        shell: page.Window.window
+        shell: page.shell
         library: page.targetLibrary
         scopeType: page.tabType
         fromPage: page
@@ -65,7 +68,7 @@ Kirigami.Page {
         listContent.heldModel?.clearSelection();
     }
     function showSelectionCap() {
-        Window.window?.showPassiveNotification(KI18n.i18np("At most %1 item can be selected", "At most %1 items can be selected", listContent.heldModel.maxSelection));
+        shell?.showPassiveNotification(KI18n.i18np("At most %1 item can be selected", "At most %1 items can be selected", listContent.heldModel.maxSelection));
     }
     Shortcut {
         sequences: ["Escape"]
@@ -77,7 +80,7 @@ Kirigami.Page {
         visible: page.selecting
         connection: page.connection
         list: listContent.heldModel
-        shell: page.Window.window
+        shell: page.shell
         onExitRequested: page.stopSelecting()
         onSelectionCapped: page.showSelectionCap()
     }
@@ -89,25 +92,29 @@ Kirigami.Page {
     Accessible.role: Accessible.Pane
     Accessible.name: title
 
+    // The content of the list sub-tabs, null while the Loader has none
+    readonly property LibraryContent listItems: listContent.item as LibraryContent
+
     // Whether the page shows all it has at once: the toolbar lays its buttons out only once every one is built, the list comes a few frames after its first page (a list still loading shows its spinner); the shell fades a new tab in once this holds
-    readonly property bool contentReady: (!toolbarRow.visible || toolbar.implicitHeight > 0) && (listModel === null || (listContent.item?.settled ?? false))
+    readonly property bool contentReady: (!toolbarRow.visible || toolbar.implicitHeight > 0) && (listModel === null || (listItems?.settled ?? false))
 
     // The scroll position and the current tile, for the tab to come back as it was left
     function viewPosition() {
-        return listContent.item ? listContent.item.viewPosition() : { currentIndex: 0, contentY: 0 };
+        return listItems ? listItems.viewPosition() : { currentIndex: 0, contentY: 0 };
     }
 
     // Applied once the view has rows: the tab may still be loading its first page
     function restoreViewPosition(position) {
-        listContent.item?.restoreViewPosition(position);
+        listItems?.restoreViewPosition(position);
     }
 
     // The view takes the keys as soon as the page shows
     function focusPrimary() {
-        if (listContent.item)
-            listContent.item.focusView();
-        else if (otherContent.item?.openCurrent)
-            otherContent.item.forceActiveFocus(Qt.TabFocusReason);
+        const flatGrid = otherContent.item as ItemRowGrid;
+        if (listItems)
+            listItems.focusView();
+        else if (flatGrid)
+            flatGrid.forceActiveFocus(Qt.TabFocusReason);
     }
 
     // Retry of what failed, keeping the selection: the main list asks again itself, a sub-tab through the controller
@@ -252,10 +259,10 @@ Kirigami.Page {
         objectName: "returnToTopAction"
         text: KI18n.i18n("Return to Top")
         icon.name: "go-top"
-        enabled: !(listContent.item?.atStart ?? true)
+        enabled: !(page.listItems?.atStart ?? true)
         onTriggered: {
-            listContent.item?.returnToTop();
-            listContent.item?.focusView();
+            page.listItems?.returnToTop();
+            page.listItems?.focusView();
         }
     }
 
@@ -595,7 +602,7 @@ Kirigami.Page {
                         tooltip: text
                         icon.name: "tag"
                         visible: page.listModel !== null && page.subtab === "main" && !page.genresSubtab && page.listModel.filterOptions.available
-                        onTriggered: page.Window.window.openGenres(page)
+                        onTriggered: page.shell.openGenres(page)
                     },
                     // The list in view, of a library or of the whole tab
                     Kirigami.Action {
@@ -940,7 +947,7 @@ Kirigami.Page {
                             focusPolicy: Qt.NoFocus
                             loaded: true
                             highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-                            onClicked: page.Window.window.openItem(itemId, page)
+                            onClicked: page.shell.openItem(itemId, page)
                         }
                     }
                 }
@@ -956,7 +963,7 @@ Kirigami.Page {
 
             model: page.subtabs.suggestions
             accessibleName: page.title
-            onActivated: itemId => page.Window.window.openItem(itemId, page)
+            onActivated: itemId => page.shell.openItem(itemId, page)
         }
     }
 
@@ -969,7 +976,7 @@ Kirigami.Page {
             model: page.subtabs.upcoming
             landscape: true
             accessibleName: page.title
-            onActivated: itemId => page.Window.window.openItem(itemId, page)
+            onActivated: itemId => page.shell.openItem(itemId, page)
         }
     }
 

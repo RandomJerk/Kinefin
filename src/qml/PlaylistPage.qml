@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -32,7 +33,7 @@ Kirigami.ScrollablePage {
     readonly property bool loading: entries.status === PlaylistEntriesModel.Loading
     readonly property bool failed: entries.status === PlaylistEntriesModel.Failed
     // A queue that could not be read back stays untouched until it is (the queue offers Retry); the queue reads the playlist from the server, so not while edits are on their way
-    readonly property bool canPlay: entries.count > 0 && !entries.writing && !queue.busy && !queue.restoreFailed && !!page.Window.window?.player && !shell.playlistWaiting && !shell.remotePlayWaiting
+    readonly property bool canPlay: entries.count > 0 && !entries.writing && !queue.busy && !queue.restoreFailed && !!page.shell?.player && !shell.playlistWaiting && !shell.remotePlayWaiting
     // One write of a playlist at a time: a rename, a delete or a sharing change waits for the edits of the rows, and the other way round
     readonly property bool canChangePlaylist: !entries.writing && !connection.playlists.writing && !sharing.writing
     // The rows stay as they are while a rename, delete or sharing change is on its way, and while the queue reads the playlist (an edit then would give it half of each order)
@@ -108,7 +109,7 @@ Kirigami.ScrollablePage {
 
     // The menu and the Delete key come here: the entry goes only once the dialog is confirmed
     function askRemoveRow(row) {
-        const item = list.itemAtIndex(row);
+        const item = list.itemAtIndex(row) as MediaListRow;
         if (!item || !page.canEditRows || !entries.canRemove(row))
             return;
         removeDialog.row = row;
@@ -199,7 +200,7 @@ Kirigami.ScrollablePage {
                 onTriggered: {
                     removeDialog.close();
                     // The row may have moved or gone while the dialog was open
-                    if (list.itemAtIndex(removeDialog.row)?.itemId === removeDialog.itemId)
+                    if ((list.itemAtIndex(removeDialog.row) as MediaListRow)?.itemId === removeDialog.itemId)
                         page.removeRow(removeDialog.row);
                 }
             }
@@ -324,7 +325,7 @@ Kirigami.ScrollablePage {
         Controls.MenuItem {
             text: KI18n.i18n("Go to Item")
             icon.name: "go-next"
-            onTriggered: page.Window.window.openItem(menu.itemId, page)
+            onTriggered: page.shell.openItem(menu.itemId, page)
         }
     }
 
@@ -349,16 +350,17 @@ Kirigami.ScrollablePage {
         topMargin: PageMetrics.margin
 
         model: page.entries
+        readonly property MediaListRow currentRow: currentItem as MediaListRow
         activeFocusOnTab: true
         keyNavigationEnabled: true
         currentIndex: 0
         Accessible.role: Accessible.List
         Accessible.name: page.title
 
-        Keys.onReturnPressed: if (list.currentItem) page.Window.window.openItem(list.currentItem.itemId, page)
-        Keys.onEnterPressed: if (list.currentItem) page.Window.window.openItem(list.currentItem.itemId, page)
-        Keys.onSpacePressed: if (list.currentItem) page.Window.window.openItem(list.currentItem.itemId, page)
-        Keys.onMenuPressed: if (list.currentItem) page.openMenu(list.currentItem, list.currentItem.sideMargin, list.currentItem.height)
+        Keys.onReturnPressed: if (list.currentRow) page.shell.openItem(list.currentRow.itemId, page)
+        Keys.onEnterPressed: if (list.currentRow) page.shell.openItem(list.currentRow.itemId, page)
+        Keys.onSpacePressed: if (list.currentRow) page.shell.openItem(list.currentRow.itemId, page)
+        Keys.onMenuPressed: if (list.currentRow) page.openMenu(list.currentRow, list.currentRow.sideMargin, list.currentRow.height)
         Keys.onDeletePressed: page.askRemoveRow(list.currentIndex)
         Keys.onPressed: event => {
             if (event.modifiers === Qt.ControlModifier && event.key === Qt.Key_Up) {
@@ -367,8 +369,8 @@ Kirigami.ScrollablePage {
             } else if (event.modifiers === Qt.ControlModifier && event.key === Qt.Key_Down) {
                 page.moveRow(list.currentIndex, 1);
                 event.accepted = true;
-            } else if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && list.currentItem) {
-                page.openMenu(list.currentItem, list.currentItem.sideMargin, list.currentItem.height);
+            } else if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && list.currentRow) {
+                page.openMenu(list.currentRow, list.currentRow.sideMargin, list.currentRow.height);
                 event.accepted = true;
             }
         }
@@ -376,7 +378,7 @@ Kirigami.ScrollablePage {
         delegate: MediaListRow {
             id: entryRow
             objectName: "playlistRow_" + index
-            onOpened: page.Window.window.openItem(itemId, page)
+            onOpened: page.shell.openItem(itemId, page)
             onMenuRequested: (x, y) => page.openMenu(entryRow, x, y)
         }
 

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import org.kde.ki18n
@@ -57,7 +58,7 @@ Kirigami.ScrollablePage {
     function focusWhenLoaded() {
         if (!page.isCurrentPage || !page.shell || grid.count === 0)
             return;
-        const focused = page.Window.window?.activeFocusItem;
+        const focused = page.shell?.activeFocusItem;
         if (focused && focused !== grid && page.shell.focusIsIn(grid))
             return;
         page.focusPrimary();
@@ -65,7 +66,7 @@ Kirigami.ScrollablePage {
 
     // The Clear Filters button of the placeholder goes with the filters it clears, and a hidden item keeps the focus: the grid takes it
     function keepFocusInView() {
-        const focused = page.Window.window?.activeFocusItem;
+        const focused = page.shell?.activeFocusItem;
         if (page.isCurrentPage && page.shell && grid.count > 0 && focused && !focused.visible)
             page.focusPrimary();
     }
@@ -116,6 +117,7 @@ Kirigami.ScrollablePage {
 
     GridView {
         id: grid
+        readonly property MediaCard currentCard: currentItem as MediaCard
         objectName: "favoritesSectionGrid"
 
         // Poster tiles of about ten grid units, at least one to a row
@@ -124,7 +126,7 @@ Kirigami.ScrollablePage {
 
         // After a long scroll the current tile is far out of view: the keys start from the first tile in view, so the view does not jump back to the top
         function focusPrimary(reason) {
-            const current = grid.currentItem;
+            const current = grid.currentCard;
             if (!current || current.y + current.height <= grid.contentY || current.y >= grid.contentY + grid.height) {
                 // A probe can fall into the gap between two rows, which has no tile: a few heights are tried
                 let inView = -1;
@@ -138,8 +140,8 @@ Kirigami.ScrollablePage {
 
         // The tiles are not tab stops: the grid is, and it opens the current item
         function openCurrent() {
-            if (grid.currentItem?.enabled)
-                page.Window.window.openItem(grid.currentItem.itemId, page);
+            if (grid.currentCard?.enabled)
+                page.shell.openItem(grid.currentCard.itemId, page);
         }
 
         // What scrolls under the page row fades into it instead of being cut by its edge
@@ -214,10 +216,10 @@ Kirigami.ScrollablePage {
         Keys.onReturnPressed: openCurrent()
         Keys.onEnterPressed: openCurrent()
         Keys.onSpacePressed: openCurrent()
-        Keys.onMenuPressed: if (grid.currentItem?.enabled) grid.currentItem.openMenu(0, grid.currentItem.height)
+        Keys.onMenuPressed: if (grid.currentCard?.enabled) grid.currentCard.openMenu(0, grid.currentCard.height)
         Keys.onPressed: event => {
-            if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && grid.currentItem?.enabled) {
-                grid.currentItem.openMenu(0, grid.currentItem.height);
+            if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && grid.currentCard?.enabled) {
+                grid.currentCard.openMenu(0, grid.currentCard.height);
                 event.accepted = true;
             }
         }
@@ -227,7 +229,7 @@ Kirigami.ScrollablePage {
             width: grid.cellWidth - Kirigami.Units.largeSpacing
             height: grid.cellHeight - Kirigami.Units.largeSpacing
             highlighted: GridView.isCurrentItem && grid.activeFocus
-            onClicked: page.Window.window.openItem(itemId, page)
+            onClicked: page.shell.openItem(itemId, page)
         }
     }
 }

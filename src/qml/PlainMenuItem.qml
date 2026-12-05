@@ -10,6 +10,8 @@ Controls.MenuItem {
     id: plainItem
 
     property string plainText
+    // Untyped on purpose: the style's list view carries `hasIcons`, which its type does not declare
+    readonly property var menuView: ListView.view
 
     Accessible.name: plainText
     contentItem: RowLayout {
@@ -18,7 +20,7 @@ Controls.MenuItem {
         }
         // The column the style keeps for the icon of its own entries once an entry of the menu has one: without it the names would sit to the left of the style's labels
         Item {
-            visible: Boolean(plainItem.ListView.view && plainItem.ListView.view.hasIcons)
+            visible: Boolean(plainItem.menuView?.hasIcons)
             Layout.preferredWidth: Kirigami.Settings.hasTransientTouchInput ? Kirigami.Units.iconSizes.smallMedium : Kirigami.Units.iconSizes.small
         }
         Controls.Label {

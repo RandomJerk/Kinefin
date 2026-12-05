@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Templates as T
@@ -17,8 +18,8 @@ Item {
     property bool shownAtCreation: false
 
     Layout.fillWidth: true
-    implicitWidth: loader.item ? loader.item.implicitWidth : 0
-    implicitHeight: loader.item ? loader.item.implicitHeight : 0
+    implicitWidth: (loader.item as Item)?.implicitWidth ?? 0
+    implicitHeight: (loader.item as Item)?.implicitHeight ?? 0
 
     Component.onCompleted: {
         shownAtCreation = visible;
@@ -45,8 +46,8 @@ Item {
             Component.onCompleted: {
                 for (const item of contentItem?.children ?? []) {
                     // Server text is plain text: the Kirigami label would otherwise read it as HTML
-                    if (item.text !== undefined && item.textFormat !== undefined)
-                        item.textFormat = Text.PlainText;
+                    if (item["text"] !== undefined && item["textFormat"] !== undefined)
+                        item["textFormat"] = Text.PlainText;
                     if (item.states?.length === 2 && item.states[0].name === "multi-line" && item.states[1].name === "single-line")
                         item.states[0].when = false;
                 }

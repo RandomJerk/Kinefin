@@ -14,6 +14,8 @@ Kirigami.AbstractCard {
     required property var library
 
     objectName: "libraryCard_" + library.id
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
     enabled: library.browsable
     showClickFeedback: true
     Accessible.name: library.name
@@ -22,9 +24,9 @@ Kirigami.AbstractCard {
     // Opens the library menu of the window: at the given point of the tile, below the tile when none is given
     function openMenu(x, y) {
         if (x === undefined)
-            Window.window?.openLibraryMenuFrom?.(tile, library);
+            shell?.openLibraryMenuFrom(tile, library);
         else
-            Window.window?.openLibraryMenu?.(tile, library, x, y);
+            shell?.openLibraryMenu(tile, library, x, y);
     }
 
     TapHandler {
@@ -66,7 +68,7 @@ Kirigami.AbstractCard {
 
     // The focus ring the keyboard and the pad show: the style's own highlight fills the card, which would hide the image
     background: Rectangle {
-        readonly property bool ring: tile.visualFocus && (tile.Window.window?.keyboardDriven ?? true)
+        readonly property bool ring: tile.visualFocus && (tile.shell?.keyboardDriven ?? true)
         color: tile.pressed ? Qt.alpha(Kirigami.Theme.highlightColor, 0.3) : (tile.hovered ? Qt.alpha(Kirigami.Theme.highlightColor, 0.15) : "transparent")
         radius: Kirigami.Units.cornerRadius
         border.width: ring ? 2 : 0
@@ -145,7 +147,7 @@ Kirigami.AbstractCard {
                 topPadding: 0
                 bottomPadding: 0
                 // Only where the menu has entries: the same rule as LibraryActions.hasEntries, which leaves the Playlists tile of a user who is not an administrator without a menu
-                visible: tile.library.browsable && (tile.library.collectionType !== "playlists" || (tile.Window.window?.connection?.currentUserIsAdministrator ?? false))
+                visible: tile.library.browsable && (tile.library.collectionType !== "playlists" || (tile.shell?.connection?.currentUserIsAdministrator ?? false))
                 display: Controls.AbstractButton.IconOnly
                 // The image can be any colour: a plate of the window colour keeps the dots readable
                 background: Rectangle {
@@ -166,7 +168,7 @@ Kirigami.AbstractCard {
                 Controls.ToolTip.text: KI18n.i18n("More Actions")
                 Controls.ToolTip.visible: hovered
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                onClicked: tile.Window.window?.openLibraryMenuFrom?.(menuButton, tile.library)
+                onClicked: tile.shell?.openLibraryMenuFrom(menuButton, tile.library)
             }
         }
 

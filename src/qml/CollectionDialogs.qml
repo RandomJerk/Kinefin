@@ -51,11 +51,11 @@ Item {
             if (!acceptable)
                 return;
             if (itemIds.length > 1) {
-                if (!connection.bulk.createCollection(newName, itemIds)) {
+                if (!root.connection.bulk.createCollection(newName, itemIds)) {
                     root.shell.showPassiveNotification(KI18n.i18n("Another change of several items is still on its way: try again when it ends"));
                     return;
                 }
-            } else if (!connection.createCollection(newName, itemIds[0] ?? "")) {
+            } else if (!root.connection.createCollection(newName, itemIds[0] ?? "")) {
                 root.shell.showPassiveNotification(KI18n.i18n("The collection could not be created: wait for the changes on their way and try again"));
                 return;
             }

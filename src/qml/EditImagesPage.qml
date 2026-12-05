@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Dialogs
@@ -23,6 +24,8 @@ Kirigami.ScrollablePage {
     // The only image types the page offers, in order; empty for every type the item can have
     property var imageTypes: []
     readonly property bool single: imageTypes.length === 1
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
 
     // The model is a child of this page and starts loading at once
     readonly property EditImagesModel imageModel: connection.createEditImages(itemId, page, imageTypes)
@@ -52,11 +55,16 @@ Kirigami.ScrollablePage {
     Accessible.role: Accessible.Pane
     Accessible.name: title
 
+    // The card is the delegate of the repeater, which has no type to name
+    function uploadButtonOf(card) {
+        return card?.uploadButton ?? null;
+    }
+
     // The Upload button of the first type takes the keys as soon as the page shows
     function focusPrimary() {
-        const first = cards.itemAt(0);
+        const first = uploadButtonOf(cards.itemAt(0));
         if (first)
-            first.uploadButton.forceActiveFocus(Qt.TabFocusReason);
+            first.forceActiveFocus(Qt.TabFocusReason);
         else
             focusWanted = true;
     }
@@ -72,7 +80,7 @@ Kirigami.ScrollablePage {
     }
 
     function notify(text) {
-        Window.window?.showPassiveNotification(text);
+        shell?.showPassiveNotification(text);
     }
 
     function dimensions(image) {
@@ -89,7 +97,7 @@ Kirigami.ScrollablePage {
     }
 
     function searchOnline(type) {
-        Window.window.openRemoteImages(itemId, itemName, type, page);
+        shell.openRemoteImages(itemId, itemName, type, page);
     }
 
     function beginWrite(kind) {
@@ -422,7 +430,7 @@ Kirigami.ScrollablePage {
                                     objectName: "editImagePrevious_" + group.imageType
                                     visible: group.multiple && group.images.length > 1
                                     text: KI18n.i18nc("@action:button", "Previous Image")
-                                    icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-next-view" : "go-previous-view"
+                                    icon.name: Application.layoutDirection === Qt.RightToLeft ? "go-next-view" : "go-previous-view"
                                     Accessible.name: KI18n.i18nc("@action:button %1 is an image type", "Show the Previous %1 Image", group.typeLabel)
                                     // Round from the first to the last: a button that disabled itself at an end would drop the keyboard focus
                                     onClicked: group.showPlace((group.shown + group.images.length - 1) % group.images.length)
@@ -438,7 +446,7 @@ Kirigami.ScrollablePage {
                                     objectName: "editImageNext_" + group.imageType
                                     visible: previous.visible
                                     text: KI18n.i18nc("@action:button", "Next Image")
-                                    icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-previous-view" : "go-next-view"
+                                    icon.name: Application.layoutDirection === Qt.RightToLeft ? "go-previous-view" : "go-next-view"
                                     Accessible.name: KI18n.i18nc("@action:button %1 is an image type", "Show the Next %1 Image", group.typeLabel)
                                     onClicked: group.showPlace((group.shown + 1) % group.images.length)
                                 }
@@ -583,7 +591,7 @@ Kirigami.ScrollablePage {
                                                     visible: group.multiple
                                                     text: KI18n.i18nc("@action:button", "Move Earlier")
                                                     // An arrow with a shaft moves the image, the chevrons of the heading only step through them
-                                                    icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "arrow-right" : "arrow-left"
+                                                    icon.name: Application.layoutDirection === Qt.RightToLeft ? "arrow-right" : "arrow-left"
                                                     enabled: !page.writing && !page.loading && !page.failed && tools.image.previousIndex >= 0
                                                     Accessible.name: KI18n.i18nc("@action:button %1 is an image type and its place", "Move %1 Earlier", tools.described)
                                                     onClicked: page.moveImage(group.imageType, tools.image.imageIndex, tools.image.previousIndex)
@@ -592,7 +600,7 @@ Kirigami.ScrollablePage {
                                                     objectName: "editImageLater_" + group.imageType + "_" + tools.image.imageIndex
                                                     visible: group.multiple
                                                     text: KI18n.i18nc("@action:button", "Move Later")
-                                                    icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "arrow-left" : "arrow-right"
+                                                    icon.name: Application.layoutDirection === Qt.RightToLeft ? "arrow-left" : "arrow-right"
                                                     enabled: !page.writing && !page.loading && !page.failed && tools.image.nextIndex >= 0
                                                     Accessible.name: KI18n.i18nc("@action:button %1 is an image type and its place", "Move %1 Later", tools.described)
                                                     onClicked: page.moveImage(group.imageType, tools.image.imageIndex, tools.image.nextIndex)

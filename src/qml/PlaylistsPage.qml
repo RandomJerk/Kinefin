@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -69,7 +70,7 @@ Kirigami.ScrollablePage {
             text: KI18n.i18nc("@action:intoolbar", "New Playlist…")
             icon.name: "list-add"
             enabled: !page.playlists.writing
-            onTriggered: page.Window.window.newPlaylist()
+            onTriggered: page.shell.newPlaylist()
         },
         Kirigami.Action {
             objectName: "playlistsEditImagesAction"
@@ -116,6 +117,7 @@ Kirigami.ScrollablePage {
 
     GridView {
         id: grid
+        readonly property MediaCard currentCard: currentItem as MediaCard
         // What scrolls under the page row fades into it instead of being cut by its edge
         TopShadow {
             parent: grid
@@ -144,16 +146,16 @@ Kirigami.ScrollablePage {
 
         // The tiles are not tab stops: the grid is, and it opens the current playlist
         function openCurrent() {
-            if (grid.currentItem)
-                page.Window.window.openPlaylist(grid.currentItem.itemId, page, grid.currentItem.name);
+            if (grid.currentCard)
+                page.shell.openPlaylist(grid.currentCard.itemId, page, grid.currentCard.name);
         }
         Keys.onReturnPressed: openCurrent()
         Keys.onEnterPressed: openCurrent()
         Keys.onSpacePressed: openCurrent()
-        Keys.onMenuPressed: grid.currentItem?.openMenu(0, grid.currentItem.height)
+        Keys.onMenuPressed: grid.currentCard?.openMenu(0, grid.currentCard.height)
         Keys.onPressed: event => {
-            if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && grid.currentItem) {
-                grid.currentItem.openMenu(0, grid.currentItem.height);
+            if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && grid.currentCard) {
+                grid.currentCard.openMenu(0, grid.currentCard.height);
                 event.accepted = true;
             }
         }
@@ -169,7 +171,7 @@ Kirigami.ScrollablePage {
             focusPolicy: Qt.NoFocus
             loaded: true
             highlighted: GridView.isCurrentItem && grid.activeFocus
-            onClicked: page.Window.window.openPlaylist(itemId, page, name)
+            onClicked: page.shell.openPlaylist(itemId, page, name)
         }
 
         Controls.BusyIndicator {

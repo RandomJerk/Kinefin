@@ -171,9 +171,9 @@ Item {
     }
 
     Connections {
-        target: root.Window.window
+        target: root.shell
         function onActiveChanged() {
-            if (!root.Window.window.active)
+            if (!root.shell.active)
                 root.stop();
         }
     }
@@ -187,7 +187,7 @@ Item {
 
     // Takes the middle press that starts a scroll and leaves every other to the items below (a text field pastes); while the button is held it also reports the pointer. Not an item or a handler: an item that takes mouse events over the whole window hides the I-beam of the text fields under it, and a handler cannot keep a press from the items below
     MiddleButtonWatcher {
-        target: root.Window.window
+        target: root.shell
         takes: (x, y) => root.begin(x, y)
         onMoved: (x, y) => {
             root.pointerX = x;

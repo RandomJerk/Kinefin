@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -22,6 +23,8 @@ Kirigami.ScrollablePage {
     // The only image types the page offers, as the Edit Images page it opens above does; empty for every type the providers offer. With one type there is nothing to pick
     property var imageTypes: []
     readonly property bool single: imageTypes.length === 1
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
     // The item's name as the caller knew it: server text, shown as plain text only
     property string itemName: ""
     // Choosing an image would take the place of one the item has: the choice asks first, since the old image cannot be recovered
@@ -104,10 +107,10 @@ Kirigami.ScrollablePage {
     Connections {
         target: page.offers
         function onDownloaded() {
-            page.Window.window?.showPassiveNotification(KI18n.i18n("Image updated"));
+            page.shell?.showPassiveNotification(KI18n.i18n("Image updated"));
             // Back to the Edit Images page, which shows the new image
             if (page.isCurrentPage)
-                page.Window.window?.pageStack.goBack();
+                page.shell?.pageStack.goBack();
         }
         // A new list starts at its first picture
         function onStatusChanged() {
@@ -305,7 +308,7 @@ Kirigami.ScrollablePage {
             Controls.Button {
                 objectName: "remoteImagesPrevious"
                 text: KI18n.i18nc("@action:button previous page of images", "Previous")
-                icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-next" : "go-previous"
+                icon.name: Application.layoutDirection === Qt.RightToLeft ? "go-next" : "go-previous"
                 enabled: page.offers.hasPrevious && page.offers.status !== RemoteImagesModel.Loading && !page.downloading
                 onClicked: page.offers.previousPage()
             }
@@ -320,7 +323,7 @@ Kirigami.ScrollablePage {
             Controls.Button {
                 objectName: "remoteImagesNext"
                 text: KI18n.i18nc("@action:button next page of images", "Next")
-                icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-previous" : "go-next"
+                icon.name: Application.layoutDirection === Qt.RightToLeft ? "go-previous" : "go-next"
                 enabled: page.offers.hasNext && page.offers.status !== RemoteImagesModel.Loading && !page.downloading
                 onClicked: page.offers.nextPage()
             }
@@ -432,7 +435,7 @@ Kirigami.ScrollablePage {
             hoverEnabled: true
             padding: Kirigami.Units.smallSpacing
             // The focus ring shows only once the keys are in use, as on the cards of the other pages
-            highlighted: GridView.isCurrentItem && grid.activeFocus && (page.Window.window?.keyboardDriven ?? true)
+            highlighted: GridView.isCurrentItem && grid.activeFocus && (page.shell?.keyboardDriven ?? true)
             Accessible.name: provider.length > 0 ? provider + (info.length > 0 ? ", " + info : "") : (info.length > 0 ? info : KI18n.i18nc("@info accessible name of an image with no details, %1 is its place in the list", "Image %1", String(index + 1)))
             Accessible.description: ratingLine
 

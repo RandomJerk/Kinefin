@@ -10,6 +10,8 @@ import org.kde.kirigamiaddons.components as Components
 // A square tile of a user: the round avatar (or the initial) with the name under it, a lock badge for a user that asks for the password, the button of the tile's menu where the page offers one and the pencil of the picture where it offers that. The page owns the current tile and the keys: it sets `highlighted` and reacts to `pressed`, `clicked`, `menuRequested` and `editPictureRequested`
 Controls.ItemDelegate {
     id: tile
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
 
     // The user name and the avatar URL come from the server: the name is plain text and the URL is one built by JellyfinClient::userImageUrl
     property string name
@@ -27,7 +29,7 @@ Controls.ItemDelegate {
     readonly property real avatarSize: size - Kirigami.Units.gridUnit * (captionShown ? 4 : 3)
     readonly property string lockedText: KI18n.i18nc("@info:tooltip", "Asks for the password")
     // The current tile shows only once the keys (or a pad) drive the window, as the cards do: a page that opens with a current tile lights nothing
-    readonly property bool ring: highlighted && (Window.window?.keyboardDriven ?? true)
+    readonly property bool ring: highlighted && (shell?.keyboardDriven ?? true)
 
     // The pointer's right click passes no button: the menu opens at the point
     signal menuRequested(real x, real y, Item button)

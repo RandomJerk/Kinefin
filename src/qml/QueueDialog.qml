@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -13,6 +14,8 @@ Kirigami.Dialog {
 
     required property ConnectionController connection
     readonly property PlayQueue queue: connection.queue
+    // Null in a window that is not Main
+    readonly property var shell: list.host
 
     title: KI18n.i18n("Queue")
     preferredWidth: Kirigami.Units.gridUnit * 40
@@ -23,7 +26,7 @@ Kirigami.Dialog {
             objectName: "resumeQueueAction"
             text: KI18n.i18n("Resume Queue")
             icon.name: "media-playlist-play"
-            enabled: dialog.queue.count > 0 && !dialog.queue.busy && !!list.Window.window?.player
+            enabled: dialog.queue.count > 0 && !dialog.queue.busy && !!dialog.shell?.player
             onTriggered: dialog.closeThen(window => window.resumeQueue())
         },
         Kirigami.Action {
@@ -58,14 +61,14 @@ Kirigami.Dialog {
     // What the dialog leads to runs once it has gone, with the window: a page or the player opened under the fading dialog would lose the keyboard to it
     property var afterClose: null
     function closeThen(action) {
-        const window = list.Window.window;
+        const window = dialog.shell;
         afterClose = () => action(window);
         close();
     }
 
     // The menu acts on the row it was opened for, as long as that row still holds the same item
     function menuRowIsCurrent() {
-        return menu.row >= 0 && list.itemAtIndex(menu.row)?.itemId === menu.itemId;
+        return menu.row >= 0 && (list.itemAtIndex(menu.row) as MediaListRow)?.itemId === menu.itemId;
     }
 
     // The row follows the item it moved
@@ -134,10 +137,10 @@ Kirigami.Dialog {
 
     // A playback that starts from elsewhere (another client, SyncPlay) brings the player to the front: the dialog does not stay over it
     Connections {
-        target: list.Window.window
+        target: dialog.shell
         ignoreUnknownSignals: true
         function onPlaybackPageShowingChanged() {
-            if (list.Window.window.playbackPageShowing)
+            if (dialog.shell.playbackPageShowing)
                 dialog.close();
         }
     }
@@ -161,7 +164,7 @@ Kirigami.Dialog {
         Controls.MenuItem {
             text: KI18n.i18n("Play From Here")
             icon.name: "media-playback-start"
-            enabled: !!list.Window.window?.player
+            enabled: !!dialog.shell?.player
             onTriggered: {
                 if (!dialog.menuRowIsCurrent())
                     return;
@@ -202,6 +205,7 @@ Kirigami.Dialog {
     ListView {
         id: list
         objectName: "queueList"
+        readonly property var host: Window.window
         // One height whatever the queue holds, so the dialog does not move under the pointer as rows go and come; the rows scroll in it
         implicitWidth: Kirigami.Units.gridUnit * 40
         implicitHeight: Kirigami.Units.gridUnit * 28
@@ -219,11 +223,12 @@ Kirigami.Dialog {
 
         // The rows are not tab stops: the list is, and it opens the current item
         function openCurrent() {
-            if (list.currentItem)
-                dialog.openRow(list.currentItem.itemId);
+            const item = list.currentItem as MediaListRow;
+            if (item)
+                dialog.openRow(item.itemId);
         }
         function openCurrentMenu() {
-            const item = list.currentItem;
+            const item = list.currentItem as MediaListRow;
             if (item)
                 dialog.openMenu(list.currentIndex, item, item.sideMargin, item.height);
         }

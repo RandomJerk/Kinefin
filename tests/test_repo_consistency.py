@@ -121,6 +121,23 @@ def logged_urls_and_bodies(statement: str) -> list[str]:
             if word[0] in ("readAll", "errorString") or ("url" in word[0].lower() and not HOST_ONLY.match(statement, word.end()))]
 
 
+def unexplained_qmllint_disables(text: str) -> list[int]:
+    """The lines of `qmllint disable` comments whose comment block gives no reason (a line that is no qmllint directive) or no Qt version."""
+    lines = text.splitlines()
+    bad = []
+    for number, line in enumerate(lines):
+        if not re.match(r"\s*//\s*qmllint disable\b", line):
+            continue
+        start = number
+        while start > 0 and lines[start - 1].lstrip().startswith("//"):
+            start -= 1
+        block = [entry.strip() for entry in lines[start:number + 1]]
+        has_reason = any(not re.match(r"//\s*qmllint (disable|enable)\b", entry) for entry in block)
+        if not has_reason or not re.search(r"\bQt \d+\.\d+", " ".join(block)):
+            bad.append(number + 1)
+    return bad
+
+
 class RepoConsistency(unittest.TestCase):
     def test_mpris_and_sandbox_scope(self) -> None:
         manifest = content("build/flatpak/io.github.the_beper.Kinefin.yml")
@@ -295,6 +312,15 @@ class RepoConsistency(unittest.TestCase):
             ids, where = row.split("|")[1:3]
             documented |= {(name, where.strip().strip("`")) for name in re.findall(r"`(\w+)`", ids)}
         self.assertEqual(switched_off, documented)
+
+    def test_every_qmllint_suppression_gives_a_reason_and_a_qt_version(self) -> None:
+        """A `qmllint disable` is only for a named gap of a Qt version: the comment block above it says which, and the check can fail."""
+        self.assertIn("MaxWarnings=0", content("src/qml/.qmllint.ini").splitlines())
+        found = {path: unexplained_qmllint_disables(path.read_text(encoding="utf-8")) for path in (ROOT / "src/qml").glob("*.qml")}
+        self.assertEqual({path.name: lines for path, lines in found.items() if lines}, {})
+        self.assertEqual(unexplained_qmllint_disables("// qmllint disable unresolved-type\nx\n"), [1])
+        self.assertEqual(unexplained_qmllint_disables("// A gap\n// qmllint disable unresolved-type\nx\n"), [2])
+        self.assertEqual(unexplained_qmllint_disables("// Not typed in Qt 6.10\n// qmllint disable unresolved-type\nx\n"), [])
 
     def test_every_cpp_test_is_registered_in_cmake(self) -> None:
         """A tests/test_<name>.cpp that no CMake call builds would never run."""

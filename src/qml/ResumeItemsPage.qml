@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import org.kde.ki18n
@@ -74,6 +75,7 @@ Kirigami.ScrollablePage {
 
     GridView {
         id: grid
+        readonly property MediaCard currentCard: currentItem as MediaCard
         // What scrolls under the page row fades into it instead of being cut by its edge
         TopShadow {
             parent: grid
@@ -102,16 +104,16 @@ Kirigami.ScrollablePage {
 
         // The tiles are not tab stops: the grid is, and it opens the current item
         function openCurrent() {
-            if (grid.currentItem?.enabled)
-                page.Window.window.openItem(grid.currentItem.itemId, page);
+            if (grid.currentCard?.enabled)
+                page.shell.openItem(grid.currentCard.itemId, page);
         }
         Keys.onReturnPressed: openCurrent()
         Keys.onEnterPressed: openCurrent()
         Keys.onSpacePressed: openCurrent()
-        Keys.onMenuPressed: if (grid.currentItem?.enabled) grid.currentItem.openMenu(0, grid.currentItem.height)
+        Keys.onMenuPressed: if (grid.currentCard?.enabled) grid.currentCard.openMenu(0, grid.currentCard.height)
         Keys.onPressed: event => {
-            if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && grid.currentItem?.enabled) {
-                grid.currentItem.openMenu(0, grid.currentItem.height);
+            if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && grid.currentCard?.enabled) {
+                grid.currentCard.openMenu(0, grid.currentCard.height);
                 event.accepted = true;
             }
         }
@@ -144,7 +146,7 @@ Kirigami.ScrollablePage {
             focusPolicy: Qt.NoFocus
             landscape: true
             highlighted: GridView.isCurrentItem && grid.activeFocus
-            onClicked: page.Window.window.openItem(itemId, page)
+            onClicked: page.shell.openItem(itemId, page)
             subtitle: {
                 if (episodeNumber >= 0) {
                     const label = EpisodeLabel.label(seasonNumber, episodeNumber);

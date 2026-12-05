@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -15,7 +16,7 @@ Kirigami.Dialog {
     // A development build's time, shown in place of the version when set
     property string displayVersion: ""
 
-    // The AboutData singleton is registered by code, so no qmltypes describe it
+    // The AboutData singleton is registered by code, so no qmltypes describe it (qmllint of Qt 6.10 and 6.11)
     // qmllint disable unresolved-type missing-property
     readonly property var aboutData: Core.AboutData
     // qmllint enable unresolved-type missing-property

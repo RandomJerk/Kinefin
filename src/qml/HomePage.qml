@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -8,6 +9,8 @@ import org.kde.kirigami as Kirigami
 
 Kirigami.ScrollablePage {
     id: page
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
     objectName: "homePage"
 
     // The darker View background on every page: a page without a list (a plain flickable) would get the lighter Window one, and the sections would not match
@@ -37,7 +40,7 @@ Kirigami.ScrollablePage {
         });
     }
 
-    readonly property bool showLibraries: page.connection.homeLibraries.length > 0 && (page.Window.window?.homeLibrariesEnabled ?? true)
+    readonly property bool showLibraries: page.connection.homeLibraries.length > 0 && (page.shell?.homeLibrariesEnabled ?? true)
 
     // How many rows failed to load, counted again whenever the model changes: no property of it says so
     property int failedRows: 0
@@ -179,11 +182,11 @@ Kirigami.ScrollablePage {
                     // A movies or TV shows library opens its tab on that library, the server's Playlists view the Playlists page; the other types open above Home
                     onClicked: {
                         if (tile.library.tab)
-                            page.Window.window.openTab(tile.library.tab, tile.library.id);
+                            page.shell.openTab(tile.library.tab, tile.library.id);
                         else if (tile.library.collectionType === "playlists")
-                            page.Window.window.openPlaylists();
+                            page.shell.openPlaylists();
                         else
-                            page.Window.window.openLibrary(tile.library.id, tile.library.name);
+                            page.shell.openLibrary(tile.library.id, tile.library.name);
                     }
                 }
             }
@@ -227,11 +230,11 @@ Kirigami.ScrollablePage {
 
                 function seeAll() {
                     if (kind === HomeRowsModel.ContinueWatching)
-                        page.Window.window.openResumeItems();
+                        page.shell.openResumeItems();
                     else if (kind === HomeRowsModel.Favorites)
-                        page.Window.window.openFavorites();
+                        page.shell.openFavorites();
                     else
-                        page.Window.window.openRecentlyAdded(seeAllTab, libraryId);
+                        page.shell.openRecentlyAdded(seeAllTab, libraryId);
                 }
 
                 Layout.fillWidth: true
@@ -293,11 +296,11 @@ Kirigami.ScrollablePage {
                         landscape: row.landscape
                         loaded: true
                         highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-                        onClicked: page.Window.window.openItem(itemId, page)
+                        onClicked: page.shell.openItem(itemId, page)
                         quickPlay: row.kind === HomeRowsModel.ContinueWatching
-                        onQuickPlayRequested: page.Window.window.playItem(itemId, resumeTicks)
+                        onQuickPlayRequested: page.shell.playItem(itemId, resumeTicks)
                         quickMarkWatched: row.kind === HomeRowsModel.ContinueWatching
-                        onMarkWatchedRequested: page.Window.window.setItemPlayed(itemId, true, resumeTicks, played)
+                        onMarkWatchedRequested: page.shell.setItemPlayed(itemId, true, resumeTicks, played)
                         subtitle: {
                             if (episodeNumber >= 0) {
                                 const label = EpisodeLabel.label(seasonNumber, episodeNumber);

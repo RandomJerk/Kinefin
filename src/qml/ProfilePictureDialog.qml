@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.components as Components
@@ -96,7 +97,7 @@ Kirigami.Dialog {
     // The padding of a PromptDialog's content
     Kirigami.Padding {
         padding: Kirigami.Units.largeSpacing
-        bottomPadding: dialog.footer.padding === 0 ? Kirigami.Units.largeSpacing : 0
+        bottomPadding: (dialog.footer as T.Control)?.padding === 0 ? Kirigami.Units.largeSpacing : 0
 
         contentItem: ColumnLayout {
             spacing: Kirigami.Units.largeSpacing

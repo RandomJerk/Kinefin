@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -10,6 +11,8 @@ import org.kde.kirigami as Kirigami
 Controls.ItemDelegate {
     id: card
     objectName: "mediaCard_" + itemId
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
     // A placeholder tile has nothing to open and does not answer the pointer or the keys
     enabled: loaded
 
@@ -70,7 +73,7 @@ Controls.ItemDelegate {
     readonly property real progress: seriesProgress >= 0 ? seriesProgress : playedPercentage / 100
     readonly property bool inProgress: loaded && progress > 0 && progress < 1
     readonly property real progressHeight: Math.max(2, Kirigami.Units.smallSpacing / 2)
-    readonly property bool showsNew: loaded && isNew && (Window.window?.newBadgeEnabled ?? false)
+    readonly property bool showsNew: loaded && isNew && (shell?.newBadgeEnabled ?? false)
 
     // The kinds the card menu plays: keep the two lists in step
     readonly property bool playable: ["Movie", "Episode", "Video"].indexOf(type) >= 0
@@ -88,9 +91,9 @@ Controls.ItemDelegate {
             return;
         const resume = card.quickPlayEnabled ? resumeTicks : -1;
         if (button)
-            Window.window?.openCardMenuFrom?.(button, card, itemId, type, seriesId, resume, favorite, played);
+            shell?.openCardMenuFrom(button, card, itemId, type, seriesId, resume, favorite, played);
         else
-            Window.window?.openCardMenu?.(card, itemId, type, seriesId, x ?? 0, y ?? card.height, resume, favorite, played);
+            shell?.openCardMenu(card, itemId, type, seriesId, x ?? 0, y ?? card.height, resume, favorite, played);
     }
 
     // The description lists only what applies to the item, and stays empty for a placeholder row
@@ -210,7 +213,7 @@ Controls.ItemDelegate {
 
     // The default delegate background paints the focus ring as a filled highlight; here the ring is only a border, and only once the user moves
     background: Rectangle {
-        readonly property bool ring: (card.highlighted || (card.visualFocus && card.focusVisible)) && (card.Window.window?.keyboardDriven ?? true)
+        readonly property bool ring: (card.highlighted || (card.visualFocus && card.focusVisible)) && (card.shell?.keyboardDriven ?? true)
         color: card.hovered ? Qt.alpha(Kirigami.Theme.highlightColor, 0.15) : "transparent"
         radius: Kirigami.Units.cornerRadius
         border.width: ring ? 2 : 0

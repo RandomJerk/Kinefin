@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -13,6 +14,8 @@ Kirigami.Dialog {
 
     required property ConnectionController connection
     readonly property RemoteSessionsModel remote: connection.remoteSessions
+    // Null in a window that is not Main
+    readonly property var shell: body.host
 
     // Send Message… chose its session (RemoteSessionsModel::prepareMessage): the owner closes this dialog and opens the message one, never a dialog over a dialog
     signal messageRequested()
@@ -50,17 +53,22 @@ Kirigami.Dialog {
         onCloseRequested: dialog.close()
     }
 
+    // The row is the delegate of the repeater, which has no type to name
+    function primaryOf(row) {
+        return row?.primary;
+    }
+
     // The first Pause or Resume button of the rows, else the first button of the footer
     function focusPrimary() {
         focusing = true;
         let target = null;
         for (let i = 0; i < rows.count && !target; ++i) {
-            const primary = rows.itemAt(i)?.primary;
+            const primary = primaryOf(rows.itemAt(i));
             if (primary?.visible)
                 target = primary;
         }
         (target ?? footer.nextItemInFocusChain(true))?.forceActiveFocus(Qt.TabFocusReason);
-        focusGiven = body.Window.window?.activeFocusItem ?? null;
+        focusGiven = shell?.activeFocusItem ?? null;
         focusing = false;
     }
 
@@ -121,6 +129,7 @@ Kirigami.Dialog {
         Instantiator {
             model: watchMenu.choices
             delegate: PlainMenuItem {
+                required property var modelData
                 objectName: "remoteWatchUser"
                 plainText: modelData.name
                 checkable: true
@@ -159,11 +168,11 @@ Kirigami.Dialog {
     }
 
     Connections {
-        target: body.Window.window
+        target: dialog.shell
         function onActiveFocusItemChanged() {
             // A window that loses or regains the focus (alt-tab) is no choice of the user
-            const item = body.Window.window?.activeFocusItem;
-            if (dialog.opened && !dialog.focusing && body.Window.active && item && item !== dialog.focusGiven)
+            const item = dialog.shell?.activeFocusItem;
+            if (dialog.opened && !dialog.focusing && body.host?.active && item && item !== dialog.focusGiven)
                 dialog.focusMoved = true;
         }
     }
@@ -197,7 +206,8 @@ Kirigami.Dialog {
         id: sessionMenu
         objectName: "remoteSessionMenu"
 
-        property Item row: null
+        // The delegate of the repeater, which has no type to name
+        property var row: null
         readonly property var groups: row?.menuGroups ?? ({})
 
         function has(name) {
@@ -314,6 +324,7 @@ Kirigami.Dialog {
             Instantiator {
                 model: audioMenu.shown ? sessionMenu.row?.audioTracks ?? [] : []
                 delegate: PlainMenuItem {
+                    required property var modelData
                     objectName: "remoteAudioTrack"
                     plainText: modelData.label.length > 0 ? modelData.label : KI18n.i18n("Track %1", modelData.index)
                     checkable: true
@@ -342,6 +353,7 @@ Kirigami.Dialog {
             Instantiator {
                 model: subtitlesMenu.shown ? sessionMenu.row?.subtitleTracks ?? [] : []
                 delegate: PlainMenuItem {
+                    required property var modelData
                     objectName: "remoteSubtitleTrack"
                     plainText: modelData.label.length > 0 ? modelData.label : KI18n.i18n("Track %1", modelData.index)
                     checkable: true
@@ -397,6 +409,7 @@ Kirigami.Dialog {
     QQC2.Control {
         id: body
 
+        readonly property var host: Window.window
         padding: Kirigami.Units.largeSpacing
         // A floor that fits the empty placeholder and the error box, so the dialog opens at the size it keeps when the first answer arrives; only more rows than fit make it taller
         implicitHeight: Math.max(implicitContentHeight + topPadding + bottomPadding, Kirigami.Units.gridUnit * 16)
@@ -551,7 +564,7 @@ Kirigami.Dialog {
                     }
                     function seekTo(ticks) {
                         const target = Math.round(ticks);
-                        if (dialog.remote.seek(sessionId, target))
+                        if (dialog.remote.seek(deviceFrame.sessionId, target))
                             restartPosition(target);
                     }
                     function openMenu() {

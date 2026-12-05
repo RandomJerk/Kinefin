@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -19,6 +20,8 @@ Item {
     required property var shell
     // The sections: their actions and the order they are shown in
     required property ShellNavigation navigation
+    // The bar of the window, null while it is not a ShellHeader
+    readonly property ShellHeader headerBar: shell.header as ShellHeader
 
     // Wide enough for the longest label in the rail's own font, never less than 4.5 grid units: the label of an entry is elided only if a translation still does not fit, and never wraps. The window's Compact limit reads it in both forms of the rail, so the rail and the drawer never trade places as the rail's width changes
     readonly property real labelledWidth: Math.max(Kirigami.Units.gridUnit * 4.5, Math.ceil(Math.max(sidebarEntries.widestLabel, searchEntry.labelWidth, queueEntry.labelWidth, remoteEntry.labelWidth, syncPlayEntry.labelWidth, menuEntry.labelWidth)) + Kirigami.Units.smallSpacing * 3 + 1)
@@ -37,7 +40,7 @@ Item {
         return entries * labelledEntryHeight + labelledAvatarHeight + dividers * dividerHeight + (entries + 1 + dividers) * railColumn.spacing;
     }
     // The SyncPlay entry shows in a session where SyncPlay is offered or a group is joined
-    readonly property bool syncPlayShown: navigation.signedIn && ((shell.header?.syncPlayOffered ?? false) || groupJoined)
+    readonly property bool syncPlayShown: navigation.signedIn && ((headerBar?.syncPlayOffered ?? false) || groupJoined)
     // A square entry between the margins of the entries and the line on the trailing edge
     readonly property real compactWidth: compactSide + Kirigami.Units.smallSpacing * 2 + 1
     readonly property real railWidth: compact ? compactWidth : labelledWidth
@@ -49,7 +52,7 @@ Item {
     // A Compact window with sections to choose from has the modal drawer
     readonly property bool drawerAllowed: shell.compactHeader && navigation.navigable
     readonly property bool drawerOpen: navigationDrawer.visible
-    readonly property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
+    readonly property bool mirrored: Application.layoutDirection === Qt.RightToLeft
     // Downloads that are not finished (queued, running, paused, waiting or failed), as the Active Downloads list of the page counts them
     readonly property int activeDownloads: navigation.connection.downloads.model.activeCount
     // What the header's main menu hangs from while the rail shows
@@ -58,7 +61,7 @@ Item {
     readonly property var syncPlay: shell.syncPlay ?? null
     readonly property bool groupJoined: navigation.signedIn && shell.groupJoined
     // The signed-in user, as the header finds it among the saved users: the avatar entry shows it
-    readonly property var currentUser: shell.header?.currentUser ?? null
+    readonly property var currentUser: headerBar?.currentUser ?? null
 
     // The rail is in sight: under the start-up cover and the player page it changes form at once, since nobody would see a motion
     readonly property bool navigationShowing: navigation.navigable && !shell.startupVisible && !shell.playbackPageShowing
@@ -123,12 +126,12 @@ Item {
 
     // The queue is a dialog of the header, over the page in front
     function openQueue() {
-        shell.header?.openQueue();
+        headerBar?.openQueue();
     }
 
     // The main menu is the header's: it opens beside the Menu entry, or under the floating button in a Compact window
     function openMainMenu() {
-        shell.header?.openMainMenu();
+        headerBar?.openMainMenu();
     }
 
     // SyncPlay opens its dialog, or while a group is joined the menu of the group beside the entry
@@ -136,7 +139,7 @@ Item {
         if (groupJoined)
             shell.openGroupMenu(entry);
         else
-            shell.header?.openSyncPlay();
+            headerBar?.openSyncPlay();
     }
 
     onDrawerAllowedChanged: {
@@ -557,7 +560,7 @@ Item {
         entryLabel: queued > 0 ? KI18n.i18ncp("@info:tooltip the queue button and how many items the queue holds", "Queue, %1 item", "Queue, %1 items", queued) : text
         badgeCount: queued
         overflowText: KI18n.i18nc("@label more than 99 items in the queue badge", "99+")
-        opened: root.shell.header?.queueOpened ?? false
+        opened: root.headerBar?.queueOpened ?? false
         accessibleRole: Accessible.Button
     }
 
@@ -616,7 +619,7 @@ Item {
         // The drawer opens from the hamburger of the Compact window: its row shows the overflow icon, as the other menu buttons outside the rail do
         iconName: labelled ? "view-more-symbolic" : "application-menu"
         current: root.shell.currentSection === "settings"
-        opened: root.shell.header?.mainMenuOpened ?? false
+        opened: root.headerBar?.mainMenuOpened ?? false
         opensMenu: true
         accessibleRole: Accessible.ButtonMenu
     }
@@ -818,7 +821,7 @@ Item {
                 RemoteEntry {
                     id: remoteEntry
                     objectName: "remoteSessionsButton"
-                    onClicked: root.shell.header?.openRemoteSessions()
+                    onClicked: root.headerBar?.openRemoteSessions()
                     Keys.onUpPressed: root.stepFocus(root.railButtons(), remoteEntry, -1)
                     Keys.onDownPressed: root.stepFocus(root.railButtons(), remoteEntry, 1)
                 }
@@ -893,7 +896,7 @@ Item {
         bottomPadding: Kirigami.Units.smallSpacing
 
         onAboutToShow: chosen = false
-        onAboutToHide: root.shell.header?.dismissDrawerMenu()
+        onAboutToHide: root.headerBar?.dismissDrawerMenu()
         onOpened: drawerEntries.focusMarked([drawerSearch, drawerQueue, drawerRemote, drawerSyncPlay, drawerMenu, drawerUser])
         onClosed: {
             const next = afterClose;
@@ -966,7 +969,7 @@ Item {
                     id: drawerRemote
                     objectName: "drawerRemoteSessions"
                     labelled: true
-                    onClicked: navigationDrawer.closeThen(() => root.shell.header?.openRemoteSessions())
+                    onClicked: navigationDrawer.closeThen(() => root.headerBar?.openRemoteSessions())
                     Keys.onUpPressed: root.stepFocus(root.drawerButtons(), drawerRemote, -1)
                     Keys.onDownPressed: root.stepFocus(root.drawerButtons(), drawerRemote, 1)
                 }
@@ -980,7 +983,7 @@ Item {
                     stateObjectName: "drawerSyncPlayState"
                     chevronObjectName: "drawerSyncPlayChevron"
                     labelled: true
-                    onClicked: drawerSyncPlay.joined ? root.shell.openGroupMenu(drawerSyncPlay) : navigationDrawer.closeThen(() => root.shell.header?.openSyncPlay())
+                    onClicked: drawerSyncPlay.joined ? root.shell.openGroupMenu(drawerSyncPlay) : navigationDrawer.closeThen(() => root.headerBar?.openSyncPlay())
                     // The menu that closes after Leave Group may hand the keyboard back to a row that has already gone
                     onVisibleChanged: root.releaseHiddenRow(drawerSyncPlay)
                     onActiveFocusChanged: root.releaseHiddenRow(drawerSyncPlay)
@@ -994,7 +997,7 @@ Item {
                     objectName: "drawerMenu"
                     chevronObjectName: "drawerMenuChevron"
                     labelled: true
-                    onClicked: root.shell.header?.openMainMenuFromDrawer(drawerMenu, choice => navigationDrawer.closeThen(choice))
+                    onClicked: root.headerBar?.openMainMenuFromDrawer(drawerMenu, choice => navigationDrawer.closeThen(choice))
                     Keys.onUpPressed: root.stepFocus(root.drawerButtons(), drawerMenu, -1)
                     Keys.onDownPressed: root.stepFocus(root.drawerButtons(), drawerMenu, 1)
                 }

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -175,7 +176,7 @@ Kirigami.Dialog {
                                     Layout.fillWidth: true
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
-                                    text: modelData.name
+                                    text: result.modelData.name
                                 }
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -186,13 +187,13 @@ Kirigami.Dialog {
                                         elide: Text.ElideRight
                                         color: Kirigami.Theme.disabledTextColor
                                         font: Kirigami.Theme.smallFont
-                                        text: KI18n.i18nc("@info subtitle provider and format", "%1 · %2", modelData.provider, modelData.format)
+                                        text: KI18n.i18nc("@info subtitle provider and format", "%1 · %2", result.modelData.provider, result.modelData.format)
                                     }
                                     Controls.Label {
                                         textFormat: Text.PlainText
                                         color: Kirigami.Theme.disabledTextColor
                                         font: Kirigami.Theme.smallFont
-                                        text: KI18n.i18ncp("@item:info subtitle download count", "%1 download", "%1 downloads", modelData.downloads)
+                                        text: KI18n.i18ncp("@item:info subtitle download count", "%1 download", "%1 downloads", result.modelData.downloads)
                                     }
                                 }
                             }
@@ -201,12 +202,12 @@ Kirigami.Dialog {
                                 text: KI18n.i18n("Download")
                                 icon.name: "download"
                                 enabled: !dialog.downloading
-                                Accessible.name: KI18n.i18nc("@action:button %1 is the subtitle", "Download %1", modelData.name)
+                                Accessible.name: KI18n.i18nc("@action:button %1 is the subtitle", "Download %1", result.modelData.name)
                                 onClicked: {
                                     if (!dialog.player)
                                         return;
                                     dialog.downloading = true;
-                                    if (dialog.player.downloadRemoteSubtitle(modelData.id))
+                                    if (dialog.player.downloadRemoteSubtitle(result.modelData.id))
                                         dialog.close();
                                     else {
                                         dialog.downloading = false;

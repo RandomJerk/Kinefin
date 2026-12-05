@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -9,6 +10,8 @@ import org.kde.kirigami as Kirigami
 // Who is watching: one tile per user saved for the server, an Add User button under them and, at the foot of the page, the server's address with Switch Server. A user without a stored session, or set to ask for the password, shows a lock and leads to the sign-in page. Signed out it is the page of the picker state; in a session it is what the avatar of the sidebar or the drawer opens: it takes the whole window with the signed-in user marked and has no way back: it ends by choosing a user (the signed-in one goes back to Home, another one switches), Add User, Switch Server or signing the signed-in user out. The tile of the signed-in user also changes its picture (the pencil, which Up or Tab reaches from the tile) and its password (Change Password…), which a change of the password ends by signing it out
 Kirigami.ScrollablePage {
     id: page
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
     objectName: "userPickerPage"
 
     // The darker View background on every page: a page without a list (a plain flickable) would get the lighter Window one, and the pages would not match
@@ -19,10 +22,10 @@ Kirigami.ScrollablePage {
 
     required property ConnectionController connection
     // A session that opens on this page (the user was just chosen) is not the session of a picker opened from the avatar: the tiles keep the layout they had, with no caption
-    readonly property bool inSession: connection.state === ConnectionController.Authenticated && !(page.Window.window?.sessionOpening ?? false)
+    readonly property bool inSession: connection.state === ConnectionController.Authenticated && !(page.shell?.sessionOpening ?? false)
     readonly property string signedInId: inSession ? connection.currentUserId : ""
     // A chosen user is on its way in (the server is reached, then the session lists its libraries): the page says so and takes no other choice meanwhile, as the sign-in page does
-    readonly property bool opening: connection.state === ConnectionController.Connecting || (page.Window.window?.sessionOpening ?? false)
+    readonly property bool opening: connection.state === ConnectionController.Connecting || (page.shell?.sessionOpening ?? false)
 
     // The row toolbar is ToolBar everywhere (Main.qml): the pre-signin screens keep their identity in the top bar instead
     globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
@@ -176,7 +179,7 @@ Kirigami.ScrollablePage {
     Connections {
         target: page.connection
         function onPasswordChanged() {
-            page.Window.window?.showPassiveNotification(KI18n.i18n("Password changed. Sign in with the new password"), "long");
+            page.shell?.showPassiveNotification(KI18n.i18n("Password changed. Sign in with the new password"), "long");
         }
     }
 
@@ -263,14 +266,14 @@ Kirigami.ScrollablePage {
             readonly property real gap: Kirigami.Units.largeSpacing
             readonly property real cellWidth: Kirigami.Units.gridUnit * 9 + gap
             readonly property int count: tiles.count
-            readonly property bool rtl: Qt.application.layoutDirection === Qt.RightToLeft
+            readonly property bool rtl: Application.layoutDirection === Qt.RightToLeft
             // As many columns as fit, down to one, and never more than there are tiles
             readonly property int columns: Math.max(1, Math.min(count, Math.floor((width + gap) / cellWidth)))
             property int currentIndex: 0
-            property Item currentItem: null
+            property UserTile currentItem: null
 
             function refreshCurrent() {
-                currentItem = tiles.itemAt(currentIndex);
+                currentItem = tiles.itemAt(currentIndex) as UserTile;
             }
 
             function moveTo(index) {
@@ -381,7 +384,7 @@ Kirigami.ScrollablePage {
                             grid.forceActiveFocus(Qt.MouseFocusReason);
                         }
                         // The signed-in user goes back to Home: the session goes on
-                        onClicked: modelData.id === page.signedInId ? page.Window.window.closeUsers() : page.connection.chooseUser(modelData.id)
+                        onClicked: modelData.id === page.signedInId ? page.shell.closeUsers() : page.connection.chooseUser(modelData.id)
                         onEditPictureRequested: {
                             grid.currentIndex = tile.index;
                             pictureDialog.open();
@@ -430,7 +433,7 @@ Kirigami.ScrollablePage {
 
     // The server and the way to another one, at the foot of the page as far from the bottom as the heading is from the top, and above the mini player while one is docked; the tiles scroll above it in a short window
     footer: Item {
-        implicitHeight: serverRow.implicitHeight + page.topPadding + (page.Window.window?.miniPlayerSpace ?? 0)
+        implicitHeight: serverRow.implicitHeight + page.topPadding + (page.shell?.miniPlayerSpace ?? 0)
 
         // A row of its own width, centred, never wider than the page's content; whole pixels, so that a fraction never elides the address
         RowLayout {

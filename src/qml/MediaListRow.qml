@@ -21,6 +21,9 @@ Controls.ItemDelegate {
     required property url imageUrl
     required property bool played
 
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
+
     signal opened
     signal menuRequested(real x, real y)
 
@@ -42,7 +45,7 @@ Controls.ItemDelegate {
     }
 
     // The row spans the list and its visible part is capped at the shell's reading width and centred: a ListView resets the x of its delegates, so the side margins are insets
-    readonly property real sideMargin: Math.max(0, (ListView.view.width - (ListView.view.Window.window?.readingWidth ?? ListView.view.width)) / 2)
+    readonly property real sideMargin: Math.max(0, (ListView.view.width - (shell?.readingWidth ?? ListView.view.width)) / 2)
     width: ListView.view.width
     leftInset: sideMargin
     rightInset: sideMargin
@@ -56,7 +59,7 @@ Controls.ItemDelegate {
     // The list is the one tab stop, the arrow keys move inside it
     focusPolicy: Qt.NoFocus
     // The current row lights only once the keys drive the window, as the cards do: a list that opens with a current row shows nothing until the user moves
-    highlighted: ListView.isCurrentItem && ListView.view.activeFocus && (ListView.view.Window.window?.keyboardDriven ?? true)
+    highlighted: ListView.isCurrentItem && ListView.view.activeFocus && (shell?.keyboardDriven ?? true)
     padding: Kirigami.Units.smallSpacing
 
     // A click makes this row the current one and gives the list the focus, so the focus comes back to this row after Back

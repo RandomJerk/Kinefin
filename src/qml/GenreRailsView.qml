@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -16,6 +17,8 @@ ListView {
         atStart: view.atYBeginning
     }
     objectName: "genreRailsList"
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
 
     required property ConnectionController connection
     // The page the view sits in: opening an item from a card gives way the pages above it
@@ -31,7 +34,7 @@ ListView {
         for (let i = from + step; i >= 0 && i < view.count; i += step) {
             view.currentIndex = i;
             view.positionViewAtIndex(i, ListView.Contain);
-            const rail = view.itemAtIndex(i);
+            const rail = view.itemAtIndex(i) as Rail;
             // A rail still loading is where the focus goes next: stop and let a second key press move on
             if (rail?.shown && (rail.railStatus === GenreRailsModel.RailIdle || rail.railStatus === GenreRailsModel.RailLoading))
                 return;
@@ -110,7 +113,7 @@ ListView {
         explanation: KI18n.i18n("This library has no genres")
     }
 
-    delegate: ColumnLayout {
+    component Rail: ColumnLayout {
         id: row
         objectName: "genreRail_" + index
 
@@ -220,7 +223,7 @@ ListView {
                 landscape: row.landscape
                 loaded: true
                 highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-                onClicked: view.Window.window.openItem(itemId, view.ownerPage)
+                onClicked: view.shell.openItem(itemId, view.ownerPage)
                 subtitle: {
                     if (episodeNumber >= 0) {
                         const label = EpisodeLabel.label(seasonNumber, episodeNumber);
@@ -238,4 +241,6 @@ ListView {
             }
         }
     }
+
+    delegate: Rail {}
 }

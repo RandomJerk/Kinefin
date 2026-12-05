@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -23,7 +24,7 @@ Item {
     // The right-aligned title keeps as much room from the bar's end as above it: the row is as tall as the pause button and the title sits in its middle
     readonly property real titleEndGap: Math.max(0, Math.round((buttonSize - titleLabel.implicitHeight) / 2))
     readonly property real panelSize: OsdMetrics.panelSize
-    readonly property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
+    readonly property bool mirrored: Application.layoutDirection === Qt.RightToLeft
     // A tap on a touch screen shows the controls for a few seconds: a press on a control that is not shown only does that, so a touch never acts on what it cannot see
     property bool touchRevealed: false
     // The controls show under the pointer, after a touch tap and while the keyboard is on one of them

@@ -66,7 +66,7 @@ Item {
         visible: root.signedIn
         enabled: root.signedIn
         shortcut: root.tabShortcut(homeAction)
-        onTriggered: shell.goHome()
+        onTriggered: root.shell.goHome()
     }
 
     // Ctrl+2 and onwards follow the position of the visible tabs: a missing Movies tab moves Shows to Ctrl+2
@@ -80,7 +80,7 @@ Item {
         visible: root.signedIn && root.connection.movieLibraries.length > 0
         enabled: root.signedIn
         shortcut: root.tabShortcut(moviesAction)
-        onTriggered: shell.openTab("movies")
+        onTriggered: root.shell.openTab("movies")
     }
     Kirigami.Action {
         id: tvShowsAction
@@ -92,7 +92,7 @@ Item {
         visible: root.signedIn && root.connection.showLibraries.length > 0
         enabled: root.signedIn
         shortcut: root.tabShortcut(tvShowsAction)
-        onTriggered: shell.openTab("tvshows")
+        onTriggered: root.shell.openTab("tvshows")
     }
     Kirigami.Action {
         id: favoritesTabAction
@@ -104,7 +104,7 @@ Item {
         visible: root.signedIn
         enabled: root.signedIn
         shortcut: root.tabShortcut(favoritesTabAction)
-        onTriggered: shell.openFavorites()
+        onTriggered: root.shell.openFavorites()
     }
     Kirigami.Action {
         id: playlistsTabAction
@@ -116,7 +116,7 @@ Item {
         visible: root.signedIn
         enabled: root.signedIn
         shortcut: root.tabShortcut(playlistsTabAction)
-        onTriggered: shell.openPlaylists()
+        onTriggered: root.shell.openPlaylists()
     }
     Kirigami.Action {
         id: downloadsAction
@@ -128,7 +128,7 @@ Item {
         visible: root.signedIn || root.offline
         enabled: root.signedIn || root.offline
         shortcut: root.tabShortcut(downloadsAction)
-        onTriggered: shell.openDownloads()
+        onTriggered: root.shell.openDownloads()
     }
 
     // PageUp/PageDown are the KDE tab navigation conventions. They work even when a detail page is on top; absent Movies/TV types are skipped

@@ -7,6 +7,8 @@ import org.kde.kirigami as Kirigami
 Kirigami.ScrollablePage {
     id: page
     objectName: "genreRailsPage"
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
 
     // The darker View background on every page: a page without a list (a plain flickable) would get the lighter Window one, and the sections would not match
     Kirigami.Theme.colorSet: Kirigami.Theme.View
@@ -30,7 +32,7 @@ Kirigami.ScrollablePage {
 
     // The library page that opened this one: its grid shows the genre chosen with Show All
     function libraryPageBelow() {
-        const stack = page.Window.window.pageStack;
+        const stack = page.shell.pageStack;
         for (let i = 0; i < stack.depth; ++i) {
             if (stack.get(i)?.objectName === "libraryPage")
                 return stack.get(i);
@@ -48,7 +50,7 @@ Kirigami.ScrollablePage {
                 return;
             libraryPage.showGenre(genreId);
             // The row slides back to the library, as Back does
-            page.Window.window.popTo(libraryPage, true);
+            page.shell.popTo(libraryPage, true);
         }
     }
 }

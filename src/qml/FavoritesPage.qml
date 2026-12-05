@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -62,6 +63,12 @@ Kirigami.ScrollablePage {
     Accessible.role: Accessible.Pane
     Accessible.name: title
 
+    component FavoritesRow: ColumnLayout {
+        property bool hasCards: false
+        // The row's list of cards, for the keys
+        property CardRow cards: null
+    }
+
     Component.onCompleted: {
         shell.favoritesPages++;
         connection.openFavorites();
@@ -77,7 +84,7 @@ Kirigami.ScrollablePage {
     // The first card of the first row takes the keys
     function focusPrimary() {
         for (let i = 0; i < rowsRepeater.count; ++i) {
-            const row = rowsRepeater.itemAt(i);
+            const row = rowsRepeater.itemAt(i) as FavoritesRow;
             if (row?.hasCards) {
                 row.cards.focusList(Qt.TabFocusReason);
                 return;
@@ -90,14 +97,14 @@ Kirigami.ScrollablePage {
         if (!page.isCurrentPage || !page.shell || page.favorites.count === 0)
             return;
         // A row that lost its cards keeps the active focus while it is hidden: that focus is no choice of the user
-        if (page.shell.focusIsIn(rowsColumn) && page.Window.window?.activeFocusItem?.visible)
+        if (page.shell.focusIsIn(rowsColumn) && page.shell?.activeFocusItem?.visible)
             return;
         page.focusPrimary();
     }
 
     // The filters can empty a row whose list holds the focus or take away the Clear Filters button of the placeholder, and a hidden item keeps the focus: the first card still showing takes it (a hidden item is no choice of the user)
     function keepFocusInView() {
-        const focused = page.Window.window?.activeFocusItem;
+        const focused = page.shell?.activeFocusItem;
         if (page.isCurrentPage && page.shell && focused && !focused.visible)
             page.focusPrimary();
     }
@@ -231,15 +238,14 @@ Kirigami.ScrollablePage {
         Repeater {
             id: rowsRepeater
             model: page.sections
-            delegate: ColumnLayout {
+            delegate: FavoritesRow {
                 id: row
                 required property var modelData
 
                 readonly property string type: modelData.type
                 readonly property string title: modelData.title
-                readonly property bool hasCards: items.count > 0
-                // The row's list of cards, for the keys
-                readonly property Item cards: cardRow
+                hasCards: items.count > 0
+                cards: cardRow
                 // The poster ratios match MediaCard: the height is the poster plus the two text lines
                 readonly property real cardWidth: Kirigami.Units.gridUnit * 8
                 readonly property real cardHeight: Math.round((cardWidth - Kirigami.Units.smallSpacing * 2) * 3 / 2) + Kirigami.Units.gridUnit * 3.5
@@ -273,7 +279,7 @@ Kirigami.ScrollablePage {
                         text: KI18n.i18n("Show All")
                         icon.name: "go-next"
                         Accessible.name: KI18n.i18n("Show All in %1", row.title)
-                        onClicked: page.Window.window.openFavoritesSection(row.type, row.title, page)
+                        onClicked: page.shell.openFavoritesSection(row.type, row.title, page)
                     }
                 }
 
@@ -289,7 +295,7 @@ Kirigami.ScrollablePage {
                         width: row.cardWidth
                         height: row.cardHeight
                         highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-                        onClicked: page.Window.window.openItem(itemId, page)
+                        onClicked: page.shell.openItem(itemId, page)
                     }
                 }
             }

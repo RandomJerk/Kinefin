@@ -24,8 +24,10 @@ Loader {
     // --ignore-certificate-errors forces ignoreSSLErrors on for the run: its switch shows on and cannot be turned off
     property bool certificateErrorsForced: false
     readonly property bool forced: key === "ignoreSSLErrors" && certificateErrorsForced
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
     // The HDR output of the shell: the row is disabled with the reason it gives while the build or the desktop cannot offer it
-    readonly property var hdrOutput: row.Window.window?.hdrOutput ?? null
+    readonly property var hdrOutput: row.shell?.hdrOutput ?? null
     readonly property bool hdrUnavailable: key === "hdr_output" && hdrOutput !== null && !hdrOutput.available
     readonly property string accessibleLabel: groupTitle.length > 0 ? KI18n.i18nc("@info:accessible a settings group heading and a setting under it", "%1: %2", groupTitle, label) : label
 

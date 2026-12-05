@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Effects
@@ -16,6 +17,8 @@ Kirigami.ScrollablePage {
     Kirigami.Theme.colorSet: Kirigami.Theme.View
     Kirigami.Theme.inherit: false
 
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
     required property ConnectionController connection
     required property string itemId
 
@@ -34,7 +37,7 @@ Kirigami.ScrollablePage {
     readonly property bool noCover: details.status === ItemDetailsModel.Ready && details.backdropUrl.toString().length === 0
     Timer {
         interval: 2500
-        running: page.inView && !page.coverSettled && !page.noCover && details.status === ItemDetailsModel.Ready
+        running: page.inView && !page.coverSettled && !page.noCover && page.details.status === ItemDetailsModel.Ready
         onTriggered: page.coverSettled = true
     }
     readonly property bool showSimilar: details.similarStatus === ItemDetailsModel.Loading || details.similarStatus === ItemDetailsModel.Failed || (details.similarStatus === ItemDetailsModel.Ready && details.similar.count > 0)
@@ -71,7 +74,7 @@ Kirigami.ScrollablePage {
     // The space the page keeps around its content
     readonly property real margin: Kirigami.Units.largeSpacing
     // The episodes and the people under them keep the reading width of the header, centred
-    readonly property real listColumnWidth: Math.min(Math.max(0, list.width - margin * 2), page.Window.window?.readingWidth ?? Infinity)
+    readonly property real listColumnWidth: Math.min(Math.max(0, list.width - margin * 2), page.shell?.readingWidth ?? Infinity)
     readonly property ItemChildrenModel childModel: details.below
     // Empty when the series has no episode to continue with
     readonly property var nextUp: childModel.nextUp
@@ -178,13 +181,13 @@ Kirigami.ScrollablePage {
         text: page.continueOffered ? ((page.nextUp.positionTicks ?? 0) > 0 ? KI18n.i18n("Resume") : KI18n.i18nc("@action:button", "Continue")) : (page.resumesHere ? KI18n.i18n("Resume") : KI18n.i18n("Play"))
         icon.name: "media-playback-start"
         visible: page.details.playable || (page.playsEpisodes && !!page.startEpisode.itemId)
-        enabled: page.details.status === ItemDetailsModel.Ready && !!page.Window.window?.player
+        enabled: page.details.status === ItemDetailsModel.Ready && !!page.shell?.player
         onTriggered: {
             if (page.playsEpisodes) {
                 const episode = page.continueOffered ? page.nextUp : page.startEpisode;
-                page.Window.window.playItemWithStreams(episode.itemId, page.continueOffered ? (episode.positionTicks ?? 0) : 0, page.audioStreamIndex, page.subtitleStreamIndex);
+                page.shell.playItemWithStreams(episode.itemId, page.continueOffered ? (episode.positionTicks ?? 0) : 0, page.audioStreamIndex, page.subtitleStreamIndex);
             } else {
-                page.Window.window.playItemWithStreams(page.details.itemId, page.resumeTicks, page.audioStreamIndex, page.subtitleStreamIndex, page.playSourceId);
+                page.shell.playItemWithStreams(page.details.itemId, page.resumeTicks, page.audioStreamIndex, page.subtitleStreamIndex, page.playSourceId);
             }
         }
     }
@@ -194,9 +197,9 @@ Kirigami.ScrollablePage {
         text: KI18n.i18nc("@action:button", "Cast…")
         icon.name: "kinefin-cast"
         visible: page.details.status === ItemDetailsModel.Ready && page.details.playable
-        enabled: !!page.Window.window?.player && !page.Window.window?.groupRouting
-        tooltip: page.Window.window?.groupRouting ? KI18n.i18nc("@info:tooltip", "Not available while following a SyncPlay group") : ""
-        onTriggered: page.Window.window.playOn(page.details.itemId, page.resumeTicks, page.playSourceId, page.audioStreamIndex, page.subtitleStreamIndex)
+        enabled: !!page.shell?.player && !page.shell?.groupRouting
+        tooltip: page.shell?.groupRouting ? KI18n.i18nc("@info:tooltip", "Not available while following a SyncPlay group") : ""
+        onTriggered: page.shell.playOn(page.details.itemId, page.resumeTicks, page.playSourceId, page.audioStreamIndex, page.subtitleStreamIndex)
     }
     // Restart: a movie or an episode in progress starts over from the first second, a series or a season that was watched from its first episode
     readonly property Kirigami.Action playFromBeginningAction: Kirigami.Action {
@@ -205,7 +208,7 @@ Kirigami.ScrollablePage {
         icon.name: "media-skip-backward"
         visible: page.details.status === ItemDetailsModel.Ready && ((page.details.playable && page.resumesHere) || page.continueOffered)
         enabled: page.playAction.enabled
-        onTriggered: page.Window.window.playItemWithStreams(page.playsEpisodes ? page.startEpisode.itemId : page.details.itemId, 0, page.audioStreamIndex, page.subtitleStreamIndex, page.playsEpisodes ? "" : page.playSourceId)
+        onTriggered: page.shell.playItemWithStreams(page.playsEpisodes ? page.startEpisode.itemId : page.details.itemId, 0, page.audioStreamIndex, page.subtitleStreamIndex, page.playsEpisodes ? "" : page.playSourceId)
     }
     // The trailer files the server keeps play in the player, one after another; without them, or when they cannot be listed or played, the first remote trailer the server offers opens in the browser
     property bool trailerLoading: false
@@ -226,7 +229,7 @@ Kirigami.ScrollablePage {
     // The theme songs or video of the item while the page is in view (Settings, Library); the window's one controller decides what plays and when it stops, and a video needs the backdrop to play in
     readonly property bool themeShown: page.inView && page.details.type.length > 0
     onThemeShownChanged: {
-        const theme = page.Window.window?.themeMedia;
+        const theme = page.shell?.themeMedia;
         if (!theme)
             return;
         if (page.themeShown)
@@ -238,23 +241,23 @@ Kirigami.ScrollablePage {
     readonly property Kirigami.Action stopThemeAction: Kirigami.Action {
         objectName: "stopThemeAction"
         displayHint: Kirigami.DisplayHint.AlwaysHide
-        text: page.Window.window?.themeMedia?.kind === "video" ? KI18n.i18n("Stop Theme Video") : KI18n.i18n("Stop Theme Song")
+        text: page.shell?.themeMedia?.kind === "video" ? KI18n.i18n("Stop Theme Video") : KI18n.i18n("Stop Theme Song")
         icon.name: "media-playback-stop"
-        visible: !!page.Window.window?.themeMedia?.playing && page.Window.window.themeMedia.page === page
-        onTriggered: page.Window.window.themeMedia.stopForOwner()
+        visible: !!page.shell?.themeMedia?.playing && page.shell.themeMedia.page === page
+        onTriggered: page.shell.themeMedia.stopForOwner()
     }
     // Only https URLs are kept by the parser
     function openRemoteTrailer() {
         if (page.details.trailers.length === 0)
-            page.Window.window.showPassiveNotification(KI18n.i18n("Could not load the trailer: check the connection to the server and try again"));
+            page.shell.showPassiveNotification(KI18n.i18n("Could not load the trailer: check the connection to the server and try again"));
         else if (!Qt.openUrlExternally(page.details.trailers[0].url))
-            page.Window.window.showPassiveNotification(KI18n.i18n("Could not open the trailer in the browser"));
+            page.shell.showPassiveNotification(KI18n.i18n("Could not open the trailer in the browser"));
     }
     Connections {
         target: page.details
         function onLocalTrailersReady(ids) {
             page.trailerLoading = false;
-            if (!page.Window.window.playSequence(ids))
+            if (!page.shell.playSequence(ids))
                 page.openRemoteTrailer();
         }
         function onLocalTrailersFailed() {
@@ -277,7 +280,7 @@ Kirigami.ScrollablePage {
             clipboard.text = url.toString();
             clipboard.selectAll();
             clipboard.copy();
-            page.Window.window.showPassiveNotification(KI18n.i18n("Stream URL copied to the clipboard"));
+            page.shell.showPassiveNotification(KI18n.i18n("Stream URL copied to the clipboard"));
         }
     }
     readonly property Kirigami.Action refreshMetadataAction: Kirigami.Action {
@@ -286,7 +289,7 @@ Kirigami.ScrollablePage {
         icon.name: "view-refresh"
         visible: page.details.status === ItemDetailsModel.Ready
                  && page.connection.currentUserIsAdministrator
-        onTriggered: page.Window.window.refreshMetadata(page.details.itemId, false)
+        onTriggered: page.shell.refreshMetadata(page.details.itemId, false)
     }
     readonly property Kirigami.Action editMetadataAction: Kirigami.Action {
         objectName: "editMetadataAction"
@@ -313,7 +316,7 @@ Kirigami.ScrollablePage {
         visible: page.details.status === ItemDetailsModel.Ready
                  && page.connection.currentUserIsAdministrator
                  && ["Movie", "Series", "Episode", "Season", "BoxSet"].indexOf(page.details.type) >= 0
-        onTriggered: page.Window.window.openEditImages(page.details.itemId, page.details.name, page)
+        onTriggered: page.shell.openEditImages(page.details.itemId, page.details.name, page)
     }
     readonly property Kirigami.Action editSubtitlesAction: Kirigami.Action {
         objectName: "editSubtitlesAction"
@@ -342,8 +345,8 @@ Kirigami.ScrollablePage {
         icon.name: "media-skip-forward"
         visible: page.queueable
         // A SyncPlay group's queue does not wait for the user's own
-        enabled: !!page.Window.window?.groupRouting || !page.connection.queue.busy
-        onTriggered: page.Window.window?.queueItem(page.details.itemId, true)
+        enabled: !!page.shell?.groupRouting || !page.connection.queue.busy
+        onTriggered: page.shell?.queueItem(page.details.itemId, true)
     }
     readonly property Kirigami.Action addToQueueAction: Kirigami.Action {
         objectName: "addToQueueAction"
@@ -351,8 +354,8 @@ Kirigami.ScrollablePage {
         text: KI18n.i18n("Add to Queue")
         icon.name: "list-add"
         visible: page.queueable
-        enabled: !!page.Window.window?.groupRouting || !page.connection.queue.busy
-        onTriggered: page.Window.window?.queueItem(page.details.itemId, false)
+        enabled: !!page.shell?.groupRouting || !page.connection.queue.busy
+        onTriggered: page.shell?.queueItem(page.details.itemId, false)
     }
     readonly property Kirigami.Action addToPlaylistAction: Kirigami.Action {
         objectName: "addToPlaylistAction"
@@ -360,7 +363,7 @@ Kirigami.ScrollablePage {
         text: KI18n.i18nc("@action:inmenu", "Add to Playlist…")
         icon.name: "media-playlist-append"
         visible: page.details.status === ItemDetailsModel.Ready && page.details.playable
-        onTriggered: page.Window.window.addToPlaylist(page.details.itemId)
+        onTriggered: page.shell.addToPlaylist(page.details.itemId)
     }
     // A movie or a whole series joins a collection; episodes belong to their series. Only with the collection permission, which administrators need too
     readonly property Kirigami.Action addToCollectionAction: Kirigami.Action {
@@ -370,7 +373,7 @@ Kirigami.ScrollablePage {
         icon.name: "folder-new"
         visible: page.details.status === ItemDetailsModel.Ready && (page.details.type === "Movie" || page.details.type === "Series")
                  && page.connection.currentUserCanManageCollections
-        onTriggered: page.Window.window.addToCollection(page.details.itemId, page.details.name)
+        onTriggered: page.shell.addToCollection(page.details.itemId, page.details.name)
     }
     // A destructive write: administrators only, and only when the server itself says CanDelete
     readonly property Kirigami.Action deleteMediaAction: Kirigami.Action {
@@ -400,7 +403,7 @@ Kirigami.ScrollablePage {
         visible: page.downloadable
         onTriggered: {
             if (page.downloadRemovable)
-                page.Window.window.confirmRemoveDownload(page.details.itemId);
+                page.shell.confirmRemoveDownload(page.details.itemId);
             else if (page.downloadCancellable)
                 page.connection.downloads.removeCurrentDownload(page.details.itemId);
             else
@@ -443,9 +446,9 @@ Kirigami.ScrollablePage {
         series: page.details.type === "Series"
         onQueued: (count, expected) => {
             if (count < expected)
-                page.Window.window.showPassiveNotification(KI18n.i18n("Only %1 of %2 downloads could be queued", count, expected), "long", KI18n.i18n("Show Downloads"), () => page.Window.window.openDownloads());
+                page.shell.showPassiveNotification(KI18n.i18n("Only %1 of %2 downloads could be queued", count, expected), "long", KI18n.i18n("Show Downloads"), () => page.shell.openDownloads());
             else if (count > 0)
-                page.Window.window.showPassiveNotification(KI18n.i18np("%1 download queued", "%1 downloads queued", count), "long", KI18n.i18n("Show Downloads"), () => page.Window.window.openDownloads());
+                page.shell.showPassiveNotification(KI18n.i18np("%1 download queued", "%1 downloads queued", count), "long", KI18n.i18n("Show Downloads"), () => page.shell.openDownloads());
         }
     }
     readonly property Kirigami.Action stopDownloadsAction: Kirigami.Action {
@@ -540,9 +543,9 @@ Kirigami.ScrollablePage {
     function focusPendingPlay() {
         if (!playFocusPending || !isCurrentPage)
             return;
-        const now = page.Window.activeFocusItem;
+        const now = Window.activeFocusItem;
         // The user moved the focus elsewhere while the details loaded, or down the episode list: leave it there
-        if (now && now !== page && now !== list && now !== page.Window.window)
+        if (now && now !== page && now !== list && now !== Window.window)
             return;
         if (now === list && list.currentIndex > 0)
             return;
@@ -851,7 +854,7 @@ Kirigami.ScrollablePage {
                 highlighted: ListView.isCurrentItem && ListView.view.activeFocus
                 padding: Kirigami.Units.smallSpacing
                 Accessible.name: subtitle.length > 0 ? modelData.name + ", " + subtitle : modelData.name
-                onClicked: page.Window.window.openPerson(modelData.id, modelData.name, page)
+                onClicked: page.shell.openPerson(modelData.id, modelData.name, page)
 
                 contentItem: ColumnLayout {
                     spacing: 0
@@ -907,6 +910,54 @@ Kirigami.ScrollablePage {
         }
     }
 
+    // One row of the episode list
+    component EpisodeSlot: Item {
+        id: episodeSlot
+
+        required property string itemId
+        required property string name
+        required property int seasonNumber
+        required property int episodeNumber
+        required property int episodeNumberEnd
+        required property int runtimeMinutes
+        required property string overview
+        required property url imageUrl
+        required property bool played
+        required property real playedPercentage
+        required property bool favorite
+        required property bool virtualItem
+        required property bool unaired
+        required property bool loaded
+        readonly property alias episode: episodeRow
+
+        width: list.width
+        height: episodeRow.height
+
+        EpisodeRow {
+            id: episodeRow
+            x: (episodeSlot.width - width) / 2
+            width: page.listColumnWidth
+            // The list is the one tab stop, the arrow keys move inside it
+            focusPolicy: Qt.NoFocus
+            highlighted: episodeSlot.ListView.isCurrentItem && list.activeFocus
+            itemId: episodeSlot.itemId
+            name: episodeSlot.name
+            seasonNumber: episodeSlot.seasonNumber
+            episodeNumber: episodeSlot.episodeNumber
+            episodeNumberEnd: episodeSlot.episodeNumberEnd
+            runtimeMinutes: episodeSlot.runtimeMinutes
+            overview: episodeSlot.overview
+            imageUrl: episodeSlot.imageUrl
+            played: episodeSlot.played
+            playedPercentage: episodeSlot.playedPercentage
+            favorite: episodeSlot.favorite
+            virtualItem: episodeSlot.virtualItem
+            unaired: episodeSlot.unaired
+            loaded: episodeSlot.loaded
+            onClicked: page.shell.openItem(itemId, page)
+        }
+    }
+
     // Qt Quick has no clipboard API: a hidden TextEdit selects its text and copies it
     TextEdit {
         id: clipboard
@@ -921,41 +972,41 @@ Kirigami.ScrollablePage {
         function onItemDeleted(itemId) {
             if (!page.sameId(itemId, page.details.itemId))
                 return;
-            page.Window.window.showPassiveNotification(KI18n.i18n("Deleted"));
+            page.shell.showPassiveNotification(KI18n.i18n("Deleted"));
             if (page.isCurrentPage)
-                page.Window.window.escapeBack();
+                page.shell.escapeBack();
         }
         function onItemDeleteFailed(itemId, status) {
             if (!page.sameId(itemId, page.details.itemId))
                 return;
             if (status === 403)
-                page.Window.window.showPassiveNotification(KI18n.i18n("The server did not allow the deletion of this item"));
+                page.shell.showPassiveNotification(KI18n.i18n("The server did not allow the deletion of this item"));
             else
-                page.Window.window.showPassiveNotification(KI18n.i18n("The item could not be deleted: check the connection to the server and try again"));
+                page.shell.showPassiveNotification(KI18n.i18n("The item could not be deleted: check the connection to the server and try again"));
         }
         function onItemUpdated(itemId) {
             if (!page.sameId(itemId, page.details.itemId))
                 return;
             page.details.reload();
-            page.Window.window.showPassiveNotification(KI18n.i18n("Metadata saved"));
+            page.shell.showPassiveNotification(KI18n.i18n("Metadata saved"));
         }
         function onItemUpdateFailed(itemId, status) {
             if (page.sameId(itemId, page.details.itemId))
-                page.Window.window.showPassiveNotification(KI18n.i18n("The metadata could not be saved: check the connection to the server and try again"));
+                page.shell.showPassiveNotification(KI18n.i18n("The metadata could not be saved: check the connection to the server and try again"));
         }
         function onVersionsSplit(itemId) {
             if (!page.sameId(itemId, page.details.itemId))
                 return;
             page.details.reload();
-            page.Window.window.showPassiveNotification(KI18n.i18n("Versions split"));
+            page.shell.showPassiveNotification(KI18n.i18n("Versions split"));
         }
         function onVersionsSplitFailed(itemId, status) {
             if (!page.sameId(itemId, page.details.itemId))
                 return;
             if (status === 403)
-                page.Window.window.showPassiveNotification(KI18n.i18n("The server did not allow splitting these versions"));
+                page.shell.showPassiveNotification(KI18n.i18n("The server did not allow splitting these versions"));
             else
-                page.Window.window.showPassiveNotification(KI18n.i18n("The versions could not be split: check the connection to the server and try again"));
+                page.shell.showPassiveNotification(KI18n.i18n("The versions could not be split: check the connection to the server and try again"));
         }
         // An item grouped with others gains their versions, or becomes one of them
         function onVersionsMerged(itemIds) {
@@ -978,7 +1029,7 @@ Kirigami.ScrollablePage {
         id: editMetadataDialog
         connection: page.connection
         details: page.details
-        shell: page.Window.window
+        shell: page.shell
     }
 
     IdentifyDialog {
@@ -988,7 +1039,7 @@ Kirigami.ScrollablePage {
         itemType: page.details.type
         itemName: page.details.name
         itemYear: page.details.year
-        shell: page.Window.window
+        shell: page.shell
         onMatchApplied: page.details.reload()
     }
 
@@ -996,7 +1047,7 @@ Kirigami.ScrollablePage {
         id: editSubtitlesDialog
         connection: page.connection
         details: page.details
-        shell: page.Window.window
+        shell: page.shell
     }
 
     Kirigami.PromptDialog {
@@ -1006,7 +1057,7 @@ Kirigami.ScrollablePage {
         function confirm() {
             close();
             if (!page.connection.deleteItem(page.details.itemId))
-                page.Window.window.showPassiveNotification(KI18n.i18n("The item could not be deleted: wait for the changes on their way and try again"));
+                page.shell.showPassiveNotification(KI18n.i18n("The item could not be deleted: wait for the changes on their way and try again"));
         }
 
         title: KI18n.i18n("Delete Media")
@@ -1034,7 +1085,7 @@ Kirigami.ScrollablePage {
         function confirm() {
             close();
             if (!page.connection.splitVersions(page.details.itemId))
-                page.Window.window.showPassiveNotification(KI18n.i18n("The versions could not be split: wait for the changes on their way and try again"));
+                page.shell.showPassiveNotification(KI18n.i18n("The versions could not be split: wait for the changes on their way and try again"));
         }
 
         title: KI18n.i18n("Split Versions")
@@ -1075,9 +1126,9 @@ Kirigami.ScrollablePage {
 
         // The rows are not tab stops: the list is, and it opens the current episode
         function openCurrent() {
-            const row = list.currentItem?.episode;
+            const row = (list.currentItem as EpisodeSlot)?.episode;
             if (row?.enabled)
-                page.Window.window.openItem(row.itemId, page);
+                page.shell.openItem(row.itemId, page);
         }
         Keys.onReturnPressed: openCurrent()
         Keys.onEnterPressed: openCurrent()
@@ -1096,11 +1147,11 @@ Kirigami.ScrollablePage {
                 sourceComponent: MediaInfoDialog {
                     objectName: "mediaInfoDialog"
                     sources: page.details.mediaSources
-                    window: page.Window.window
+                    window: page.shell
                 }
                 onLoaded: {
                     page.mediaInfoDialog = item;
-                    item.open();
+                    (item as MediaInfoDialog)?.open();
                 }
             }
 
@@ -1111,7 +1162,7 @@ Kirigami.ScrollablePage {
                 // A backdrop starts right under the page row and fades into it: no strip between them
                 y: hero.hasBackdrop ? 0 : page.margin
                 // Prose and metadata stay readable on ultrawide monitors: the cap is the shell's reading width
-                width: Math.min(Math.max(0, parent.width - page.margin * 2), page.Window.window?.readingWidth ?? Infinity)
+                width: Math.min(Math.max(0, parent.width - page.margin * 2), page.shell?.readingWidth ?? Infinity)
                 x: (parent.width - width) / 2
                 spacing: Kirigami.Units.largeSpacing
 
@@ -1236,11 +1287,11 @@ Kirigami.ScrollablePage {
                             // The theme video in place of the picture, faded in over it from its first frame, under the fade the text sits on
                             Loader {
                                 anchors.fill: parent
-                                active: page.Window.window?.themeMedia?.kind === "video" && page.Window.window.themeMedia.videoPage === page
+                                active: page.shell?.themeMedia?.kind === "video" && page.shell.themeMedia.videoPage === page
                                 sourceComponent: ThemeVideoItem {
                                     id: themeVideo
                                     objectName: "themeVideo"
-                                    controller: page.Window.window?.themeMedia ?? null
+                                    controller: page.shell?.themeMedia ?? null
                                     opacity: themeVideo.showing ? 1 : 0
                                     Behavior on opacity {
                                         NumberAnimation { duration: Kirigami.Units.veryLongDuration * 2; easing.type: Easing.InOutQuad }
@@ -1485,7 +1536,7 @@ Kirigami.ScrollablePage {
                                         size: titleBlock.contextSize
                                         strong: true
                                         text: page.details.seriesName
-                                        onClicked: page.Window.window.openAncestor(page.details.seriesId, page)
+                                        onClicked: page.shell.openAncestor(page.details.seriesId, page)
                                     }
 
                                     // Between the two, as the season's page writes the path: the series, then the season
@@ -1496,7 +1547,7 @@ Kirigami.ScrollablePage {
                                         font.pointSize: titleBlock.contextSize
                                         textFormat: Text.PlainText
                                         Accessible.ignored: true
-                                        text: Qt.application.layoutDirection === Qt.RightToLeft ? "‹" : "›"
+                                        text: Application.layoutDirection === Qt.RightToLeft ? "‹" : "›"
                                     }
 
                                     ContextLink {
@@ -1506,7 +1557,7 @@ Kirigami.ScrollablePage {
                                         visible: page.showSeasonLink
                                         size: titleBlock.contextSize
                                         text: page.details.seasonNumber > 0 ? KI18n.i18n("Season %1", page.details.seasonNumber) : (page.details.seasonNumber === 0 ? KI18n.i18n("Specials") : KI18n.i18n("Season"))
-                                        onClicked: page.Window.window.openAncestor(page.details.seasonId, page)
+                                        onClicked: page.shell.openAncestor(page.details.seasonId, page)
                                     }
                                 }
 
@@ -1519,7 +1570,7 @@ Kirigami.ScrollablePage {
                                     font.pointSize: titleBlock.contextSize
                                     textFormat: Text.PlainText
                                     Accessible.ignored: true
-                                    text: Qt.application.layoutDirection === Qt.RightToLeft ? "‹" : "›"
+                                    text: Application.layoutDirection === Qt.RightToLeft ? "‹" : "›"
                                 }
                             }
 
@@ -1808,7 +1859,7 @@ Kirigami.ScrollablePage {
                                 id: versionSelector
                                 objectName: "versionSelector"
                                 choicePrefix: "versionChoice_"
-                                enabled: !(page.Window.window?.groupRouting ?? false)
+                                enabled: !(page.shell?.groupRouting ?? false)
                                 Layout.preferredWidth: streamSelectors.boxWidth
                                 Layout.maximumWidth: streamSelectors.boxWidth
                                 // The list may go wider than the box, so long names stay readable, and never wider than the page
@@ -1858,7 +1909,7 @@ Kirigami.ScrollablePage {
                                 objectName: "audioSelector"
                                 choicePrefix: "audioChoice_"
                                 visible: page.audioChoices.length > 1
-                                enabled: !(page.Window.window?.groupRouting ?? false)
+                                enabled: !(page.shell?.groupRouting ?? false)
                                 Layout.preferredWidth: streamSelectors.boxWidth
                                 Layout.maximumWidth: streamSelectors.boxWidth
                                 // The list may go wider than the box, so long track names stay readable, and never wider than the page
@@ -1905,7 +1956,7 @@ Kirigami.ScrollablePage {
                                 objectName: "subtitleSelector"
                                 choicePrefix: "subtitleChoice_"
                                 visible: page.subtitleChoices.length > 2
-                                enabled: !(page.Window.window?.groupRouting ?? false)
+                                enabled: !(page.shell?.groupRouting ?? false)
                                 Layout.preferredWidth: streamSelectors.boxWidth
                                 Layout.maximumWidth: streamSelectors.boxWidth
                                 // The list may go wider than the box, so long track names stay readable, and never wider than the page
@@ -2160,7 +2211,7 @@ Kirigami.ScrollablePage {
                         virtualItem: page.nextUp.virtualItem ?? false
                         unaired: page.nextUp.unaired ?? false
                         loaded: page.nextUp.loaded ?? false
-                        onClicked: page.Window.window.openItem(itemId, page)
+                        onClicked: page.shell.openItem(itemId, page)
                     }
 
                     Kirigami.Heading {
@@ -2207,7 +2258,7 @@ Kirigami.ScrollablePage {
                             focusPolicy: Qt.NoFocus
                             loaded: true
                             highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-                            onClicked: page.Window.window.openItem(itemId, page)
+                            onClicked: page.shell.openItem(itemId, page)
                         }
                     }
 
@@ -2265,7 +2316,7 @@ Kirigami.ScrollablePage {
                             loaded: true
                             collectionId: page.details.itemId
                             highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-                            onClicked: page.Window.window.openItem(itemId, page)
+                            onClicked: page.shell.openItem(itemId, page)
                         }
                     }
 
@@ -2300,7 +2351,7 @@ Kirigami.ScrollablePage {
                             loaded: true
                             subtitle: page.extraTypeText(extraType)
                             highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-                            onClicked: page.Window.window.playItem(itemId, resumeTicks)
+                            onClicked: page.shell.playItem(itemId, resumeTicks)
                         }
                     }
 
@@ -2327,7 +2378,7 @@ Kirigami.ScrollablePage {
                             focusPolicy: Qt.NoFocus
                             loaded: true
                             highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-                            onClicked: page.Window.window.openItem(itemId, page)
+                            onClicked: page.shell.openItem(itemId, page)
                         }
                     }
 
@@ -2415,7 +2466,7 @@ Kirigami.ScrollablePage {
                             landscape: page.details.similar.landscape
                             loaded: true
                             highlighted: ListView.isCurrentItem && ListView.view.activeFocus
-                            onClicked: page.Window.window.openItem(itemId, page)
+                            onClicked: page.shell.openItem(itemId, page)
                         }
                     }
 
@@ -2458,41 +2509,12 @@ Kirigami.ScrollablePage {
         }
 
         // A slot as wide as the list centres the row in it: the list resets the x of a delegate it lays out, so only the first row kept a centring of its own
-        delegate: Item {
-            id: episodeSlot
-            readonly property alias episode: episodeRow
-            width: list.width
-            height: episodeRow.height
-
-            EpisodeRow {
-                id: episodeRow
-                x: (episodeSlot.width - width) / 2
-                width: page.listColumnWidth
-                // The list is the one tab stop, the arrow keys move inside it
-                focusPolicy: Qt.NoFocus
-                highlighted: episodeSlot.ListView.isCurrentItem && list.activeFocus
-                itemId: model.itemId
-                name: model.name
-                seasonNumber: model.seasonNumber
-                episodeNumber: model.episodeNumber
-                episodeNumberEnd: model.episodeNumberEnd
-                runtimeMinutes: model.runtimeMinutes
-                overview: model.overview
-                imageUrl: model.imageUrl
-                played: model.played
-                playedPercentage: model.playedPercentage
-                favorite: model.favorite
-                virtualItem: model.virtualItem
-                unaired: model.unaired
-                loaded: model.loaded
-                onClicked: page.Window.window.openItem(itemId, page)
-            }
-        }
+        delegate: EpisodeSlot {}
 
         footer: Item {
             width: list.width
             // The warning has an action at its trailing end, where the mini player docks: it lifts the box above the dock; the people of a season follow the episodes, with the page's bottom margin
-            height: footerContent.implicitHeight + page.margin + (footerCast.visible ? page.margin : 0) + (episodesWarning.visible ? (page.Window.window?.miniPlayerSpace ?? 0) : 0)
+            height: footerContent.implicitHeight + page.margin + (footerCast.visible ? page.margin : 0) + (episodesWarning.visible ? (page.shell?.miniPlayerSpace ?? 0) : 0)
 
             ColumnLayout {
                 id: footerContent

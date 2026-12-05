@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Dialogs
@@ -16,12 +17,14 @@ Kirigami.ScrollablePage {
     Kirigami.Theme.colorSet: Kirigami.Theme.View
     Kirigami.Theme.inherit: false
 
+    // Null in a window that is not Main
+    readonly property var shell: Window.window
     required property ConnectionController connection
 
     readonly property DownloadsController downloads: connection.downloads
     readonly property DownloadsModel downloadsModel: downloads.model
     // The cards, their headings and the notes above them are capped at the shell's reading width and centred, as the other lists are, and keep the page margin from the edges below that width
-    readonly property real sideMargin: Math.max(PageMetrics.margin, (width - (page.Window.window?.readingWidth ?? width)) / 2)
+    readonly property real sideMargin: Math.max(PageMetrics.margin, (width - (page.shell?.readingWidth ?? width)) / 2)
 
     title: KI18n.i18n("Downloads")
     // The sections reach the edges of the page: the margins are the cards' own
@@ -38,7 +41,7 @@ Kirigami.ScrollablePage {
     readonly property real miniPlayerClearance: footer.height
 
     header: PageToolbar {
-        title: (page.Window.window?.compactHeader ?? false) ? page.title : ""
+        title: (page.shell?.compactHeader ?? false) ? page.title : ""
         actions: page.actions
         toolbarObjectName: "downloadsToolbar"
         titleObjectName: "downloadsHeading"
@@ -51,7 +54,7 @@ Kirigami.ScrollablePage {
         objectName: "downloadSettingsButton"
         text: KI18n.i18n("Download Settings")
         icon.name: "configure"
-        onTriggered: page.Window.window.openSettingsSection("downloads")
+        onTriggered: page.shell.openSettingsSection("downloads")
     }
 
     // The rules that add episodes by themselves have a page of their own above this one
@@ -60,7 +63,7 @@ Kirigami.ScrollablePage {
             objectName: "downloadRulesAction"
             text: KI18n.i18n("Automatic Downloads")
             icon.name: "download-later-symbolic"
-            onTriggered: page.Window.window.openDownloadRules()
+            onTriggered: page.shell.openDownloadRules()
         }
     ]
 
@@ -101,7 +104,7 @@ Kirigami.ScrollablePage {
         const filled = grids.find(grid => grid.count > 0);
         if (!filled || (focused && focused.count > 0))
             return;
-        if (focused || page.Window.window?.activeFocusItem === page || page.Window.window?.activeFocusItem === content)
+        if (focused || page.shell?.activeFocusItem === page || page.shell?.activeFocusItem === content)
             filled.enter(0, false);
     }
 
@@ -311,12 +314,22 @@ Kirigami.ScrollablePage {
     }
 
     // A section of the downloads as a grid of cards: two columns where the reading width holds two cards, one below that. It grows with its cards and the page scrolls. One tab stop: the arrows move inside it and on to the other section, Return plays a downloaded card, Delete asks to delete one
+    component DownloadCard: Controls.ItemDelegate {
+        required property string serverId
+        required property string userId
+        required property string itemId
+        required property string name
+        required property bool downloaded
+        required property string recordState
+        readonly property bool removable: ["paused", "error", "completed", "exported"].indexOf(recordState) >= 0
+    }
+
     component DownloadGrid: GridView {
         id: grid
 
         // The sections before and after this one, which Up and Down reach past the first and the last row
-        property GridView previous: null
-        property GridView next: null
+        property DownloadGrid previous: null
+        property DownloadGrid next: null
         readonly property real gap: Kirigami.Units.largeSpacing
         readonly property int columns: width >= Kirigami.Units.gridUnit * 52 + gap ? 2 : 1
 
@@ -330,9 +343,9 @@ Kirigami.ScrollablePage {
         }
 
         function playCurrent() {
-            const card = currentItem;
-            if (card && card.downloaded)
-                page.Window.window.playDownload(card.serverId, card.userId, card.itemId);
+            const card = currentItem as DownloadCard;
+            if (card?.downloaded)
+                page.shell.playDownload(card.serverId, card.userId, card.itemId);
         }
 
         Layout.fillWidth: true
@@ -383,33 +396,27 @@ Kirigami.ScrollablePage {
         Keys.onReturnPressed: playCurrent()
         Keys.onEnterPressed: playCurrent()
         Keys.onDeletePressed: {
-            const card = grid.currentItem;
-            if (card && card.removable)
+            const card = grid.currentItem as DownloadCard;
+            if (card?.removable)
                 page.askRemove(card.serverId, card.userId, card.itemId, card.name);
         }
 
-        delegate: Controls.ItemDelegate {
+        delegate: DownloadCard {
             id: row
 
             required property int index
-            required property string serverId
-            required property string userId
-            required property string itemId
-            required property string name
             required property string seriesName
             required property string type
             required property string primaryTag
             required property int seasonNumber
             required property int episodeNumber
             required property int year
-            required property string recordState
             required property string error
             required property real size
             required property real bytesWritten
             required property real progress
             required property real bytesPerSecond
             required property bool active
-            required property bool downloaded
             required property real runtimeTicks
             required property bool played
             required property real addedAt
@@ -420,9 +427,8 @@ Kirigami.ScrollablePage {
             readonly property string statusText: page.rowStatus(recordState, error, size, statusParts, played, addedAt)
             readonly property string detailText: page.detailText(seriesName, seasonNumber, episodeNumber, year, runtimeTicks)
             readonly property bool cancellable: ["queued", "fetching", "waiting"].indexOf(recordState) >= 0
-            readonly property bool removable: ["paused", "error", "completed", "exported"].indexOf(recordState) >= 0
             // The ring the keyboard and the pad show, as the cards of the other pages
-            readonly property bool ring: GridView.isCurrentItem && GridView.view.activeFocus && (GridView.view.Window.window?.keyboardDriven ?? true)
+            readonly property bool ring: GridView.isCurrentItem && GridView.view.activeFocus && (page.shell?.keyboardDriven ?? true)
 
             objectName: "downloadRow_" + itemId
             width: GridView.view.cellWidth
@@ -445,7 +451,7 @@ Kirigami.ScrollablePage {
             hoverEnabled: downloaded
             onClicked: {
                 if (row.downloaded)
-                    page.Window.window.playDownload(row.serverId, row.userId, row.itemId);
+                    page.shell.playDownload(row.serverId, row.userId, row.itemId);
             }
             Accessible.role: Accessible.ListItem
             Accessible.name: row.name
@@ -527,7 +533,7 @@ Kirigami.ScrollablePage {
                         readonly property string text: row.statusText
                         Layout.fillWidth: true
                         implicitWidth: statusLabel.implicitWidth
-                        implicitHeight: stepped.item ? stepped.item.implicitHeight : statusLabel.implicitHeight
+                        implicitHeight: (stepped.item as Item)?.implicitHeight ?? statusLabel.implicitHeight
                         Accessible.role: Accessible.StaticText
                         Accessible.name: text
 
@@ -656,7 +662,7 @@ Kirigami.ScrollablePage {
                         onClicked: {
                             switch (rowAction) {
                             case "play":
-                                page.Window.window.playDownload(row.serverId, row.userId, row.itemId);
+                                page.shell.playDownload(row.serverId, row.userId, row.itemId);
                                 break;
                             case "pause":
                                 page.pauseRow(row.serverId, row.userId, row.itemId);
@@ -818,7 +824,7 @@ Kirigami.ScrollablePage {
         helpfulAction: Kirigami.Action {
             text: KI18n.i18n("Browse the Library")
             icon.name: "go-home"
-            onTriggered: page.Window.window.goHome()
+            onTriggered: page.shell.goHome()
         }
     }
 

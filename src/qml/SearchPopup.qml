@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -37,10 +38,11 @@ Controls.Popup {
     // The room of the results and their scroll bar around the content
     readonly property real bodyMargin: Kirigami.Units.gridUnit
     // The rail keeps the leading edge: the popup stands in the area of the page, never over the entries
-    readonly property real railWidth: parent?.Window.window?.sidebarWidth ?? 0
+    readonly property var shell: parent?.Window.window
+    readonly property real railWidth: shell?.sidebarWidth ?? 0
     readonly property real areaWidth: Math.max(0, (parent?.width ?? 0) - railWidth)
     // The area starts after the rail, which is on the right in a mirrored layout
-    readonly property real areaStart: Qt.application.layoutDirection === Qt.RightToLeft ? 0 : railWidth
+    readonly property real areaStart: Application.layoutDirection === Qt.RightToLeft ? 0 : railWidth
     // The room kept on each side of the popup, centred in the area: wider than the scroll bar the page under it shows at its trailing edge (the leading one when mirrored), so that the popup never touches it
     readonly property real sideMargin: Kirigami.Units.gridUnit * 2
 
@@ -57,12 +59,17 @@ Controls.Popup {
     // Down from the field goes to the first row that has cards
     function focusFirstResults() {
         for (let i = 0; i < resultRows.count; ++i) {
-            const row = resultRows.itemAt(i);
-            if (!row?.visible || !row.hasCards)
-                continue;
-            row.cards.focusList(Qt.TabFocusReason);
-            return;
+            if (focusRow(resultRows.itemAt(i)))
+                return;
         }
+    }
+
+    // The row is the delegate of the repeater, which has no type to name
+    function focusRow(row): bool {
+        if (!row?.visible || !row.hasCards)
+            return false;
+        row.cards.focusList(Qt.TabFocusReason);
+        return true;
     }
 
     function choose(itemId: string): void {

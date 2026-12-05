@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -20,6 +21,11 @@ Kirigami.Dialog {
     readonly property CollectionsModel model: connection.collections
 
     signal newCollectionRequested(var itemIds, string itemName)
+
+    component CollectionRow: Controls.ItemDelegate {
+        required property string itemId
+        required property bool loaded
+    }
 
     title: KI18n.i18nc("@title:window", "Add to Collection")
     preferredWidth: Kirigami.Units.gridUnit * 22
@@ -76,10 +82,11 @@ Kirigami.Dialog {
                 event.accepted = false;
         }
         function activateCurrent() {
+            const row = list.currentItem as CollectionRow;
             if (!list.currentItem)
                 dialog.requestNewCollection();
-            else if (list.currentItem.loaded)
-                dialog.pick(list.currentItem.itemId);
+            else if (row?.loaded)
+                dialog.pick(row.itemId);
         }
         Keys.onReturnPressed: activateCurrent()
         Keys.onEnterPressed: activateCurrent()
@@ -107,13 +114,11 @@ Kirigami.Dialog {
             }
         }
 
-        delegate: Controls.ItemDelegate {
+        delegate: CollectionRow {
             id: row
 
             required property int index
-            required property string itemId
             required property string name
-            required property bool loaded
 
             objectName: "addToCollectionRow_" + index
             width: ListView.view.width

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import org.kde.ki18n
@@ -16,6 +17,16 @@ GridView {
     property bool hasMenu: true
 
     signal activated(string itemId)
+
+    // The tile, typed so the keys of the grid reach its openId and menu
+    component Tile: MediaCard {
+        required property int seasonNumber
+        required property int episodeNumber
+        required property string episodeTitle
+        // An episode the server only knows of (an upcoming one) has no page to play from: its card opens the series, and has no menu
+        required property bool virtualItem
+        readonly property string openId: virtualItem && seriesId.length > 0 ? seriesId : itemId
+    }
 
     readonly property real tileWidth: Kirigami.Units.gridUnit * (landscape ? 14 : 10)
     readonly property int columns: Math.max(1, Math.floor(usableWidth / tileWidth))
@@ -42,28 +53,27 @@ GridView {
 
     // The tiles are not tab stops: the grid is, and it opens the current one
     function openCurrent() {
-        if (grid.currentItem?.enabled)
-            grid.activated(grid.currentItem.openId);
+        const tile = grid.currentItem as Tile;
+        if (tile?.enabled)
+            grid.activated(tile.openId);
+    }
+    function openCurrentMenu(): bool {
+        const tile = grid.currentItem as Tile;
+        if (!tile?.enabled)
+            return false;
+        tile.openMenu(0, tile.height);
+        return true;
     }
     Keys.onReturnPressed: openCurrent()
     Keys.onEnterPressed: openCurrent()
     Keys.onSpacePressed: openCurrent()
-    Keys.onMenuPressed: if (grid.currentItem?.enabled) grid.currentItem.openMenu(0, grid.currentItem.height)
+    Keys.onMenuPressed: openCurrentMenu()
     Keys.onPressed: event => {
-        if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && grid.currentItem?.enabled) {
-            grid.currentItem.openMenu(0, grid.currentItem.height);
+        if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && openCurrentMenu())
             event.accepted = true;
-        }
     }
 
-    delegate: MediaCard {
-        required property int seasonNumber
-        required property int episodeNumber
-        required property string episodeTitle
-        // An episode the server only knows of (an upcoming one) has no page to play from: its card opens the series, and has no menu
-        required property bool virtualItem
-        readonly property string openId: virtualItem && seriesId.length > 0 ? seriesId : itemId
-
+    delegate: Tile {
         width: grid.cellWidth - grid.gutter
         height: grid.cellHeight - grid.gutter
         // The grid is the one tab stop, the arrow keys move inside it

@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Kinefin contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -96,18 +97,19 @@ Item {
         id: headerBackButton
         objectName: "headerBackButton"
         flat: false
-        visible: shell.pageStack.currentItem?.objectName === "settingsPage" && shell.pageStack.currentItem.narrow && shell.pageStack.currentItem.entryOpen
+        readonly property SettingsPage settingsPage: root.shell.pageStack.currentItem as SettingsPage
+        visible: settingsPage?.objectName === "settingsPage" && settingsPage.narrow && settingsPage.entryOpen
         z: 2
         anchors.left: parent.left
         anchors.leftMargin: Kirigami.Units.largeSpacing
         anchors.verticalCenter: parent.verticalCenter
         text: KI18n.i18nc("@action:button", "Back")
-        icon.name: Qt.application.layoutDirection === Qt.RightToLeft ? "go-next" : "go-previous"
+        icon.name: Application.layoutDirection === Qt.RightToLeft ? "go-next" : "go-previous"
         display: QQC2.AbstractButton.IconOnly
         QQC2.ToolTip.text: text
         QQC2.ToolTip.visible: hovered || visualFocus
         QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-        onClicked: shell.pageStack.goBack()
+        onClicked: root.shell.pageStack.goBack()
     }
 
     RowLayout {
@@ -141,7 +143,7 @@ Item {
             QQC2.ToolTip.visible: (hovered || visualFocus) && !mainMenu.opened
             QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
             // The menu marks where its entries lead while one of them shows
-            down: shell.currentSection === "settings"
+            down: root.shell.currentSection === "settings"
             onClicked: mainMenu.open()
         }
     }
@@ -154,7 +156,7 @@ Item {
         text: KI18n.i18nc("@action:inmenu", "Settings")
         icon.name: "configure"
         shortcut: "Ctrl+,"
-        onTriggered: root.runChoice(() => shell.openSection("settingsPage", "SettingsPage.qml", { settings: shell.settings, connection: shell.connection }))
+        onTriggered: root.runChoice(() => root.shell.openSection("settingsPage", "SettingsPage.qml", { settings: root.shell.settings, connection: root.shell.connection }))
     }
     Kirigami.Action {
         id: shortcutsAction
