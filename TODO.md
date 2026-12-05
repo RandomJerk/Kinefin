@@ -4,7 +4,6 @@
 
 ### Before 1.0
 
-- Flatpak ARM64 build
 - AppImage for x86_64
 
 ### After 1.0

@@ -16,7 +16,7 @@ These hold before any tag:
 - [x] The tag ruleset and the `main` ruleset are active.
 - [x] `flatpak_image_sha256` in `build/flatpak/runtime-pins.conf` is the reviewed image digest (see [Image and runtime pins](README.md#image-and-runtime-pins)).
 - [x] The repository is public.
-- [x] After any change to `release.yml`, a [manual run](README.md#manual-run) of the Release workflow (Actions, Release, Run workflow, which builds without releasing) is green on `main` before the first tag.
+- [ ] After any change to `release.yml`, a [manual run](README.md#manual-run) of the Release workflow (Actions, Release, Run workflow, which builds without releasing) is green on `main` before the first tag.
 
 ## Before 1.0.0
 
@@ -44,12 +44,13 @@ These hold before any tag:
 ## Release and installation review
 
 - [x] Push the protected `vX.Y.Z` tag at the accepted `main` commit, following the [release flow](../../CONTRIBUTING.md#releasing). Do not move an existing release tag.
-- [x] Confirm `release.yml` is green from that real tag, every job of the [job table](README.md#signed-flatpak-repository) included: the approved `sign-flatpak` deployment, the `check-bundle` install check, the signed attestation and the final tag recheck before the release is published.
+- [ ] Confirm `release.yml` is green from that real tag, every job of the [job table](README.md#signed-flatpak-repository) included: both `build-flatpak-<arch>` jobs, the approved `sign-flatpak` deployment, the `check-bundle` install check, the signed attestation and the final tag recheck before the release is published.
 - [x] Enable Pages after the first publication, as described in [First publication](README.md#first-publication).
 - [x] After the first pre-release, with a real client: install from `https://the-beper.github.io/Kinefin/kinefin.flatpakref` and check the `GPGKey` bytes of the site files against `build/flatpak/signing-key.asc`.
 - [x] After the second pre-release: `flatpak remote-info --log kinefin io.github.the_beper.Kinefin` shows the commit of the first one as the parent.
-- [x] Download all three public assets (`Kinefin-x86_64.flatpak`, `PROVENANCE.json`, `SHA256SUMS`) on a separate machine and check them as [Verify a downloaded release](README.md#verify-a-downloaded-release) describes: the source commit and an independent digest with `verify_release_assets.py`, the build signer with `verify_attestation.py`. The bundle must also install on its own, without the remote.
+- [ ] Download all four public assets (`Kinefin-x86_64.flatpak`, `Kinefin-aarch64.flatpak`, `PROVENANCE.json`, `SHA256SUMS`) on a separate machine and check them as [Verify a downloaded release](README.md#verify-a-downloaded-release) describes: the source commit and an independent digest of each bundle with `verify_release_assets.py`, the build signer of both bundles with `verify_attestation.py`. Each bundle must also install on its own, without the remote (the aarch64 one on an aarch64 machine).
 - [x] Install and launch the downloaded Flatpak on a KDE Plasma Wayland host. Confirm icon, desktop protocol, localization, first-run login, library browsing, video playback and quit/reopen; preserve anonymized evidence.
+- [ ] On an aarch64 machine with KDE Plasma Wayland, install from the remote (`kinefin.flatpakref`, no local bundle): `flatpak info io.github.the_beper.Kinefin` shows the `aarch64` arch, the app starts, signs in and plays a video, and a later release arrives with `flatpak update`. On an x86_64 machine the same remote installs and updates the x86_64 app.
 
 ## Flathub submission (separate manual approval)
 

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Checks, unpacks and signs the prepared Flatpak repository, only --sign touches the signing key
-# shellcheck disable=SC2154,SC2034 # $base and $tab come from flatpak-lib.sh
+# shellcheck disable=SC2154,SC2034 # $base, $refs and $tab come from flatpak-lib.sh
 # The first commands are the secret's: it leaves the environment before any other command can run
 secret=${FLATPAK_GPG_PRIVATE_KEY:-}
 unset FLATPAK_GPG_PRIVATE_KEY
@@ -33,13 +33,15 @@ trap 'exit 130' INT TERM HUP
 
 usage() {
     cat >&2 <<'EOF'
-usage: sign-flatpak-repo.sh --check <prepared.tar> <sign-list.txt> <refs.txt> <out-dir>
-       sign-flatpak-repo.sh --unpack <checked-repo.tar> <sign-list.txt> <refs.txt> <work-dir>
+usage: sign-flatpak-repo.sh --check <prepared.tar> <sign-list.txt> <refs-dir> <out-dir>
+       sign-flatpak-repo.sh --unpack <checked-repo.tar> <sign-list.txt> <refs-dir> <work-dir>
        sign-flatpak-repo.sh --sign <work-dir> <out-dir>
        sign-flatpak-repo.sh --cleanup [<work-dir>]
+  <refs-dir> holds the refs-<arch>.txt of every release arch (x86_64, aarch64) and nothing else
   --check and --unpack refuse to run with FLATPAK_GPG_PRIVATE_KEY set, --sign needs it (the armored secret key, no passphrase)
-environment of --check: EXPECT_PREPARED_SHA256 EXPECT_SIGNLIST_SHA256 EXPECT_HEADS_SHA256 EXPECT_REFS_SHA256 EXPECT_BASE_SHA GITHUB_SHA GITHUB_REPOSITORY (or PAGES_REMOTE)
-environment of --unpack: EXPECT_CHECKED_SHA256 EXPECT_SIGNLIST_SHA256 EXPECT_REFS_SHA256 EXPECT_HEADS_SHA256
+environment of --check: EXPECT_PREPARED_SHA256 EXPECT_SIGNLIST_SHA256 EXPECT_HEADS_SHA256 EXPECT_REFS_SHA256_X86_64 EXPECT_REFS_SHA256_AARCH64 EXPECT_BASE_SHA GITHUB_SHA GITHUB_REPOSITORY (or PAGES_REMOTE)
+environment of --unpack: EXPECT_CHECKED_SHA256 EXPECT_SIGNLIST_SHA256 EXPECT_HEADS_SHA256 EXPECT_REFS_SHA256_X86_64 EXPECT_REFS_SHA256_AARCH64
+  EXPECT_REFS_SHA256_<ARCH> is the hash of the refs-<arch>.txt of that arch
 environment of --sign: FLATPAK_GPG_PRIVATE_KEY
   optional: RUNNER_TEMP, SIGNING_PUBKEY (default build/flatpak/signing-key.asc), KINEFIN_ROOT
   GITHUB_OUTPUT receives checked_sha256 (--check) or signed_sha256 (--sign)
@@ -69,18 +71,16 @@ if [ "$mode" = --check ]; then
     [ -z "$secret" ] || bad_input "FLATPAK_GPG_PRIVATE_KEY is set: --check reads data from other jobs and must run without the secret"
     unset secret
     [ $# -eq 4 ] || usage
-    : "${GITHUB_SHA:?}" "${EXPECT_PREPARED_SHA256:?}" "${EXPECT_SIGNLIST_SHA256:?}" "${EXPECT_REFS_SHA256:?}" "${EXPECT_BASE_SHA:?}" "${EXPECT_HEADS_SHA256:?}"
+    : "${GITHUB_SHA:?}" "${EXPECT_PREPARED_SHA256:?}" "${EXPECT_SIGNLIST_SHA256:?}" "${EXPECT_BASE_SHA:?}" "${EXPECT_HEADS_SHA256:?}"
     remote=${PAGES_REMOTE:-https://github.com/${GITHUB_REPOSITORY:?}.git}
     [ "$(git -C "$root" rev-parse HEAD)" = "$GITHUB_SHA" ] || fail "HEAD is not $GITHUB_SHA"
-    for f in "$1" "$2" "$3"; do [ -f "$f" ] || bad_input "$f does not exist"; done
+    for f in "$1" "$2"; do [ -f "$f" ] || bad_input "$f does not exist"; done
     prepared=$(readlink -f "$1")
     signlist=$(readlink -f "$2")
-    refs=$(readlink -f "$3")
     check_sha256 "$prepared" "$EXPECT_PREPARED_SHA256" "the prepared site"
     check_sha256 "$signlist" "$EXPECT_SIGNLIST_SHA256" "the sign list"
-    check_sha256 "$refs" "$EXPECT_REFS_SHA256" "refs.txt"
-    read_refs "$refs"
-    [ "$base" = "$EXPECT_BASE_SHA" ] || bad_input "refs.txt says the build started from $base, not from $EXPECT_BASE_SHA"
+    read_refs_dir "$3"
+    [ "$base" = "$EXPECT_BASE_SHA" ] || bad_input "the refs say the builds started from $base, not from $EXPECT_BASE_SHA"
 
     # gh-pages must be where the build left it, before the key is touched (the publish job checks again before it pushes). A candidate has no base and gh-pages, which exists, is not its base
     if [ "$branch" = stable ]; then
@@ -146,20 +146,18 @@ if [ "$mode" = --unpack ]; then
     [ $# -eq 4 ] || usage
     pin_checked=${EXPECT_CHECKED_SHA256:-}
     pin_signlist=${EXPECT_SIGNLIST_SHA256:-}
-    pin_refs=${EXPECT_REFS_SHA256:-}
     pin_heads=${EXPECT_HEADS_SHA256:-}
-    for pin in "$pin_checked" "$pin_signlist" "$pin_refs" "$pin_heads"; do
-        printf '%s\n' "$pin" | grep -Eq '^[0-9a-f]{64}$' || bad_input "EXPECT_CHECKED_SHA256, EXPECT_SIGNLIST_SHA256, EXPECT_REFS_SHA256 and EXPECT_HEADS_SHA256 must be the hashes the earlier jobs reported (64 hex digits, not empty)"
+    for pin_hash in "$pin_checked" "$pin_signlist" "$pin_heads"; do
+        printf '%s\n' "$pin_hash" | grep -Eq '^[0-9a-f]{64}$' || bad_input "EXPECT_CHECKED_SHA256, EXPECT_SIGNLIST_SHA256, EXPECT_HEADS_SHA256 and EXPECT_REFS_SHA256_<ARCH> must be the hashes the earlier jobs reported (64 hex digits, not empty)"
     done
-    for f in "$1" "$2" "$3"; do [ -f "$f" ] || bad_input "$f does not exist"; done
+    for arch in $release_arches; do pin_hash=$(pin EXPECT_REFS_SHA256 "$arch"); done
+    for f in "$1" "$2"; do [ -f "$f" ] || bad_input "$f does not exist"; done
     checked=$(readlink -f "$1")
     signlist=$(readlink -f "$2")
-    refs=$(readlink -f "$3")
     check_sha256 "$checked" "$pin_checked" "the checked repository"
     check_sha256 "$signlist" "$pin_signlist" "the sign list"
-    check_sha256 "$refs" "$pin_refs" "refs.txt"
     tar_safe "$checked" repo
-    read_refs "$refs"
+    read_refs_dir "$3"
     read_signlist "$signlist" "$refs"
     [ ! -e "$4" ] || [ -z "$(ls -A "$4")" ] || bad_input "$4 is not empty"
     mkdir "$tmp/unpack"

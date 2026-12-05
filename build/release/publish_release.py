@@ -4,8 +4,8 @@
 """Publish only a fully verified Kinefin GitHub release, safely on retries.
 
 GitHub's release creation, asset uploads and publication are separate requests.
-Keep the release as a draft until all three assets match local SHA256 digests
-and Pages serves the new Flatpak repository (publish_site.py pushes it to
+Keep the release as a draft until every asset (asset_names) matches its local
+SHA256 digest and Pages serves the new Flatpak repository (publish_site.py pushes it to
 gh-pages first). A 0.x release is a pre-release and never the latest release;
 from 1.0.0 on it is the latest. A release candidate (vX.Y.Z-rc.N) is always a
 pre-release and never the latest, and it has no site step: it never reaches
@@ -40,7 +40,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import Callable, Mapping
+from typing import Callable, Mapping, NamedTuple
 import xml.etree.ElementTree as ET
 
 # Python -I does not include the script's directory on sys.path
@@ -51,16 +51,28 @@ import verify_release  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 METAINFO = ROOT / "data/io.github.the_beper.Kinefin.metainfo.xml"
-BUNDLE = "Kinefin-x86_64.flatpak"
 PROVENANCE = "PROVENANCE.json"
 SUMS = "SHA256SUMS"
-ASSET_NAMES = (BUNDLE, PROVENANCE, SUMS)
+
+
+class Artifact(NamedTuple):
+    name: str
+    # The variable that carries the digest of the image it was built in
+    image_variable: str
+    # The first release version that carries it (X.Y.Z or X.Y.Z-rc.N, ordered as verify_release.py does), None for every release
+    since: str | None = None
+
+
+# The artifacts of a release, in the order of SHA256SUMS and PROVENANCE.json
+ARTIFACTS = (
+    Artifact("Kinefin-x86_64.flatpak", "RELEASE_IMAGE_DIGEST_X86_64"),
+    Artifact("Kinefin-aarch64.flatpak", "RELEASE_IMAGE_DIGEST_AARCH64", since="0.10.1-rc.1"),
+)
+# The newest version whose release is a legacy one: a schema 1 PROVENANCE.json and the x86_64 bundle only. Every later tag has a schema 2 provenance
+LEGACY_LAST = "0.10.0"
 TAG_RE = verify_release.TAG
 REPO_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
-SUMS_RE = re.compile(
-    rf"([0-9a-f]{{64}})  {re.escape(BUNDLE)}\n"
-    rf"([0-9a-f]{{64}})  {re.escape(PROVENANCE)}\n\Z"
-)
+SUMS_MAX_BYTES = 4096
 IMAGE_RE = re.compile(r"ghcr\.io/the-beper/kinefin-flatpak@sha256:[0-9a-f]{64}\Z")
 RUN_RE = re.compile(r"[1-9][0-9]*\Z")
 COMMIT_RE = re.compile(r"[0-9a-f]{40}\Z")
@@ -83,6 +95,36 @@ class Asset:
     path: Path
     digest: str
     size: int
+
+
+def is_legacy(tag: str) -> bool:
+    """A release up to and including LEGACY_LAST, candidates of those versions too"""
+    return release_version(tag).key <= verify_release.parse_version(LEGACY_LAST).key
+
+
+def release_artifacts(tag: str) -> tuple[Artifact, ...]:
+    """The table entries that the release of tag carries"""
+    version = release_version(tag)
+    return tuple(
+        artifact for artifact in ARTIFACTS
+        if artifact.since is None or version.key >= verify_release.parse_version(artifact.since).key
+    )
+
+
+def artifact_names(tag: str) -> tuple[str, ...]:
+    """The files PROVENANCE.json describes, in order."""
+    return tuple(artifact.name for artifact in release_artifacts(tag))
+
+
+def asset_names(tag: str) -> tuple[str, ...]:
+    """Every file of the release: the artifacts, PROVENANCE.json and SHA256SUMS."""
+    return (*artifact_names(tag), PROVENANCE, SUMS)
+
+
+def sums_re(tag: str) -> re.Pattern[str]:
+    """SHA256SUMS: the artifacts and PROVENANCE.json, one line each in that order, and nothing else."""
+    lines = "".join(rf"([0-9a-f]{{64}})  {re.escape(name)}\n" for name in (*artifact_names(tag), PROVENANCE))
+    return re.compile(lines + r"\Z")
 
 
 def hash_file(path: Path) -> str:
@@ -114,42 +156,66 @@ def strict_json(path: Path) -> dict:
         data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=no_duplicates)
     except (ValueError, UnicodeError, OSError) as error:
         raise ReleasePublishError(f"invalid PROVENANCE.json: {error}") from error
-    return checked_object(
-        data, {"schema_version", "repository", "source", "build", "artifact"}, "provenance",
-    )
+    if not isinstance(data, dict):
+        raise ReleasePublishError("invalid provenance fields")
+    return data
+
+
+def check_image_digests(image_digests: Mapping[str, str], tag: str) -> None:
+    """One well-formed, nonzero digest for every artifact and for nothing else."""
+    names = artifact_names(tag)
+    if set(image_digests) != set(names):
+        raise ReleasePublishError("image digests must be given for exactly the release artifacts: " + ", ".join(names))
+    for name in names:
+        digest = image_digests[name]
+        if (not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
+                or digest == "sha256:" + "0" * 64):
+            raise ReleasePublishError(f"the image digest of {name} must be an immutable SHA256 digest")
 
 
 def validate_provenance(
-    path: Path, bundle: Asset, tag: str, repo: str, commit: str, run_id: str, image_digest: str,
+    path: Path, artifacts: Mapping[str, Asset], tag: str, repo: str, commit: str, run_id: str,
+    image_digests: Mapping[str, str],
 ) -> None:
-    metadata = strict_json(path)
-    if type(metadata["schema_version"]) is not int or metadata["schema_version"] != 1:
+    metadata = checked_object(
+        strict_json(path), {"schema_version", "repository", "source", "build", "artifacts"}, "provenance",
+    )
+    if type(metadata["schema_version"]) is not int or metadata["schema_version"] != 2:
         raise ReleasePublishError("unsupported provenance schema version")
     if metadata["repository"] != repo:
         raise ReleasePublishError("provenance repository does not match release repository")
     source = checked_object(metadata["source"], {"tag", "commit"}, "provenance source")
     if source != {"tag": tag, "commit": commit}:
         raise ReleasePublishError("provenance tag or commit does not match release workflow")
-    builder = checked_object(metadata["build"], {"github_run_id", "image"}, "provenance build")
-    if builder["github_run_id"] != run_id or builder["image"] != f"ghcr.io/the-beper/kinefin-flatpak@{image_digest}":
-        raise ReleasePublishError("provenance run ID or image differs from the build job")
-    if (not isinstance(builder["github_run_id"], str)
-            or not RUN_RE.fullmatch(builder["github_run_id"])
-            or not isinstance(builder["image"], str)
-            or not IMAGE_RE.fullmatch(builder["image"])
-            or builder["image"].endswith("0" * 64)):
-        raise ReleasePublishError("invalid build provenance run ID or pinned image")
-    artifact = checked_object(metadata["artifact"], {"name", "sha256", "size"}, "provenance artifact")
-    if (artifact["name"] != BUNDLE or artifact["sha256"] != bundle.digest
-            or type(artifact["size"]) is not int or artifact["size"] != bundle.size):
-        raise ReleasePublishError("provenance bundle identity, hash or size differs from uploaded bundle")
+    builder = checked_object(metadata["build"], {"github_run_id"}, "provenance build")
+    if builder["github_run_id"] != run_id:
+        raise ReleasePublishError("provenance run ID differs from the build job")
+    if not isinstance(builder["github_run_id"], str) or not RUN_RE.fullmatch(builder["github_run_id"]):
+        raise ReleasePublishError("invalid build provenance run ID")
+    listed = metadata["artifacts"]
+    names = artifact_names(tag)
+    if not isinstance(listed, list) or len(listed) != len(names):
+        raise ReleasePublishError("provenance must describe exactly the release artifacts, in order")
+    for name, entry in zip(names, listed):
+        entry = checked_object(entry, {"name", "sha256", "size", "image"}, "provenance artifact")
+        if entry["name"] != name:
+            raise ReleasePublishError("provenance must describe exactly the release artifacts, in order")
+        bundle = artifacts[name]
+        if (entry["sha256"] != bundle.digest or type(entry["size"]) is not int or entry["size"] != bundle.size):
+            raise ReleasePublishError(f"provenance identity, hash or size of {name} differs from the uploaded file")
+        image = entry["image"]
+        if image != f"ghcr.io/the-beper/kinefin-flatpak@{image_digests[name]}":
+            raise ReleasePublishError(f"provenance image of {name} differs from the build job")
+        if not isinstance(image, str) or not IMAGE_RE.fullmatch(image) or image.endswith("0" * 64):
+            raise ReleasePublishError(f"invalid pinned image of {name} in the provenance")
 
 
 def local_assets(
-    directory: Path, tag: str, repo: str, commit: str, run_id: str, image_digest: str,
+    directory: Path, tag: str, repo: str, commit: str, run_id: str, image_digests: Mapping[str, str],
 ) -> dict[str, Asset]:
+    check_image_digests(image_digests, tag)
     assets: dict[str, Asset] = {}
-    for name in ASSET_NAMES:
+    for name in asset_names(tag):
         path = directory / name
         if path.is_symlink() or not path.is_file():
             raise ReleasePublishError(f"missing or symlinked release asset: {path}")
@@ -158,18 +224,20 @@ def local_assets(
             raise ReleasePublishError(f"empty release asset: {path}")
         assets[name] = Asset(path=path, digest=hash_file(path), size=size)
 
-    if assets[SUMS].size > 1024:
+    if assets[SUMS].size > SUMS_MAX_BYTES:
         raise ReleasePublishError("SHA256SUMS is unexpectedly large")
     try:
         text = assets[SUMS].path.read_text(encoding="ascii")
     except (UnicodeError, OSError) as error:
         raise ReleasePublishError(f"invalid SHA256SUMS: {error}") from error
-    checksum = SUMS_RE.fullmatch(text)
+    checksum = sums_re(tag).fullmatch(text)
     if checksum is None:
-        raise ReleasePublishError("SHA256SUMS must contain the two canonical artifact checksums")
-    if checksum.group(1) != assets[BUNDLE].digest or checksum.group(2) != assets[PROVENANCE].digest:
-        raise ReleasePublishError("Flatpak bundle or provenance differs from SHA256SUMS")
-    validate_provenance(assets[PROVENANCE].path, assets[BUNDLE], tag, repo, commit, run_id, image_digest)
+        raise ReleasePublishError(f"SHA256SUMS must contain the {len(artifact_names(tag)) + 1} canonical checksums")
+    for name, listed in zip((*artifact_names(tag), PROVENANCE), checksum.groups()):
+        if listed != assets[name].digest:
+            raise ReleasePublishError("an artifact or the provenance differs from SHA256SUMS")
+    artifacts = {name: assets[name] for name in artifact_names(tag)}
+    validate_provenance(assets[PROVENANCE].path, artifacts, tag, repo, commit, run_id, image_digests)
     return assets
 
 
@@ -396,7 +464,7 @@ def missing_or_mismatched(release: dict, assets: dict[str, Asset]) -> list[str]:
 
 def publish(
     tag: str, directory: Path, repo: str, expected_commit: str,
-    expected_run_id: str, expected_image_digest: str, runner: GhRunner = gh,
+    expected_run_id: str, expected_image_digests: Mapping[str, str], runner: GhRunner = gh,
     *, site: Callable[[], None] | None, sleep: Callable[[float], None] = time.sleep,
 ) -> str:
     """Verify the assets, run site() (push gh-pages, wait for Pages), then publish; until then the release is a draft. A candidate never runs site, so it may be None for it and for nothing else."""
@@ -409,11 +477,7 @@ def publish(
         raise ReleasePublishError("RELEASE_COMMIT must be a full, nonzero lowercase Git commit SHA")
     if not isinstance(expected_run_id, str) or not RUN_RE.fullmatch(expected_run_id):
         raise ReleasePublishError("GITHUB_RUN_ID must be a positive decimal run ID")
-    if (not isinstance(expected_image_digest, str)
-            or not re.fullmatch(r"sha256:[0-9a-f]{64}", expected_image_digest)
-            or expected_image_digest == "sha256:" + "0" * 64):
-        raise ReleasePublishError("RELEASE_IMAGE_DIGEST must be an immutable SHA256 digest")
-    assets = local_assets(directory, tag, repo, expected_commit, expected_run_id, expected_image_digest)
+    assets = local_assets(directory, tag, repo, expected_commit, expected_run_id, expected_image_digests)
     try:
         metainfo = METAINFO.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as error:
@@ -449,7 +513,7 @@ def publish(
             raise ReleasePublishError(
                 "published release assets differ from local artifacts; refusing to change published assets"
             )
-        outcome = f"Release {tag} was already published; all three assets verified"
+        outcome = f"Release {tag} was already published; all {len(assets)} assets verified"
     else:
         if differences:
             runner(
@@ -466,7 +530,7 @@ def publish(
         unverified = missing_or_mismatched(checked, assets)
         if unverified:
             raise ReleasePublishError(f"release remains draft: unverified assets: {', '.join(unverified)}")
-        outcome = f"Published release {tag}; all three assets match local SHA256 digests"
+        outcome = f"Published release {tag}; all {len(assets)} assets match local SHA256 digests"
 
     # Nothing goes to gh-pages for a tag that moved during the uploads
     require_release_commit(tag, repo, expected_commit, runner)
@@ -523,10 +587,19 @@ def site_step(tag: str, environ: Mapping[str, str], repo: str, scratch: Path) ->
     return step
 
 
+def image_digests_from(environ: Mapping[str, str], tag: str) -> dict[str, str]:
+    """The build image digest of every artifact of the release of tag, from the variable of its table entry"""
+    artifacts = release_artifacts(tag)
+    missing = [artifact.image_variable for artifact in artifacts if not environ.get(artifact.image_variable)]
+    if missing:
+        raise ReleasePublishError(f"{', '.join(missing)} must be the immutable SHA256 digest of the build image")
+    return {artifact.name: environ[artifact.image_variable] for artifact in artifacts}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Safely publish a verified GitHub release")
     parser.add_argument("tag", help="tag vX.Y.Z or vX.Y.Z-rc.N, already pushed and validated by the release workflow")
-    parser.add_argument("assets_dir", type=Path, help="directory containing bundle, PROVENANCE.json and SHA256SUMS")
+    parser.add_argument("assets_dir", type=Path, help="directory containing the artifacts, PROVENANCE.json and SHA256SUMS")
     args = parser.parse_args()
     try:
         with tempfile.TemporaryDirectory(prefix="kinefin-release.") as scratch:
@@ -537,7 +610,7 @@ def main() -> int:
                 args.tag, args.assets_dir, repo,
                 os.environ.get("RELEASE_COMMIT", ""),
                 os.environ.get("GITHUB_RUN_ID", ""),
-                os.environ.get("RELEASE_IMAGE_DIGEST", ""),
+                image_digests_from(os.environ, args.tag),
                 site=None if candidate else site_step(args.tag, os.environ, repo, Path(scratch)),
             )
     except publish_site.StaleBase as error:

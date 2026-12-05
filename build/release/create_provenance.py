@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Create a deterministic, self-reported build record for a Flatpak release.
+"""Create a deterministic, self-reported build record for a Kinefin release.
 
 This is an auditable manifest, NOT a signed provenance attestation. It records
-inputs selected by the release workflow and the hash of the finished artifact.
+inputs selected by the release workflow and the hash of every finished artifact.
 """
 
 from __future__ import annotations
@@ -18,10 +18,10 @@ import sys
 
 # Python -I does not include the script's directory on sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import publish_release as publisher  # noqa: E402
 import verify_release  # noqa: E402
 
 
-BUNDLE = "Kinefin-x86_64.flatpak"
 IMAGE = "ghcr.io/the-beper/kinefin-flatpak"
 TAG_RE = verify_release.TAG
 COMMIT_RE = re.compile(r"[0-9a-f]{40}\Z")
@@ -34,10 +34,29 @@ class ProvenanceError(Exception):
     """The metadata should not be created."""
 
 
+def describe(path: Path, expected_sha256: str, image_digest: str) -> dict:
+    if path.is_symlink() or not path.is_file():
+        raise ProvenanceError(f"missing, symlinked or not a regular file: {path}")
+    if not SHA_RE.fullmatch(expected_sha256) or expected_sha256 == "0" * 64:
+        raise ProvenanceError(f"invalid expected SHA256 for {path.name}")
+    if not image_digest.startswith("sha256:") or not SHA_RE.fullmatch(image_digest[7:]) or image_digest[7:] == "0" * 64:
+        raise ProvenanceError(f"invalid pinned build image digest for {path.name}")
+    size = 0
+    hasher = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            size += len(chunk)
+            hasher.update(chunk)
+    if size == 0 or hasher.hexdigest() != expected_sha256:
+        raise ProvenanceError(f"{path.name} is empty or differs from the build job SHA256")
+    return {"name": path.name, "sha256": expected_sha256, "size": size, "image": f"{IMAGE}@{image_digest}"}
+
+
 def create(
     tag: str, commit: str, repository: str, run_id: str,
-    image_digest: str, bundle: Path, output: Path, expected_sha256: str,
+    artifacts: list[tuple[Path, str, str]], output: Path,
 ) -> dict:
+    """artifacts: (path, expected SHA256, image digest) of every artifact of the release"""
     if not TAG_RE.fullmatch(tag):
         raise ProvenanceError("invalid release tag (expected vX.Y.Z or vX.Y.Z-rc.N)")
     if not COMMIT_RE.fullmatch(commit) or commit == "0" * 40:
@@ -46,37 +65,20 @@ def create(
         raise ProvenanceError("invalid GitHub repository")
     if not RUN_RE.fullmatch(run_id):
         raise ProvenanceError("invalid GitHub run ID")
-    if not image_digest.startswith("sha256:") or not SHA_RE.fullmatch(image_digest[7:]) or image_digest[7:] == "0" * 64:
-        raise ProvenanceError("invalid pinned build image digest")
-    if not SHA_RE.fullmatch(expected_sha256) or expected_sha256 == "0" * 64:
-        raise ProvenanceError("invalid expected bundle SHA256")
-    if bundle.name != BUNDLE or bundle.is_symlink() or not bundle.is_file():
-        raise ProvenanceError(f"missing, symlinked or wrongly named bundle: {bundle}")
+    given = [path.name for path, _, _ in artifacts]
+    wanted = publisher.artifact_names(tag)
+    if len(set(given)) != len(given) or set(given) != set(wanted):
+        raise ProvenanceError("the artifacts must be exactly " + ", ".join(wanted) + ", each once")
     if output.is_symlink() or output.exists() and not output.is_file():
         raise ProvenanceError("provenance output must be a regular file")
 
-    size = 0
-    digest = hashlib.sha256()
-    with bundle.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            size += len(chunk)
-            digest.update(chunk)
-    if size == 0 or digest.hexdigest() != expected_sha256:
-        raise ProvenanceError("bundle is empty or differs from the build job SHA256")
-
+    by_name = {path.name: (path, sha256, image) for path, sha256, image in artifacts}
     record = {
-        "schema_version": 1,
+        "schema_version": 2,
         "repository": repository,
         "source": {"tag": tag, "commit": commit},
-        "build": {
-            "github_run_id": run_id,
-            "image": f"{IMAGE}@{image_digest}",
-        },
-        "artifact": {
-            "name": BUNDLE,
-            "sha256": expected_sha256,
-            "size": size,
-        },
+        "build": {"github_run_id": run_id},
+        "artifacts": [describe(*by_name[name]) for name in wanted],
     }
     encoded = (json.dumps(record, sort_keys=True, indent=2) + "\n").encode("ascii")
     if output.exists():
@@ -88,22 +90,24 @@ def create(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Write verified, self-reported Flatpak release metadata")
+    parser = argparse.ArgumentParser(description="Write verified, self-reported release metadata")
     parser.add_argument("--tag", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--run-id", required=True)
-    parser.add_argument("--image-digest", required=True)
-    parser.add_argument("--bundle", type=Path, required=True)
-    parser.add_argument("--expected-sha256", required=True)
+    parser.add_argument(
+        "--artifact", nargs=3, action="append", required=True,
+        metavar=("PATH", "EXPECTED_SHA256", "IMAGE_DIGEST"),
+        help="an artifact, its SHA256 from the job that made it and the sha256:... digest of the image it was built in; once per artifact of the release",
+    )
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         record = create(
             args.tag, args.commit, args.repository, args.run_id,
-            args.image_digest, args.bundle, args.output, args.expected_sha256,
+            [(Path(path), sha256, image) for path, sha256, image in args.artifact], args.output,
         )
-    except (ProvenanceError, OSError, UnicodeError) as error:
+    except (ProvenanceError, publisher.ReleasePublishError, OSError, UnicodeError) as error:
         print(f"release-provenance: {error}", file=sys.stderr)
         return 1
     print(f"Release {record['source']['tag']} provenance written: {args.output}")

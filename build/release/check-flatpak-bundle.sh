@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Installs the signed bundle as a user would and checks what it installed: pass or fail, nothing is written for another job. It runs in a job of its own because flatpak deploys a bundle even with --no-deploy (flatpak 1.14.6, 1.16.6 and 1.18.4, tried), so that job holds no write, signing or attestation permission, no token and no secret, and hands nothing on: whatever the bundle does when it is deployed cannot choose what a later job trusts
-# shellcheck disable=SC2154 # $app_ref comes from flatpak-lib.sh
+# shellcheck disable=SC2154,SC2034 # $app_ref, $arch, $refs and $tmp come from flatpak-lib.sh
 set -eu
 tools=$(cd "$(dirname "$0")/../.." && pwd)
 root=${KINEFIN_ROOT:-$tools}
@@ -23,12 +23,15 @@ trap 'exit 130' INT TERM HUP
 
 usage() {
     cat >&2 <<'EOF'
-usage: check-flatpak-bundle.sh <Kinefin-x86_64.flatpak> <refs.txt>
-  installs the bundle into a scratch user installation that has only the key embedded in it, and requires the installed app commit to be the one refs.txt lists for the app ref, signed by the pinned key
+usage: check-flatpak-bundle.sh <bundle> <refs-dir>
+  <bundle> is the Kinefin-<arch>.flatpak of KINEFIN_FLATPAK_ARCH
+  installs the bundle into a scratch user installation that has only the key embedded in it, and requires the installed app commit to be the one the refs of this arch list for the app ref, signed by the pinned key
+  runs natively: the machine must be of the arch of KINEFIN_FLATPAK_ARCH
   writes nothing but its scratch space: no GITHUB_OUTPUT, no file for another job
-environment: EXPECT_FLATPAK_SHA256 EXPECT_REFS_SHA256 GITHUB_SHA
+  <refs-dir> holds the refs-<arch>.txt of every release arch (x86_64, aarch64) and nothing else
+environment: KINEFIN_FLATPAK_ARCH EXPECT_FLATPAK_SHA256_X86_64 EXPECT_FLATPAK_SHA256_AARCH64 EXPECT_REFS_SHA256_X86_64 EXPECT_REFS_SHA256_AARCH64 GITHUB_SHA
   optional: RUNNER_TEMP, SIGNING_PUBKEY (default build/flatpak/signing-key.asc), KINEFIN_ROOT
-  optional: KINEFIN_FLATPAK_BRANCH, stable (default) or beta: the app ref whose commit refs.txt must list and the bundle must install
+  optional: KINEFIN_FLATPAK_BRANCH, stable (default) or beta: the app refs, of which the one of KINEFIN_FLATPAK_ARCH is the one whose commit the refs files must list and the bundle must install
   refuses to run with FLATPAK_GPG_PRIVATE_KEY set
 exit: 0 ok, 1 a check failed, 2 bad input or the secret is set
 EOF
@@ -37,17 +40,18 @@ EOF
 
 no_secret
 [ $# -eq 2 ] || usage
-: "${GITHUB_SHA:?}" "${EXPECT_FLATPAK_SHA256:?}" "${EXPECT_REFS_SHA256:?}"
-for f in "$1" "$2"; do [ -f "$f" ] || bad_input "$f does not exist"; done
+: "${GITHUB_SHA:?}"
+release_arch
+[ -f "$1" ] || bad_input "$1 does not exist"
 bundle=$(readlink -f "$1")
-refs=$(readlink -f "$2")
 # the files, before anything reads them
-check_sha256 "$bundle" "$EXPECT_FLATPAK_SHA256" "the bundle"
-check_sha256 "$refs" "$EXPECT_REFS_SHA256" "refs.txt"
+expect_flatpak=$(pin EXPECT_FLATPAK_SHA256 "$arch")
+check_sha256 "$bundle" "$expect_flatpak" "the bundle of $arch"
 [ "$(git -C "$root" rev-parse HEAD)" = "$GITHUB_SHA" ] || fail "HEAD is not $GITHUB_SHA"
-read_refs "$refs"
+read_refs_dir "$2"
+[ "$(flatpak --default-arch)" = "$arch" ] || fail "this machine is $(flatpak --default-arch), the bundle of $arch is checked on a machine of its own arch"
 app_commit=$(awk -F'\t' -v r="$app_ref" '$1 == r { print $2 }' "$refs")
-printf '%s\n' "$app_commit" | grep -Eq '^[0-9a-f]{64}$' || bad_input "refs.txt has no commit for $app_ref"
+printf '%s\n' "$app_commit" | grep -Eq '^[0-9a-f]{64}$' || bad_input "the refs files have no commit for $app_ref"
 mkdir -m 700 "$tmp/gnupg"
 GNUPGHOME=$tmp/gnupg
 export GNUPGHOME
