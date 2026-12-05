@@ -4,13 +4,14 @@
 """A stand-in for the flatpak CLI, for build/release/simulate.sh. It does not know OSTree: it uses the directory layout of testdata/fake-ostree and real GnuPG for the signatures, so a wrong key, a missing signature or a missing step shows up the way it would for a client:
 
   build-sign        signs the commit of a ref (objects/<id>.commitmeta, a detached signature of <id>.commit)
-  build-update-repo unless --no-update-appstream it adds the appstream refs (a new commit, signed only with --gpg-sign); it writes summary and summary.idx, and their .sig files with --gpg-sign (without it the old ones go, as ostree does)
+  build-update-repo unless --no-update-appstream it adds the appstream refs of every arch that has an app ref (a new commit, signed only with --gpg-sign); it writes summary and summary.idx, and their .sig files with --gpg-sign (without it the old ones go, as ostree does)
   remote-add        imports the --gpg-import key into a keyring of its own, under $FLATPAK_USER_DIR
   remote-ls         verifies summary.sig with that keyring
   install           verifies the .commitmeta of the ref's commit with that keyring
   build-bundle      writes a tar with the id, content and signature of the commit of an app ref, the --gpg-keys file and the --runtime-repo URL
   install --bundle  puts the commit of a bundle into $FLATPAK_USER_DIR/repo (a fake-ostree repository) under a remote of its own with the key of the bundle, after verifying the signature with that key
   info --show-commit prints the commit of an installed app (the head recorded under that remote), and fails when none is installed
+  --default-arch    prints $FAKE_FLATPAK_ARCH, x86_64 unless set: the arch of the machine
 
 Every call is logged with the value of FLATPAK_USER_DIR. Knobs for the simulation: FAKE_FLATPAK_LEAK copies key material into the repository, FAKE_FLATPAK_BUNDLE_COMMIT puts another commit into the bundle, FAKE_FLATPAK_BUNDLE_KEY another key, FAKE_FLATPAK_BUNDLE_NOSIG leaves the signature out, FAKE_FLATPAK_INSTALL_NO_VERIFY makes install accept a bundle without checking its signature.
 """
@@ -25,7 +26,7 @@ import time
 from typing import NoReturn
 
 LOG = os.environ.get("FAKE_FLATPAK_LOG")
-APPSTREAM_REFS = ("appstream/x86_64", "appstream2/x86_64")
+APPSTREAM_KINDS = ("appstream", "appstream2")
 
 
 def die(message: str, code: int = 1) -> NoReturn:
@@ -79,7 +80,8 @@ def refs_of(repo: str, prefixes: tuple[str, ...] = ("app/",)) -> list[tuple[str,
 def add_appstream(repo: str, key: str | None, home: str | None) -> None:
     """What the real tool does for the appstream refs: a new commit when the data changed, signed with --gpg-sign."""
     body = "appstream of " + " ".join("%s=%s" % pair for pair in refs_of(repo))
-    for ref in APPSTREAM_REFS:
+    arches = sorted({ref.split("/")[2] for ref, _ in refs_of(repo)})  # one pair of refs for every arch that has an app ref
+    for ref in ["%s/%s" % (kind, arch) for arch in arches for kind in APPSTREAM_KINDS]:
         path = os.path.join(repo, "refs", "heads", ref)
         parent = read(path) if os.path.isfile(path) else "-"
         if parent != "-":
@@ -161,6 +163,9 @@ def main() -> None:
     args = sys.argv[1:]
     command, (opts, positional) = args[0], options(args[1:])
     log(" ".join(args))
+    if command == "--default-arch":
+        print(os.environ.get("FAKE_FLATPAK_ARCH", "x86_64"))
+        return
     if command == "build-sign":
         repo, app_id, branch = positional[0], positional[1], positional[2]
         ref = "app/%s/%s/%s" % (app_id, opts.get("arch", "x86_64"), branch)

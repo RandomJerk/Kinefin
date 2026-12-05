@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Puts the exported unsigned commit on a fresh clone of the published repository and lists what the signing job must sign, without the signing key
-# shellcheck disable=SC2154 # $base and $tab come from flatpak-lib.sh
+# Puts the exported unsigned commits of every arch on a fresh clone of the published repository and lists what the signing job must sign, without the signing key
+# shellcheck disable=SC2154 # $base, $refs and $tab come from flatpak-lib.sh
 set -eu
 tools=$(cd "$(dirname "$0")/../.." && pwd)
 root=${KINEFIN_ROOT:-$tools}
@@ -23,11 +23,13 @@ trap 'exit 130' INT TERM HUP
 
 usage() {
     cat >&2 <<'EOF'
-usage: prepare-flatpak-repo.sh <flatpak-commits.tar> <out-dir>
+usage: prepare-flatpak-repo.sh <commits-dir> <out-dir>
+  <commits-dir> holds flatpak-commits-<arch>.tar of every release arch (x86_64, aarch64) and nothing else
   writes <out-dir>/prepared.tar and <out-dir>/sign-list.txt
-environment: EXPECT_COMMITS_SHA256 EXPECT_REFS_SHA256 SITE_URL GITHUB_SHA GITHUB_REPOSITORY (or PAGES_REMOTE) GH_TOKEN
+environment: EXPECT_COMMITS_SHA256_X86_64 EXPECT_COMMITS_SHA256_AARCH64 EXPECT_REFS_SHA256_X86_64 EXPECT_REFS_SHA256_AARCH64 SITE_URL GITHUB_SHA GITHUB_REPOSITORY (or PAGES_REMOTE) GH_TOKEN
+  the COMMITS hash is that of the flatpak-commits-<arch>.tar of the arch, the REFS hash that of the refs-<arch>.txt in it
   optional: RUNNER_TEMP, SIGNING_PUBKEY (default build/flatpak/signing-key.asc), KINEFIN_ROOT
-  optional: KINEFIN_FLATPAK_BRANCH, stable (default) or beta: the build's ref must be of that branch, and a candidate (beta) is made on an empty repository, with no read of gh-pages or of the published releases, has no appstream data, signs its app ref alone and refuses a refs.txt that has a base
+  optional: KINEFIN_FLATPAK_BRANCH, stable (default) or beta: the builds' refs must be of that branch, and a candidate (beta) is made on an empty repository, with no read of gh-pages or of the published releases, has no appstream data, signs its app refs alone and refuses a refs file that has a base
   GITHUB_OUTPUT receives prepared_sha256 signlist_sha256 heads_sha256 base_sha
 exit: 0 ok, 1 a check failed, 2 bad input or FLATPAK_GPG_PRIVATE_KEY set, 3 stale base
 EOF
@@ -39,27 +41,36 @@ no_secret
 gh_token=${GH_TOKEN:-}
 unset GH_TOKEN
 [ $# -eq 2 ] || usage
-: "${GITHUB_SHA:?}" "${EXPECT_COMMITS_SHA256:?}" "${EXPECT_REFS_SHA256:?}" "${SITE_URL:?}"
+: "${GITHUB_SHA:?}" "${SITE_URL:?}"
 remote=${PAGES_REMOTE:-https://github.com/${GITHUB_REPOSITORY:?}.git}
 [ "$(git -C "$root" rev-parse HEAD)" = "$GITHUB_SHA" ] || fail "HEAD is not $GITHUB_SHA"
-[ -f "$1" ] || bad_input "$1 does not exist"
-tarfile=$(readlink -f "$1")
+[ -d "$1" ] || bad_input "$1 does not exist"
+commitsdir=$(readlink -f "$1")
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
 mkdir -m 700 "$tmp/gnupg"
 GNUPGHOME=$tmp/gnupg
 export GNUPGHOME
 
-# the commits
-check_sha256 "$tarfile" "$EXPECT_COMMITS_SHA256" "the commits archive"
-tar_safe "$tarfile" repo refs.txt
-mkdir "$tmp/commits"
-tar -xf "$tarfile" -C "$tmp/commits" --no-same-owner
-refs=$tmp/commits/refs.txt
-[ -f "$refs" ] || bad_input "the commits archive has no refs.txt"
-check_sha256 "$refs" "$EXPECT_REFS_SHA256" "the refs.txt of the commits archive"
-read_refs "$refs"
-# shellcheck disable=SC2046 # refs have no spaces (read_refs)
+# the commits, one archive per arch, and nothing else next to them
+for arch in $release_arches; do printf 'flatpak-commits-%s.tar\n' "$arch"; done | LC_ALL=C sort > "$tmp/commits.want"
+find "$commitsdir" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort > "$tmp/commits.entries"
+cmp -s "$tmp/commits.want" "$tmp/commits.entries" || bad_input "$1 must hold the flatpak-commits-<arch>.tar of each release arch and nothing else"
+mkdir "$tmp/commits" "$tmp/refsdir"
+for arch in $release_arches; do
+    tarfile=$commitsdir/flatpak-commits-$arch.tar
+    [ -f "$tarfile" ] && [ ! -L "$tarfile" ] || bad_input "$tarfile is not a file"
+    expect_commits=$(pin EXPECT_COMMITS_SHA256 "$arch")
+    check_sha256 "$tarfile" "$expect_commits" "the commits archive of $arch"
+    tar_safe "$tarfile" repo "refs-$arch.txt"
+    mkdir "$tmp/commits/$arch"
+    tar -xf "$tarfile" -C "$tmp/commits/$arch" --no-same-owner
+    [ -f "$tmp/commits/$arch/refs-$arch.txt" ] || bad_input "the commits archive of $arch has no refs-$arch.txt"
+    [ -d "$tmp/commits/$arch/repo" ] || bad_input "the commits archive of $arch has no repo"
+    cp "$tmp/commits/$arch/refs-$arch.txt" "$tmp/refsdir/refs-$arch.txt"
+done
+read_refs_dir "$tmp/refsdir"
+# shellcheck disable=SC2046 # refs have no spaces (read_refs_dir)
 set -- $(cat "$tmp/ref.names")
 
 # the public key
@@ -99,7 +110,7 @@ PY
 # the published repository
 site=$tmp/site
 if [ "$branch" = beta ]; then
-    # A candidate has a repository of its own: gh-pages, which exists, is not read (read_refs made sure the build had no base)
+    # A candidate has a repository of its own: gh-pages, which exists, is not read (read_refs_dir made sure the build had no base)
     mkdir "$site"
 else
     heads=$(git ls-remote --heads "$remote" gh-pages | cut -f1)
@@ -154,15 +165,22 @@ if [ "$base" != - ]; then
             || bad_input "what was pulled for $ref is not the commit $commit of the signed summary"
     done < "$tmp/summary.refs"
     echo "$me: the published summary and heads verify with the pinned key"
-    # gh-pages must not be older than the last published release: someone who can push only to gh-pages could bring back an older, validly signed state, and a new version would be built on it. The version is read from the signed app head (the first <release> of its metainfo, in the repository that was just pulled and verified), not from anything gh-pages says
+    # gh-pages must not be older than the last published release: someone who can push only to gh-pages could bring back an older, validly signed state, and a new version would be built on it. The version is read from each signed app head that gh-pages has (the first <release> of its metainfo, in the repository that was just pulled and verified), not from anything gh-pages says. A ref that an arch has no head of yet (the first release with that arch) is skipped, but at least one must be there
     if [ -n "$published" ]; then
         metainfo=/files/share/metainfo/io.github.the_beper.Kinefin.metainfo.xml
-        app_version=$({ ostree --repo="$tmp/verify" cat "published:$app_ref" "$metainfo" 2> /dev/null || ostree --repo="$tmp/verify" cat "$app_ref" "$metainfo" 2> /dev/null; } \
-            | awk '/<release / && !d { v = $0; sub(/.*version="/, "", v); sub(/".*/, "", v); print v; d = 1 }') || app_version=
-        printf '%s\n' "$app_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "cannot read the version of the signed app head of gh-pages (metainfo, first <release>), and $published is published"
-        [ "$(printf '%s\n%s\n' "v$app_version" "$published" | sort -V | tail -n 1)" = "v$app_version" ] \
-            || fail "the app of gh-pages is at $app_version, but $published is published: gh-pages was rolled back or never updated. Restore it first (build/release/README.md, Deleted gh-pages)"
-        echo "$me: the signed app of gh-pages is at $app_version, the newest published release is $published"
+        heads_read=0
+        for arch in $release_arches; do
+            ref=$(app_ref_of "$arch")
+            printf '%s\n' "$published_refs" | grep -qxF "$ref" || continue
+            app_version=$({ ostree --repo="$tmp/verify" cat "published:$ref" "$metainfo" 2> /dev/null || ostree --repo="$tmp/verify" cat "$ref" "$metainfo" 2> /dev/null; } \
+                | awk '/<release / && !d { v = $0; sub(/.*version="/, "", v); sub(/".*/, "", v); print v; d = 1 }') || app_version=
+            printf '%s\n' "$app_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "cannot read the version of the signed app head $ref of gh-pages (metainfo, first <release>), and $published is published"
+            [ "$(printf '%s\n%s\n' "v$app_version" "$published" | sort -V | tail -n 1)" = "v$app_version" ] \
+                || fail "$ref of gh-pages is at $app_version, but $published is published: gh-pages was rolled back or never updated. Restore it first (build/release/README.md, Deleted gh-pages)"
+            echo "$me: the signed $ref of gh-pages is at $app_version, the newest published release is $published"
+            heads_read=$((heads_read + 1))
+        done
+        [ "$heads_read" -gt 0 ] || fail "gh-pages has no app ref, and $published is published"
     fi
 fi
 
@@ -174,7 +192,9 @@ while IFS=$tab read -r ref commit parent; do
 done < "$refs"
 ref_map "$repo" > "$tmp/refs.before"
 # --untrusted: the objects come from a build job, so ostree checks every object against its checksum
-ostree --repo="$repo" pull-local --untrusted "$tmp/commits/repo" "$@"
+for arch in $release_arches; do
+    ostree --repo="$repo" pull-local --untrusted "$tmp/commits/$arch/repo" "$(app_ref_of "$arch")"
+done
 for ref in "$@"; do
     want=$(awk -F'\t' -v r="$ref" '$1 == r { print $2 }' "$refs")
     [ "$(ostree --repo="$repo" rev-parse "$ref")" = "$want" ] || fail "$ref is not at the exported commit after the pull"
@@ -194,7 +214,7 @@ for ref in $(ostree --repo="$repo" refs | LC_ALL=C sort); do
     old=$(awk -v r="$ref" '$1 == r { print $2 }' "$tmp/refs.before")
     [ "$new" != "$old" ] || continue
     case $ref in
-        appstream/x86_64 | appstream2/x86_64) ;;
+        appstream/* | appstream2/*) printf '%s\n' "$ref" | grep -Eq "^appstream2?/($arches_re)\$" || fail "$ref changed, and it is neither a ref of the build nor an appstream ref of a release arch" ;;
         *)
             want=$(awk -F'\t' -v r="$ref" '$1 == r { print $2 }' "$refs")
             [ "$want" = "$new" ] || fail "$ref changed, and it is neither a ref of the build nor an appstream ref"

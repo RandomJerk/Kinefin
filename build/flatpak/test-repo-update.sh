@@ -6,13 +6,14 @@ usage() {
     cat <<'EOF'
 usage: test-repo-update.sh [<built repository>]
   <built repository> is the OSTree repository build-flatpak.sh leaves (default dist/flatpak-repo), read only
+  every release has both arches: the aarch64 build is the x86_64 one exported again for aarch64 (the scripts do not look inside the app), so finish-flatpak-repo.sh builds both bundles and installs the aarch64 ref with --no-deploy on this machine; only the x86_64 bundle is installed by check-flatpak-bundle.sh, which runs on a machine of the arch of the bundle
   1. release 1 is made as the first release is, on an empty pages directory: export-flatpak-commits.sh, prepare-flatpak-repo.sh, sign-flatpak-repo.sh (--check, --unpack, --sign), finish-flatpak-repo.sh; it is pushed as gh-pages and a client installs it from its .flatpakrepo
   2. release 2 goes through the same scripts on top of release 1 (a changed tree and changed appstream data); a gh-pages with a ref moved under its signed summary is refused
   3. the same URL serves a release 2 whose commit is signed by another key: the update is refused on the signature; then the real one: the update reaches the new commit, whose parent is the installed one, without static deltas
-  4. the signed bundle of finish-flatpak-repo.sh goes through check-flatpak-bundle.sh, as the check-bundle job runs it: it installs into a user installation that knows no remote, at the listed commit, signed by the pinned key; a bundle with the right key embedded passes, one with another key embedded and one whose commit is signed by another key (with that key embedded) are refused
+  4. the signed x86_64 bundle of finish-flatpak-repo.sh goes through check-flatpak-bundle.sh, as the check-bundle job runs it: it installs into a user installation that knows no remote, at the listed commit, signed by the pinned key; a bundle with the right key embedded passes, one with another key embedded and one whose commit is signed by another key (with that key embedded) are refused
   5. ostree pull-local --gpg-verify, the check of check-flatpak-bundle.sh, with a remote that knows only the pinned key, refuses an unsigned commit and a commit signed by another key on the signature, and accepts the listed one
   6. the served .flatpakref installs with a real client (its Homepage, Icon and RuntimeRepo fields are accepted)
-  7. a release candidate: the built tree as the ref of the branch beta goes through the same scripts with KINEFIN_FLATPAK_BRANCH=beta, on an empty pages directory although gh-pages exists, signs its app ref alone, and writes a bundle but no site archive; that bundle installs as //beta beside the //stable app of the client from 6, and make-current goes back to stable
+  7. a release candidate: the built tree as the refs of the branch beta goes through the same scripts with KINEFIN_FLATPAK_BRANCH=beta, on an empty pages directory although gh-pages exists, signs its app refs alone, and writes the bundles but no site archive; that bundle installs as //beta beside the //stable app of the client from 6, and make-current goes back to stable
   the built repository must have no object over 100 MiB, GitHub's limit for a push
   needs flatpak, ostree, gpg, git, python3, curl and diffutils (cmp, diff), no D-Bus, no bwrap, no network and no real key; CI runs it on ubuntu-26.04
 exit: 0 every assertion passed, 1 an assertion failed or a tool is missing, 2 bad arguments
@@ -30,6 +31,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 built=$(readlink -f "${1:-$root/dist/flatpak-repo}")
 id=io.github.the_beper.Kinefin
 ref=app/$id/x86_64/stable
+ref_a=app/$id/aarch64/stable
 fail() { echo "FAIL: $*" >&2; exit 1; }
 [ -d "$built/objects" ] || fail "$built is not an OSTree repository (build with build/flatpak/build-flatpak.sh first)"
 ostree --repo="$built" rev-parse "$ref" > /dev/null || fail "$built has no $ref"
@@ -90,56 +92,86 @@ printf '#!/bin/sh\ncat "%s/gh.json"\n' "$work" > "$work/bin/gh"
 chmod +x "$work/bin/gh"
 echo '[]' > "$work/gh.json"
 
-# one release the way the workflow makes it: the export of the build job, then prepare, check, sign (the key only in its own step), finish and the check of the bundle
-release() { # release N PAGES-DIR: the commits of PAGES-DIR/repo end up as $work/rN/site, the unpacked site (none for the branch beta, which has no site archive), and $work/rN/signed/Kinefin-x86_64.flatpak, which passed check-flatpak-bundle.sh
+# the build jobs of both arches: each exports its commit from its own clone of gh-pages (or empty directory), the commits and the refs files go to separate folders as the jobs download them, and the hashes the build jobs report are the pins of the later scripts
+export_arches() { # export_arches X86_64-PAGES AARCH64-PAGES OUT
+    mkdir -p "$3/exp" "$3/commits" "$3/refs"
+    KINEFIN_FLATPAK_ARCH=x86_64 "$root/build/release/export-flatpak-commits.sh" "$1" "$3/exp"
+    KINEFIN_FLATPAK_ARCH=aarch64 "$root/build/release/export-flatpak-commits.sh" "$2" "$3/exp"
+    for a in x86_64 aarch64; do
+        cp "$3/exp/flatpak-commits-$a.tar" "$3/commits/"
+        cp "$3/exp/refs-$a.txt" "$3/refs/"
+    done
+}
+set_pins() { # set_pins OUT: the hashes of the commits archives and refs files of OUT
+    EXPECT_COMMITS_SHA256_X86_64=$(sha256sum "$1/commits/flatpak-commits-x86_64.tar" | cut -d' ' -f1)
+    EXPECT_COMMITS_SHA256_AARCH64=$(sha256sum "$1/commits/flatpak-commits-aarch64.tar" | cut -d' ' -f1)
+    EXPECT_REFS_SHA256_X86_64=$(sha256sum "$1/refs/refs-x86_64.txt" | cut -d' ' -f1)
+    EXPECT_REFS_SHA256_AARCH64=$(sha256sum "$1/refs/refs-aarch64.txt" | cut -d' ' -f1)
+    export EXPECT_COMMITS_SHA256_X86_64 EXPECT_COMMITS_SHA256_AARCH64 EXPECT_REFS_SHA256_X86_64 EXPECT_REFS_SHA256_AARCH64
+}
+
+# one release the way the workflow makes it: the exports of the build jobs, then prepare, check, sign (the key only in its own step), finish and the check of the x86_64 bundle
+release() { # release N X86_64-PAGES AARCH64-PAGES: the commits of the pages directories end up as $work/rN/site, the unpacked site (none for the branch beta, which has no site archive), and $work/rN/signed/Kinefin-<arch>.flatpak, of which the x86_64 one passed check-flatpak-bundle.sh
     r=$work/r$1
     mkdir "$r" "$r/ci"
-    "$root/build/release/export-flatpak-commits.sh" "$2" "$r/commits"
-    base=$(sed -n 's/^base\t//p' "$r/commits/refs.txt")
-    refs_sha=$(sha256sum "$r/commits/refs.txt" | cut -d' ' -f1)
-    EXPECT_COMMITS_SHA256=$(sha256sum "$r/commits/flatpak-commits.tar" | cut -d' ' -f1) EXPECT_REFS_SHA256=$refs_sha \
-        GITHUB_OUTPUT=$r/ci/prepare.out "$root/build/release/prepare-flatpak-repo.sh" "$r/commits/flatpak-commits.tar" "$r/prepared"
+    export_arches "$2" "$3" "$r"
+    base=$(sed -n 's/^base\t//p' "$r/refs/refs-x86_64.txt")
+    set_pins "$r"
+    GITHUB_OUTPUT=$r/ci/prepare.out "$root/build/release/prepare-flatpak-repo.sh" "$r/commits" "$r/prepared"
     prepared_sha=$(sed -n 's/^prepared_sha256=//p' "$r/ci/prepare.out")
     signlist_sha=$(sed -n 's/^signlist_sha256=//p' "$r/ci/prepare.out")
     heads_sha=$(sed -n 's/^heads_sha256=//p' "$r/ci/prepare.out")
-    EXPECT_PREPARED_SHA256=$prepared_sha EXPECT_SIGNLIST_SHA256=$signlist_sha EXPECT_BASE_SHA=$base EXPECT_REFS_SHA256=$refs_sha EXPECT_HEADS_SHA256=$heads_sha \
-        GITHUB_OUTPUT=$r/ci/check.out "$root/build/release/sign-flatpak-repo.sh" --check "$r/prepared/prepared.tar" "$r/prepared/sign-list.txt" "$r/commits/refs.txt" "$r/checked"
-    EXPECT_CHECKED_SHA256=$(sed -n 's/^checked_sha256=//p' "$r/ci/check.out") EXPECT_SIGNLIST_SHA256=$signlist_sha EXPECT_REFS_SHA256=$refs_sha EXPECT_HEADS_SHA256=$heads_sha \
-        "$root/build/release/sign-flatpak-repo.sh" --unpack "$r/checked/checked-repo.tar" "$r/checked/sign-list.txt" "$r/commits/refs.txt" "$r/signwork"
+    EXPECT_PREPARED_SHA256=$prepared_sha EXPECT_SIGNLIST_SHA256=$signlist_sha EXPECT_BASE_SHA=$base EXPECT_HEADS_SHA256=$heads_sha \
+        GITHUB_OUTPUT=$r/ci/check.out "$root/build/release/sign-flatpak-repo.sh" --check "$r/prepared/prepared.tar" "$r/prepared/sign-list.txt" "$r/refs" "$r/checked"
+    EXPECT_CHECKED_SHA256=$(sed -n 's/^checked_sha256=//p' "$r/ci/check.out") EXPECT_SIGNLIST_SHA256=$signlist_sha EXPECT_HEADS_SHA256=$heads_sha \
+        "$root/build/release/sign-flatpak-repo.sh" --unpack "$r/checked/checked-repo.tar" "$r/checked/sign-list.txt" "$r/refs" "$r/signwork"
     FLATPAK_GPG_PRIVATE_KEY=$(GNUPGHOME=$work/key-a gpg --batch --pinentry-mode loopback --passphrase '' --armor --export-secret-keys "$fpr_a") \
         GITHUB_OUTPUT=$r/ci/sign.out "$root/build/release/sign-flatpak-repo.sh" --sign "$r/signwork" "$r/signed-repo"
-    EXPECT_PREPARED_SHA256=$prepared_sha EXPECT_SIGNLIST_SHA256=$signlist_sha EXPECT_BASE_SHA=$base EXPECT_REFS_SHA256=$refs_sha \
+    EXPECT_PREPARED_SHA256=$prepared_sha EXPECT_SIGNLIST_SHA256=$signlist_sha EXPECT_BASE_SHA=$base \
         EXPECT_SIGNED_SHA256=$(sed -n 's/^signed_sha256=//p' "$r/ci/sign.out") GITHUB_OUTPUT=$r/ci/finish.out \
-        "$root/build/release/finish-flatpak-repo.sh" "$r/prepared/prepared.tar" "$r/prepared/sign-list.txt" "$r/signed-repo/signed-repo.tar" "$r/commits/refs.txt" "$r/signed"
-    EXPECT_FLATPAK_SHA256=$(sed -n 's/^flatpak_sha256=//p' "$r/ci/finish.out") EXPECT_REFS_SHA256=$refs_sha \
-        "$root/build/release/check-flatpak-bundle.sh" "$r/signed/Kinefin-x86_64.flatpak" "$r/commits/refs.txt"
+        "$root/build/release/finish-flatpak-repo.sh" "$r/prepared/prepared.tar" "$r/prepared/sign-list.txt" "$r/signed-repo/signed-repo.tar" "$r/refs" "$r/signed"
+    EXPECT_FLATPAK_SHA256_X86_64=$(sed -n 's/^flatpak_sha256_x86_64=//p' "$r/ci/finish.out") EXPECT_FLATPAK_SHA256_AARCH64=$(sed -n 's/^flatpak_sha256_aarch64=//p' "$r/ci/finish.out") \
+        KINEFIN_FLATPAK_ARCH=x86_64 "$root/build/release/check-flatpak-bundle.sh" "$r/signed/Kinefin-x86_64.flatpak" "$r/refs"
+    [ -s "$r/signed/Kinefin-aarch64.flatpak" ] || fail "finish-flatpak-repo.sh wrote no aarch64 bundle"
     if [ "${KINEFIN_FLATPAK_BRANCH:-stable}" = stable ]; then
         mkdir "$r/site"
         tar -xf "$r/signed/site.tar" -C "$r/site"
     fi
 }
 
+# the aarch64 build of this test is the x86_64 tree exported for aarch64
+ostree --repo="$built" checkout --user-mode "$ref" "$work/tree-0"
+chmod -R u+w "$work/tree-0"
+flatpak build-export --arch=aarch64 --disable-sandbox "$work/built-aarch64" "$work/tree-0" stable
+ostree --repo="$work/built-aarch64" rev-parse "$ref_a" > /dev/null || fail "the aarch64 export has no $ref_a"
+clone_pages() { # clone_pages DEST: a clone of gh-pages the way the build job has it
+    git clone -q --depth 1 --branch gh-pages "file://$work/origin.git" "$1"
+    mkdir -p "$1/repo/refs/heads" "$1/repo/refs/mirrors" "$1/repo/refs/remotes" "$1/repo/tmp"
+}
+
 # release 1: the build exports its commit into an empty pages directory, as for the first release
-mkdir "$work/pages1"
+mkdir "$work/pages1" "$work/pages1-a"
 ostree --repo="$work/pages1/repo" init --mode=archive-z2
+ostree --repo="$work/pages1-a/repo" init --mode=archive-z2
 flatpak build-commit-from --src-repo="$built" --src-ref="$ref" --no-update-summary --subject="update test 1" "$work/pages1/repo" "$ref"
-release 1 "$work/pages1"
+flatpak build-commit-from --src-repo="$work/built-aarch64" --src-ref="$ref_a" --no-update-summary --subject="update test 1" "$work/pages1-a/repo" "$ref_a"
+release 1 "$work/pages1" "$work/pages1-a"
 s1=$work/r1/site
 c1=$(ostree --repo="$s1/repo" rev-parse "$ref")
-echo "ok: release 1 went through the pipeline on an empty pages directory, commit $c1, and its bundle passed check-flatpak-bundle.sh"
+c1_a=$(ostree --repo="$s1/repo" rev-parse "$ref_a")
+[ "$(cut -f1 "$work/r1/prepared/sign-list.txt" | tr '\n' ' ')" = "$ref_a $ref appstream/aarch64 appstream/x86_64 appstream2/aarch64 appstream2/x86_64 " ] || fail "the sign list of release 1 is not the two app refs and the four appstream refs"
+echo "ok: release 1 went through the pipeline on an empty pages directory with both arches, commits $c1 and $c1_a, and its x86_64 bundle passed check-flatpak-bundle.sh"
 
 # publishing: gh-pages gets the site, and the build job of release 2 clones it
 git -C "$s1" init -q --initial-branch=gh-pages
 git -C "$s1" add --all
 git -C "$s1" commit -q -m "Release 1"
 git -C "$s1" push -q "$work/origin.git" gh-pages
-git clone -q --depth 1 --branch gh-pages "file://$work/origin.git" "$work/pages"
-# a clone lacks the empty directories of the repository
-mkdir -p "$work/pages/repo/refs/heads" "$work/pages/repo/refs/mirrors" "$work/pages/repo/refs/remotes" "$work/pages/repo/tmp"
+clone_pages "$work/pages"
+clone_pages "$work/pages-a"
 
 # release 2: the build job exports a commit with another tree on top of gh-pages
-ostree --repo="$built" checkout --user-mode "$ref" "$work/tree"
-chmod -R u+w "$work/tree"
+cp -a "$work/tree-0" "$work/tree"
 mkdir -p "$work/tree/files/share/kinefin"
 echo "repository update test" > "$work/tree/files/share/kinefin/update-test"
 # every release changes the appstream data, so build-update-repo makes new unsigned appstream commits that the sign list must carry
@@ -150,7 +182,9 @@ for xml in "$work"/tree/files/share/app-info/xmls/*.xml.gz; do
 done
 # without the sandbox for the icon check: it needs user namespaces, which CI runners may restrict
 flatpak build-export --disable-sandbox "$work/changed" "$work/tree" stable
+flatpak build-export --arch=aarch64 --disable-sandbox "$work/changed-a" "$work/tree" stable
 flatpak build-commit-from --src-repo="$work/changed" --src-ref="$ref" --no-update-summary --subject="update test 2" "$work/pages/repo" "$ref"
+flatpak build-commit-from --src-repo="$work/changed-a" --src-ref="$ref_a" --no-update-summary --subject="update test 2" "$work/pages-a/repo" "$ref_a"
 # the rollback anchor: when the built app has a release in its metainfo, release 1 is a published release with the bundle, else there is none
 version=$(ostree --repo="$built" cat "$ref" "/files/share/metainfo/$id.metainfo.xml" | awk '/<release / && !d { v = $0; sub(/.*version="/, "", v); sub(/".*/, "", v); print v; d = 1 }') || true
 if [ -n "$version" ]; then
@@ -159,13 +193,15 @@ if [ -n "$version" ]; then
 else
     echo "note: the metainfo has no release, so the fake gh lists none for release 2 (no anchor)"
 fi
-release 2 "$work/pages"
+release 2 "$work/pages" "$work/pages-a"
 s2=$work/r2/site
 c2=$(ostree --repo="$s2/repo" rev-parse "$ref")
 [ "$c2" != "$c1" ] || fail "the new commit is the old one"
 [ "$(ostree --repo="$s2/repo" rev-parse "$c2^")" = "$c1" ] || fail "the new commit does not have the old one as its parent"
+c2_a=$(ostree --repo="$s2/repo" rev-parse "$ref_a")
+[ "$(ostree --repo="$s2/repo" rev-parse "$c2_a^")" = "$c1_a" ] || fail "the new aarch64 commit does not have the old one as its parent"
 grep -q '^appstream' "$work/r2/prepared/sign-list.txt" || fail "the sign list of release 2 has no appstream line"
-echo "ok: release 2 went through the pipeline, commit $c2 on top of $c1, with appstream commits to sign, and its bundle passed check-flatpak-bundle.sh"
+echo "ok: release 2 went through the pipeline, commit $c2 on top of $c1, with appstream commits to sign, and its x86_64 bundle passed check-flatpak-bundle.sh"
 
 # a gh-pages as an attacker could write it, refs/heads/X moved to another commit and the signed summary left as it was
 # ostree takes the commit of a ref from the verified summary, so a pull alone would not notice: prepare compares the refs
@@ -182,12 +218,15 @@ for variant in unsigned other-key; do
     git -C "$work/bad-$variant" commit -q -m "ref moved, summary unchanged"
     git -C "$work/bad-$variant" push -q "file://$work/origin-$variant.git" HEAD:gh-pages
     # the build job exports on top of that gh-pages, as it would
-    git clone -q --depth 1 --branch gh-pages "file://$work/origin-$variant.git" "$work/pages-$variant"
-    mkdir -p "$work/pages-$variant/repo/refs/heads" "$work/pages-$variant/repo/refs/mirrors" "$work/pages-$variant/repo/refs/remotes" "$work/pages-$variant/repo/tmp"
+    for dir in "$work/pages-$variant" "$work/pages-$variant-a"; do
+        git clone -q --depth 1 --branch gh-pages "file://$work/origin-$variant.git" "$dir"
+        mkdir -p "$dir/repo/refs/heads" "$dir/repo/refs/mirrors" "$dir/repo/refs/remotes" "$dir/repo/tmp"
+    done
     flatpak build-commit-from --src-repo="$work/changed" --src-ref="$ref" --no-update-summary --subject="update test 3" "$work/pages-$variant/repo" "$ref"
-    "$root/build/release/export-flatpak-commits.sh" "$work/pages-$variant" "$work/commits-$variant" > /dev/null
-    if EXPECT_COMMITS_SHA256=$(sha256sum "$work/commits-$variant/flatpak-commits.tar" | cut -d' ' -f1) EXPECT_REFS_SHA256=$(sha256sum "$work/commits-$variant/refs.txt" | cut -d' ' -f1) \
-        PAGES_REMOTE=file://$work/origin-$variant.git "$root/build/release/prepare-flatpak-repo.sh" "$work/commits-$variant/flatpak-commits.tar" "$work/prepared-$variant" > "$work/prepare-$variant.log" 2>&1; then
+    flatpak build-commit-from --src-repo="$work/changed-a" --src-ref="$ref_a" --no-update-summary --subject="update test 3" "$work/pages-$variant-a/repo" "$ref_a"
+    export_arches "$work/pages-$variant" "$work/pages-$variant-a" "$work/commits-$variant" > /dev/null
+    set_pins "$work/commits-$variant"
+    if PAGES_REMOTE=file://$work/origin-$variant.git "$root/build/release/prepare-flatpak-repo.sh" "$work/commits-$variant/commits" "$work/prepared-$variant" > "$work/prepare-$variant.log" 2>&1; then
         cat "$work/prepare-$variant.log"
         fail "prepare accepted a gh-pages whose ref was moved under its signed summary ($variant)"
     fi
@@ -234,12 +273,13 @@ update || fail "the update to the repository signed the new way failed"
 if tail -n +"$((before + 1))" "$work/http.log" | grep -q '/repo/deltas/'; then fail "the client asked for a static delta, and the site has none"; fi
 echo "ok: the client updated from $c1 to $c2 (child of $c1), without static deltas"
 
-# bundles made by hand, each through the script of the check-bundle job (a user installation of its own that knows no remote), with the hash of the bundle and the refs.txt of release 2
+# bundles made by hand, each through the script of the check-bundle job (a user installation of its own that knows no remote), with the hash of the bundle and the refs files of release 2
 bundle=$work/r2/signed/Kinefin-x86_64.flatpak
 [ -f "$bundle" ] || fail "finish-flatpak-repo.sh wrote no bundle"
-bundle_check() { # bundle_check BUNDLE
-    EXPECT_FLATPAK_SHA256=$(sha256sum "$1" | cut -d' ' -f1) EXPECT_REFS_SHA256=$(sha256sum "$work/r2/commits/refs.txt" | cut -d' ' -f1) \
-        "$root/build/release/check-flatpak-bundle.sh" "$1" "$work/r2/commits/refs.txt"
+bundle_check() { # bundle_check BUNDLE: the x86_64 bundle, with the hash of the bundle and the refs of release 2
+    set_pins "$work/r2"
+    EXPECT_FLATPAK_SHA256_X86_64=$(sha256sum "$1" | cut -d' ' -f1) EXPECT_FLATPAK_SHA256_AARCH64=$(sha256sum "$work/r2/signed/Kinefin-aarch64.flatpak" | cut -d' ' -f1) KINEFIN_FLATPAK_ARCH=x86_64 \
+        "$root/build/release/check-flatpak-bundle.sh" "$1" "$work/r2/refs"
 }
 # flatpak deploys a bundle even with --no-deploy, which is why check-flatpak-bundle.sh has a job of its own
 FLATPAK_USER_DIR=$work/bundle-nodeploy flatpak install --user --noninteractive -y --no-deps --no-related --no-deploy --bundle "$bundle" > "$work/bundle-nodeploy.log" 2>&1 || { cat "$work/bundle-nodeploy.log"; fail "the signed bundle does not install with --no-deploy and only the key embedded in it"; }
@@ -303,22 +343,25 @@ echo "ok: the served .flatpakref installs with a real client, at $c2"
 
 # a release candidate: the built tree exported as the beta ref, put through the scripts on an empty pages directory as the first release is, though gh-pages exists and a release is listed
 beta_ref=app/$id/x86_64/beta
-ostree --repo="$built" checkout --user-mode "$ref" "$work/tree-beta"
-chmod -R u+w "$work/tree-beta"
+beta_ref_a=app/$id/aarch64/beta
+cp -a "$work/tree-0" "$work/tree-beta"
 flatpak build-export --disable-sandbox "$work/exported-beta" "$work/tree-beta" beta
-mkdir "$work/pages-beta"
+flatpak build-export --arch=aarch64 --disable-sandbox "$work/exported-beta-a" "$work/tree-beta" beta
+mkdir "$work/pages-beta" "$work/pages-beta-a"
 ostree --repo="$work/pages-beta/repo" init --mode=archive-z2
+ostree --repo="$work/pages-beta-a/repo" init --mode=archive-z2
 flatpak build-commit-from --src-repo="$work/exported-beta" --src-ref="$beta_ref" --no-update-summary --subject="candidate test" "$work/pages-beta/repo" "$beta_ref"
+flatpak build-commit-from --src-repo="$work/exported-beta-a" --src-ref="$beta_ref_a" --no-update-summary --subject="candidate test" "$work/pages-beta-a/repo" "$beta_ref_a"
 KINEFIN_FLATPAK_BRANCH=beta
 export KINEFIN_FLATPAK_BRANCH
-release 3 "$work/pages-beta"
+release 3 "$work/pages-beta" "$work/pages-beta-a"
 unset KINEFIN_FLATPAK_BRANCH
 [ ! -e "$work/r3/signed/site.tar" ] || fail "the release of a candidate wrote a site archive"
-cb=$(awk -F'\t' -v r="$beta_ref" '$1 == r { print $2 }' "$work/r3/commits/refs.txt")
-[ -n "$cb" ] || fail "the candidate's refs.txt has no commit for $beta_ref"
-[ "$(sed -n 's/^base\t//p' "$work/r3/commits/refs.txt")" = - ] || fail "the candidate was built on a base"
-[ "$(cut -f1 "$work/r3/prepared/sign-list.txt")" = "$beta_ref" ] || fail "the sign list of the candidate is not its app ref alone"
-echo "ok: a candidate went through the pipeline as $beta_ref, commit $cb, on an empty repository, signing its app ref alone, and its bundle passed check-flatpak-bundle.sh"
+cb=$(awk -F'\t' -v r="$beta_ref" '$1 == r { print $2 }' "$work/r3/refs/refs-x86_64.txt")
+[ -n "$cb" ] || fail "the candidate's refs have no commit for $beta_ref"
+[ "$(sed -n 's/^base\t//p' "$work/r3/refs/refs-x86_64.txt")" = - ] || fail "the candidate was built on a base"
+[ "$(cut -f1 "$work/r3/prepared/sign-list.txt" | tr '\n' ' ')" = "$beta_ref_a $beta_ref " ] || fail "the sign list of the candidate is not its two app refs alone"
+echo "ok: a candidate went through the pipeline as $beta_ref and $beta_ref_a, commit $cb, on an empty repository, signing its app refs alone, and its x86_64 bundle passed check-flatpak-bundle.sh"
 
 # the bundle of the candidate installs as //beta beside the //stable app of this client, which stays at release 2, and make-current goes back to stable
 flatpak install --user --noninteractive -y --no-deps --no-related --bundle "$work/r3/signed/Kinefin-x86_64.flatpak" > "$work/beta-install.log" 2>&1 || { cat "$work/beta-install.log"; fail "the bundle of the candidate does not install beside the stable app"; }

@@ -28,6 +28,9 @@ NOTES_XML = "<description><p>Notes of {version}.</p><ul><li>Faster &amp; smoothe
 EXPECTED_COMMIT = "a" * 40
 MOVED_COMMIT = "b" * 40
 ANNOTATED_SHA = "c" * 40
+X86_BUNDLE, ARM_BUNDLE = (artifact.name for artifact in sut.ARTIFACTS)
+DIGEST = "sha256:" + "b" * 64
+DIGESTS = {artifact.name: DIGEST for artifact in sut.ARTIFACTS}
 
 
 class FakeGitHub:
@@ -159,9 +162,11 @@ class ReleasePublishTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        self.bundle = self.root / sut.BUNDLE
+        self.bundle = self.root / X86_BUNDLE
+        self.bundle_arm = self.root / ARM_BUNDLE
         self.sums = self.root / sut.SUMS
         self.bundle.write_bytes(b"fake Flatpak bundle\n" * 200)
+        self.bundle_arm.write_bytes(b"fake aarch64 Flatpak bundle\n" * 200)
         self.provenance = self.root / sut.PROVENANCE
         self.tag = "v1.2.3"
         # The publisher reads the notes from the metainfo of the checkout; the fixture stands in for it
@@ -214,31 +219,34 @@ class ReleasePublishTest(unittest.TestCase):
 
     def write_provenance(self) -> None:
         self.provenance.write_text(json.dumps({
-            "schema_version": 1,
+            "schema_version": 2,
             "repository": "the-beper/Kinefin",
             "source": {"tag": self.tag, "commit": EXPECTED_COMMIT},
-            "build": {
-                "github_run_id": "12345",
-                "image": "ghcr.io/the-beper/kinefin-flatpak@sha256:" + "b" * 64,
-            },
-            "artifact": {
-                "name": sut.BUNDLE,
-                "sha256": hashlib.sha256(self.bundle.read_bytes()).hexdigest(),
-                "size": self.bundle.stat().st_size,
-            },
+            "build": {"github_run_id": "12345"},
+            "artifacts": [{
+                "name": path.name,
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "size": path.stat().st_size,
+                "image": "ghcr.io/the-beper/kinefin-flatpak@" + DIGEST,
+            } for path in (self.bundle, self.bundle_arm)],
         }, sort_keys=True) + "\n", encoding="utf-8")
 
     def write_sums(self) -> None:
-        bundle_sha = hashlib.sha256(self.bundle.read_bytes()).hexdigest()
-        provenance_sha = hashlib.sha256(self.provenance.read_bytes()).hexdigest()
-        self.sums.write_text(
-            f"{bundle_sha}  {sut.BUNDLE}\n{provenance_sha}  {sut.PROVENANCE}\n",
-            encoding="ascii",
+        lines = "".join(
+            f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
+            for path in (self.bundle, self.bundle_arm, self.provenance)
         )
+        self.sums.write_text(lines, encoding="ascii")
+
+    def all_assets(self) -> list[dict]:
+        return [self.gh.asset(path) for path in (self.bundle, self.bundle_arm, self.provenance, self.sums)]
+
+    def assets_without(self, *paths: Path) -> list[dict]:
+        return [asset for asset in self.all_assets() if asset["name"] not in {path.name for path in paths}]
 
     def publish(self, tag: str | None = None, repo: str = "the-beper/Kinefin") -> str:
         return sut.publish(
-            tag or self.tag, self.root, repo, EXPECTED_COMMIT, "12345", "sha256:" + "b" * 64, self.gh,
+            tag or self.tag, self.root, repo, EXPECTED_COMMIT, "12345", DIGESTS, self.gh,
             site=self.site, sleep=self.sleeps.append,
         )
 
@@ -296,7 +304,7 @@ class ReleasePublishTest(unittest.TestCase):
                 self.site_pushed = False
                 self.gh.release = {
                     "tag_name": "v1.2.3", "draft": True,
-                    "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+                    "assets": self.all_assets(),
                 }
                 lookups = 0
 
@@ -310,7 +318,7 @@ class ReleasePublishTest(unittest.TestCase):
 
                 with self.assertRaisesRegex(sut.ReleasePublishError, "not the workflow commit"):
                     sut.publish(
-                        "v1.2.3", self.root, "the-beper/Kinefin", EXPECTED_COMMIT, "12345", "sha256:" + "b" * 64,
+                        "v1.2.3", self.root, "the-beper/Kinefin", EXPECTED_COMMIT, "12345", DIGESTS,
                         moving_runner, site=self.site, sleep=self.sleeps.append,
                     )
                 self.assertTrue(self.gh.release["draft"])
@@ -344,16 +352,133 @@ class ReleasePublishTest(unittest.TestCase):
             with self.subTest(invalid=invalid):
                 with self.assertRaisesRegex(sut.ReleasePublishError, "RELEASE_COMMIT"):
                     sut.publish(
-                        "v1.2.3", self.root, "the-beper/Kinefin", invalid, "12345", "sha256:" + "b" * 64, self.gh,
+                        "v1.2.3", self.root, "the-beper/Kinefin", invalid, "12345", DIGESTS, self.gh,
                         site=self.site, sleep=self.sleeps.append,
                     )
+        self.assertEqual(self.gh.calls, [])
+
+    def test_the_asset_set_is_owned_by_one_table(self) -> None:
+        self.assertEqual(sut.artifact_names("v1.2.3"), (X86_BUNDLE, ARM_BUNDLE))
+        self.assertEqual(sut.asset_names("v1.2.3"), (X86_BUNDLE, ARM_BUNDLE, sut.PROVENANCE, sut.SUMS))
+        self.assertEqual(sut.asset_names("v1.2.3-rc.1"), sut.asset_names("v1.2.3"))
+        with self.assertRaises(sut.ReleasePublishError):
+            sut.asset_names("v1.2")
+
+    def test_the_artifacts_of_a_tag_are_the_table_entries_of_its_version(self) -> None:
+        # up to v0.10.0 (candidates of those versions too) a release is legacy: the x86_64 bundle only
+        for tag in ("v0.9.0", "v0.9.1", "v0.10.0-rc.1", "v0.10.0"):
+            with self.subTest(tag=tag):
+                self.assertTrue(sut.is_legacy(tag))
+                self.assertEqual(sut.artifact_names(tag), (X86_BUNDLE,))
+                self.assertEqual(sut.asset_names(tag), (X86_BUNDLE, sut.PROVENANCE, sut.SUMS))
+        for tag in ("v0.10.1-rc.1", "v0.10.1", "v0.11.0-rc.1", "v1.0.0"):
+            with self.subTest(tag=tag):
+                self.assertFalse(sut.is_legacy(tag))
+                self.assertEqual(sut.artifact_names(tag), (X86_BUNDLE, ARM_BUNDLE))
+        # every entry that is not for every release comes in above the legacy ones, so that no legacy set has more than the x86_64 bundle
+        legacy_last = sut.verify_release.parse_version(sut.LEGACY_LAST)
+        for artifact in sut.ARTIFACTS:
+            if artifact.since is not None:
+                self.assertGreater(sut.verify_release.parse_version(artifact.since).key, legacy_last.key, artifact.name)
+        self.assertEqual(sut.artifact_names("v" + sut.LEGACY_LAST), (X86_BUNDLE,))
+
+    def test_an_entry_with_a_first_version_is_carried_from_that_version_on(self) -> None:
+        table = (*sut.ARTIFACTS, sut.Artifact("Kinefin-x86_64.AppImage", "RELEASE_IMAGE_DIGEST_APPIMAGE", since="1.0.0-rc.2"))
+        with mock.patch.object(sut, "ARTIFACTS", table):
+            for tag in ("v0.10.1", "v1.0.0-rc.1"):
+                with self.subTest(tag=tag):
+                    self.assertEqual(sut.artifact_names(tag), (X86_BUNDLE, ARM_BUNDLE))
+            for tag in ("v1.0.0-rc.2", "v1.0.0-rc.3", "v1.0.0", "v1.0.1-rc.1", "v1.1.0"):
+                with self.subTest(tag=tag):
+                    self.assertEqual(sut.artifact_names(tag), (X86_BUNDLE, ARM_BUNDLE, "Kinefin-x86_64.AppImage"))
+            environ = {"RELEASE_IMAGE_DIGEST_X86_64": DIGEST, "RELEASE_IMAGE_DIGEST_AARCH64": DIGEST}
+            self.assertEqual(sut.image_digests_from(environ, "v1.0.0-rc.1"), DIGESTS)
+            with self.assertRaisesRegex(sut.ReleasePublishError, "RELEASE_IMAGE_DIGEST_APPIMAGE"):
+                sut.image_digests_from(environ, "v1.0.0")
+
+    def test_the_image_digests_are_those_of_the_artifacts_of_the_tag(self) -> None:
+        environ = {"RELEASE_IMAGE_DIGEST_X86_64": DIGEST}
+        self.assertEqual(sut.image_digests_from(environ, "v0.10.0"), {X86_BUNDLE: DIGEST})
+        with self.assertRaisesRegex(sut.ReleasePublishError, "RELEASE_IMAGE_DIGEST_AARCH64"):
+            sut.image_digests_from(environ, "v0.10.1")
+
+    def test_a_new_table_entry_joins_every_file_list(self) -> None:
+        extra = self.root / "Kinefin-extra.bin"
+        extra.write_bytes(b"another artifact\n" * 10)
+        table = (*sut.ARTIFACTS, sut.Artifact(extra.name, "RELEASE_IMAGE_DIGEST_EXTRA"))
+        with mock.patch.object(sut, "ARTIFACTS", table):
+            self.assertEqual(sut.asset_names("v1.2.3"), (X86_BUNDLE, ARM_BUNDLE, extra.name, sut.PROVENANCE, sut.SUMS))
+            paths = (self.bundle, self.bundle_arm, extra)
+            self.provenance.write_text(json.dumps({
+                "schema_version": 2, "repository": "the-beper/Kinefin",
+                "source": {"tag": "v1.2.3", "commit": EXPECTED_COMMIT}, "build": {"github_run_id": "12345"},
+                "artifacts": [{
+                    "name": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                    "size": path.stat().st_size, "image": "ghcr.io/the-beper/kinefin-flatpak@" + DIGEST,
+                } for path in paths],
+            }) + "\n", encoding="utf-8")
+            self.sums.write_text("".join(
+                f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in (*paths, self.provenance)
+            ), encoding="ascii")
+            images = {**DIGESTS, extra.name: DIGEST}
+            message = sut.publish(
+                "v1.2.3", self.root, "the-beper/Kinefin", EXPECTED_COMMIT, "12345", images, self.gh,
+                site=self.site, sleep=self.sleeps.append,
+            )
+            self.assertIn("all 5 assets", message)
+            self.assertEqual({a["name"] for a in self.gh.release["assets"]}, set(sut.asset_names("v1.2.3")))
+            environ = {"RELEASE_IMAGE_DIGEST_X86_64": DIGEST, "RELEASE_IMAGE_DIGEST_AARCH64": DIGEST, "RELEASE_IMAGE_DIGEST_EXTRA": DIGEST}
+            self.assertEqual(sut.image_digests_from(environ, "v1.2.3"), images)
+        # The files of the three-entry set no longer describe the table of two
+        with self.assertRaises(sut.ReleasePublishError):
+            sut.local_assets(self.root, "v1.2.3", "the-beper/Kinefin", EXPECTED_COMMIT, "12345", DIGESTS)
+
+    def test_the_checksums_list_the_artifacts_in_order_then_the_provenance(self) -> None:
+        lines = self.sums.read_text(encoding="ascii").splitlines()
+        self.assertEqual([line.split("  ")[1] for line in lines], [X86_BUNDLE, ARM_BUNDLE, sut.PROVENANCE])
+        swapped = "\n".join([lines[1], lines[0], lines[2]]) + "\n"
+        self.sums.write_text(swapped, encoding="ascii")
+        with self.assertRaisesRegex(sut.ReleasePublishError, "canonical checksums"):
+            self.publish()
+        self.assertEqual(self.gh.calls, [])
+
+    def test_a_provenance_that_misses_an_artifact_or_reorders_them_is_refused(self) -> None:
+        data = json.loads(self.provenance.read_text(encoding="utf-8"))
+        for artifacts in (data["artifacts"][:1], data["artifacts"][::-1], [*data["artifacts"], data["artifacts"][0]]):
+            with self.subTest(names=[a["name"] for a in artifacts]):
+                self.provenance.write_text(json.dumps({**data, "artifacts": artifacts}) + "\n", encoding="utf-8")
+                self.write_sums()
+                with self.assertRaisesRegex(sut.ReleasePublishError, "exactly the release artifacts, in order"):
+                    self.publish()
+                self.assertEqual(self.gh.calls, [])
+
+    def test_an_unexpected_remote_asset_is_never_published_over(self) -> None:
+        self.gh.release = {
+            "tag_name": "v1.2.3", "draft": True,
+            "assets": [*self.all_assets(), {"name": "Kinefin-riscv64.flatpak"}],
+        }
+        with self.assertRaisesRegex(sut.ReleasePublishError, "unexpected release asset"):
+            self.publish()
+        self.assertFalse(self.asset_calls("upload"))
+        self.assertFalse(self.asset_calls("edit"))
+
+    def test_main_needs_the_build_image_of_every_artifact(self) -> None:
+        for missing in ("RELEASE_IMAGE_DIGEST_X86_64", "RELEASE_IMAGE_DIGEST_AARCH64"):
+            with self.subTest(missing=missing):
+                code, message = self.run_main(**{missing: None})
+                self.assertEqual(code, 1)
+                self.assertIn(missing, message)
+                self.assertEqual(self.gh.calls, [])
+        code, message = self.run_main(RELEASE_IMAGE_DIGEST_AARCH64="latest")
+        self.assertEqual(code, 1)
+        self.assertIn("image digest of Kinefin-aarch64.flatpak", message)
         self.assertEqual(self.gh.calls, [])
 
     def test_new_release_stays_draft_until_all_asset_digests_match(self) -> None:
         result = self.publish()
         self.assertIn("Published release v1.2.3", result)
         self.assertFalse(self.gh.release["draft"])
-        self.assertEqual({a["name"] for a in self.gh.release["assets"]}, set(sut.ASSET_NAMES))
+        self.assertEqual({a["name"] for a in self.gh.release["assets"]}, set(sut.asset_names(self.tag)))
         create, = self.asset_calls("create")
         self.assertIn("--draft", create)
         self.assertIn("--verify-tag", create)
@@ -362,7 +487,7 @@ class ReleasePublishTest(unittest.TestCase):
         upload, = self.asset_calls("upload")
         self.assertEqual(
             set(upload[3:upload.index("--clobber")]),
-            {str(self.bundle), str(self.provenance), str(self.sums)},
+            {str(self.bundle), str(self.bundle_arm), str(self.provenance), str(self.sums)},
         )
         self.assertEqual(len(self.asset_calls("edit")), 1)
         self.assertLess(self.gh.calls.index(upload), self.gh.calls.index(("site",)))
@@ -414,7 +539,7 @@ class ReleasePublishTest(unittest.TestCase):
     def test_missing_notes_refuse_a_resumed_release_too(self) -> None:
         self.gh.release = {
             "tag_name": "v1.2.3", "draft": True, "prerelease": False,
-            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+            "assets": self.all_assets(),
         }
         self.write_metainfo("1.2.3", "")
         with self.assertRaisesRegex(sut.ReleasePublishError, "has no description"):
@@ -476,19 +601,28 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertFalse(self.gh.release["draft"])
 
     def test_retry_uploads_only_the_missing_asset(self) -> None:
+        for missing in (self.bundle, self.bundle_arm):
+            with self.subTest(missing=missing.name):
+                self.gh = FakeGitHub()
+                self.gh.release = {"tag_name": "v1.2.3", "draft": True, "assets": self.assets_without(missing)}
+                self.publish()
+                upload, = self.asset_calls("upload")
+                self.assertEqual(upload[3:upload.index("--clobber")], (str(missing),))
+                self.assertEqual(len(self.asset_calls("edit")), 1)
+
+    def test_retry_uploads_the_bundles_that_are_missing_and_nothing_else(self) -> None:
         self.gh.release = {
             "tag_name": "v1.2.3", "draft": True,
-            "assets": [self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+            "assets": self.assets_without(self.bundle, self.bundle_arm),
         }
         self.publish()
         upload, = self.asset_calls("upload")
-        self.assertEqual(upload[3:upload.index("--clobber")], (str(self.bundle),))
-        self.assertEqual(len(self.asset_calls("edit")), 1)
+        self.assertEqual(set(upload[3:upload.index("--clobber")]), {str(self.bundle), str(self.bundle_arm)})
 
     def test_retry_uploads_only_missing_provenance(self) -> None:
         self.gh.release = {
             "tag_name": "v1.2.3", "draft": True,
-            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.sums)],
+            "assets": self.assets_without(self.provenance),
         }
         self.publish()
         upload, = self.asset_calls("upload")
@@ -498,7 +632,7 @@ class ReleasePublishTest(unittest.TestCase):
     def test_matching_complete_draft_publishes_without_reupload(self) -> None:
         self.gh.release = {
             "tag_name": "v1.2.3", "draft": True,
-            "assets": [self.gh.asset(self.sums), self.gh.asset(self.bundle), self.gh.asset(self.provenance)],
+            "assets": list(reversed(self.all_assets())),
         }
         self.publish()
         self.assertFalse(self.asset_calls("upload"))
@@ -509,7 +643,7 @@ class ReleasePublishTest(unittest.TestCase):
         bad_bundle["digest"] = "sha256:" + "0" * 64
         self.gh.release = {
             "tag_name": "v1.2.3", "draft": True,
-            "assets": [self.gh.asset(self.sums), self.gh.asset(self.provenance), bad_bundle],
+            "assets": [*self.assets_without(self.bundle), bad_bundle],
         }
         self.publish()
         upload, = self.asset_calls("upload")
@@ -519,7 +653,7 @@ class ReleasePublishTest(unittest.TestCase):
     def test_matching_published_release_keeps_its_assets(self) -> None:
         self.gh.release = {
             "tag_name": "v1.2.3", "draft": False,
-            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+            "assets": self.all_assets(),
         }
         message = self.publish()
         self.assertIn("already published", message)
@@ -532,7 +666,7 @@ class ReleasePublishTest(unittest.TestCase):
         bad_bundle["digest"] = "sha256:" + "f" * 64
         self.gh.release = {
             "tag_name": "v1.2.3", "draft": False,
-            "assets": [bad_bundle, self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+            "assets": [bad_bundle, *self.assets_without(self.bundle)],
         }
         with self.assertRaisesRegex(sut.ReleasePublishError, "refusing to change published assets"):
             self.publish()
@@ -546,7 +680,7 @@ class ReleasePublishTest(unittest.TestCase):
                 self.gh = FakeGitHub()
                 self.gh.release = {
                     "tag_name": "v1.2.3", "draft": True,
-                    "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums), extra],
+                    "assets": [*self.all_assets(), extra],
                 }
                 with self.assertRaises(sut.ReleasePublishError):
                     self.publish()
@@ -605,10 +739,10 @@ class ReleasePublishTest(unittest.TestCase):
     def test_invalid_checksum_file_aborts_before_network(self) -> None:
         original = self.sums.read_text(encoding="ascii")
         for corrupted in (
-            "0" * 64 + f"  {sut.BUNDLE}\n",
+            "0" * 64 + f"  {X86_BUNDLE}\n",
             original + original,
             original.replace("  ", " "),
-            original.replace(sut.BUNDLE, "other.flatpak"),
+            original.replace(X86_BUNDLE, "other.flatpak"),
             original.rstrip("\n"),
             "not a checksum\n",
         ):
@@ -668,7 +802,7 @@ class ReleasePublishTest(unittest.TestCase):
                 self.gh = FakeGitHub()
                 self.gh.release = {
                     "tag_name": "v1.2.3", "draft": not published,
-                    "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+                    "assets": self.all_assets(),
                 }
                 self.during_site = hook
                 with self.assertRaisesRegex(sut.ReleasePublishError, "changed while the repository was being published"):
@@ -683,16 +817,21 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertEqual(self.gh.calls.count(("site",)), 0)
 
     def test_build_identity_validation_precedes_network(self) -> None:
-        for run_id, digest, message in (
-            ("0", "sha256:" + "b" * 64, "GITHUB_RUN_ID"),
-            ("12346", "sha256:" + "b" * 64, "differs from the build job"),
-            ("12345", "sha256:" + "c" * 64, "differs from the build job"),
-            ("12345", "sha256:" + "0" * 64, "RELEASE_IMAGE_DIGEST"),
+        for run_id, digests, message in (
+            ("0", DIGESTS, "GITHUB_RUN_ID"),
+            ("12346", DIGESTS, "differs from the build job"),
+            ("12345", {**DIGESTS, ARM_BUNDLE: "sha256:" + "c" * 64}, "image of Kinefin-aarch64.flatpak differs from the build job"),
+            ("12345", {**DIGESTS, X86_BUNDLE: "sha256:" + "c" * 64}, "image of Kinefin-x86_64.flatpak differs from the build job"),
+            ("12345", {**DIGESTS, ARM_BUNDLE: "sha256:" + "0" * 64}, "image digest of Kinefin-aarch64.flatpak"),
+            ("12345", {**DIGESTS, ARM_BUNDLE: "latest"}, "image digest of Kinefin-aarch64.flatpak"),
+            ("12345", {X86_BUNDLE: DIGEST}, "exactly the release artifacts"),
+            ("12345", {**DIGESTS, "other.flatpak": DIGEST}, "exactly the release artifacts"),
+            ("12345", {}, "exactly the release artifacts"),
         ):
-            with self.subTest(run_id=run_id, digest=digest[:15]):
+            with self.subTest(run_id=run_id, digests=digests):
                 with self.assertRaisesRegex(sut.ReleasePublishError, message):
                     sut.publish("v1.2.3", self.root, "the-beper/Kinefin", EXPECTED_COMMIT,
-                                run_id, digest, self.gh, site=self.site, sleep=self.sleeps.append)
+                                run_id, digests, self.gh, site=self.site, sleep=self.sleeps.append)
                 self.assertEqual(self.gh.calls, [])
 
     def test_missing_provenance_aborts_before_network(self) -> None:
@@ -714,15 +853,19 @@ class ReleasePublishTest(unittest.TestCase):
     def test_provenance_drift_rejected_even_with_matching_checksums(self) -> None:
         cases = (
             ("repository", None, "someone-else/Kinefin", "provenance repository"),
-            ("schema_version", None, 2, "schema version"),
+            ("schema_version", None, 1, "schema version"),
+            ("schema_version", None, True, "schema version"),
             ("source", "commit", MOVED_COMMIT, "tag or commit"),
             ("source", "tag", "v1.2.4", "tag or commit"),
-            ("build", "image", "ghcr.io/the-beper/kinefin-flatpak:fedora45", "differs from the build job"),
             ("build", "github_run_id", "", "run ID"),
-            ("artifact", "sha256", "f" * 64, "bundle identity"),
-            ("artifact", "size", 1, "bundle identity"),
-            ("artifact", "size", True, "bundle identity"),
-            ("artifact", "name", "other.flatpak", "bundle identity"),
+            ("build", "image", DIGEST, "provenance build fields"),
+            ("artifacts", (0, "image"), "ghcr.io/the-beper/kinefin-flatpak:fedora45", "image of Kinefin-x86_64.flatpak differs"),
+            ("artifacts", (1, "image"), "ghcr.io/the-beper/kinefin-flatpak@sha256:" + "c" * 64, "image of Kinefin-aarch64.flatpak differs"),
+            ("artifacts", (1, "sha256"), "f" * 64, "of Kinefin-aarch64.flatpak differs from the uploaded file"),
+            ("artifacts", (0, "size"), 1, "of Kinefin-x86_64.flatpak differs from the uploaded file"),
+            ("artifacts", (0, "size"), True, "of Kinefin-x86_64.flatpak differs from the uploaded file"),
+            ("artifacts", (0, "name"), "other.flatpak", "exactly the release artifacts, in order"),
+            ("artifacts", (0, "extra"), "x", "provenance artifact fields"),
         )
         original = self.provenance.read_text(encoding="utf-8")
         for section, field, altered, error in cases:
@@ -730,6 +873,8 @@ class ReleasePublishTest(unittest.TestCase):
                 data = json.loads(original)
                 if field is None:
                     data[section] = altered
+                elif isinstance(field, tuple):
+                    data[section][field[0]][field[1]] = altered
                 else:
                     data[section][field] = altered
                 self.provenance.write_text(json.dumps(data) + "\n", encoding="utf-8")
@@ -742,8 +887,8 @@ class ReleasePublishTest(unittest.TestCase):
 
     def test_invalid_provenance_json_aborts_before_network(self) -> None:
         original = self.provenance.read_text(encoding="utf-8")
-        for corrupted in ("{broken", "{}", '{"schema_version": 1, "schema_version": 1}',
-                          original.replace('"schema_version": 1', '"schema_version": true'),
+        for corrupted in ("{broken", "{}", "[]", '{"schema_version": 2, "schema_version": 2}',
+                          original.replace('"schema_version": 2', '"schema_version": true'),
                           original + " " * 20000):
             with self.subTest(corrupted=corrupted[:40]):
                 self.provenance.write_text(corrupted, encoding="utf-8")
@@ -755,7 +900,7 @@ class ReleasePublishTest(unittest.TestCase):
     def test_provenance_missing_from_published_release_is_not_modified(self) -> None:
         self.gh.release = {
             "tag_name": "v1.2.3", "draft": False,
-            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.sums)],
+            "assets": self.assets_without(self.provenance),
         }
         with self.assertRaisesRegex(sut.ReleasePublishError, "refusing to change published assets"):
             self.publish()
@@ -765,7 +910,7 @@ class ReleasePublishTest(unittest.TestCase):
     def test_unverified_provenance_asset_keeps_draft(self) -> None:
         self.gh.release = {
             "tag_name": "v1.2.3", "draft": True,
-            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.sums)],
+            "assets": self.assets_without(self.provenance),
         }
         self.gh.omit_digest = True
         with self.assertRaisesRegex(sut.ReleasePublishError, "unverified assets"):
@@ -786,7 +931,7 @@ class ReleasePublishTest(unittest.TestCase):
         self.gh = FakeGitHub()
         self.gh.release = {
             "tag_name": "v1.2.3", "draft": True,
-            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+            "assets": self.all_assets(),
         }
         with self.assertRaises(sut.GitHubNotFound):
             self.gh("api", "repos/the-beper/Kinefin/releases/tags/v1.2.3")
@@ -832,7 +977,7 @@ class ReleasePublishTest(unittest.TestCase):
     def test_republishing_the_newest_tag_is_not_a_rollback(self) -> None:
         self.gh.release = {
             "tag_name": "v1.2.3", "draft": False,
-            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+            "assets": self.all_assets(),
         }
         self.gh.others = [{"tag_name": "v1.2.2", "draft": False, "prerelease": False, "assets": []}]
         self.assertIn("already published", self.publish())
@@ -867,7 +1012,7 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertFalse(self.site_pushed)
 
     def test_zero_major_is_prerelease_not_latest(self) -> None:
-        self.use_tag("v0.1.0")
+        self.use_tag("v0.10.1")
         message = self.publish()
         create, = self.asset_calls("create")
         self.assertIn("--prerelease", create)
@@ -984,7 +1129,7 @@ class ReleasePublishTest(unittest.TestCase):
         self.use_tag("v1.1.0-rc.1")
         self.gh.release = {
             "tag_name": "v1.1.0-rc.1", "draft": True, "prerelease": False,
-            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+            "assets": self.all_assets(),
         }
         self.publish()
         edit, = self.asset_calls("edit")
@@ -998,7 +1143,7 @@ class ReleasePublishTest(unittest.TestCase):
         self.use_tag("v1.1.0-rc.1")
         self.gh.release = {
             "tag_name": "v1.1.0-rc.1", "draft": False, "prerelease": False,
-            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+            "assets": self.all_assets(),
         }
         self.gh.latest_tag = "v1.1.0-rc.1"
         message = self.publish()
@@ -1008,7 +1153,7 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertIsNone(self.gh.latest_tag)
 
     def test_only_a_candidate_may_go_without_a_site_step(self) -> None:
-        arguments = (self.root, "the-beper/Kinefin", EXPECTED_COMMIT, "12345", "sha256:" + "b" * 64, self.gh)
+        arguments = (self.root, "the-beper/Kinefin", EXPECTED_COMMIT, "12345", DIGESTS, self.gh)
         with self.assertRaisesRegex(sut.ReleasePublishError, "needs the site step"):
             sut.publish("v1.2.3", *arguments, site=None, sleep=self.sleeps.append)
         self.assertEqual(self.gh.calls, [])
@@ -1045,11 +1190,11 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertEqual(self.gh.calls, [])
 
     def test_resumed_draft_gets_prerelease_flag(self) -> None:
-        self.use_tag("v0.1.0")
+        self.use_tag("v0.10.1")
         # A draft that an earlier run created without --prerelease
         self.gh.release = {
-            "tag_name": "v0.1.0", "draft": True, "prerelease": False,
-            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+            "tag_name": "v0.10.1", "draft": True, "prerelease": False,
+            "assets": self.all_assets(),
         }
         self.publish()
         edit, = self.asset_calls("edit")
@@ -1058,13 +1203,13 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertFalse(self.asset_calls("upload"))
 
     def test_published_by_hand_still_pushes_site(self) -> None:
-        self.use_tag("v0.1.0")
+        self.use_tag("v0.10.1")
         # Published by hand as a normal release, and so the latest one
         self.gh.release = {
-            "tag_name": "v0.1.0", "draft": False, "prerelease": False,
-            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.provenance), self.gh.asset(self.sums)],
+            "tag_name": "v0.10.1", "draft": False, "prerelease": False,
+            "assets": self.all_assets(),
         }
-        self.gh.latest_tag = "v0.1.0"
+        self.gh.latest_tag = "v0.10.1"
         message = self.publish()
         self.assertIn("already published", message)
         self.assertTrue(self.site_pushed)
@@ -1077,7 +1222,7 @@ class ReleasePublishTest(unittest.TestCase):
     def test_published_release_with_other_assets_gets_no_site(self) -> None:
         self.gh.release = {
             "tag_name": "v1.2.3", "draft": False,
-            "assets": [self.gh.asset(self.bundle), self.gh.asset(self.sums)],
+            "assets": self.assets_without(self.provenance),
         }
         with self.assertRaises(sut.ReleasePublishError):
             self.publish()
@@ -1094,7 +1239,7 @@ class ReleasePublishTest(unittest.TestCase):
                 with self.assertRaises(type(error)):
                     self.publish()
                 self.assertTrue(self.gh.release["draft"])
-                self.assertEqual(len(self.gh.release["assets"]), 3)
+                self.assertEqual(len(self.gh.release["assets"]), len(sut.asset_names(self.tag)))
                 self.assertFalse(self.asset_calls("edit"))
                 self.site_error = None
                 self.publish()
@@ -1112,9 +1257,9 @@ class ReleasePublishTest(unittest.TestCase):
         self.assertFalse(self.asset_calls("edit"))
 
     def test_latest_state_is_confirmed_after_publication(self) -> None:
-        self.use_tag("v0.1.0")
-        self.gh.stuck_latest = "v0.1.0"
-        with self.assertRaisesRegex(sut.ReleasePublishError, "pre-release v0.1.0 is the latest release"):
+        self.use_tag("v0.10.1")
+        self.gh.stuck_latest = "v0.10.1"
+        with self.assertRaisesRegex(sut.ReleasePublishError, "pre-release v0.10.1 is the latest release"):
             self.publish()
         self.gh = FakeGitHub()
         self.use_tag("v1.0.0")
@@ -1127,18 +1272,18 @@ class ReleasePublishTest(unittest.TestCase):
         with self.assertRaisesRegex(sut.ReleasePublishError, "the latest release is None, not v1.0.0"):
             self.publish()
         self.gh = FakeGitHub()
-        self.use_tag("v0.1.0")
+        self.use_tag("v0.10.1")
         self.gh.latest_hidden = True
         self.publish()
 
     def test_latest_lookup_error_other_than_404_fails_closed(self) -> None:
-        self.use_tag("v0.1.0")
+        self.use_tag("v0.10.1")
         self.gh.fail_latest = True
         with self.assertRaisesRegex(sut.ReleasePublishError, "HTTP 500"):
             self.publish()
 
     def test_prerelease_flag_must_be_confirmed(self) -> None:
-        self.use_tag("v0.1.0")
+        self.use_tag("v0.10.1")
         fake = self.gh
 
         def ignoring_flags(*args: str) -> str:
@@ -1151,7 +1296,7 @@ class ReleasePublishTest(unittest.TestCase):
 
         with self.assertRaisesRegex(sut.ReleasePublishError, "could not be confirmed"):
             sut.publish(
-                "v0.1.0", self.root, "the-beper/Kinefin", EXPECTED_COMMIT, "12345", "sha256:" + "b" * 64,
+                "v0.10.1", self.root, "the-beper/Kinefin", EXPECTED_COMMIT, "12345", DIGESTS,
                 ignoring_flags, site=self.site, sleep=self.sleeps.append,
             )
 
@@ -1173,7 +1318,8 @@ class ReleasePublishTest(unittest.TestCase):
             "GITHUB_REPOSITORY": "the-beper/Kinefin",
             "RELEASE_COMMIT": EXPECTED_COMMIT,
             "GITHUB_RUN_ID": "12345",
-            "RELEASE_IMAGE_DIGEST": "sha256:" + "b" * 64,
+            "RELEASE_IMAGE_DIGEST_X86_64": DIGEST,
+            "RELEASE_IMAGE_DIGEST_AARCH64": DIGEST,
             "SITE_TAR": str(self.site_tar),
             "EXPECT_SITE_SHA256": self.site_sha256,
             "SITE_BASE_SHA": "-",

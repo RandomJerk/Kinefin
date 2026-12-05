@@ -389,6 +389,35 @@ class TestUiDetails : public UiTestCase {
         }
     }
 
+    // Server logos are mostly white: on a light theme the logo gets a dark shadow, on a dark one it is drawn as it is; the software scene graph of these tests draws no shader effect, so there the logo keeps no layer
+    void theLogoHasAShadowOnALightThemeOnly()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        Kinefin::followColorScheme(ui.settings);
+        // The palette is the process's: a failure half way must not leave the next tests of the area dark
+        const auto restore = qScopeGuard([&ui] {
+            ui.settings.setValue(QStringLiteral("main"), QStringLiteral("colorScheme"),
+                                 QStringLiteral("auto"));
+        });
+        QVERIFY(ui.settings.setValue(QStringLiteral("main"), QStringLiteral("colorScheme"),
+                                     QStringLiteral("light")));
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openDetails(ui, kMovieId);
+        QVERIFY(page);
+        QQuickItem *logo = Ui::itemIn(page, QStringLiteral("detailsLogo"));
+        QVERIFY(logo);
+        QTRY_VERIFY(logo->isVisible());
+        QVERIFY(logo->property("shadowed").toBool());
+        QCOMPARE(ui.window->rendererInterface()->graphicsApi(), QSGRendererInterface::Software);
+        QVERIFY(!QQmlProperty(logo, QStringLiteral("layer.enabled")).read().toBool());
+        QVERIFY(ui.settings.setValue(QStringLiteral("main"), QStringLiteral("colorScheme"),
+                                     QStringLiteral("dark")));
+        QTRY_VERIFY(!logo->property("shadowed").toBool());
+        QVERIFY(logo->isVisible());
+    }
+
     void detailsCertificateIsABadgeWithAnAccessibleName()
     {
         Ui ui(m_home->path());
@@ -2602,8 +2631,8 @@ class TestUiDetails : public UiTestCase {
         QCOMPARE(posted.value(QStringLiteral("CriticRating")),
                  stored.value(QStringLiteral("CriticRating")));
         QVERIFY(!posted.contains(QStringLiteral("People")));
-        // The dialog stays open until the server answers, then closes
-        QTRY_VERIFY(!dialog->property("opened").toBool());
+        // The dialog stays open until the server answers, then closes, to the end of its exit transition before the next opening: a popup opened again while it closes may skip its aboutToShow or stay closed
+        QTRY_VERIFY(!dialog->property("visible").toBool());
         // A refusal keeps it open with the typed text
         QVERIFY(QMetaObject::invokeMethod(edit, "trigger"));
         QTRY_VERIFY(dialog->property("opened").toBool());
@@ -2700,7 +2729,8 @@ class TestUiDetails : public UiTestCase {
                      .value(QStringLiteral("OfficialRating"))
                      .toString(),
                  QStringLiteral("R"));
-        QTRY_VERIFY(!dialog->property("opened").toBool());
+        // Closed to the end of its exit transition before the next opening: a popup opened again while it closes may skip its aboutToShow or stay closed
+        QTRY_VERIFY(!dialog->property("visible").toBool());
 
         // Each opening reads the list again, and the None row clears the rating
         QVERIFY(QMetaObject::invokeMethod(edit, "trigger"));

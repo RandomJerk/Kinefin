@@ -104,7 +104,7 @@ Updates come from Discover or `flatpak update`. Your servers, settings and downl
 
 ### Install from a bundle
 
-Download `Kinefin-x86_64.flatpak` from the [releases page](https://github.com/the-beper/Kinefin/releases) and run `flatpak install Kinefin-x86_64.flatpak` in its folder. Releases below 1.0.0 are pre-releases, and the page lists them too. The bundle does not update itself: install the next bundle the same way with `--reinstall` added.
+Download the bundle for your machine from the [releases page](https://github.com/the-beper/Kinefin/releases): `Kinefin-x86_64.flatpak` or `Kinefin-aarch64.flatpak` (`uname -m` prints `x86_64` or `aarch64`). In its folder, run `flatpak install` followed by the file name, for example `flatpak install Kinefin-x86_64.flatpak`. Releases below 1.0.0 are pre-releases, and the page lists them too. The bundle does not update itself: install the next bundle the same way with `--reinstall` added.
 
 Release candidates are pre-releases named `X.Y.Z-rc.N`, published on the same page, as a bundle only; the `kinefin` remote carries stable releases. A candidate installs as `io.github.the_beper.Kinefin//beta` beside the stable app, which stays installed and keeps updating from the `kinefin` remote. Run `flatpak make-current io.github.the_beper.Kinefin stable` to go back to the stable app after trying one. Both share the data folder under `~/.var/app/io.github.the_beper.Kinefin/`: once a candidate has migrated your data to a newer format, the stable app may set it aside as `.broken` and start empty, so back the folder up before you try a candidate.
 

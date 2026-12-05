@@ -233,12 +233,13 @@ class ReleaseImagePinTest(unittest.TestCase):
         # The digest is in git: no repository variable stands in for it
         self.assertNotIn("vars.", workflow)
         self.assertNotIn("KINEFIN_RELEASE_FLATPAK_DIGEST", workflow)
-        build = workflow.split("  build-flatpak:\n", 1)[1].split("  prepare-flatpak:\n", 1)[0]
-        self.assertIn("id: pull", build)
-        self.assertIn("run: build/release/pull-pinned-image.sh", build)
-        self.assertLess(build.index("build/release/pull-pinned-image.sh"),
-                        build.index("build/flatpak/build-flatpak.sh"))
-        self.assertNotIn("podman pull ghcr.io/the-beper/kinefin-flatpak:fedora45", build)
+        for name in ("build-flatpak-x86_64", "build-flatpak-aarch64"):
+            build = split_jobs(workflow)[name]
+            self.assertIn("id: pull", build)
+            self.assertIn("run: build/release/pull-pinned-image.sh", build)
+            self.assertLess(build.index("build/release/pull-pinned-image.sh"),
+                            build.index("build/flatpak/build-flatpak.sh"))
+            self.assertNotIn("podman pull ghcr.io/the-beper/kinefin-flatpak:fedora45", build)
 
     def test_the_script_reads_only_the_pin_file(self) -> None:
         script = (ROOT / SCRIPT).read_text(encoding="utf-8")

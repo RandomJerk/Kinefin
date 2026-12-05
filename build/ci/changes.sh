@@ -35,7 +35,7 @@ is_release() {
 # The paths that make ci.yml publish the build images (images.yml) on a push to main: the images are published for the next pin bump, and no job waits for them
 is_image_input() {
     case $1 in
-        build/Containerfile | build/flatpak/Containerfile | build/minimum/Containerfile | .github/workflows/images.yml) return 0 ;;
+        build/Containerfile | build/flatpak/Containerfile | build/appimage/Containerfile | build/minimum/Containerfile | .github/workflows/images.yml) return 0 ;;
     esac
     return 1
 }

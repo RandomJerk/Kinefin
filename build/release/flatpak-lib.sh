@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-# shellcheck shell=sh disable=SC2154
+# shellcheck shell=sh disable=SC2154,SC2034
 # Checks shared by export-flatpak-commits.sh, prepare-flatpak-repo.sh, sign-flatpak-repo.sh, finish-flatpak-repo.sh and check-flatpak-bundle.sh, sourced once the caller has set $me (its name, for the messages) and $tmp (its scratch directory, which only the checks on a repository use)
 tab=$(printf '\t')
 # Seconds a new commit may be dated ahead of the clock of the job that checks it (clock skew between runners). A signed commit dated far ahead would stay the newest in a client's history for as long (inferred), so the margin is small
@@ -9,19 +9,42 @@ fail() { echo "$me: $*" >&2; exit 1; }
 bad_input() { echo "$me: $*" >&2; exit 2; }
 stale() { echo "$me: stale base: $*" >&2; exit 3; }
 
-# The only app a build may put on the site (branch stable) or in the repository of a release candidate (branch beta: a repository of its own, built on no gh-pages and published nowhere but in the bundle), and the pattern of its ref for grep -E. KINEFIN_FLATPAK_BRANCH names the branch and every check below follows it, so a run of one branch refuses the ref of the other. Unset means stable; set and empty is refused, so a lost workflow output cannot turn a candidate into a stable release
+# The only app a build may put on the site (branch stable) or in the repository of a release candidate (branch beta: a repository of its own, built on no gh-pages and published nowhere but in the bundle), in one ref per release arch, and the pattern of those refs for grep -E. KINEFIN_FLATPAK_BRANCH names the branch and every check below follows it, so a run of one branch refuses the ref of the other. Unset means stable; set and empty is refused, so a lost workflow output cannot turn a candidate into a stable release
 app_id=io.github.the_beper.Kinefin
+release_arches="x86_64 aarch64"
 branch=${KINEFIN_FLATPAK_BRANCH-stable}
 case $branch in
     stable | beta) ;;
     *) bad_input "KINEFIN_FLATPAK_BRANCH must be stable or beta, not '$branch'" ;;
 esac
-app_ref=app/$app_id/x86_64/$branch
-app_ref_re=$(printf '%s' "$app_ref" | sed 's/[.]/\\./g')
+arches_re=$(printf '%s' "$release_arches" | tr ' ' '|')
+app_ref_of() { printf 'app/%s/%s/%s\n' "$app_id" "$1" "$branch"; }
+app_ref_re="app/$(printf '%s' "$app_id" | sed 's/[.]/\\./g')/($arches_re)/$branch"
 
 # The steps that read what other jobs made run without the signing key; an environment that has it is a mistake in the workflow, so they refuse to start
 no_secret() {
     [ -z "${FLATPAK_GPG_PRIVATE_KEY:-}" ] || bad_input "FLATPAK_GPG_PRIVATE_KEY is set: this step reads data from other jobs and must run without the secret"
+}
+
+# release_arch: the arch this job works on, KINEFIN_FLATPAK_ARCH (one of release_arches, never defaulted: a lost workflow value must not turn one arch into the other). Sets $arch and $app_ref
+release_arch() {
+    arch=${KINEFIN_FLATPAK_ARCH:-}
+    case $arch in
+        "" | *[!a-z0-9_]*) bad_input "KINEFIN_FLATPAK_ARCH must be one of: $release_arches" ;;
+    esac
+    case " $release_arches " in
+        *" $arch "*) ;;
+        *) bad_input "KINEFIN_FLATPAK_ARCH must be one of: $release_arches" ;;
+    esac
+    app_ref=$(app_ref_of "$arch")
+}
+
+# pin NAME ARCH: prints the hash a job was given for ARCH, the variable NAME_<ARCH in capitals>, which must be 64 hex digits. Use it in an assignment (x=$(pin ...)) so that a refusal ends the script
+pin() {
+    pin_name=$1_$(printf '%s' "$2" | tr '[:lower:]' '[:upper:]')
+    eval "pin_value=\${$pin_name-}"
+    printf '%s\n' "$pin_value" | grep -Eq '^[0-9a-f]{64}$' || bad_input "$pin_name must be the hash the earlier job reported (64 hex digits, not empty)"
+    printf '%s\n' "$pin_value"
 }
 
 # check_sha256 FILE EXPECTED WHAT
@@ -50,21 +73,42 @@ tar_safe() {
     fi
 }
 
-# read_refs FILE: checks the refs.txt export-flatpak-commits.sh wrote (a base line, then ref, new commit, parent), sets $base and writes the refs, one per line, to $tmp/ref.names
-read_refs() {
-    base=$(awk -F'\t' '$1 == "base" { print $2 }' "$1")
-    printf '%s\n' "$base" | grep -Eq '^(-|[0-9a-f]{40})$' || bad_input "refs.txt has no valid base"
-    [ "$branch" = stable ] || [ "$base" = - ] || bad_input "refs.txt has a base: a release candidate is built on no published repository"
+# read_refs_dir DIR: checks the refs-<arch>.txt files export-flatpak-commits.sh wrote, one per release arch and nothing else in DIR (each: a base line, then the ref, new commit and parent of that arch's app ref) against EXPECT_REFS_SHA256_<ARCH>. Every file must name the same base (else stale, exit 3). Sets $base, writes the refs, one per line, to $tmp/ref.names, and the lines of all the files with one base line to $tmp/refs.merged, which it sets as $refs, the form the lookups of the other checks read. A file of one arch cannot get the ref of another signed: each is pinned on its own and may hold its own arch's ref alone
+read_refs_dir() {
+    [ -d "$1" ] || bad_input "$1 is not a directory"
     : > "$tmp/ref.names"
-    while IFS=$tab read -r ref commit parent; do
-        [ "$ref" != base ] || continue
-        [ "$ref" = "$app_ref" ] || bad_input "refs.txt: bad ref '$ref' (the only ref a build may add is $app_ref)"
-        printf '%s\n' "$commit" | grep -Eq '^[0-9a-f]{64}$' || bad_input "refs.txt: bad commit for $ref"
-        printf '%s\n' "$parent" | grep -Eq '^(-|[0-9a-f]{64})$' || bad_input "refs.txt: bad parent for $ref"
-        printf '%s\n' "$ref" >> "$tmp/ref.names"
-    done < "$1"
-    [ -s "$tmp/ref.names" ] || bad_input "refs.txt lists no ref"
-    [ -z "$(sort "$tmp/ref.names" | uniq -d)" ] || bad_input "refs.txt lists a ref twice"
+    : > "$tmp/refs.body"
+    rd_base=
+    rd_stale=
+    for rd_arch in $release_arches; do
+        rd_file=$1/refs-$rd_arch.txt
+        [ -f "$rd_file" ] && [ ! -L "$rd_file" ] || bad_input "$1 has no refs-$rd_arch.txt"
+        rd_pin=$(pin EXPECT_REFS_SHA256 "$rd_arch")
+        check_sha256 "$rd_file" "$rd_pin" "refs-$rd_arch.txt"
+        [ "$(grep -c "^base$tab" "$rd_file")" -eq 1 ] || bad_input "refs-$rd_arch.txt must have exactly one base line"
+        rd_base_of=$(awk -F'\t' '$1 == "base" { print $2 }' "$rd_file")
+        printf '%s\n' "$rd_base_of" | grep -Eq '^(-|[0-9a-f]{40})$' || bad_input "refs-$rd_arch.txt has no valid base"
+        [ "$branch" = stable ] || [ "$rd_base_of" = - ] || bad_input "refs-$rd_arch.txt has a base: a release candidate is built on no published repository"
+        rd_ref_count=0
+        while IFS=$tab read -r ref commit parent; do
+            [ "$ref" != base ] || continue
+            [ "$ref" = "$(app_ref_of "$rd_arch")" ] || bad_input "refs-$rd_arch.txt: bad ref '$ref' (the only ref a build of $rd_arch may add is $(app_ref_of "$rd_arch"))"
+            printf '%s\n' "$commit" | grep -Eq '^[0-9a-f]{64}$' || bad_input "refs-$rd_arch.txt: bad commit for $ref"
+            printf '%s\n' "$parent" | grep -Eq '^(-|[0-9a-f]{64})$' || bad_input "refs-$rd_arch.txt: bad parent for $ref"
+            printf '%s\t%s\t%s\n' "$ref" "$commit" "$parent" >> "$tmp/refs.body"
+            printf '%s\n' "$ref" >> "$tmp/ref.names"
+            rd_ref_count=$((rd_ref_count + 1))
+        done < "$rd_file"
+        [ "$rd_ref_count" -eq 1 ] || bad_input "refs-$rd_arch.txt must list exactly the app ref of $rd_arch"
+        if [ -z "$rd_base" ]; then rd_base=$rd_base_of; elif [ "$rd_base_of" != "$rd_base" ]; then rd_stale="refs-$rd_arch.txt says the build started from $rd_base_of, another arch from $rd_base"; fi
+    done
+    for rd_arch in $release_arches; do printf 'refs-%s.txt\n' "$rd_arch"; done | LC_ALL=C sort > "$tmp/refs.want"
+    find "$1" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort > "$tmp/refs.entries"
+    cmp -s "$tmp/refs.want" "$tmp/refs.entries" || bad_input "$1 holds other entries than the refs-<arch>.txt of each release arch"
+    [ -z "$rd_stale" ] || stale "$rd_stale: the builds saw different gh-pages heads"
+    base=$rd_base
+    { printf 'base\t%s\n' "$base"; cat "$tmp/refs.body"; } > "$tmp/refs.merged"
+    refs=$tmp/refs.merged
 }
 
 # key_fpr FILE: the fingerprint of the key in a public key file (armored or not); nothing unless the file holds exactly one primary key and no secret key. Needs GNUPGHOME to be a scratch keyring
@@ -73,11 +117,11 @@ key_fpr() {
         awk -F: '$1 == "pub" { n++; w = 1; next } $1 == "sec" { bad = 1 } $1 == "fpr" && w { f = $10; w = 0 } END { if (n == 1 && !bad && f != "") print f }'
 }
 
-# read_signlist FILE [REFS]: checks sign-list.txt (one `ref TAB commit` per ref to sign: the refs of the build and, for a release, the appstream refs; a candidate signs its app ref alone, so the production key never signs more than the bundle needs) and writes the refs, one per line, to $tmp/sign.refs. With the refs.txt of the build: the app ref of the list is a ref of the build with the commit the build made, and every ref of the build is listed
+# read_signlist FILE [REFS]: checks sign-list.txt (one `ref TAB commit` per ref to sign: the app refs of the builds and, for a release, the appstream refs of every arch; a candidate signs its app refs alone, so the production key never signs more than the bundles need) and writes the refs, one per line, to $tmp/sign.refs. With the merged refs of the builds ($refs of read_refs_dir): every app ref of the list is a ref of the builds with the commit they made, and every ref of the builds is listed
 read_signlist() {
     : > "$tmp/sign.refs"
     signable=$app_ref_re
-    [ "$branch" = beta ] || signable="$app_ref_re|appstream2?/x86_64"
+    [ "$branch" = beta ] || signable="$app_ref_re|appstream2?/($arches_re)"
     while IFS=$tab read -r ref commit extra; do
         printf '%s\n' "$ref" | grep -Eq "^($signable)\$" || bad_input "sign list: bad ref '$ref'"
         printf '%s\n' "$commit" | grep -Eq '^[0-9a-f]{64}$' || bad_input "sign list: bad commit for $ref"
@@ -154,7 +198,7 @@ check_pages_base() {
     ref_map "$1" > "$tmp/refs.checked"
     mkdir "$tmp/pages"
     if [ "$branch" = beta ]; then
-        # The repository of a candidate starts empty (read_refs refuses a base) and gh-pages, which exists, is not its base: every ref is new
+        # The repository of a candidate starts empty (read_refs_dir refuses a base) and gh-pages, which exists, is not its base: every ref is new
         : > "$tmp/refs.pub"
     elif [ "$base" = - ]; then
         heads=$(git ls-remote --heads "$remote" gh-pages | cut -f1)
@@ -215,7 +259,7 @@ check_repo_entries() {
 # check_repo_paths REPO: every file of an ostree repository is one that ostree writes: the config, .lock, an object (archive-z2 and the signatures of commits: commit, commitmeta, commitmeta2 which the real gh-pages has, dirmeta, dirtree, filez), the head of a ref of a build or an appstream ref, the summary files and the summaries folder. Anything else (under state/, extensions/ or objects/, a stray file, a link) is ignored by ostree and the site would publish it as it is
 check_repo_paths() {
     (cd "$1" && find . ! -type d | LC_ALL=C sort) > "$tmp/repo.paths"
-    if bad=$(grep -Evx '\./config|\./\.lock|\./objects/[0-9a-f]{2}/[0-9a-f]{62}\.(commit|commitmeta|commitmeta2|dirmeta|dirtree|filez)|\./refs/heads/('"$app_ref_re"'|appstream2?/x86_64)|\./summary|\./summary\.sig|\./summary\.idx|\./summary\.idx\.sig|\./summaries/[0-9a-f]{64}(\.gz|\.idx\.sig|-[0-9a-f]{64}\.delta)' "$tmp/repo.paths"); then
+    if bad=$(grep -Evx '\./config|\./\.lock|\./objects/[0-9a-f]{2}/[0-9a-f]{62}\.(commit|commitmeta|commitmeta2|dirmeta|dirtree|filez)|\./refs/heads/('"$app_ref_re"'|appstream2?/('"$arches_re"'))|\./summary|\./summary\.sig|\./summary\.idx|\./summary\.idx\.sig|\./summaries/[0-9a-f]{64}(\.gz|\.idx\.sig|-[0-9a-f]{64}\.delta)' "$tmp/repo.paths"); then
         printf '%s\n' "$bad" | head -n 20 | sed 's/^/    /' >&2
         fail "$1 has files that are not the files of an ostree repository (see above)"
     fi

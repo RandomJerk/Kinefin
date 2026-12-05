@@ -83,7 +83,7 @@ The screenshots follow your browser's light or dark mode. They show the open fil
 
 ## Install
 
-Kinefin is packaged only as a Flatpak (Flatpak 1.16 or later), for Linux on x86-64 with Plasma on Wayland.
+Kinefin is packaged only as a Flatpak (Flatpak 1.16 or later), for Linux on x86-64 or ARM64 (aarch64) with Plasma on Wayland.
 
 ```sh
 flatpak install https://the-beper.github.io/Kinefin/kinefin.flatpakref

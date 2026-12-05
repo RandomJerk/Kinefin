@@ -1657,7 +1657,8 @@ class TestUiQueueRemote : public UiTestCase {
         // Return on This Computer picks it
         stub.calls.clear();
         QTest::keyClick(ui.window, Qt::Key_Return);
-        QTRY_VERIFY(!dialog->property("opened").toBool());
+        // Closed to the end of its exit transition before the next opening: a popup opened again while it closes may skip its aboutToShow or stay closed
+        QTRY_VERIFY(!dialog->property("visible").toBool());
         QCOMPARE(stub.calls, QStringList{QStringLiteral("castTo local")});
         // Space on a device picks the device
         open();

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
 import org.kde.kirigami as Kirigami
@@ -1399,6 +1400,10 @@ Kirigami.ScrollablePage {
 
                             Image {
                                 id: logo
+                                objectName: "detailsLogo"
+
+                                // Server logos are drawn for dark backdrops, mostly white: on a light theme, where the fade and the page are near white, a soft dark shadow keeps their outline
+                                readonly property bool shadowed: Kirigami.ColorUtils.brightnessForColor(Kirigami.Theme.backgroundColor) === Kirigami.ColorUtils.Light
 
                                 Layout.alignment: Qt.AlignLeft
                                 Layout.preferredWidth: Math.min(heroText.width * 0.6, Kirigami.Units.gridUnit * 16)
@@ -1411,6 +1416,18 @@ Kirigami.ScrollablePage {
                                 verticalAlignment: Image.AlignBottom
                                 sourceSize.width: Kirigami.Units.gridUnit * 16 * Screen.devicePixelRatio
                                 source: page.inView ? page.details.logoUrl : ""
+                                // The software scene graph of the offscreen tests draws no shader effect, and the logo would vanish with it
+                                layer.enabled: shadowed && GraphicsInfo.api !== GraphicsInfo.Software
+                                layer.effect: MultiEffect {
+                                    autoPaddingEnabled: true
+                                    shadowEnabled: true
+                                    shadowColor: "black"
+                                    shadowOpacity: 0.85
+                                    shadowBlur: 0.6
+                                    blurMax: Math.round(Kirigami.Units.gridUnit * 4 / 3)
+                                    shadowHorizontalOffset: 0
+                                    shadowVerticalOffset: 0
+                                }
                                 Accessible.role: Accessible.Graphic
                                 // The series' logo over an episode or a season: its name, not the one the heading under it reads
                                 Accessible.name: detailsTitle.underParentLogo ? page.details.seriesName : page.details.name

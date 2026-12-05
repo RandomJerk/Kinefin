@@ -1,8 +1,8 @@
 #!/bin/sh
 # SPDX-FileCopyrightText: 2026 Kinefin contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Verifies the signed Flatpak repository with the public key only, then writes the site archive and the signed bundle of the release
-# shellcheck disable=SC2154,SC2034 # $tab and $remote (used by check_pages_base) come from flatpak-lib.sh
+# Verifies the signed Flatpak repository with the public key only, then writes the site archive and the signed bundle of every arch of the release
+# shellcheck disable=SC2154,SC2034 # $tab, $refs and $remote (used by check_pages_base) come from flatpak-lib.sh
 set -eu
 tools=$(cd "$(dirname "$0")/../.." && pwd)
 root=${KINEFIN_ROOT:-$tools}
@@ -23,13 +23,14 @@ trap 'exit 130' INT TERM HUP
 
 usage() {
     cat >&2 <<'EOF'
-usage: finish-flatpak-repo.sh <prepared.tar> <sign-list.txt> <signed-repo.tar> <refs.txt> <out-dir>
-  writes <out-dir>/Kinefin-x86_64.flatpak and, for the branch stable, <out-dir>/site.tar, only when every check passed (a candidate has no site)
-  builds the bundle but does not install it: check-flatpak-bundle.sh does, in a job of its own
-environment: EXPECT_PREPARED_SHA256 EXPECT_SIGNLIST_SHA256 EXPECT_SIGNED_SHA256 EXPECT_REFS_SHA256 EXPECT_BASE_SHA SITE_URL GITHUB_SHA GITHUB_REPOSITORY (or PAGES_REMOTE)
+usage: finish-flatpak-repo.sh <prepared.tar> <sign-list.txt> <signed-repo.tar> <refs-dir> <out-dir>
+  <refs-dir> holds the refs-<arch>.txt of every release arch (x86_64, aarch64) and nothing else
+  writes <out-dir>/Kinefin-<arch>.flatpak for every release arch and, for the branch stable, <out-dir>/site.tar, only when every check passed (a candidate has no site)
+  builds the bundles but does not install them: check-flatpak-bundle.sh does, in a job of its own
+environment: EXPECT_PREPARED_SHA256 EXPECT_SIGNLIST_SHA256 EXPECT_SIGNED_SHA256 EXPECT_REFS_SHA256_X86_64 EXPECT_REFS_SHA256_AARCH64 EXPECT_BASE_SHA SITE_URL GITHUB_SHA GITHUB_REPOSITORY (or PAGES_REMOTE)
   optional: RUNNER_TEMP, SIGNING_PUBKEY (default build/flatpak/signing-key.asc), KINEFIN_ROOT
   optional: KINEFIN_FLATPAK_BRANCH, stable (default) or beta: the ref of the build and of the sign list must be of that branch (a candidate signs its app ref alone), the bundle is made for it, and a candidate (beta) reads no gh-pages and writes no site archive
-  GITHUB_OUTPUT receives site_sha256 (stable only) flatpak_sha256 base_sha
+  GITHUB_OUTPUT receives site_sha256 (stable only) flatpak_sha256_<arch> for every release arch, and base_sha
   refuses to run with FLATPAK_GPG_PRIVATE_KEY set
 exit: 0 ok, 1 a check failed, 2 bad input or the secret is set, 3 stale base
 EOF
@@ -38,19 +39,19 @@ EOF
 
 no_secret
 [ $# -eq 5 ] || usage
-: "${GITHUB_SHA:?}" "${EXPECT_PREPARED_SHA256:?}" "${EXPECT_SIGNLIST_SHA256:?}" "${EXPECT_SIGNED_SHA256:?}" "${EXPECT_REFS_SHA256:?}" "${EXPECT_BASE_SHA:?}"
+: "${GITHUB_SHA:?}" "${EXPECT_PREPARED_SHA256:?}" "${EXPECT_SIGNLIST_SHA256:?}" "${EXPECT_SIGNED_SHA256:?}" "${EXPECT_BASE_SHA:?}"
 : "${SITE_URL:?}"
 remote=${PAGES_REMOTE:-https://github.com/${GITHUB_REPOSITORY:?}.git}
 printf '%s\n' "$EXPECT_BASE_SHA" | grep -Eq '^(-|[0-9a-f]{40})$' || bad_input "EXPECT_BASE_SHA is not a commit or -"
 [ "$(git -C "$root" rev-parse HEAD)" = "$GITHUB_SHA" ] || fail "HEAD is not $GITHUB_SHA"
-for f in "$1" "$2" "$3" "$4"; do [ -f "$f" ] || bad_input "$f does not exist"; done
+for f in "$1" "$2" "$3"; do [ -f "$f" ] || bad_input "$f does not exist"; done
 prepared=$(readlink -f "$1")
 signlist=$(readlink -f "$2")
 signed=$(readlink -f "$3")
-refs=$(readlink -f "$4")
 mkdir -p "$5"
 out=$(cd "$5" && pwd)
-rm -f "$out/site.tar" "$out/Kinefin-x86_64.flatpak"
+rm -f "$out/site.tar"
+for arch in $release_arches; do rm -f "$out/Kinefin-$arch.flatpak"; done
 mkdir -m 700 "$tmp/gnupg"
 GNUPGHOME=$tmp/gnupg
 export GNUPGHOME
@@ -59,9 +60,8 @@ export GNUPGHOME
 check_sha256 "$prepared" "$EXPECT_PREPARED_SHA256" "the prepared site"
 check_sha256 "$signlist" "$EXPECT_SIGNLIST_SHA256" "the sign list"
 check_sha256 "$signed" "$EXPECT_SIGNED_SHA256" "the signed repository"
-check_sha256 "$refs" "$EXPECT_REFS_SHA256" "refs.txt"
-read_refs "$refs"
-[ "$base" = "$EXPECT_BASE_SHA" ] || bad_input "refs.txt says the build started from $base, not from $EXPECT_BASE_SHA"
+read_refs_dir "$4"
+[ "$base" = "$EXPECT_BASE_SHA" ] || bad_input "the refs say the builds started from $base, not from $EXPECT_BASE_SHA"
 tar_safe "$prepared" site
 tar_safe "$signed" repo
 mkdir "$tmp/prepared" "$tmp/signed"
@@ -149,33 +149,38 @@ rm -rf "$old"
 mv "$new" "$old"
 rm -rf "$old/tmp"
 mkdir "$old/tmp"
-# The bundle of the release is made from the signed repository, in scratch space until the repository has been checked again below: its public key travels in it (--gpg-keys). Installing it is check-flatpak-bundle.sh, in a job of its own, because flatpak deploys a bundle even with --no-deploy
+# The bundles of the release are made from the signed repository, in scratch space until the repository has been checked again below: the public key travels in each (--gpg-keys). Installing them is check-flatpak-bundle.sh, in a job of its own per arch, because flatpak deploys a bundle even with --no-deploy
 mkdir "$tmp/bundle-out"
-bundle=$tmp/bundle-out/Kinefin-x86_64.flatpak
 (cd "$old" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > "$tmp/files.pre-bundle")
-flatpak build-bundle --arch=x86_64 --gpg-keys="$tmp/public.gpg" --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo "$old" "$bundle" "$app_id" "$branch" > "$tmp/bundle.log" 2>&1 || { sed 's/^/    /' "$tmp/bundle.log" >&2; fail "flatpak build-bundle failed"; }
-# Building the bundle only reads the repository
+for arch in $release_arches; do
+    flatpak build-bundle --arch="$arch" --gpg-keys="$tmp/public.gpg" --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo "$old" "$tmp/bundle-out/Kinefin-$arch.flatpak" "$app_id" "$branch" > "$tmp/bundle.log" 2>&1 || { sed 's/^/    /' "$tmp/bundle.log" >&2; fail "flatpak build-bundle failed for $arch"; }
+done
+# Building the bundles only reads the repository
 rm -rf "$old/tmp"
 no_deltas "$old"
 check_repo_entries "$old"
 check_repo_paths "$old"
 (cd "$old" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > "$tmp/files.post-bundle")
 cmp -s "$tmp/files.pre-bundle" "$tmp/files.post-bundle" || fail "flatpak build-bundle changed the repository"
-mv "$bundle" "$out/Kinefin-x86_64.flatpak"
-flatpak_sha=$(sha256sum "$out/Kinefin-x86_64.flatpak" | cut -d' ' -f1)
-# Only the site of a stable release goes to gh-pages: a candidate is published as its bundle alone
+: > "$tmp/bundle.sums"
+for arch in $release_arches; do
+    mv "$tmp/bundle-out/Kinefin-$arch.flatpak" "$out/Kinefin-$arch.flatpak"
+    printf '%s %s\n' "$arch" "$(sha256sum "$out/Kinefin-$arch.flatpak" | cut -d' ' -f1)" >> "$tmp/bundle.sums"
+done
+bundle_list=$(awk '{ printf "%s%s %s", sep, "Kinefin-" $1 ".flatpak", $2; sep = ", " }' "$tmp/bundle.sums")
+# Only the site of a stable release goes to gh-pages: a candidate is published as its bundles alone
 site_sha=
 if [ "$branch" = stable ]; then
     tar --sort=name --owner=0 --group=0 --numeric-owner --exclude=./.git -C "$site" -cf "$out/site.tar" .
     site_sha=$(sha256sum "$out/site.tar" | cut -d' ' -f1)
-    echo "$me: site.tar $site_sha, built on gh-pages $EXPECT_BASE_SHA; Kinefin-x86_64.flatpak $flatpak_sha"
+    echo "$me: site.tar $site_sha, built on gh-pages $EXPECT_BASE_SHA; $bundle_list"
 else
-    echo "$me: Kinefin-x86_64.flatpak $flatpak_sha, for the branch $branch (no site archive)"
+    echo "$me: $bundle_list, for the branch $branch (no site archive)"
 fi
 if [ -n "${GITHUB_OUTPUT:-}" ]; then
     {
         if [ -n "$site_sha" ]; then echo "site_sha256=$site_sha"; fi
-        echo "flatpak_sha256=$flatpak_sha"
+        while read -r arch sum; do echo "flatpak_sha256_$arch=$sum"; done < "$tmp/bundle.sums"
         echo "base_sha=$EXPECT_BASE_SHA"
     } >> "$GITHUB_OUTPUT"
 fi

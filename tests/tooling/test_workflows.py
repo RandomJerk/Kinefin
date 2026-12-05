@@ -17,10 +17,11 @@ CI = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
 RUNNER = "ubuntu-24.04"
 ARM_RUNNER = "ubuntu-24.04-arm"
 # The jobs that build per arch, by workflow: the only ones that may run on the arm runner
-ARM_JOBS = {"ci.yml": {"flatpak"}, "images.yml": {"build"}}
+ARM_JOBS = {"ci.yml": {"flatpak"}, "images.yml": {"build"}, "release.yml": {"build-flatpak-aarch64", "check-bundle"}}
 FLATPAK_ARCHES = {"x86_64": RUNNER, "aarch64": ARM_RUNNER}
 # The runner of the jobs that install flatpak from apt, and the flatpak release its archive has (Ubuntu 26.04: 1.16.6)
 FLATPAK_RUNNER = "ubuntu-26.04"
+FLATPAK_ARM_RUNNER = "ubuntu-26.04-arm"
 FLATPAK_RUNNER_VERSION = (1, 16, 6)
 FLATPAK_JOBS = {"ci.yml:repo-update"} | {f"release.yml:{name}" for name in ("prepare-flatpak", "check-flatpak", "sign-flatpak", "finish-flatpak", "check-bundle")}
 MANIFEST = ROOT / "build/flatpak/io.github.the_beper.Kinefin.yml"
@@ -63,7 +64,7 @@ class Workflows(unittest.TestCase):
                 with self.subTest(workflow=path.name, job=name):
                     allowed = {RUNNER, ARM_RUNNER} if name in ARM_JOBS.get(path.name, ()) else {RUNNER}
                     if installs_flatpak(job):
-                        allowed = {FLATPAK_RUNNER}
+                        allowed = {FLATPAK_RUNNER, FLATPAK_ARM_RUNNER} if name in ARM_JOBS.get(path.name, ()) else {FLATPAK_RUNNER}
                     self.assertLessEqual(runners_of(job), allowed)
 
     def test_the_jobs_that_install_flatpak_from_apt_get_one_that_meets_the_app_minimum(self) -> None:
@@ -76,7 +77,7 @@ class Workflows(unittest.TestCase):
             for name, job in split_jobs(path.read_text(encoding="utf-8")).items():
                 if "\n    uses: " not in job and installs_flatpak(job):
                     with self.subTest(workflow=path.name, job=name):
-                        self.assertEqual(runners_of(job), {FLATPAK_RUNNER})
+                        self.assertEqual(runners_of(job), {FLATPAK_RUNNER, FLATPAK_ARM_RUNNER} if name in ARM_JOBS.get(path.name, ()) else {FLATPAK_RUNNER})
                     found.add(f"{path.name}:{name}")
         # The detector still sees every job that installs flatpak
         self.assertEqual(found, FLATPAK_JOBS)
@@ -209,6 +210,14 @@ class Workflows(unittest.TestCase):
         for flag in ("--update", "--commit", "--edit-only"):
             with self.subTest(flag=flag):
                 self.assertNotIn(flag, args)
+
+    def test_the_images_workflow_builds_the_appimage_image_on_amd64_only(self) -> None:
+        build = split_jobs((WORKFLOWS / "images.yml").read_text(encoding="utf-8"))["build"]
+        rows = [row for row in matrix_rows(build) if row["image"] == "kinefin-appimage"]
+        # There is no aarch64 AppImage: one leg, on the x86_64 runner, with no arch key (the flatpak legs have one)
+        self.assertEqual(rows, [{"image": "kinefin-appimage", "file": "build/appimage/Containerfile", "context": "build/appimage",
+                                 "tag": "arch", "runner": RUNNER}])
+        self.assertTrue((ROOT / rows[0]["file"]).is_file())
 
 
 if __name__ == "__main__":

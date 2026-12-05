@@ -9,6 +9,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Kinefin contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# The list of the tools quick-sharun puts into the AppImage (our list, carried over from the KuickShare project), with their MIT notices copied from their repositories
+[[annotations]]
+path = "build/appimage/appimage-tools.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 KuickShare contributors", "2026 Kinefin contributors", "2025 VHSgunzo", "2026 VHSgunzo", "2024 Package Forge (Dev)", "2026 Package Forge (Dev)", "2026 Package Forge"]
+SPDX-License-Identifier = "GPL-3.0-or-later AND MIT"
+
 # AppStream metadata is explicitly CC0 (see metadata_license in XML)
 [[annotations]]
 path = "data/io.github.the_beper.Kinefin.metainfo.xml"

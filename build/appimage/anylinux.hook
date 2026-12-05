@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 KuickShare contributors
+# SPDX-FileCopyrightText: 2026 Kinefin contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# shellcheck shell=sh
+
+# Sourced by quick-sharun's AppRun.sh before it starts the binary (installed as $APPDIR/bin/00-kinefin.hook)
+
+# Follow the host's Breeze theme (colors, fonts, icon theme from its kdeglobals) through the bundled plasma-integration
+: "${QT_QPA_PLATFORMTHEME:=kde}"
+export QT_QPA_PLATFORMTHEME
+
+# plasma-integration then opens the host's portal file dialog, as the Flatpak does, instead of the KIO dialog of the bundle
+: "${PLASMA_INTEGRATION_USE_PORTAL:=1}"
+export PLASMA_INTEGRATION_USE_PORTAL
+
+# sharun overrides QT_PLUGIN_PATH but not the QML import paths, and a NixOS session sets them to the host's Qt
+unset QML_IMPORT_PATH QML2_IMPORT_PATH
+
+# The bundled libva looks for VA drivers in Arch's /usr/lib/dri only, which on Fedora holds the 32-bit drivers or nothing: list the host's 64-bit folders first, Fedora's codec-complete ones (RPM Fusion freeworld, nonfree) before its patent-free /usr/lib64/dri as its own libva does
+if [ -z "${LIBVA_DRIVERS_PATH:-}" ]; then
+    for _dri in /usr/lib64/dri-nonfree /usr/lib64/dri-freeworld /usr/lib64/dri /usr/lib/x86_64-linux-gnu/dri /run/opengl-driver/lib/dri /usr/lib/dri; do
+        if [ -d "$_dri" ]; then
+            LIBVA_DRIVERS_PATH=${LIBVA_DRIVERS_PATH:+$LIBVA_DRIVERS_PATH:}$_dri
+        fi
+    done
+    unset _dri
+    if [ -n "${LIBVA_DRIVERS_PATH:-}" ]; then
+        export LIBVA_DRIVERS_PATH
+    fi
+fi

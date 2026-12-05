@@ -11,41 +11,59 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "build" / "release"))
 import verify_release_assets as sut  # noqa: E402
 
 TAG = "v1.2.3"
+LEGACY_TAG = "v0.10.0"
 COMMIT = "a" * 40
 REPO = "the-beper/Kinefin"
 RUN = "123456"
 DIGEST = "sha256:" + "b" * 64
+OTHER_DIGEST = "sha256:" + "d" * 64
+X86, ARM = (artifact.name for artifact in sut.publisher.ARTIFACTS)
+Error = sut.publisher.ReleasePublishError
 
 
-class OfflineReleaseAuditTest(unittest.TestCase):
+def sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class AuditFixture(unittest.TestCase):
     def setUp(self) -> None:
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.bundle = self.root / "Kinefin-x86_64.flatpak"
-        self.bundle.write_bytes(b"pretend Flatpak data" * 100)
         self.provenance = self.root / "PROVENANCE.json"
         self.sums = self.root / "SHA256SUMS"
-        self.write_metadata()
+        self.bundle = self.root / X86
+        self.bundle.write_bytes(b"pretend Flatpak data" * 100)
 
-    @staticmethod
-    def sha(path: Path) -> str:
-        return hashlib.sha256(path.read_bytes()).hexdigest()
+    def command(self, *extra: str, tag: str = TAG) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, "-I", str(ROOT / "build/release/verify_release_assets.py"),
+             tag, str(self.root), "--commit", COMMIT, *extra],
+            capture_output=True, text=True, cwd=self.root, timeout=10,
+        )
+
+
+class LegacySchema1AuditTest(AuditFixture):
+    """The set of the releases before the provenance had a list of artifacts: one x86_64 bundle"""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.write_metadata()
 
     def write_sums(self) -> None:
         self.sums.write_text(
-            f"{self.sha(self.bundle)}  {self.bundle.name}\n"
-            f"{self.sha(self.provenance)}  {self.provenance.name}\n",
+            f"{sha(self.bundle)}  {self.bundle.name}\n{sha(self.provenance)}  {self.provenance.name}\n",
             encoding="ascii",
         )
 
-    def write_metadata(self, *, artifact_sha: str | None = None, tag: str = TAG) -> None:
+    def write_metadata(self, *, artifact_sha: str | None = None, tag: str = LEGACY_TAG) -> None:
         record = {
             "schema_version": 1,
             "repository": REPO,
@@ -53,60 +71,78 @@ class OfflineReleaseAuditTest(unittest.TestCase):
             "build": {"github_run_id": RUN, "image": "ghcr.io/the-beper/kinefin-flatpak@" + DIGEST},
             "artifact": {
                 "name": self.bundle.name,
-                "sha256": artifact_sha or self.sha(self.bundle),
+                "sha256": artifact_sha or sha(self.bundle),
                 "size": self.bundle.stat().st_size,
             },
         }
         self.provenance.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="utf-8")
         self.write_sums()
 
-    def audit(self, **kwargs: str) -> dict:
-        return sut.verify(self.root, TAG, COMMIT, REPO, **kwargs)
+    def command(self, *extra: str, tag: str = LEGACY_TAG) -> subprocess.CompletedProcess[str]:
+        return super().command(*extra, tag=tag)
 
-    def command(self, *extra: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [sys.executable, "-I", str(ROOT / "build/release/verify_release_assets.py"),
-             TAG, str(self.root), "--commit", COMMIT, *extra],
-            capture_output=True, text=True, cwd=self.root, timeout=10,
-        )
+    def audit(self, **kwargs: object) -> dict:
+        return sut.verify(self.root, LEGACY_TAG, COMMIT, REPO, **kwargs)
+
+    def test_every_legacy_tag_verifies_with_the_two_line_sums(self) -> None:
+        for tag in ("v0.9.0", "v0.9.1", "v0.10.0-rc.1", "v0.10.0"):
+            with self.subTest(tag=tag):
+                self.write_metadata(tag=tag)
+                self.assertEqual(self.sums.read_text(encoding="ascii").count("\n"), 2)
+                result = sut.verify(self.root, tag, COMMIT, REPO)
+                self.assertEqual((result["schema_version"], list(result["artifacts"]), result["files"]), (1, [X86], 3))
+
+    def test_a_schema_1_set_under_a_tag_above_the_legacy_ones_fails(self) -> None:
+        # the sums and the provenance agree with each other and with the tag: only the schema is wrong for it
+        for tag in ("v0.10.1-rc.1", "v0.10.1", "v0.11.0", TAG):
+            with self.subTest(tag=tag):
+                self.write_metadata(tag=tag)
+                with self.assertRaisesRegex(Error, "schema 1 provenance is not the one of"):
+                    sut.verify(self.root, tag, COMMIT, REPO)
+                self.assertEqual(self.command("--expected-sha256", sha(self.bundle), tag=tag).returncode, 1)
 
     def test_valid_release_is_verified_without_network(self) -> None:
         result = self.audit()
         self.assertEqual(result["commit"], COMMIT)
-        self.assertEqual(result["sha256"], self.sha(self.bundle))
+        self.assertEqual(result["schema_version"], 1)
+        self.assertEqual(result["files"], 3)
+        self.assertEqual(result["artifacts"], {X86: {"sha256": sha(self.bundle), "image_digest": DIGEST}})
         self.assertEqual(result["run_id"], RUN)
-        self.assertEqual(result["image_digest"], DIGEST)
 
     def test_strong_expectations_can_be_supplied_independently(self) -> None:
-        self.assertEqual(
-            self.audit(run_id=RUN, image_digest=DIGEST, expected_sha256=self.sha(self.bundle))["tag"], TAG,
-        )
+        for sums in ([sha(self.bundle)], [f"{X86}={sha(self.bundle)}"]):
+            with self.subTest(sums=sums):
+                self.assertEqual(
+                    self.audit(run_id=RUN, image_digests=[DIGEST], expected_sha256=sums)["tag"], LEGACY_TAG,
+                )
         for values in (
             {"run_id": "123457"},
-            {"image_digest": "sha256:" + "c" * 64},
-            {"expected_sha256": "c" * 64},
-            {"expected_sha256": "XYZ"},
+            {"image_digests": ["sha256:" + "c" * 64]},
+            {"image_digests": [f"{X86}=sha256:" + "c" * 64]},
+            {"expected_sha256": ["c" * 64]},
+            {"expected_sha256": ["XYZ"]},
+            {"image_digests": ["latest"]},
         ):
-            with self.subTest(values=values), self.assertRaises(sut.publisher.ReleasePublishError):
+            with self.subTest(values=values), self.assertRaises(Error):
                 self.audit(**values)
 
     def test_expected_source_identity_is_never_taken_from_assets(self) -> None:
         for tag, commit, repository in (
-            ("v1.2.4", COMMIT, REPO),
-            (TAG, "c" * 40, REPO),
-            (TAG, COMMIT, "elsewhere/Kinefin"),
+            ("v0.9.9", COMMIT, REPO),
+            (LEGACY_TAG, "c" * 40, REPO),
+            (LEGACY_TAG, COMMIT, "elsewhere/Kinefin"),
         ):
             with self.subTest(tag=tag, commit=commit, repo=repository):
-                with self.assertRaises(sut.publisher.ReleasePublishError):
+                with self.assertRaises(Error):
                     sut.verify(self.root, tag, commit, repository)
 
     def test_release_candidate_tags_are_audited_like_releases(self) -> None:
-        self.write_metadata(tag="v1.2.3-rc.1")
-        result = sut.verify(self.root, "v1.2.3-rc.1", COMMIT, REPO)
-        self.assertEqual((result["tag"], result["commit"]), ("v1.2.3-rc.1", COMMIT))
+        self.write_metadata(tag="v0.10.0-rc.1")
+        result = sut.verify(self.root, "v0.10.0-rc.1", COMMIT, REPO)
+        self.assertEqual((result["tag"], result["commit"]), ("v0.10.0-rc.1", COMMIT))
         # The tag is the expected reference, never taken from the assets: a candidate is not its release
-        for tag in (TAG, "v1.2.3-rc.2"):
-            with self.subTest(tag=tag), self.assertRaises(sut.publisher.ReleasePublishError):
+        for tag in (LEGACY_TAG, "v0.10.0-rc.2"):
+            with self.subTest(tag=tag), self.assertRaises(Error):
                 sut.verify(self.root, tag, COMMIT, REPO)
 
     def test_invalid_identity_arguments_are_rejected(self) -> None:
@@ -116,29 +152,29 @@ class OfflineReleaseAuditTest(unittest.TestCase):
             ("v1.2.3-rc.01", COMMIT, REPO),
             ("v1.2.3-rc.1\n", COMMIT, REPO),
             ("v01.2.3", COMMIT, REPO),
-            (TAG, "0" * 40, REPO),
-            (TAG, COMMIT.upper(), REPO),
-            (TAG, COMMIT, "../other"),
+            (LEGACY_TAG, "0" * 40, REPO),
+            (LEGACY_TAG, COMMIT.upper(), REPO),
+            (LEGACY_TAG, COMMIT, "../other"),
         ):
             with self.subTest(tag=tag, commit=commit, repo=repo):
-                with self.assertRaises(sut.publisher.ReleasePublishError):
+                with self.assertRaises(Error):
                     sut.verify(self.root, tag, commit, repo)
 
     def test_bundle_corruption_is_detected(self) -> None:
         self.bundle.write_bytes(b"modified bundle")
-        with self.assertRaisesRegex(sut.publisher.ReleasePublishError, "SHA256SUMS"):
+        with self.assertRaisesRegex(Error, "SHA256SUMS"):
             self.audit()
 
     def test_self_consistent_modified_files_need_a_trusted_bundle_hash(self) -> None:
-        original_sha = self.sha(self.bundle)
+        original_sha = sha(self.bundle)
         self.bundle.write_bytes(b"repacked, untrusted Flatpak" * 200)
         self.write_metadata()  # A malicious mirror can rewrite all three files.
-        self.assertEqual(self.audit()["sha256"], self.sha(self.bundle))
-        with self.assertRaisesRegex(sut.publisher.ReleasePublishError, "independently supplied digest"):
-            self.audit(expected_sha256=original_sha)
+        self.assertEqual(self.audit()["artifacts"][X86]["sha256"], sha(self.bundle))
+        with self.assertRaisesRegex(Error, "independently supplied digest"):
+            self.audit(expected_sha256=[original_sha])
 
     def test_symlinked_bundle_and_checksums_are_rejected(self) -> None:
-        for name in ("Kinefin-x86_64.flatpak", "SHA256SUMS"):
+        for name in (X86, "SHA256SUMS"):
             with self.subTest(asset=name):
                 path = self.root / name
                 original = path.read_bytes()
@@ -146,46 +182,46 @@ class OfflineReleaseAuditTest(unittest.TestCase):
                 external.write_bytes(original)
                 path.unlink()
                 path.symlink_to(external)
-                with self.assertRaisesRegex(sut.publisher.ReleasePublishError, "missing or symlinked"):
+                with self.assertRaisesRegex(Error, "missing or symlinked"):
                     self.audit()
                 path.unlink()
                 path.write_bytes(original)
 
     def test_corrupted_sums_is_detected(self) -> None:
         self.sums.write_text("not a checksum\n", encoding="utf-8")
-        with self.assertRaisesRegex(sut.publisher.ReleasePublishError, "SHA256SUMS"):
+        with self.assertRaisesRegex(Error, "SHA256SUMS"):
             self.audit()
 
     def test_changed_metadata_with_recalculated_checksums_still_fails(self) -> None:
         original = json.loads(self.provenance.read_text(encoding="utf-8"))
-        for key, value in (("schema_version", 2), ("repository", "someone/Kinefin")):
-            with self.subTest(key=key):
+        for key, value in (("schema_version", 3), ("schema_version", True), ("repository", "someone/Kinefin")):
+            with self.subTest(key=key, value=value):
                 record = {**original, key: value}
                 self.provenance.write_text(json.dumps(record) + "\n", encoding="utf-8")
                 self.write_sums()
-                with self.assertRaises(sut.publisher.ReleasePublishError):
+                with self.assertRaises(Error):
                     self.audit()
         self.write_metadata()
 
     def test_wrong_bundle_digest_inside_metadata_fails(self) -> None:
         self.write_metadata(artifact_sha="c" * 64)
-        with self.assertRaisesRegex(sut.publisher.ReleasePublishError, "provenance bundle identity"):
+        with self.assertRaisesRegex(Error, "provenance bundle identity"):
             self.audit()
 
     def test_missing_symlink_or_duplicate_key_provenance_fails(self) -> None:
         original = self.provenance.read_bytes()
         self.provenance.unlink()
-        with self.assertRaisesRegex(sut.publisher.ReleasePublishError, "missing or symlinked"):
+        with self.assertRaisesRegex(Error, "missing or symlinked"):
             self.audit()
         outside = self.root / "outside.json"
         outside.write_bytes(original)
         self.provenance.symlink_to(outside)
-        with self.assertRaisesRegex(sut.publisher.ReleasePublishError, "missing or symlinked"):
+        with self.assertRaisesRegex(Error, "missing or symlinked"):
             self.audit()
         self.provenance.unlink()
         self.provenance.write_text('{"schema_version":1,"schema_version":1}', encoding="utf-8")
         self.write_sums()
-        with self.assertRaisesRegex(sut.publisher.ReleasePublishError, "duplicate JSON key"):
+        with self.assertRaisesRegex(Error, "duplicate JSON key"):
             self.audit()
 
     def test_invalid_optional_claim_fields_fail(self) -> None:
@@ -195,26 +231,25 @@ class OfflineReleaseAuditTest(unittest.TestCase):
                 original["build"]["image"] = data
                 self.provenance.write_text(json.dumps(original) + "\n", encoding="utf-8")
                 self.write_sums()
-                with self.assertRaises(sut.publisher.ReleasePublishError):
+                with self.assertRaises(Error):
                     self.audit()
         original["build"]["image"] = "ghcr.io/the-beper/kinefin-flatpak@" + DIGEST
         original["build"]["github_run_id"] = 0
         self.provenance.write_text(json.dumps(original) + "\n", encoding="utf-8")
         self.write_sums()
-        with self.assertRaises(sut.publisher.ReleasePublishError):
+        with self.assertRaises(Error):
             self.audit()
 
     def test_cli_in_isolated_mode_from_any_working_directory(self) -> None:
-        result = self.command("--expected-sha256", self.sha(self.bundle), "--run-id", RUN,
-                              "--image-digest", DIGEST)
+        result = self.command("--expected-sha256", sha(self.bundle), "--run-id", RUN, "--image-digest", DIGEST)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Verified three local release assets", result.stdout)
+        self.assertIn("Verified 3 local release files", result.stdout)
         self.assertIn("unsigned", result.stdout)
         self.assertNotIn("Traceback", result.stderr)
 
     def test_cli_requires_trusted_commit_and_fails_closed(self) -> None:
         result = subprocess.run(
-            [sys.executable, "-I", str(ROOT / "build/release/verify_release_assets.py"), TAG, str(self.root)],
+            [sys.executable, "-I", str(ROOT / "build/release/verify_release_assets.py"), LEGACY_TAG, str(self.root)],
             capture_output=True, text=True, cwd=self.root, timeout=10,
         )
         self.assertNotEqual(result.returncode, 0)
@@ -222,6 +257,188 @@ class OfflineReleaseAuditTest(unittest.TestCase):
         corrupted = self.command("--expected-sha256", "c" * 64)
         self.assertEqual(corrupted.returncode, 1)
         self.assertIn("independently supplied digest", corrupted.stderr)
+
+    def test_the_schema_1_set_is_not_what_the_publisher_accepts(self) -> None:
+        with self.assertRaises(Error):
+            sut.publisher.local_assets(self.root, LEGACY_TAG, REPO, COMMIT, RUN, {X86: DIGEST})
+
+
+class Schema2AuditTest(AuditFixture):
+    def setUp(self) -> None:
+        super().setUp()
+        self.arm = self.root / ARM
+        self.arm.write_bytes(b"pretend aarch64 Flatpak data" * 100)
+        self.images = {X86: DIGEST, ARM: OTHER_DIGEST}
+        self.write_metadata()
+
+    def write_sums(self) -> None:
+        self.sums.write_text("".join(
+            f"{sha(path)}  {path.name}\n" for path in (self.bundle, self.arm, self.provenance)
+        ), encoding="ascii")
+
+    def write_metadata(self, *, mutate=None, tag: str = TAG) -> None:
+        record = {
+            "schema_version": 2,
+            "repository": REPO,
+            "source": {"tag": tag, "commit": COMMIT},
+            "build": {"github_run_id": RUN},
+            "artifacts": [{
+                "name": path.name, "sha256": sha(path), "size": path.stat().st_size,
+                "image": "ghcr.io/the-beper/kinefin-flatpak@" + self.images[path.name],
+            } for path in (self.bundle, self.arm)],
+        }
+        if mutate is not None:
+            mutate(record)
+        self.provenance.write_text(json.dumps(record, sort_keys=True) + "\n", encoding="utf-8")
+        self.write_sums()
+
+    def audit(self, **kwargs: object) -> dict:
+        return sut.verify(self.root, TAG, COMMIT, REPO, **kwargs)
+
+    def test_valid_release_is_verified_without_network(self) -> None:
+        result = self.audit()
+        self.assertEqual(result["schema_version"], 2)
+        self.assertEqual(result["files"], 4)
+        self.assertEqual(result["run_id"], RUN)
+        self.assertEqual(result["artifacts"], {
+            X86: {"sha256": sha(self.bundle), "image_digest": DIGEST},
+            ARM: {"sha256": sha(self.arm), "image_digest": OTHER_DIGEST},
+        })
+
+    def test_every_artifact_can_be_pinned_by_name(self) -> None:
+        result = self.audit(
+            run_id=RUN,
+            image_digests=[f"{X86}={DIGEST}", f"{ARM}={OTHER_DIGEST}"],
+            expected_sha256=[f"{X86}={sha(self.bundle)}", f"{ARM}={sha(self.arm)}"],
+        )
+        self.assertEqual(result["tag"], TAG)
+        # One artifact may be pinned and the other left as a claim
+        self.audit(expected_sha256=[f"{ARM}={sha(self.arm)}"])
+
+    def test_a_pin_that_differs_for_one_artifact_fails(self) -> None:
+        for values in (
+            {"image_digests": [f"{ARM}={DIGEST}"]},
+            {"image_digests": [f"{X86}=sha256:" + "c" * 64]},
+            {"expected_sha256": [f"{ARM}=" + "c" * 64]},
+            {"expected_sha256": [f"{X86}={sha(self.arm)}"]},
+            {"expected_sha256": [f"{ARM}=XYZ"]},
+            {"expected_sha256": [f"{X86}=" + "0" * 64]},
+            {"image_digests": [f"{X86}=sha256:" + "0" * 64]},
+            {"run_id": "123457"},
+        ):
+            with self.subTest(values=values), self.assertRaises(Error):
+                self.audit(**values)
+
+    def test_a_bare_digest_pins_every_artifact_and_a_bare_hash_is_ambiguous(self) -> None:
+        with self.assertRaises(Error):
+            self.audit(image_digests=[DIGEST])
+        self.images = {X86: DIGEST, ARM: DIGEST}
+        self.write_metadata()
+        self.assertEqual(self.audit(image_digests=[DIGEST])["artifacts"][ARM]["image_digest"], DIGEST)
+        with self.assertRaisesRegex(Error, "ambiguous"):
+            self.audit(expected_sha256=[sha(self.bundle)])
+
+    def test_pins_for_a_file_that_is_not_an_artifact_are_refused(self) -> None:
+        for option in ("image_digests", "expected_sha256"):
+            value = DIGEST if option == "image_digests" else "a" * 64
+            with self.subTest(option=option), self.assertRaisesRegex(Error, "not an artifact"):
+                self.audit(**{option: [f"PROVENANCE.json={value}"]})
+
+    def test_a_missing_artifact_file_fails(self) -> None:
+        for path in (self.bundle, self.arm):
+            with self.subTest(path=path.name):
+                original = path.read_bytes()
+                path.unlink()
+                with self.assertRaisesRegex(Error, "missing or symlinked"):
+                    self.audit()
+                path.write_bytes(original)
+
+    def test_provenance_that_misses_or_reorders_an_artifact_fails(self) -> None:
+        for label, mutate in (
+            ("one artifact", lambda record: record.update(artifacts=record["artifacts"][:1])),
+            ("swapped", lambda record: record.update(artifacts=record["artifacts"][::-1])),
+            ("extra", lambda record: record["artifacts"].append(record["artifacts"][0])),
+            ("not a list", lambda record: record.update(artifacts={})),
+        ):
+            with self.subTest(label):
+                self.write_metadata(mutate=mutate)
+                with self.assertRaises(Error):
+                    self.audit()
+
+    def test_a_wrong_hash_or_size_inside_the_provenance_fails(self) -> None:
+        for field, value in (("sha256", "c" * 64), ("size", 1)):
+            with self.subTest(field=field):
+                self.write_metadata(mutate=lambda record: record["artifacts"][1].update({field: value}))
+                with self.assertRaisesRegex(Error, "of Kinefin-aarch64.flatpak differs"):
+                    self.audit()
+
+    def test_a_malformed_image_claim_fails(self) -> None:
+        for image in (None, True, "", "ghcr.io/the-beper/kinefin-flatpak:fedora45", "ghcr.io/other/image@" + DIGEST):
+            with self.subTest(image=image):
+                self.write_metadata(mutate=lambda record: record["artifacts"][0].update(image=image))
+                with self.assertRaises(Error):
+                    self.audit()
+
+    def test_a_schema_2_set_under_a_legacy_tag_fails(self) -> None:
+        for tag in ("v0.9.1", "v0.10.0-rc.1", "v0.10.0"):
+            with self.subTest(tag=tag):
+                self.write_metadata(tag=tag)
+                with self.assertRaisesRegex(Error, "schema 2 provenance is not the one of"):
+                    sut.verify(self.root, tag, COMMIT, REPO)
+
+    def test_a_schema_1_provenance_in_a_two_artifact_set_fails(self) -> None:
+        record = json.loads(self.provenance.read_text(encoding="utf-8"))
+        record["schema_version"] = 1
+        self.provenance.write_text(json.dumps(record) + "\n", encoding="utf-8")
+        self.write_sums()
+        with self.assertRaises(Error):
+            self.audit()
+
+    def test_the_tag_and_commit_are_the_trusted_ones(self) -> None:
+        self.write_metadata(tag="v1.2.3-rc.1")
+        self.assertEqual(sut.verify(self.root, "v1.2.3-rc.1", COMMIT, REPO)["tag"], "v1.2.3-rc.1")
+        for tag, commit in ((TAG, COMMIT), ("v1.2.3-rc.1", "c" * 40)):
+            with self.subTest(tag=tag, commit=commit), self.assertRaises(Error):
+                sut.verify(self.root, tag, commit, REPO)
+
+    def test_a_new_table_entry_is_audited_without_other_changes(self) -> None:
+        extra = self.root / "Kinefin-extra.bin"
+        extra.write_bytes(b"another artifact\n" * 10)
+        table = (*sut.publisher.ARTIFACTS, sut.publisher.Artifact(extra.name, "RELEASE_IMAGE_DIGEST_EXTRA"))
+        with mock.patch.object(sut.publisher, "ARTIFACTS", table):
+            self.images[extra.name] = DIGEST
+            record = json.loads(self.provenance.read_text(encoding="utf-8"))
+            record["artifacts"].append({
+                "name": extra.name, "sha256": sha(extra), "size": extra.stat().st_size,
+                "image": "ghcr.io/the-beper/kinefin-flatpak@" + DIGEST,
+            })
+            self.provenance.write_text(json.dumps(record) + "\n", encoding="utf-8")
+            self.sums.write_text("".join(
+                f"{sha(path)}  {path.name}\n" for path in (self.bundle, self.arm, extra, self.provenance)
+            ), encoding="ascii")
+            result = self.audit(expected_sha256=[f"{extra.name}={sha(extra)}"])
+            self.assertEqual(result["files"], 5)
+            self.assertEqual(list(result["artifacts"]), [X86, ARM, extra.name])
+
+    def test_cli_pins_each_artifact_and_prints_a_line_for_each(self) -> None:
+        result = self.command(
+            "--run-id", RUN,
+            "--expected-sha256", f"{X86}={sha(self.bundle)}", "--expected-sha256", f"{ARM}={sha(self.arm)}",
+            "--image-digest", f"{X86}={DIGEST}", "--image-digest", f"{ARM}={OTHER_DIGEST}",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Verified 4 local release files", result.stdout)
+        self.assertIn(f"{ARM} SHA256: {sha(self.arm)}", result.stdout)
+        self.assertIn(f"{X86} build image (self-reported unless pinned): {DIGEST}", result.stdout)
+        self.assertNotIn("three", result.stdout)
+
+    def test_cli_refuses_an_ambiguous_hash_and_a_wrong_one(self) -> None:
+        ambiguous = self.command("--expected-sha256", sha(self.bundle))
+        self.assertEqual(ambiguous.returncode, 1)
+        self.assertIn("ambiguous", ambiguous.stderr)
+        wrong = self.command("--expected-sha256", f"{ARM}=" + "c" * 64)
+        self.assertEqual(wrong.returncode, 1)
+        self.assertIn("independently supplied digest", wrong.stderr)
 
     def test_workflow_audits_before_upload(self) -> None:
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")

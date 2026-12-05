@@ -1,17 +1,18 @@
 name: Release
 
-# Pushing a tag vX.Y.Z builds, signs, verifies and publishes a Flatpak-only release in jobs of one run, all for the same commit (github.sha). A tag vX.Y.Z-rc.N is a release candidate: the same jobs on the Flatpak branch beta, in a repository of its own that is built on no gh-pages, and published as a pre-release bundle alone
+# Pushing a tag vX.Y.Z builds, signs, verifies and publishes a Flatpak-only release in jobs of one run, all for the same commit (github.sha), with one Flatpak per arch (x86_64 and aarch64, each built and checked natively) in one signed repository. A tag vX.Y.Z-rc.N is a release candidate: the same jobs on the Flatpak branch beta, in a repository of its own that is built on no gh-pages, and published as pre-release bundles alone
 #
 # validate        the tag names the version of the sources and is above the other release tags, its commit is on main, and it names the Flatpak branch of the run: stable for a release, beta for a candidate
 # ci-gate         the environment release-signing still has its required reviewer and its tag-only deployment policy, and the CI run for that commit, pushed to main, finished green
-# build-flatpak   build and smoke-test the unsigned bundle on top of the published repository, export the new commit. No secret, no write permission
-# prepare-flatpak the repository on top of gh-pages, unsigned: everything that parses the build's output. No secret
+# build-flatpak-x86_64   the build of one arch on a runner of that arch: build and smoke-test the unsigned bundle on top of the published repository, export the new commit. No secret, no write permission. Each build job reports only its own hashes, image digest and artifact ids, and every later job reads those of an arch from the job of that arch alone. The approval below is asked only when both build jobs are green
+# build-flatpak-aarch64  the same job for aarch64, identical to the one above apart from the arch and the runner (a test checks it)
+# prepare-flatpak the repository on top of gh-pages, unsigned, with the commits of every arch: everything that parses the builds' output. No secret
 # check-flatpak   another keyless machine: checks everything prepare made and archives the checked repository
 # sign-flatpak    the only job with the signing key (environment release-signing): checks the protection of that environment again, signs the listed commits and the summary, makes nothing new
-# finish-flatpak  another machine, no secret and no write permission: checks the signed repository as a client with only the public key, writes the signed bundle and, for a release, the site archive. It does not install the bundle
-# check-bundle    the only job that deploys the signed bundle (flatpak does it even with --no-deploy) and passes nothing on: with only its embedded key the installed commit is the listed app commit, signed by the pinned key. No write permission, token or secret, no output
-# attest-flatpak  the only job that attests: the bundle bytes whose hash finish-flatpak reported, once check-bundle has passed
-# verify          the attestation, PROVENANCE.json and the exact SHA256SUMS
+# finish-flatpak  another machine, no secret and no write permission: checks the signed repository as a client with only the public key, writes the signed bundle of each arch and, for a release, the site archive. It does not install the bundles
+# check-bundle    one leg per arch, on a runner of that arch, the only job that deploys a signed bundle (flatpak does it even with --no-deploy) and passes nothing on: with only its embedded key the installed commit is the listed app commit of the arch, signed by the pinned key. No write permission, token or secret, no output
+# attest          the only job that attests: the bundle bytes whose hash finish-flatpak reported, once every check-bundle leg has passed
+# verify          the attestation of every bundle, PROVENANCE.json and the exact SHA256SUMS
 # publish         the only job with write permission: draft release, assets, gh-pages (a release only), then publishes the release. Rebuilds nothing and can be re-run after a failure
 #
 # A manual run (Actions, Release, Run workflow, no input) builds, prepares and checks on the runners and never signs or publishes: validate takes the version and the branch from the sources, and sign-flatpak, which every later job needs, runs on a tag push only
@@ -111,8 +112,8 @@ jobs:
             sleep 30
           done
 
-  # Runs on the plain runner, not in a job container: the scripts start the build image with rootless podman. No secret, no write permission: the commits it exports are unsigned, on top of an anonymous clone of the published repository so that they keep their parent
-  build-flatpak:
+  # One job per arch, each on a runner of that arch (no emulation), and not a matrix: a matrix job has one outputs map for all its legs, so a compromised leg could write the outputs of the other arch, which are the pins of every later job. Each job below exports its own outputs only. Runs on the plain runner, not in a job container: the scripts start the build image with rootless podman. No secret, no write permission: the commits it exports are unsigned, on top of an anonymous clone of the published repository so that they keep their parent
+  build-flatpak-x86_64:
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -120,12 +121,16 @@ jobs:
       contents: read
       # The flatpak image is private on ghcr: log podman into it with this token
       packages: read
+    # The artifact ids are what the later jobs download by: an id names one artifact of this job, which a name could not
     outputs:
-      image_digest: ${{ steps.pull.outputs.digest }}
-      commits_sha256: ${{ steps.hash.outputs.commits }}
-      refs_sha256: ${{ steps.hash.outputs.refs }}
+      image_digest: ${{ steps.hash.outputs.image_digest }}
+      commits_sha256: ${{ steps.hash.outputs.commits_sha256 }}
+      refs_sha256: ${{ steps.hash.outputs.refs_sha256 }}
+      commits_artifact_id: ${{ steps.upload-commits.outputs.artifact-id }}
+      refs_artifact_id: ${{ steps.upload-refs.outputs.artifact-id }}
     env:
       KINEFIN_FLATPAK_BRANCH: ${{ needs.validate.outputs.branch }}
+      KINEFIN_FLATPAK_ARCH: x86_64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,7 +153,7 @@ jobs:
             fi
           fi
 
-      # Fails closed when flatpak_image_sha256 in build/flatpak/runtime-pins.conf is malformed, and records the digest it pulled as the output digest. The mutable :fedora45 image is never used by a release
+      # Fails closed when flatpak_image_sha256 in build/flatpak/runtime-pins.conf is malformed, and records the digest it pulled as the output digest. The mutable :fedora45 image is never used by a release. The digest is that of an index, and podman pulls the image of the arch of the runner
       - name: Pull the pinned Flatpak release image
         id: pull
         env:
@@ -159,10 +164,11 @@ jobs:
       - name: Build the Flatpak (unsigned)
         run: KINEFIN_FLATPAK_REPO="$PWD/dist/pages/repo" build/flatpak/build-flatpak.sh
 
+      # build-flatpak.sh names the bundle after the arch that flatpak reports in the container, so a job whose runner is of another arch fails here on the missing file
       - name: Smoke test
         env:
           KINEFIN_EXPECT_VERSION: ${{ needs.validate.outputs.version }}
-        run: build/flatpak/test-flatpak.sh dist/Kinefin-x86_64.flatpak
+        run: build/flatpak/test-flatpak.sh "dist/Kinefin-$KINEFIN_FLATPAK_ARCH.flatpak"
 
       # The ostree of the runner image (Ubuntu 24.04's, older than prepare-flatpak's): the script only copies commits between repositories
       - name: Export the new commits
@@ -173,32 +179,132 @@ jobs:
 
       - name: Hash
         id: hash
+        env:
+          IMAGE_DIGEST: ${{ steps.pull.outputs.digest }}
         run: |
           {
-            echo "commits=$(sha256sum dist/flatpak-commits/flatpak-commits.tar | cut -d' ' -f1)"
-            echo "refs=$(sha256sum dist/flatpak-commits/refs.txt | cut -d' ' -f1)"
+            echo "image_digest=$IMAGE_DIGEST"
+            echo "commits_sha256=$(sha256sum "dist/flatpak-commits/flatpak-commits-$KINEFIN_FLATPAK_ARCH.tar" | cut -d' ' -f1)"
+            echo "refs_sha256=$(sha256sum "dist/flatpak-commits/refs-$KINEFIN_FLATPAK_ARCH.txt" | cut -d' ' -f1)"
           } >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload-commits
         with:
-          name: flatpak-commits
-          path: dist/flatpak-commits/flatpak-commits.tar
+          name: flatpak-commits-x86_64
+          path: dist/flatpak-commits/flatpak-commits-x86_64.tar
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
 
       # What the build says it exported, on its own: the signing job checks the sign list against it
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload-refs
         with:
-          name: flatpak-refs
-          path: dist/flatpak-commits/refs.txt
+          name: flatpak-refs-x86_64
+          path: dist/flatpak-commits/refs-x86_64.txt
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  # The same job for aarch64: identical to the one above apart from the arch and the runner, which a test checks
+  build-flatpak-aarch64:
+    needs: validate
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # The flatpak image is private on ghcr: log podman into it with this token
+      packages: read
+    # The artifact ids are what the later jobs download by: an id names one artifact of this job, which a name could not
+    outputs:
+      image_digest: ${{ steps.hash.outputs.image_digest }}
+      commits_sha256: ${{ steps.hash.outputs.commits_sha256 }}
+      refs_sha256: ${{ steps.hash.outputs.refs_sha256 }}
+      commits_artifact_id: ${{ steps.upload-commits.outputs.artifact-id }}
+      refs_artifact_id: ${{ steps.upload-refs.outputs.artifact-id }}
+    env:
+      KINEFIN_FLATPAK_BRANCH: ${{ needs.validate.outputs.branch }}
+      KINEFIN_FLATPAK_ARCH: aarch64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      # Anonymous, the repository is public. No gh-pages yet means the first release, any other failure fails the job. A release candidate has a repository of its own and never reads gh-pages. Under dist/ because the manifest's directory source skips only .git and dist
+      - name: Fetch the published repository
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY.git"
+          mkdir -p dist
+          if [ "$KINEFIN_FLATPAK_BRANCH" = beta ]; then
+            mkdir dist/pages
+          else
+            heads=$(git ls-remote --heads "$url" gh-pages)
+            if [ -n "$heads" ]; then
+              git clone --quiet --depth 1 --branch gh-pages "$url" dist/pages
+            else
+              mkdir dist/pages
+            fi
+          fi
+
+      # Fails closed when flatpak_image_sha256 in build/flatpak/runtime-pins.conf is malformed, and records the digest it pulled as the output digest. The mutable :fedora45 image is never used by a release. The digest is that of an index, and podman pulls the image of the arch of the runner
+      - name: Pull the pinned Flatpak release image
+        id: pull
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+        run: build/release/pull-pinned-image.sh
+
+      - name: Build the Flatpak (unsigned)
+        run: KINEFIN_FLATPAK_REPO="$PWD/dist/pages/repo" build/flatpak/build-flatpak.sh
+
+      # build-flatpak.sh names the bundle after the arch that flatpak reports in the container, so a job whose runner is of another arch fails here on the missing file
+      - name: Smoke test
+        env:
+          KINEFIN_EXPECT_VERSION: ${{ needs.validate.outputs.version }}
+        run: build/flatpak/test-flatpak.sh "dist/Kinefin-$KINEFIN_FLATPAK_ARCH.flatpak"
+
+      # The ostree of the runner image (Ubuntu 24.04's, older than prepare-flatpak's): the script only copies commits between repositories
+      - name: Export the new commits
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ostree
+          build/release/export-flatpak-commits.sh dist/pages dist/flatpak-commits
+
+      - name: Hash
+        id: hash
+        env:
+          IMAGE_DIGEST: ${{ steps.pull.outputs.digest }}
+        run: |
+          {
+            echo "image_digest=$IMAGE_DIGEST"
+            echo "commits_sha256=$(sha256sum "dist/flatpak-commits/flatpak-commits-$KINEFIN_FLATPAK_ARCH.tar" | cut -d' ' -f1)"
+            echo "refs_sha256=$(sha256sum "dist/flatpak-commits/refs-$KINEFIN_FLATPAK_ARCH.txt" | cut -d' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload-commits
+        with:
+          name: flatpak-commits-aarch64
+          path: dist/flatpak-commits/flatpak-commits-aarch64.tar
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      # What the build says it exported, on its own: the signing job checks the sign list against it
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload-refs
+        with:
+          name: flatpak-refs-aarch64
+          path: dist/flatpak-commits/refs-aarch64.txt
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
 
   # Everything that parses what the build made, and everything that is generated: the unsigned repository on top of gh-pages, its summary and appstream data, the list of refs to sign. No environment, no secret (the script refuses to run with one), no write token
   prepare-flatpak:
-    needs: [validate, build-flatpak]
+    needs: [validate, build-flatpak-x86_64, build-flatpak-aarch64]
     # Every job that installs flatpak from apt runs on Ubuntu 26.04, whose flatpak (1.16) meets the manifest's --require-version: Ubuntu 24.04's 1.14 refuses to install the app
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -224,19 +330,35 @@ jobs:
           flatpak --version
           ostree --version | head -n 2
 
+      # The commits of each arch by the artifact id its own build job reported, into a folder of its own: an artifact of the other arch cannot stand in for it
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: flatpak-commits
-          path: flatpak-commits
+          artifact-ids: ${{ needs.build-flatpak-x86_64.outputs.commits_artifact_id }}
+          merge-multiple: true
+          path: leg-commits/x86_64
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-flatpak-aarch64.outputs.commits_artifact_id }}
+          merge-multiple: true
+          path: leg-commits/aarch64
+
+      # Each file is taken from the folder of its arch, which must hold that one file and nothing else
+      - name: Take the commits of each arch
+        run: |
+          build/release/place-leg-file.sh leg-commits/x86_64 flatpak-commits-x86_64.tar flatpak-commits
+          build/release/place-leg-file.sh leg-commits/aarch64 flatpak-commits-aarch64.tar flatpak-commits
 
       # GH_TOKEN is the read-only token of the job (contents: read): the script gives it to gh alone, to list the published releases
       - name: Prepare the Flatpak repository (unsigned)
         id: prepare
         env:
-          EXPECT_COMMITS_SHA256: ${{ needs.build-flatpak.outputs.commits_sha256 }}
-          EXPECT_REFS_SHA256: ${{ needs.build-flatpak.outputs.refs_sha256 }}
+          EXPECT_COMMITS_SHA256_X86_64: ${{ needs.build-flatpak-x86_64.outputs.commits_sha256 }}
+          EXPECT_COMMITS_SHA256_AARCH64: ${{ needs.build-flatpak-aarch64.outputs.commits_sha256 }}
+          EXPECT_REFS_SHA256_X86_64: ${{ needs.build-flatpak-x86_64.outputs.refs_sha256 }}
+          EXPECT_REFS_SHA256_AARCH64: ${{ needs.build-flatpak-aarch64.outputs.refs_sha256 }}
           GH_TOKEN: ${{ github.token }}
-        run: build/release/prepare-flatpak-repo.sh flatpak-commits/flatpak-commits.tar flatpak-prepared
+        run: build/release/prepare-flatpak-repo.sh flatpak-commits flatpak-prepared
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -250,7 +372,7 @@ jobs:
 
   # Checks everything prepare-flatpak made on a machine of its own with no environment and no secret, and archives the checked repository. The sign job takes that archive by artifact id and against the hash below. The environment approval is asked only when this job is green
   check-flatpak:
-    needs: [validate, build-flatpak, prepare-flatpak]
+    needs: [validate, build-flatpak-x86_64, build-flatpak-aarch64, prepare-flatpak]
     # Ubuntu 26.04 for its flatpak, as in prepare-flatpak
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -276,8 +398,21 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: flatpak-refs
-          path: flatpak-refs
+          artifact-ids: ${{ needs.build-flatpak-x86_64.outputs.refs_artifact_id }}
+          merge-multiple: true
+          path: leg-refs/x86_64
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-flatpak-aarch64.outputs.refs_artifact_id }}
+          merge-multiple: true
+          path: leg-refs/aarch64
+
+      # Each file is taken from the folder of its arch, which must hold that one file and nothing else
+      - name: Take the refs of each arch
+        run: |
+          build/release/place-leg-file.sh leg-refs/x86_64 refs-x86_64.txt flatpak-refs
+          build/release/place-leg-file.sh leg-refs/aarch64 refs-aarch64.txt flatpak-refs
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -289,10 +424,11 @@ jobs:
         env:
           EXPECT_PREPARED_SHA256: ${{ needs.prepare-flatpak.outputs.prepared_sha256 }}
           EXPECT_SIGNLIST_SHA256: ${{ needs.prepare-flatpak.outputs.signlist_sha256 }}
-          EXPECT_REFS_SHA256: ${{ needs.build-flatpak.outputs.refs_sha256 }}
+          EXPECT_REFS_SHA256_X86_64: ${{ needs.build-flatpak-x86_64.outputs.refs_sha256 }}
+          EXPECT_REFS_SHA256_AARCH64: ${{ needs.build-flatpak-aarch64.outputs.refs_sha256 }}
           EXPECT_BASE_SHA: ${{ needs.prepare-flatpak.outputs.base_sha }}
           EXPECT_HEADS_SHA256: ${{ needs.prepare-flatpak.outputs.heads_sha256 }}
-        run: build/release/sign-flatpak-repo.sh --check flatpak-prepared/prepared.tar flatpak-prepared/sign-list.txt flatpak-refs/refs.txt flatpak-checked
+        run: build/release/sign-flatpak-repo.sh --check flatpak-prepared/prepared.tar flatpak-prepared/sign-list.txt flatpak-refs flatpak-checked
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
@@ -307,7 +443,7 @@ jobs:
 
   # The only job that sees the signing key and the only one with an environment. The environment release-signing must exist with the secret FLATPAK_GPG_PRIVATE_KEY and a required reviewer: a job that names a missing environment makes GitHub create it unprotected, and then a repository secret of the same name is readable here. It needs check-flatpak, so the approval is asked only after every check is green. The secret is given to the --sign step alone, which makes no commit, no appstream data and no delta. It runs on a tag push only: a manual run stops before it (the deployment policy of the environment, tags v*, would refuse a branch anyway), and every later job needs it. The protection of the environment is checked again as the first step, with the read access that ci-gate uses: the ci-gate check is long before this job starts, and the approval it waits for can take days
   sign-flatpak:
-    needs: [validate, ci-gate, build-flatpak, prepare-flatpak, check-flatpak]
+    needs: [validate, ci-gate, build-flatpak-x86_64, build-flatpak-aarch64, prepare-flatpak, check-flatpak]
     if: github.event_name == 'push'
     # Ubuntu 26.04 for its flatpak, as in prepare-flatpak
     runs-on: ubuntu-26.04
@@ -340,11 +476,24 @@ jobs:
           flatpak --version
           ostree --version | head -n 2
 
-      # The refs.txt of the build, checked against the hash of build-flatpak in the next step
+      # The refs-<arch>.txt of the builds, checked against the hashes of their build jobs in a later step
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: flatpak-refs
-          path: flatpak-refs
+          artifact-ids: ${{ needs.build-flatpak-x86_64.outputs.refs_artifact_id }}
+          merge-multiple: true
+          path: leg-refs/x86_64
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-flatpak-aarch64.outputs.refs_artifact_id }}
+          merge-multiple: true
+          path: leg-refs/aarch64
+
+      # Each file is taken from the folder of its arch, which must hold that one file and nothing else
+      - name: Take the refs of each arch
+        run: |
+          build/release/place-leg-file.sh leg-refs/x86_64 refs-x86_64.txt flatpak-refs
+          build/release/place-leg-file.sh leg-refs/aarch64 refs-aarch64.txt flatpak-refs
 
       # The artifact of check-flatpak by its id, not by a name another job could also have used. merge-multiple puts its two files straight into the folder
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -358,9 +507,10 @@ jobs:
         env:
           EXPECT_CHECKED_SHA256: ${{ needs.check-flatpak.outputs.checked_sha256 }}
           EXPECT_SIGNLIST_SHA256: ${{ needs.prepare-flatpak.outputs.signlist_sha256 }}
-          EXPECT_REFS_SHA256: ${{ needs.build-flatpak.outputs.refs_sha256 }}
+          EXPECT_REFS_SHA256_X86_64: ${{ needs.build-flatpak-x86_64.outputs.refs_sha256 }}
+          EXPECT_REFS_SHA256_AARCH64: ${{ needs.build-flatpak-aarch64.outputs.refs_sha256 }}
           EXPECT_HEADS_SHA256: ${{ needs.prepare-flatpak.outputs.heads_sha256 }}
-        run: build/release/sign-flatpak-repo.sh --unpack flatpak-checked/checked-repo.tar flatpak-checked/sign-list.txt flatpak-refs/refs.txt "$RUNNER_TEMP/flatpak-sign-work"
+        run: build/release/sign-flatpak-repo.sh --unpack flatpak-checked/checked-repo.tar flatpak-checked/sign-list.txt flatpak-refs "$RUNNER_TEMP/flatpak-sign-work"
 
       - name: Sign the Flatpak repository
         id: sign
@@ -382,7 +532,7 @@ jobs:
 
   # No secret, another machine: trusts nothing the signing job returned. It checks that the signed repository is the prepared one plus signatures, that a client with only the public key accepts it (a remote install, which honours --no-deploy), and writes the site archive and the signed bundle without installing it
   finish-flatpak:
-    needs: [validate, build-flatpak, prepare-flatpak, sign-flatpak]
+    needs: [validate, build-flatpak-x86_64, build-flatpak-aarch64, prepare-flatpak, sign-flatpak]
     # Ubuntu 26.04 for its flatpak, as in prepare-flatpak
     runs-on: ubuntu-26.04
     timeout-minutes: 15
@@ -390,7 +540,8 @@ jobs:
       contents: read
     outputs:
       site_sha256: ${{ steps.finish.outputs.site_sha256 }}
-      flatpak_sha256: ${{ steps.finish.outputs.flatpak_sha256 }}
+      flatpak_sha256_x86_64: ${{ steps.finish.outputs.flatpak_sha256_x86_64 }}
+      flatpak_sha256_aarch64: ${{ steps.finish.outputs.flatpak_sha256_aarch64 }}
       base_sha: ${{ steps.finish.outputs.base_sha }}
     env:
       KINEFIN_FLATPAK_BRANCH: ${{ needs.validate.outputs.branch }}
@@ -419,8 +570,21 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: flatpak-refs
-          path: flatpak-refs
+          artifact-ids: ${{ needs.build-flatpak-x86_64.outputs.refs_artifact_id }}
+          merge-multiple: true
+          path: leg-refs/x86_64
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-flatpak-aarch64.outputs.refs_artifact_id }}
+          merge-multiple: true
+          path: leg-refs/aarch64
+
+      # Each file is taken from the folder of its arch, which must hold that one file and nothing else
+      - name: Take the refs of each arch
+        run: |
+          build/release/place-leg-file.sh leg-refs/x86_64 refs-x86_64.txt flatpak-refs
+          build/release/place-leg-file.sh leg-refs/aarch64 refs-aarch64.txt flatpak-refs
 
       - name: Check the signed repository and write the site and the bundle
         id: finish
@@ -428,9 +592,10 @@ jobs:
           EXPECT_PREPARED_SHA256: ${{ needs.prepare-flatpak.outputs.prepared_sha256 }}
           EXPECT_SIGNLIST_SHA256: ${{ needs.prepare-flatpak.outputs.signlist_sha256 }}
           EXPECT_SIGNED_SHA256: ${{ needs.sign-flatpak.outputs.signed_sha256 }}
-          EXPECT_REFS_SHA256: ${{ needs.build-flatpak.outputs.refs_sha256 }}
+          EXPECT_REFS_SHA256_X86_64: ${{ needs.build-flatpak-x86_64.outputs.refs_sha256 }}
+          EXPECT_REFS_SHA256_AARCH64: ${{ needs.build-flatpak-aarch64.outputs.refs_sha256 }}
           EXPECT_BASE_SHA: ${{ needs.prepare-flatpak.outputs.base_sha }}
-        run: build/release/finish-flatpak-repo.sh flatpak-prepared/prepared.tar flatpak-prepared/sign-list.txt flatpak-signed/signed-repo.tar flatpak-refs/refs.txt flatpak-finished
+        run: build/release/finish-flatpak-repo.sh flatpak-prepared/prepared.tar flatpak-prepared/sign-list.txt flatpak-signed/signed-repo.tar flatpak-refs flatpak-finished
 
       # A candidate has no site archive
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -444,22 +609,39 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: asset-flatpak
+          name: asset-flatpak-x86_64
           path: flatpak-finished/Kinefin-x86_64.flatpak
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
 
-  # The only job that installs the signed bundle: flatpak deploys a bundle even with --no-deploy (exports, host triggers), so it holds no write, signing or attestation permission, no token, no secret and no environment, and it has no outputs and uploads nothing, so that what the bundle does on deploy cannot choose what attest-flatpak and publish trust. attest-flatpak and publish need it, so a bundle that fails here is never attested or published
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asset-flatpak-aarch64
+          path: flatpak-finished/Kinefin-aarch64.flatpak
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  # The only job that installs a signed bundle: flatpak deploys a bundle even with --no-deploy (exports, host triggers), so it holds no write, signing or attestation permission, no token, no secret and no environment, and it has no outputs and uploads nothing, so that what a bundle does on deploy cannot choose what attest and publish trust. One leg per arch, each on a runner of that arch, so that every bundle is installed natively. attest and publish need every leg, so a bundle that fails here is never attested or published
   check-bundle:
-    needs: [validate, build-flatpak, finish-flatpak]
+    needs: [validate, build-flatpak-x86_64, build-flatpak-aarch64, finish-flatpak]
     # Ubuntu 26.04 for its flatpak, as in prepare-flatpak
-    runs-on: ubuntu-26.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-26.04
+          - arch: aarch64
+            runner: ubuntu-26.04-arm
     permissions:
       contents: read
     env:
       KINEFIN_FLATPAK_BRANCH: ${{ needs.validate.outputs.branch }}
+      KINEFIN_FLATPAK_ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -475,50 +657,74 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: asset-flatpak
+          name: asset-flatpak-${{ matrix.arch }}
           path: asset-flatpak
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: flatpak-refs
-          path: flatpak-refs
+          artifact-ids: ${{ needs.build-flatpak-x86_64.outputs.refs_artifact_id }}
+          merge-multiple: true
+          path: leg-refs/x86_64
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build-flatpak-aarch64.outputs.refs_artifact_id }}
+          merge-multiple: true
+          path: leg-refs/aarch64
+
+      # Each file is taken from the folder of its arch, which must hold that one file and nothing else
+      - name: Take the refs of each arch
+        run: |
+          build/release/place-leg-file.sh leg-refs/x86_64 refs-x86_64.txt flatpak-refs
+          build/release/place-leg-file.sh leg-refs/aarch64 refs-aarch64.txt flatpak-refs
 
       - name: Install the bundle as a user and check what was installed
         env:
-          EXPECT_FLATPAK_SHA256: ${{ needs.finish-flatpak.outputs.flatpak_sha256 }}
-          EXPECT_REFS_SHA256: ${{ needs.build-flatpak.outputs.refs_sha256 }}
-        run: build/release/check-flatpak-bundle.sh asset-flatpak/Kinefin-x86_64.flatpak flatpak-refs/refs.txt
+          EXPECT_FLATPAK_SHA256_X86_64: ${{ needs.finish-flatpak.outputs.flatpak_sha256_x86_64 }}
+          EXPECT_FLATPAK_SHA256_AARCH64: ${{ needs.finish-flatpak.outputs.flatpak_sha256_aarch64 }}
+          EXPECT_REFS_SHA256_X86_64: ${{ needs.build-flatpak-x86_64.outputs.refs_sha256 }}
+          EXPECT_REFS_SHA256_AARCH64: ${{ needs.build-flatpak-aarch64.outputs.refs_sha256 }}
+        run: build/release/check-flatpak-bundle.sh "asset-flatpak/Kinefin-$KINEFIN_FLATPAK_ARCH.flatpak" flatpak-refs
 
-  # The only job that may attest. It runs no project script on the bundle: it checks the bytes against the hash finish-flatpak reported and attests them
-  attest-flatpak:
+  # The only job that may attest. It runs no project script on the bundles: it checks the bytes against the hashes finish-flatpak reported and attests them in one statement, one subject per bundle
+  attest:
     needs: [finish-flatpak, check-bundle]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
-      # Sign the exact signed Flatpak with an OIDC-bound Sigstore identity
+      # Sign the exact signed Flatpaks with an OIDC-bound Sigstore identity
       id-token: write
       attestations: write
       artifact-metadata: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: asset-flatpak
+          name: asset-flatpak-x86_64
           path: asset-flatpak
 
-      - name: Check the bundle against the hash of finish-flatpak
-        env:
-          EXPECT_SHA256_FLATPAK: ${{ needs.finish-flatpak.outputs.flatpak_sha256 }}
-        run: echo "$EXPECT_SHA256_FLATPAK  asset-flatpak/Kinefin-x86_64.flatpak" | sha256sum -c -
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: asset-flatpak-aarch64
+          path: asset-flatpak
 
-      # GitHub stores the Sigstore attestation separately from the three release assets
-      - name: Attest the signed Flatpak
+      - name: Check the bundles against the hashes of finish-flatpak
+        env:
+          EXPECT_SHA256_X86_64: ${{ needs.finish-flatpak.outputs.flatpak_sha256_x86_64 }}
+          EXPECT_SHA256_AARCH64: ${{ needs.finish-flatpak.outputs.flatpak_sha256_aarch64 }}
+        run: |
+          printf '%s  %s\n' "$EXPECT_SHA256_X86_64" asset-flatpak/Kinefin-x86_64.flatpak "$EXPECT_SHA256_AARCH64" asset-flatpak/Kinefin-aarch64.flatpak | sha256sum -c --strict -
+
+      # GitHub stores the Sigstore attestation separately from the release assets. The subjects are listed one per line (the action splits on lines and commas, and takes a glob too, at most 1024 subjects)
+      - name: Attest the signed Flatpaks
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: asset-flatpak/Kinefin-x86_64.flatpak
+          subject-path: |
+            asset-flatpak/Kinefin-x86_64.flatpak
+            asset-flatpak/Kinefin-aarch64.flatpak
 
   verify:
-    needs: [build-flatpak, finish-flatpak, attest-flatpak]
+    needs: [build-flatpak-x86_64, build-flatpak-aarch64, finish-flatpak, attest]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -532,7 +738,12 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: asset-flatpak
+          name: asset-flatpak-x86_64
+          path: release-assets
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: asset-flatpak-aarch64
           path: release-assets
 
       - name: Verify signed build attestation
@@ -544,38 +755,44 @@ jobs:
         run: |
           python3 -I build/release/verify_attestation.py \
             release-assets/Kinefin-x86_64.flatpak \
+            release-assets/Kinefin-aarch64.flatpak \
+            --complete \
             --repository "$RELEASE_REPOSITORY" \
             --commit "$RELEASE_COMMIT" --tag "$RELEASE_TAG"
 
-      - name: Record build provenance and verify both checksums
+      - name: Record build provenance and verify the checksums
         env:
-          EXPECT_SHA256_FLATPAK: ${{ needs.finish-flatpak.outputs.flatpak_sha256 }}
-          RELEASE_IMAGE_DIGEST: ${{ needs.build-flatpak.outputs.image_digest }}
+          EXPECT_SHA256_X86_64: ${{ needs.finish-flatpak.outputs.flatpak_sha256_x86_64 }}
+          EXPECT_SHA256_AARCH64: ${{ needs.finish-flatpak.outputs.flatpak_sha256_aarch64 }}
+          RELEASE_IMAGE_DIGEST_X86_64: ${{ needs.build-flatpak-x86_64.outputs.image_digest }}
+          RELEASE_IMAGE_DIGEST_AARCH64: ${{ needs.build-flatpak-aarch64.outputs.image_digest }}
           RELEASE_TAG: ${{ github.ref_name }}
           RELEASE_COMMIT: ${{ github.sha }}
           RELEASE_REPOSITORY: ${{ github.repository }}
           RELEASE_RUN_ID: ${{ github.run_id }}
         run: |
-          # Validate the downloaded bundle against the digest produced by
+          # Validate the downloaded bundles against the digests produced by
           # the finish job, before producing or uploading any provenance.
-          echo "$EXPECT_SHA256_FLATPAK  release-assets/Kinefin-x86_64.flatpak" | sha256sum -c -
+          printf '%s  %s\n' "$EXPECT_SHA256_X86_64" release-assets/Kinefin-x86_64.flatpak "$EXPECT_SHA256_AARCH64" release-assets/Kinefin-aarch64.flatpak | sha256sum -c --strict -
           python3 -I build/release/create_provenance.py \
             --tag "$RELEASE_TAG" --commit "$RELEASE_COMMIT" \
             --repository "$RELEASE_REPOSITORY" --run-id "$RELEASE_RUN_ID" \
-            --image-digest "$RELEASE_IMAGE_DIGEST" \
-            --bundle release-assets/Kinefin-x86_64.flatpak \
-            --expected-sha256 "$EXPECT_SHA256_FLATPAK" \
+            --artifact release-assets/Kinefin-x86_64.flatpak "$EXPECT_SHA256_X86_64" "$RELEASE_IMAGE_DIGEST_X86_64" \
+            --artifact release-assets/Kinefin-aarch64.flatpak "$EXPECT_SHA256_AARCH64" "$RELEASE_IMAGE_DIGEST_AARCH64" \
             --output release-assets/PROVENANCE.json
           (cd release-assets && \
-            sha256sum Kinefin-x86_64.flatpak PROVENANCE.json > SHA256SUMS && \
-            sha256sum -c SHA256SUMS)
-          # Verify the downloadable three-file set with the same strict
+            sha256sum Kinefin-x86_64.flatpak Kinefin-aarch64.flatpak PROVENANCE.json > SHA256SUMS && \
+            sha256sum -c --strict SHA256SUMS)
+          # Verify the downloadable file set with the same strict
           # offline audit documented for users, before uploading it.
           python3 -I build/release/verify_release_assets.py \
             "$RELEASE_TAG" release-assets \
             --commit "$RELEASE_COMMIT" --repository "$RELEASE_REPOSITORY" \
-            --run-id "$RELEASE_RUN_ID" --image-digest "$RELEASE_IMAGE_DIGEST" \
-            --expected-sha256 "$EXPECT_SHA256_FLATPAK"
+            --run-id "$RELEASE_RUN_ID" \
+            --image-digest "Kinefin-x86_64.flatpak=$RELEASE_IMAGE_DIGEST_X86_64" \
+            --image-digest "Kinefin-aarch64.flatpak=$RELEASE_IMAGE_DIGEST_AARCH64" \
+            --expected-sha256 "Kinefin-x86_64.flatpak=$EXPECT_SHA256_X86_64" \
+            --expected-sha256 "Kinefin-aarch64.flatpak=$EXPECT_SHA256_AARCH64"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -587,7 +804,7 @@ jobs:
 
   # The only job with write permission. It rebuilds nothing and can be run again after a failure: it does only what is missing. The 30 minutes cover the caps of its long steps (the gh-pages push 10, the Pages wait 10, the list wait 1) and the asset uploads
   publish:
-    needs: [validate, ci-gate, build-flatpak, finish-flatpak, check-bundle, verify]
+    needs: [validate, ci-gate, build-flatpak-x86_64, build-flatpak-aarch64, finish-flatpak, check-bundle, verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -620,17 +837,20 @@ jobs:
         run: |
           python3 -I build/release/verify_attestation.py \
             release-assets/Kinefin-x86_64.flatpak \
+            release-assets/Kinefin-aarch64.flatpak \
+            --complete \
             --repository "$RELEASE_REPOSITORY" \
             --commit "$RELEASE_COMMIT" --tag "$RELEASE_TAG"
 
-      - name: Publish only after verifying both uploaded assets
+      - name: Publish only after verifying every uploaded asset
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
           # The publisher resolves the current remote Git tag and requires it
           # to still point at the commit whose Flatpak was built in this run.
           RELEASE_COMMIT: ${{ github.sha }}
-          RELEASE_IMAGE_DIGEST: ${{ needs.build-flatpak.outputs.image_digest }}
+          RELEASE_IMAGE_DIGEST_X86_64: ${{ needs.build-flatpak-x86_64.outputs.image_digest }}
+          RELEASE_IMAGE_DIGEST_AARCH64: ${{ needs.build-flatpak-aarch64.outputs.image_digest }}
           # A candidate has no site: it gets none of the site inputs, and publish_release.py reads none for it
           SITE_TAR: ${{ needs.validate.outputs.branch == 'stable' && 'flatpak-site/site.tar' || '' }}
           EXPECT_SITE_SHA256: ${{ needs.validate.outputs.branch == 'stable' && needs.finish-flatpak.outputs.site_sha256 || '' }}

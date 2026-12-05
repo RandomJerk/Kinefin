@@ -219,7 +219,7 @@ jobs:
           path: /buildtmp/ccache
           key: ccache-minimum-${{ hashFiles('build/minimum/Containerfile') }}-${{ github.sha }}
 
-  # Each arch builds and smoke-tests natively on its own runner, with no emulation. The release builds x86_64 only
+  # Each arch builds and smoke-tests natively on its own runner, with no emulation, as the two legs of the release do
   flatpak:
     needs: changes
     # As in `check`
@@ -382,7 +382,7 @@ jobs:
           readlink -f /bin/sh
           /bin/sh build/release/simulate.sh
 
-      # test-repo-update.sh exercises the x86_64 ref, which is the one the release publishes
+      # test-repo-update.sh drives the scripts with both refs: it exports the x86_64 build downloaded here a second time as the aarch64 one, since the scripts do not look inside the app
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: flatpak-repo-x86_64
