@@ -22,16 +22,13 @@ find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Widgets Quick Qml QuickContro
 find_package(OpenSSL 3.5 REQUIRED COMPONENTS Crypto)
 find_package(KF6 6.24 REQUIRED COMPONENTS Config ColorScheme CoreAddons I18n DBusAddons WindowSystem Kirigami JobWidgets Notifications)
 find_package(Qt6Keychain 0.15 REQUIRED)
-# The QML modules the pages import (and the org.kde.desktop style the app selects) are not linked, so only this check tells a distribution or runtime that lacks one before the first start. The versions are the oldest the project builds against: the KDE Frameworks minimum, and kirigami-addons 1.11 of Ubuntu 26.04
+# The QML modules the pages import (and the org.kde.desktop style the app selects) are not linked, so only this check tells a distribution or runtime that lacks one before the first start
 include(ECMFindQmlModule)
-foreach(module QtQuick QtQuick.Controls QtQuick.Dialogs QtQuick.Effects QtQuick.Layouts QtQuick.Shapes QtQuick.Templates)
+# No minimum versions here: ECM reads a module's version file only under this project's install prefix, which in the Flatpak is /app while the modules are in the runtime, and then falls back to qmlplugindump, which fails in the build sandbox; the KF6 minimum comes from find_package above
+foreach(module QtQuick QtQuick.Controls QtQuick.Dialogs QtQuick.Effects QtQuick.Layouts QtQuick.Shapes QtQuick.Templates
+        org.kde.kirigami org.kde.coreaddons org.kde.ki18n org.kde.desktop
+        org.kde.kirigamiaddons.components org.kde.kirigamiaddons.delegates org.kde.kirigamiaddons.formcard)
     ecm_find_qmlmodule(${module} REQUIRED)
-endforeach()
-foreach(module org.kde.kirigami org.kde.coreaddons org.kde.ki18n org.kde.desktop)
-    ecm_find_qmlmodule(${module} 6.24 REQUIRED)
-endforeach()
-foreach(module components delegates formcard)
-    ecm_find_qmlmodule(org.kde.kirigamiaddons.${module} 1.11 REQUIRED)
 endforeach()
 include(FeatureSummary)
 feature_summary(WHAT REQUIRED_PACKAGES_NOT_FOUND FATAL_ON_MISSING_REQUIRED_PACKAGES)
