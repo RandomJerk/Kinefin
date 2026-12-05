@@ -40,6 +40,7 @@ static void useItalianCatalogs()
     KLocalizedString::addDomainLocaleDir("kinefin", QStringLiteral(KINEFIN_LOCALE_DIR));
     KLocalizedString::setLanguages({QStringLiteral("it")});
 }
+// cppcheck-suppress unknownMacro ; Qt's startup-function macro, which the qt library of cppcheck does not define
 Q_COREAPP_STARTUP_FUNCTION(useItalianCatalogs)
 
 int main(int argc, char *argv[])
