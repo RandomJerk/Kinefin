@@ -49,21 +49,23 @@ These hold before any tag:
 - [x] Enable Pages after the first publication, as described in [First publication](README.md#first-publication).
 - [x] After the first pre-release, with a real client: install from `https://the-beper.github.io/Kinefin/kinefin.flatpakref` and check the `GPGKey` bytes of the site files against `build/flatpak/signing-key.asc`.
 - [x] After the second pre-release: `flatpak remote-info --log kinefin io.github.the_beper.Kinefin` shows the commit of the first one as the parent.
-- [ ] Download all six public assets (`Kinefin-x86_64.flatpak`, `Kinefin-aarch64.flatpak`, `Kinefin-x86_64.AppImage`, `Kinefin-x86_64.AppImage.zsync`, `PROVENANCE.json`, `SHA256SUMS`) on a separate machine and check them as [Verify a downloaded release](README.md#verify-a-downloaded-release) describes: the source commit and an independent digest of each bundle with `verify_release_assets.py`, the build signer of every artifact with `verify_attestation.py`. Each bundle must also install on its own, without the remote (the aarch64 one on an aarch64 machine).
+- [ ] Download all six public assets (`Kinefin-x86_64.flatpak`, `Kinefin-aarch64.flatpak`, `Kinefin-x86_64.AppImage`, `Kinefin-x86_64.AppImage.zsync`, `PROVENANCE.json`, `SHA256SUMS`) on a separate machine and check them as [Verify a downloaded release](README.md#verify-a-downloaded-release) describes: the source commit and an independent digest of each bundle with `verify_release_assets.py`, the build signer of every artifact with `verify_attestation.py`. The x86_64 bundle must also install on its own, without the remote.
 - [x] Install and launch the downloaded Flatpak on a KDE Plasma Wayland host. Confirm icon, desktop protocol, localization, first-run login, library browsing, video playback and quit/reopen; preserve anonymized evidence.
-- [ ] On an aarch64 machine with KDE Plasma Wayland, install from the remote (`kinefin.flatpakref`, no local bundle): `flatpak info io.github.the_beper.Kinefin` shows the `aarch64` arch, the app starts, signs in and plays a video, and a later release arrives with `flatpak update`. On an x86_64 machine the same remote installs and updates the x86_64 app.
+- [ ] On the x86_64 desktop, `flatpak update` brings the installed app to the new release from the remote, and `flatpak info io.github.the_beper.Kinefin` shows it.
+
+Not in this round: an aarch64 machine, so neither the aarch64 bundle nor an install from the remote on aarch64.
 
 ## AppImage review
 
 The AppImage is checked on a real tag and a real desktop. Nothing here is covered by the smoke test, which runs offscreen in containers.
 
-- [ ] From a real candidate tag: the attestation covers the four artifacts (both bundles, the AppImage and its `.zsync` file), the release has six uploads, and `./Kinefin-x86_64.AppImage --appimage-updateinfo` of the candidate prints its own tag.
-- [ ] Gear Lever and AppImageUpdate offer nothing for a 0.x release, because `latest` skips pre-releases. The first zsync update, from the last 0.x release to 1.0.0, is checked at 1.0.0 only.
-- [ ] On KDE Plasma Wayland, with a throw-away profile and the Flatpak not running: start the AppImage from Gear Lever and from a shell; the theme follows the desktop; the portal dialog opens for an export folder, a subtitle file and an image; the token is stored in the KWallet folder `io.github.the_beper.Kinefin` and no password is asked after a restart.
-- [ ] On the same desktop: VA-API hardware decoding on AMD and on Intel (Playback Info), HDR output on an HDR screen, the picture-in-picture surface, passthrough and the audio device list, a gamepad, the media applet with its icon, a notification at the end of a download run, the screen kept on while playing, `jellyfin://` through the entry that Gear Lever writes, `LANGUAGE=it`, and subtitles with the host's fonts.
+- [ ] From the first real tag that carries the AppImage: the attestation covers the four artifacts (both bundles, the AppImage and its `.zsync` file), the release has six uploads, and `./Kinefin-x86_64.AppImage --appimage-updateinfo` prints `latest` for a release, or the candidate's own tag for a candidate.
+- [ ] AppImageUpdate offers nothing for a 0.x release, because `latest` skips pre-releases. The first zsync update, from the last 0.x release to 1.0.0, is checked at 1.0.0 only.
+- [ ] On KDE Plasma Wayland, with a throw-away profile and the Flatpak not running: start the AppImage from a shell; the theme follows the desktop; the portal dialog opens for an export folder, a subtitle file and an image; the token is stored in the KWallet folder `io.github.the_beper.Kinefin` and no password is asked after a restart.
+- [ ] On the same desktop: VA-API hardware decoding (Playback Info), HDR output on an HDR screen, the picture-in-picture surface, passthrough and the audio device list, a gamepad, the media applet with its icon, a notification at the end of a download run, the screen kept on while playing, `LANGUAGE=it`, and subtitles with the host's fonts.
 - [ ] Side by side with the Flatpak: whichever starts second raises the first and exits, and the two keep separate data.
-- [ ] On GNOME: sign-in with gnome-keyring, the screen kept on while playing, and the portal dialog.
-- [ ] On a machine with an NVIDIA GPU: the bundle's loader finds the host's `libcuda.so.1` and `libnvcuvid.so.1`, and `hwdec=auto-copy` picks `nvdec-copy` (Playback Info). With no such machine this is recorded as blocked, never as passed.
+
+Not in this round: GNOME, Intel and NVIDIA graphics (for NVIDIA, whether the bundle's loader finds the host's `libcuda.so.1` and `libnvcuvid.so.1`), and Gear Lever with the `jellyfin://` handler of the menu entry it writes.
 
 ## Flathub submission (separate manual approval)
 
