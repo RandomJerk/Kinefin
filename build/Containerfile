@@ -7,9 +7,10 @@ FROM registry.fedoraproject.org/fedora:45
 #   - `qtkeychain-qt6-devel` (0.17.0) is the token store's library; the image has no secret service, so the store fails closed in tests.
 #   - `ccache` is picked up by check.sh when present (CI keeps its cache between runs).
 #   - `diffutils` (`cmp`, `diff`) is used by the release scripts and their simulation; the base image does not have it.
+#   - `glibc-langpack-it` gives the it_IT.UTF-8 locale that the translation UI test runs under: glibc ignores LANGUAGE under the C locale.
 # - There is no mpvqt package: dev builds compile the pinned mpvqt tarball as a CMake subproject (VERSION pins in the root CMakeLists.txt), release builds the same from the Flathub manifest.
 RUN dnf install -y --setopt=install_weak_deps=False \
-        gcc gcc-c++ make cmake ninja-build pkgconf-pkg-config git ccache diffutils \
+        gcc gcc-c++ make cmake ninja-build pkgconf-pkg-config git ccache diffutils glibc-langpack-it \
         clang-tools-extra cppcheck reuse \
         dbus-devel dbus-daemon libxml2 desktop-file-utils appstream gettext curl \
         mpv-devel SDL3-devel \
