@@ -4586,6 +4586,67 @@ class TestUiPlayer : public UiTestCase {
         QTest::keyClick(ui.window, Qt::Key_Escape);
         QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("homePage"));
     }
+
+    // In a window with the rail, the bars reach out over it: Back, Pause and the speaker stand there and take the clicks of a pointer moved onto them, from Play on a details page and each time the mini player hands the video back
+    void playerBarsTakeClicksOverTheRail()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QVERIFY(ui.opensWindowOfWidth(1280, 900));
+        QVERIFY(ui.railShows());
+        const qreal rail = ui.sidebarWidth();
+        QObject *root = ui.engine.rootObjects().constFirst();
+        QVERIFY(root->setProperty("player", QVariant::fromValue<QObject *>(&stub)));
+        // A click on Pause leaves the stub playing, so every round starts from the same state
+        stub.pauseChangesNothing = true;
+        QQuickItem *details = openDetails(ui, kMovieId);
+        QVERIFY(details);
+        QQuickItem *play = Ui::itemIn(details, QStringLiteral("detailsPlay"));
+        QVERIFY(play);
+        QTRY_VERIFY(play->isVisible() && play->isEnabled());
+        ui.clickCenter(play);
+        const auto hoverAndClick = [&ui](QQuickItem *button) {
+            const QPoint center =
+                button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+            QTest::mouseMove(ui.window, center + QPoint(1, 1));
+            QTest::mouseMove(ui.window, center);
+            ui.clickCenter(button);
+        };
+        for (int round = 0; round < 3; ++round) {
+            QQuickItem *page = nullptr;
+            QTRY_VERIFY((page = ui.currentDetails())
+                        && page->objectName() == QStringLiteral("playerPage")
+                        && page->property("isShowing").toBool()
+                        && ui.window->property("headerOpacity").toReal() == 0.0);
+            // The bars stay up for the whole round, however slow the machine
+            QObject *timer = page->findChild<QObject *>(QStringLiteral("playerChromeTimer"));
+            QVERIFY(timer);
+            timer->setProperty("interval", 60000);
+            QQuickItem *osd = Ui::itemIn(page, QStringLiteral("playerOsd"));
+            QVERIFY(osd);
+            QTRY_VERIFY(osd->isVisible());
+            QQuickItem *pause = Ui::itemIn(page, QStringLiteral("playerPauseButton"));
+            QQuickItem *speaker = Ui::itemIn(page, QStringLiteral("playerMuteButton"));
+            QQuickItem *back = Ui::itemIn(page, QStringLiteral("playerBackButton"));
+            QVERIFY(pause && speaker && back);
+            for (const QQuickItem *button : {pause, speaker, back})
+                QVERIFY2(button->mapToScene(QPointF(button->width() / 2, 0)).x() < rail,
+                         qPrintable(button->objectName()));
+            const qsizetype pauses = stub.calls.count(QStringLiteral("togglePause"));
+            hoverAndClick(pause);
+            QTRY_COMPARE(stub.calls.count(QStringLiteral("togglePause")), pauses + 1);
+            const qsizetype mutes = stub.calls.count(QStringLiteral("toggleMute"));
+            hoverAndClick(speaker);
+            QTRY_COMPARE(stub.calls.count(QStringLiteral("toggleMute")), mutes + 1);
+            hoverAndClick(back);
+            QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("itemDetailsPage"));
+            QTRY_VERIFY(shownMiniPlayer(ui));
+            QVERIFY(QMetaObject::invokeMethod(root, "expandPlayer"));
+        }
+    }
 };
 
 int main(int argc, char *argv[])
