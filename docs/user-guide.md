@@ -79,7 +79,7 @@ It needs:
 - Plasma on Wayland. Neither package has an X11 platform plugin; only a build from source may start on X11, which is untested.
 - The Flatpak (x86_64 or aarch64) or, on x86_64, the AppImage.
 
-Kinefin covers movies and shows. Music, audiobooks and Live TV are planned after 1.0: until then those libraries show on Home but stay disabled with "Not supported yet", and they have no rail entries.
+Kinefin covers movies and shows. Music, audiobooks and Live TV are planned: for now those libraries show on Home but stay disabled with "Not supported yet", and they have no rail entries.
 
 Server administration is not part of Kinefin. If you are an administrator, **Admin Dashboard** in the main menu opens the server's web interface in your browser. User management, library management, plugins and Live TV setup happen there.
 
@@ -105,7 +105,7 @@ Updates come from Discover or `flatpak update`. Your servers, settings and downl
 
 ### Install from a bundle
 
-Download the bundle for your machine from the [releases page](https://github.com/the-beper/Kinefin/releases): `Kinefin-x86_64.flatpak` or `Kinefin-aarch64.flatpak` (`uname -m` prints `x86_64` or `aarch64`). In its folder, run `flatpak install` followed by the file name, for example `flatpak install Kinefin-x86_64.flatpak`. Releases below 1.0.0 are pre-releases, and the page lists them too. The bundle does not update itself: install the next bundle the same way with `--reinstall` added.
+Download the bundle for your machine from the [releases page](https://github.com/the-beper/Kinefin/releases): `Kinefin-x86_64.flatpak` or `Kinefin-aarch64.flatpak` (`uname -m` prints `x86_64` or `aarch64`). In its folder, run `flatpak install` followed by the file name, for example `flatpak install Kinefin-x86_64.flatpak`. The bundle does not update itself: install the next bundle the same way with `--reinstall` added.
 
 Release candidates are pre-releases named `X.Y.Z-rc.N`, published on the same page with the bundles and the AppImage; the `kinefin` remote carries stable releases. A candidate installs as `io.github.the_beper.Kinefin//beta` beside the stable app, which stays installed and keeps updating from the `kinefin` remote. Run `flatpak make-current io.github.the_beper.Kinefin stable` to go back to the stable app after trying one. Both share the data folder under `~/.var/app/io.github.the_beper.Kinefin/`: once a candidate has migrated your data to a newer format, the stable app may set it aside as `.broken` and start empty, so back the folder up before you try a candidate.
 
@@ -120,11 +120,9 @@ A plain run installs nothing: no menu entry and no `jellyfin://` link handler. [
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Needs             | x86_64, a Wayland session and an OpenGL 3.3 driver. FUSE is not needed: the AppImage extracts itself when FUSE is missing, which makes the start slower |
 | Hardware decoding | Uses the host's VA-API driver. On Fedora, H.264 and HEVC need the RPM Fusion freeworld driver. NVIDIA decoding uses the host's NVIDIA driver (untested) |
-| Updates           | The AppImage carries zsync update information, used by Gear Lever or AppImageUpdate. A release candidate's AppImage follows its own tag                 |
+| Updates           | zsync update information for Gear Lever or AppImageUpdate, pointing at GitHub's latest release. A candidate's AppImage points at its own tag            |
 
 Data folders and single-instance behaviour are in [Where Kinefin keeps its files](#where-kinefin-keeps-its-files), the token keyring under [Sign in with a password or Quick Connect](#sign-in-with-a-password-or-quick-connect). The warning about release candidates in [Install from a bundle](#install-from-a-bundle) applies to the data folders of the AppImage too: back them up before you try a candidate.
-
-GitHub's latest release skips pre-releases, so no 0.x AppImage is offered an update: download the next one and replace the file.
 
 The plugin for [Search from KRunner](#search-from-krunner) is not installed. To add it (expected to work, untried):
 

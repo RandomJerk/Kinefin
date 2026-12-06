@@ -2,8 +2,6 @@
 
 ## Planned
 
-### After 1.0
-
 - Plasma Bigscreen support, with a backdrop screensaver
 - An interface density setting
 - Flathub

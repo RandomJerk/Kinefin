@@ -180,7 +180,7 @@ Playback information, video, subtitles, trickplay and media segments. Tags: Medi
 | GET | `/Videos/{itemId}/stream.{container}` | Video | Same as a used route |  |
 | HEAD | `/Videos/{itemId}/stream.{container}` | Video | Same as a used route |  |
 | GET | `/Videos/{videoId}/{mediaSourceId}/Attachments/{index}` | Video | Used |  |
-| POST | `/LiveStreams/Close` | MediaInfo | Possible addition | Live TV, after 1.0 |
+| POST | `/LiveStreams/Close` | MediaInfo | Possible addition | Live TV, planned |
 | POST | `/LiveStreams/Open` | MediaInfo | Not needed |  |
 
 ## Images
@@ -293,22 +293,22 @@ Tags: ItemUpdate, ItemLookup, Localization.
 | GET | `/Localization/Cultures` | Localization | Used |  |
 | GET | `/Localization/Options` | Localization | Not needed |  |
 | GET | `/Localization/ParentalRatings` | Localization | Not needed | `/Items/{itemId}/MetadataEditor` carries the list |
-| POST | `/Items/RemoteSearch/Book` | ItemLookup | Possible addition | Audiobooks and books, after 1.0 |
-| POST | `/Items/RemoteSearch/MusicAlbum` | ItemLookup | Possible addition | Music, after 1.0 |
-| POST | `/Items/RemoteSearch/MusicArtist` | ItemLookup | Possible addition | Music, after 1.0 |
-| POST | `/Items/RemoteSearch/MusicVideo` | ItemLookup | Possible addition | Music videos, after 1.0 |
+| POST | `/Items/RemoteSearch/Book` | ItemLookup | Possible addition | Audiobooks and books, planned |
+| POST | `/Items/RemoteSearch/MusicAlbum` | ItemLookup | Possible addition | Music, planned |
+| POST | `/Items/RemoteSearch/MusicArtist` | ItemLookup | Possible addition | Music, planned |
+| POST | `/Items/RemoteSearch/MusicVideo` | ItemLookup | Possible addition | Music videos, planned |
 
 ## Live TV
 
-Live TV and recordings, planned after 1.0. Tags: LiveTv.
+Live TV and recordings, planned. Tags: LiveTv.
 
 | Method | Path | Tag | Status | Note |
 | --- | --- | --- | --- | --- |
 | GET | `/LiveTv/ChannelMappingOptions` | LiveTv | Not needed |  |
 | POST | `/LiveTv/ChannelMappings` | LiveTv | Not needed |  |
-| GET | `/LiveTv/Channels` | LiveTv | Possible addition | Live TV, after 1.0 |
-| GET | `/LiveTv/Channels/{channelId}` | LiveTv | Possible addition | Live TV, after 1.0 |
-| GET | `/LiveTv/GuideInfo` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/Channels` | LiveTv | Possible addition | Live TV, planned |
+| GET | `/LiveTv/Channels/{channelId}` | LiveTv | Possible addition | Live TV, planned |
+| GET | `/LiveTv/GuideInfo` | LiveTv | Possible addition | Live TV, planned |
 | GET | `/LiveTv/Info` | LiveTv | Not needed |  |
 | DELETE | `/LiveTv/ListingProviders` | LiveTv | Not needed |  |
 | POST | `/LiveTv/ListingProviders` | LiveTv | Not needed |  |
@@ -317,25 +317,25 @@ Live TV and recordings, planned after 1.0. Tags: LiveTv.
 | GET | `/LiveTv/ListingProviders/SchedulesDirect/Countries` | LiveTv | Not needed |  |
 | GET | `/LiveTv/LiveRecordings/{recordingId}/stream` | LiveTv | Not needed |  |
 | GET | `/LiveTv/LiveStreamFiles/{streamId}/stream.{container}` | LiveTv | Not needed |  |
-| GET | `/LiveTv/Programs` | LiveTv | Possible addition | Live TV, after 1.0 |
-| POST | `/LiveTv/Programs` | LiveTv | Possible addition | Live TV, after 1.0 |
-| GET | `/LiveTv/Programs/Recommended` | LiveTv | Possible addition | Live TV, after 1.0 |
-| GET | `/LiveTv/Programs/{programId}` | LiveTv | Possible addition | Live TV, after 1.0 |
-| GET | `/LiveTv/Recordings` | LiveTv | Possible addition | Live TV, after 1.0 |
-| GET | `/LiveTv/Recordings/Folders` | LiveTv | Possible addition | Live TV, after 1.0 |
-| DELETE | `/LiveTv/Recordings/{recordingId}` | LiveTv | Possible addition | Live TV, after 1.0 |
-| GET | `/LiveTv/Recordings/{recordingId}` | LiveTv | Possible addition | Live TV, after 1.0 |
-| GET | `/LiveTv/SeriesTimers` | LiveTv | Possible addition | Live TV, after 1.0 |
-| POST | `/LiveTv/SeriesTimers` | LiveTv | Possible addition | Live TV, after 1.0 |
-| DELETE | `/LiveTv/SeriesTimers/{timerId}` | LiveTv | Possible addition | Live TV, after 1.0 |
-| GET | `/LiveTv/SeriesTimers/{timerId}` | LiveTv | Possible addition | Live TV, after 1.0 |
-| POST | `/LiveTv/SeriesTimers/{timerId}` | LiveTv | Possible addition | Live TV, after 1.0 |
-| GET | `/LiveTv/Timers` | LiveTv | Possible addition | Live TV, after 1.0 |
-| POST | `/LiveTv/Timers` | LiveTv | Possible addition | Live TV, after 1.0 |
-| GET | `/LiveTv/Timers/Defaults` | LiveTv | Possible addition | Live TV, after 1.0 |
-| DELETE | `/LiveTv/Timers/{timerId}` | LiveTv | Possible addition | Live TV, after 1.0 |
-| GET | `/LiveTv/Timers/{timerId}` | LiveTv | Possible addition | Live TV, after 1.0 |
-| POST | `/LiveTv/Timers/{timerId}` | LiveTv | Possible addition | Live TV, after 1.0 |
+| GET | `/LiveTv/Programs` | LiveTv | Possible addition | Live TV, planned |
+| POST | `/LiveTv/Programs` | LiveTv | Possible addition | Live TV, planned |
+| GET | `/LiveTv/Programs/Recommended` | LiveTv | Possible addition | Live TV, planned |
+| GET | `/LiveTv/Programs/{programId}` | LiveTv | Possible addition | Live TV, planned |
+| GET | `/LiveTv/Recordings` | LiveTv | Possible addition | Live TV, planned |
+| GET | `/LiveTv/Recordings/Folders` | LiveTv | Possible addition | Live TV, planned |
+| DELETE | `/LiveTv/Recordings/{recordingId}` | LiveTv | Possible addition | Live TV, planned |
+| GET | `/LiveTv/Recordings/{recordingId}` | LiveTv | Possible addition | Live TV, planned |
+| GET | `/LiveTv/SeriesTimers` | LiveTv | Possible addition | Live TV, planned |
+| POST | `/LiveTv/SeriesTimers` | LiveTv | Possible addition | Live TV, planned |
+| DELETE | `/LiveTv/SeriesTimers/{timerId}` | LiveTv | Possible addition | Live TV, planned |
+| GET | `/LiveTv/SeriesTimers/{timerId}` | LiveTv | Possible addition | Live TV, planned |
+| POST | `/LiveTv/SeriesTimers/{timerId}` | LiveTv | Possible addition | Live TV, planned |
+| GET | `/LiveTv/Timers` | LiveTv | Possible addition | Live TV, planned |
+| POST | `/LiveTv/Timers` | LiveTv | Possible addition | Live TV, planned |
+| GET | `/LiveTv/Timers/Defaults` | LiveTv | Possible addition | Live TV, planned |
+| DELETE | `/LiveTv/Timers/{timerId}` | LiveTv | Possible addition | Live TV, planned |
+| GET | `/LiveTv/Timers/{timerId}` | LiveTv | Possible addition | Live TV, planned |
+| POST | `/LiveTv/Timers/{timerId}` | LiveTv | Possible addition | Live TV, planned |
 | DELETE | `/LiveTv/TunerHosts` | LiveTv | Not needed |  |
 | POST | `/LiveTv/TunerHosts` | LiveTv | Not needed |  |
 | GET | `/LiveTv/TunerHosts/Types` | LiveTv | Not needed |  |
@@ -345,27 +345,27 @@ Live TV and recordings, planned after 1.0. Tags: LiveTv.
 
 ## Music and audiobooks
 
-Music with lyrics and audiobooks, planned after 1.0; the audio stream already plays the theme songs of the details pages. Tags: Audio, InstantMix, Lyric.
+Music with lyrics and audiobooks, planned; the audio stream already plays the theme songs of the details pages. Tags: Audio, InstantMix, Lyric.
 
 | Method | Path | Tag | Status | Note |
 | --- | --- | --- | --- | --- |
-| GET | `/Albums/{itemId}/InstantMix` | InstantMix | Possible addition | Music, after 1.0 |
-| GET | `/Artists/{itemId}/InstantMix` | InstantMix | Possible addition | Music, after 1.0 |
-| DELETE | `/Audio/{itemId}/Lyrics` | Lyric | Possible addition | Music, after 1.0 |
-| GET | `/Audio/{itemId}/Lyrics` | Lyric | Possible addition | Music, after 1.0 |
-| POST | `/Audio/{itemId}/Lyrics` | Lyric | Possible addition | Music, after 1.0 |
-| GET | `/Audio/{itemId}/RemoteSearch/Lyrics` | Lyric | Possible addition | Music, after 1.0 |
-| POST | `/Audio/{itemId}/RemoteSearch/Lyrics/{lyricId}` | Lyric | Possible addition | Music, after 1.0 |
+| GET | `/Albums/{itemId}/InstantMix` | InstantMix | Possible addition | Music, planned |
+| GET | `/Artists/{itemId}/InstantMix` | InstantMix | Possible addition | Music, planned |
+| DELETE | `/Audio/{itemId}/Lyrics` | Lyric | Possible addition | Music, planned |
+| GET | `/Audio/{itemId}/Lyrics` | Lyric | Possible addition | Music, planned |
+| POST | `/Audio/{itemId}/Lyrics` | Lyric | Possible addition | Music, planned |
+| GET | `/Audio/{itemId}/RemoteSearch/Lyrics` | Lyric | Possible addition | Music, planned |
+| POST | `/Audio/{itemId}/RemoteSearch/Lyrics/{lyricId}` | Lyric | Possible addition | Music, planned |
 | GET | `/Audio/{itemId}/stream` | Audio | Used | The theme songs of the details pages |
 | HEAD | `/Audio/{itemId}/stream` | Audio | Same as a used route |  |
 | GET | `/Audio/{itemId}/stream.{container}` | Audio | Same as a used route |  |
 | HEAD | `/Audio/{itemId}/stream.{container}` | Audio | Same as a used route |  |
 | GET | `/Audio/{itemId}/universal` | Audio | Not needed |  |
 | HEAD | `/Audio/{itemId}/universal` | Audio | Not needed |  |
-| GET | `/Items/{itemId}/InstantMix` | InstantMix | Possible addition | Music, after 1.0 |
-| GET | `/Playlists/{itemId}/InstantMix` | InstantMix | Possible addition | Music, after 1.0 |
+| GET | `/Items/{itemId}/InstantMix` | InstantMix | Possible addition | Music, planned |
+| GET | `/Playlists/{itemId}/InstantMix` | InstantMix | Possible addition | Music, planned |
 | GET | `/Providers/Lyrics/{lyricId}` | Lyric | Not needed |  |
-| GET | `/Songs/{itemId}/InstantMix` | InstantMix | Possible addition | Music, after 1.0 |
+| GET | `/Songs/{itemId}/InstantMix` | InstantMix | Possible addition | Music, planned |
 
 ## Server administration
 
