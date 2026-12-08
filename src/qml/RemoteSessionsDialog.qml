@@ -53,7 +53,7 @@ Kirigami.Dialog {
             text: KI18n.i18nc("@action:button", "Also Watching on This Device")
             icon.name: "system-users"
             visible: dialog.connection.currentUserIsAdministrator && dialog.remote.ownSessionId.length > 0
-            // The menu hangs from the footer's button that triggered the action, and that button closes it again; qmllint reads the overload of QQuickAction::triggered that has no source
+            // The menu hangs from the footer's button that triggered the action, and that button closes it again; qmllint of Qt 6.11 reads the overload of QQuickAction::triggered that has no source
             // qmllint disable signal-handler-parameters
             onTriggered: source => {
                 if (ownWatchMenu.showing)
