@@ -1369,6 +1369,68 @@ class TestUiQueueRemote : public UiTestCase {
         QTRY_VERIFY(ui.showsText(shown));
     }
 
+    // An opening shows the spinner from its first frame, never the last showing's answer, which would show through the opening transition, go and come back with the new one
+    void theDialogsOpenOnTheSpinnerNotOnTheirLastAnswer()
+    {
+        Ui ui(m_home->path());
+        ui.server.listingRawBody.insert(QStringLiteral("Sessions"), QByteArrayLiteral("[]"));
+        ui.server.syncPlayListBody = QByteArrayLiteral("[]");
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        QObject *remote = openRemoteSessions(ui, 0);
+        QVERIFY(remote);
+        QQuickItem *empty = ui.item(QStringLiteral("remoteSessionsEmpty"));
+        QTRY_VERIFY(empty && empty->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(remote, "close"));
+        QTRY_VERIFY(!remote->property("visible").toBool());
+        // Checked before any event runs, so before the answer can come
+        QVERIFY(QMetaObject::invokeMethod(ui.shellAction(QStringLiteral("remoteSessionsAction")),
+                                          "trigger"));
+        QVERIFY(!empty->isVisible());
+        QVERIFY(ui.item(QStringLiteral("remoteSessionsBusy"))->isVisible());
+        QTRY_VERIFY(remote->property("opened").toBool());
+        QTRY_VERIFY(empty->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(remote, "close"));
+        QTRY_VERIFY(!remote->property("visible").toBool());
+
+        QObject *sync = openSyncPlayDialog(ui);
+        QVERIFY(sync);
+        QQuickItem *none = nullptr;
+        QTRY_VERIFY((none = ui.item(QStringLiteral("syncPlayNoGroups"))) && none->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(sync, "close"));
+        QTRY_VERIFY(!sync->property("visible").toBool());
+        QVERIFY(
+            QMetaObject::invokeMethod(ui.shellAction(QStringLiteral("syncPlayAction")), "trigger"));
+        QVERIFY(!none->isVisible());
+        QTRY_VERIFY(none->isVisible());
+    }
+
+    // Refresh stands at the right end of the footer, after Also Watching on This Device, and takes the keyboard of an opening with no row to give it to
+    void refreshEndsTheFooterAndTakesTheKeyboardWithoutRows()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        const QJsonArray own{
+            QJsonObject{{QStringLiteral("Id"), kOwnSession},
+                        {QStringLiteral("DeviceId"), ui.controller.playbackClient().deviceId()},
+                        {QStringLiteral("DeviceName"), QStringLiteral("This one")},
+                        {QStringLiteral("UserId"), kSignedInUser}}};
+        ui.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                        QJsonDocument(own).toJson(QJsonDocument::Compact));
+        ui.window->setProperty("keyboardDriven", true);
+        QVERIFY(openRemoteSessions(ui, 0));
+        QQuickItem *watch = nullptr;
+        QTRY_VERIFY((watch = footerButtonOf(ui, QStringLiteral("remoteSessionsDialog"),
+                                            QStringLiteral("remoteOwnWatchAction")))
+                    && watch->isVisible());
+        QQuickItem *refresh = footerButtonOf(ui, QStringLiteral("remoteSessionsDialog"),
+                                             QStringLiteral("remoteRefreshAction"));
+        QVERIFY(refresh);
+        QVERIFY(refresh->mapToScene(QPointF(0, 0)).x() > watch->mapToScene(QPointF(0, 0)).x());
+        QTRY_VERIFY(refresh->hasActiveFocus());
+    }
+
     void alsoWatchingAddsTheUserAndShowsTheLine()
     {
         const QString viewer = QStringLiteral("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1");

@@ -33,13 +33,6 @@ Kirigami.Dialog {
     maximumHeight: absoluteMaximumHeight - Kirigami.Units.gridUnit * 4
     customFooterActions: [
         Kirigami.Action {
-            objectName: "syncPlayRefreshAction"
-            text: KI18n.i18nc("@action:button", "Refresh")
-            icon.name: "view-refresh"
-            visible: dialog.listing
-            onTriggered: dialog.groups?.reload()
-        },
-        Kirigami.Action {
             objectName: "syncPlayFollowAction"
             // Not following, the group plays on without waiting for this player
             text: dialog.following ? KI18n.i18nc("@action:button", "Stop Following") : KI18n.i18nc("@action:button", "Follow Again")
@@ -55,6 +48,14 @@ Kirigami.Dialog {
             icon.name: dialog.joining ? "dialog-cancel" : "im-user-offline"
             visible: dialog.joined || dialog.joining
             onTriggered: dialog.syncPlay.leaveGroup()
+        },
+        Kirigami.Action {
+            objectName: "syncPlayRefreshAction"
+            // The last action, at the right end of the footer
+            text: KI18n.i18nc("@action:button", "Refresh")
+            icon.name: "view-refresh"
+            visible: dialog.listing
+            onTriggered: dialog.groups?.reload()
         }
     ]
 
@@ -141,13 +142,14 @@ Kirigami.Dialog {
         focusPrimary(true);
     }
 
-    onOpened: {
+    // The last showing's groups go before the opening transition can show them: the dialog opens on the spinner, and the new answer takes its place once
+    onAboutToShow: {
         failure = -1;
         nameField.text = defaultGroupName();
         if (listing)
             groups?.reload();
-        Qt.callLater(focusOnOpening);
     }
+    onOpened: Qt.callLater(focusOnOpening)
 
     // The first key after an opening with the pointer shows where the keyboard is: the frame of a button follows the reason it took the focus for, so it takes it again as from the keyboard
     Connections {

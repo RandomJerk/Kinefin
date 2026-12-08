@@ -39,14 +39,6 @@ Kirigami.Dialog {
     maximumWidth: Kirigami.Units.gridUnit * 34
     maximumHeight: absoluteMaximumHeight - Kirigami.Units.gridUnit * 4
     customFooterActions: [
-        Kirigami.Action {
-            id: refreshAction
-            objectName: "remoteRefreshAction"
-            text: KI18n.i18nc("@action:button", "Refresh")
-            icon.name: "view-refresh"
-            // Always shown, also under the empty placeholder: a footer that came and went would resize the dialog; first, so that an opening with no row to focus gives the keyboard to it and not to a menu
-            onTriggered: dialog.remote.reload()
-        },
         // This computer's own session, which the rows leave out, for an administrator: who watches along on it. Anyone else could only add themselves, which the server refuses on their own session
         Kirigami.Action {
             objectName: "remoteOwnWatchAction"
@@ -64,6 +56,14 @@ Kirigami.Dialog {
                     ownWatchMenu.popup();
             }
             // qmllint enable signal-handler-parameters
+        },
+        Kirigami.Action {
+            id: refreshAction
+            objectName: "remoteRefreshAction"
+            text: KI18n.i18nc("@action:button", "Refresh")
+            icon.name: "view-refresh"
+            // Always shown, also under the empty placeholder: a footer that came and went would resize the dialog. The last action, at the right end of the footer
+            onTriggered: dialog.remote.reload()
         }
     ]
 
@@ -86,10 +86,25 @@ Kirigami.Dialog {
             if (primary?.visible)
                 target = primary;
         }
-        // The keyboard is there, but its frame shows only for a user on the keyboard: opened with the pointer, no button looks chosen until the pointer is on it
-        (target ?? footer.nextItemInFocusChain(true))?.forceActiveFocus((shell?.keyboardDriven ?? true) ? Qt.TabFocusReason : Qt.OtherFocusReason);
+        // The keyboard is there, but its frame shows only for a user on the keyboard: opened with the pointer, no button looks chosen until the pointer is on it. With no row to take it, Refresh does, not the menu of Also Watching on This Device
+        (target ?? footerButton(refreshAction) ?? footer.nextItemInFocusChain(true))?.forceActiveFocus((shell?.keyboardDriven ?? true) ? Qt.TabFocusReason : Qt.OtherFocusReason);
         focusGiven = shell?.activeFocusItem ?? null;
         focusing = false;
+    }
+
+    // The footer's button of an action, which Kirigami makes and does not name
+    function footerButton(action) {
+        const find = item => {
+            for (const child of item.children) {
+                if (child instanceof T.AbstractButton && child.action === action)
+                    return child;
+                const found = find(child);
+                if (found)
+                    return found;
+            }
+            return null;
+        };
+        return footer ? find(footer) : null;
     }
 
     function focusAfterAnswer() {
@@ -183,11 +198,14 @@ Kirigami.Dialog {
         return withHours ? two(Math.floor(seconds / 3600)) + ":" + text : text;
     }
 
-    onOpened: {
+    // The last showing's answer goes before the opening transition can show it: the dialog opens on the spinner, and the new answer takes its place once
+    onAboutToShow: {
         answer = RemoteSessionsModel.Idle;
         retrying = false;
-        focusMoved = false;
         remote.open();
+    }
+    onOpened: {
+        focusMoved = false;
         focusPending = remote.status !== RemoteSessionsModel.Ready;
         focusPrimary();
     }
