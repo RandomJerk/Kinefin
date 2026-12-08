@@ -19,8 +19,10 @@
 #include <QNetworkInformation>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QSet>
 #include <QStringList>
+#include <QSysInfo>
 #include <QTimer>
 #include <QUrl>
 #include <KLocalizedString>
@@ -235,6 +237,14 @@ LibraryItemsModel::ViewState fromStored(const BrowseStateStore::ViewState &store
 }
 } // namespace
 
+QString ConnectionController::deviceNameFor(const QString &host)
+{
+    // A host name's own characters only: the header goes out as UTF-8, and a server refuses a request whose header holds anything past ASCII
+    static const QRegularExpression hostName(QStringLiteral("^[A-Za-z0-9._-]{1,64}$"));
+    const QString trimmed = host.trimmed();
+    return hostName.match(trimmed).hasMatch() ? trimmed : QStringLiteral("Kinefin");
+}
+
 ConnectionController::ConnectionController(const QString &profileId, const QString &deviceId,
                                            const QString &version, TokenStore *store,
                                            QObject *parent)
@@ -243,7 +253,8 @@ ConnectionController::ConnectionController(const QString &profileId, const QStri
       m_downloads(&m_client, profileId)
 {
     // The sync connects to the client first, so on every shared signal it has already saved, restored or forgotten when the slots below run
-    m_identityValid = m_client.setDeviceIdentity(QStringLiteral("Kinefin"), deviceId, version);
+    m_identityValid =
+        m_client.setDeviceIdentity(deviceNameFor(QSysInfo::machineHostName()), deviceId, version);
     if (!m_identityValid)
         qCWarning(controllerLog) << "the profile's device id or the version is not header-safe";
     // The queue is kept in the profile's data folder (empty for an id that is not a valid folder name: nothing is kept)

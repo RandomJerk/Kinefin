@@ -14,6 +14,7 @@
 #include <QSslKey>
 #include <QSslServer>
 #include <QSslSocket>
+#include <QSysInfo>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -590,6 +591,22 @@ class TestConnectionController : public QObject {
         // A first connection is not a gap
         controller->signOut();
         QCOMPARE(missed.size(), 1);
+    }
+
+    // The server lists the device under the machine's name, as other clients name theirs; a name with anything a host name does not hold, which the header could not carry or the server would refuse, gives way to the app's
+    void theDeviceIsNamedAfterTheMachine()
+    {
+        QCOMPARE(ConnectionController::deviceNameFor(QStringLiteral(" laptop.example ")),
+                 QStringLiteral("laptop.example"));
+        QCOMPARE(ConnectionController::deviceNameFor(QStringLiteral("my-pc_2")),
+                 QStringLiteral("my-pc_2"));
+        for (const QString &bad :
+             {QString(), QStringLiteral("a\"b"), QStringLiteral("a\r\nX-Evil: 1"),
+              QStringLiteral("caff\u00e8"), QStringLiteral("a, b"), QString(65, QLatin1Char('a'))})
+            QCOMPARE(ConnectionController::deviceNameFor(bad), QStringLiteral("Kinefin"));
+        auto controller = makeController();
+        QCOMPARE(controller->playbackClient().deviceName(),
+                 ConnectionController::deviceNameFor(QSysInfo::machineHostName()));
     }
 
     // A test runs only when asked, sends no credentials and says once that it ended

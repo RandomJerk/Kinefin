@@ -395,6 +395,8 @@ class ConnectionController : public QObject {
     Q_INVOKABLE bool openAdminDashboard() const;
     // The endpoints tried for a server address, in order; empty for an invalid one. Without a scheme and with `standardPortFallback`: no port gives https://host, https://host:8920, http://host:8096, http://host; a typed port gives https then http on that port. Without `standardPortFallback` the address gets https and nothing else. With a scheme it is the one endpoint (public for the tests)
     static QList<QUrl> connectionCandidates(const QString &address, bool standardPortFallback);
+    // The name the server lists this device under (Remote Sessions, the cast menus, the dashboard's devices): `host`, the machine's name, as other clients send theirs, or Kinefin when it is empty or holds anything a host name does not (public for the tests)
+    static QString deviceNameFor(const QString &host);
 
   Q_SIGNALS:
     void favoriteUpdateFailed(const QString &itemId);
