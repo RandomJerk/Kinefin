@@ -162,6 +162,14 @@ class RepoConsistency(unittest.TestCase):
         self.assertIn("\nStartupWMClass=io.github.the_beper.Kinefin\n", desktop)
         self.assertIn('setDesktopFileName(QStringLiteral("io.github.the_beper.Kinefin"))', content("src/main.cpp"))
 
+    def test_every_icon_opens_its_svg_element_within_the_mime_sniffing_window(self) -> None:
+        # gdk-pixbuf, and so GNOME Shell, takes a file for SVG only when shared-mime-info finds "<svg" in its first 256 bytes; a comment above the element pushed it past that, and GNOME showed no app icon
+        icons = sorted((ROOT / "data/icons").rglob("*.svg")) + sorted((ROOT / "src/qml/icons").rglob("*.svg"))
+        self.assertTrue(icons)
+        for icon in icons:
+            with self.subTest(icon=icon.relative_to(ROOT)):
+                self.assertIn(b"<svg", icon.read_bytes()[:256])
+
     def test_all_qml_messages_are_in_committed_catalogs(self) -> None:
         potfiles = set(content("po/POTFILES.in").splitlines())
         self.assertIn("src/qml/Main.qml", potfiles)
