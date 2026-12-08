@@ -24,31 +24,31 @@
   <screenshots>
     <screenshot type="default">
       <caption>A movie library with filters and sorting</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/2d608eeea49a23bc6670871eb5a48e853c76b9ac/docs/images/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/4187f778407599216a16fbb5b4ca29779998bb0b/docs/images/library.png</image>
     </screenshot>
     <screenshot>
       <caption>The details page of a movie</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/2d608eeea49a23bc6670871eb5a48e853c76b9ac/docs/images/details.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/4187f778407599216a16fbb5b4ca29779998bb0b/docs/images/details.png</image>
     </screenshot>
     <screenshot>
       <caption>The player with its controls</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/2d608eeea49a23bc6670871eb5a48e853c76b9ac/docs/images/player.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/4187f778407599216a16fbb5b4ca29779998bb0b/docs/images/player.png</image>
     </screenshot>
     <screenshot>
       <caption>A series with its next episode</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/2d608eeea49a23bc6670871eb5a48e853c76b9ac/docs/images/series.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/4187f778407599216a16fbb5b4ca29779998bb0b/docs/images/series.png</image>
     </screenshot>
     <screenshot>
       <caption>Home with libraries, Continue Watching, and Next Up</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/2d608eeea49a23bc6670871eb5a48e853c76b9ac/docs/images/home.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/4187f778407599216a16fbb5b4ca29779998bb0b/docs/images/home.png</image>
     </screenshot>
     <screenshot>
       <caption>The subtitle menu in the player</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/2d608eeea49a23bc6670871eb5a48e853c76b9ac/docs/images/player-subtitles.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/4187f778407599216a16fbb5b4ca29779998bb0b/docs/images/player-subtitles.png</image>
     </screenshot>
     <screenshot environment="plasma:dark">
       <caption>A movie library in the dark color scheme</caption>
-      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/2d608eeea49a23bc6670871eb5a48e853c76b9ac/docs/images/dark/library.png</image>
+      <image type="source" width="2080" height="1402" scale="2">https://raw.githubusercontent.com/the-beper/Kinefin/4187f778407599216a16fbb5b4ca29779998bb0b/docs/images/dark/library.png</image>
     </screenshot>
   </screenshots>
   <url type="homepage">https://github.com/the-beper/Kinefin</url>
@@ -60,6 +60,52 @@
     <color type="primary" scheme_preference="dark">#3a2463</color>
   </branding>
   <releases>
+    <release version="1.1.0" date="2026-12-08">
+      <description>
+        <p>Kinefin 1.1.0 connects to servers that a reverse proxy publishes under a path, such as example.org/jellyfin, and shows what other sessions play and how. It also fixes the side rail, the Settings page before you sign in, the player with HDR output, and the Flatpak and the AppImage on desktops other than Plasma.</p>
+        <p>Servers:</p>
+        <ul>
+          <li>The Address field takes a server under a path and an address pasted from the browser. With https or http in front of the address, Kinefin tries only that address</li>
+          <li>The Test button follows the same redirects as Connect, so a server that Connect reaches no longer shows as unreachable</li>
+        </ul>
+        <p>Casting:</p>
+        <ul>
+          <li>Casting to a DLNA or Google Cast device sends it only addresses under the server's own path, never those of another app behind the same reverse proxy</li>
+          <li>Other Jellyfin apps list Kinefin among their cast targets under the computer's host name instead of "Kinefin"</li>
+        </ul>
+        <p>Remote Sessions:</p>
+        <ul>
+          <li>Each session is a compact card: the device with its app and user on top, then what plays, with its buttons, then the position bar</li>
+          <li>A session that is playing shows the series name and the season and episode numbers for an episode, the year for a movie, and its cover</li>
+          <li>Clicking the cover, or Go to Item in the session's menu, opens the page of that movie or episode</li>
+          <li>A Playback Info button shows how the session plays (Direct Play, Direct Stream or Transcoding) and, for a transcode, the target codecs, the bitrate and the reasons</li>
+          <li>For an administrator, Also Watching on This Device in the dialog's footer replaces the This Device box above the sessions</li>
+          <li>Opening the Remote Sessions or SyncPlay dialog with the mouse no longer highlights a button</li>
+          <li>The position bar no longer shows tick marks</li>
+          <li>A second click on a session's More Controls button closes its menu instead of opening it again</li>
+        </ul>
+        <p>Side rail:</p>
+        <ul>
+          <li>A second click on Menu closes the main menu instead of opening it again, and a second click on SyncPlay does the same for the group menu</li>
+          <li>While Search is open, the rail keeps highlighting the page you are on</li>
+          <li>Queue is no longer highlighted while its dialog is open</li>
+        </ul>
+        <p>Player:</p>
+        <ul>
+          <li>With HDR output on, the edge of the previous page no longer shows as a strip beside the side rail while the video plays</li>
+        </ul>
+        <p>Settings:</p>
+        <ul>
+          <li>Before you sign in, Settings no longer shows the menu button in the top right corner, where it covered the heading and scroll bar, and has a back button instead</li>
+        </ul>
+        <p>Outside Plasma:</p>
+        <ul>
+          <li>The AppImage's icon shows in GNOME's app grid, also when installed with AppManager; before, it was blank</li>
+          <li>With Color Scheme on Auto, the Flatpak and the AppImage follow the desktop's light or dark preference and switch when that changes; before, they stayed light on a dark desktop</li>
+          <li>The Flatpak shows Breeze icons that match the light or dark colors; before, the desktop's own icons could stay dark on a dark scheme</li>
+        </ul>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-06">
       <description>
         <p>Kinefin 1.0.0 is the first release after the 0.x pre-releases. It covers movies and TV shows; music, audiobooks and Live TV are planned, with no version set yet.</p>
