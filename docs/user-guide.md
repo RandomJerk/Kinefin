@@ -516,7 +516,7 @@ The buttons of a card:
 
 ### Search
 
-**Search** in the rail, the **Search** row of the drawer in a Compact window, or Ctrl+F opens a search popup near the top of the window. It shows five groups of up to 24 results: Movies, Series, Episodes, Collections and People. People are the actors, directors and other credited people the server knows, each with their photo and name. Selecting a title opens its details page, and selecting a person opens the page of the movies and shows they appear in, the same page a cast card opens; either one opens above the page you were on and closes the popup.
+**Search** in the rail, the **Search** row of the drawer in a Compact window, Ctrl+F or / opens a search popup near the top of the window (/ only outside the full player, and not while a text field has the keyboard). It shows five groups of up to 24 results: Movies, Series, Episodes, Collections and People. People are the actors, directors and other credited people the server knows, each with their photo and name. Selecting a title opens its details page, and selecting a person opens the page of the movies and shows they appear in, the same page a cast card opens; either one opens above the page you were on and closes the popup.
 
 ### Favorites
 
@@ -853,7 +853,7 @@ Ctrl+Shift+/ opens the shortcuts dialog, which lists the keys below and, while a
 | ---------------------------------------------------------------- | --------------------------------------- |
 | Ctrl+Q                                                           | Quit                                    |
 | Escape, Alt+Left                                                 | Go back                                 |
-| Ctrl+F                                                           | Search                                  |
+| Ctrl+F, /                                                        | Search                                  |
 | Ctrl+R                                                           | Refresh                                 |
 | Ctrl+1 to Ctrl+6                                                 | Rail entry by position                  |
 | Ctrl+PgUp, Ctrl+PgDown, Ctrl+[, Ctrl+], Ctrl+Shift+Tab, Ctrl+Tab | Previous or next entry, wrapping        |

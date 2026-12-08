@@ -1192,6 +1192,13 @@ class TestUiLibrary : public UiTestCase {
         QVERIFY(genreField);
         QTest::keyClick(ui.window, Qt::Key_Tab);
         QTRY_VERIFY(genreField->hasActiveFocus());
+        // "/" is text in the field, not the Search shortcut
+        QTest::keyClick(ui.window, Qt::Key_Slash, Qt::NoModifier, '/');
+        QTRY_COMPARE(genreField->property("text").toString(), QStringLiteral("/"));
+        QVERIFY(!ui.searchPopupOpen());
+        QVERIFY(dialog->property("opened").toBool());
+        QTest::keyClick(ui.window, Qt::Key_Backspace);
+        QTRY_COMPARE(genreField->property("text").toString(), QString());
         QTest::keyClick(ui.window, Qt::Key_Return);
         QTRY_VERIFY(!dialog->property("opened").toBool());
     }

@@ -491,6 +491,13 @@ Kirigami.ApplicationWindow {
         enabled: window.signedIn
         onActivated: window.openSearch()
     }
+    // "/" opens Search too, outside the full player, which keeps its keys for playback; a focused text field takes the "/" as text first (it accepts the shortcut override), so typing one there never opens Search
+    Shortcut {
+        objectName: "slashSearchShortcut"
+        sequences: ["/"]
+        enabled: window.signedIn && !window.playbackPageShowing
+        onActivated: window.openSearch()
+    }
     // Brings the mini player or the picture-in-picture window back to the full player
     Shortcut {
         sequences: ["Ctrl+Shift+P"]

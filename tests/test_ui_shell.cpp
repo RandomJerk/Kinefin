@@ -187,6 +187,28 @@ class TestUiShell : public UiTestCase {
                  qPrintable(QString::number(rect.right())));
     }
 
+    // "/" opens the popup like Ctrl+F; once the search field has the keyboard, a "/" is text in it and opens nothing else
+    void slashOpensTheSearchPopupAndIsTextInTheSearchField()
+    {
+        Ui ui(m_home->path());
+        ui.serveSearch();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        const int depth = ui.stackDepth();
+        QTest::keyClick(ui.window, Qt::Key_Slash, Qt::NoModifier, '/');
+        QTRY_VERIFY(ui.searchPopupOpen());
+        QQuickItem *field = ui.item(QStringLiteral("searchField"));
+        QVERIFY(field);
+        QTRY_VERIFY(field->hasActiveFocus());
+        // The key that opened the popup is not typed into its field
+        QCOMPARE(field->property("text").toString(), QString());
+        QTest::keyClick(ui.window, Qt::Key_Slash, Qt::NoModifier, '/');
+        QTRY_COMPARE(field->property("text").toString(), QStringLiteral("/"));
+        QVERIFY(ui.searchPopupOpen());
+        QVERIFY(field->hasActiveFocus());
+        QCOMPARE(ui.stackDepth(), depth);
+    }
+
     void theSearchPopupKeepsRoomOnBothSidesOfItsArea_data()
     {
         QTest::addColumn<int>("width");
@@ -2495,6 +2517,9 @@ class TestUiShell : public UiTestCase {
         QObject *dialog = ui.popup(QStringLiteral("shortcutsDialog"));
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->property("opened").toBool());
+        // The same key with the modifiers is not the "/" of Search: only the dialog opens
+        QTest::qWait(300);
+        QVERIFY(!ui.searchPopupOpen());
         QTRY_VERIFY(ui.showsText(QStringLiteral("Go Back")));
         // The rows: every action the shell answers with, and the keys of the row that shows two modifiers (the keys sit in their own boxes, one label per part)
         for (const QString &action :

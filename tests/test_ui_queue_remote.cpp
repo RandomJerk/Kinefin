@@ -2804,6 +2804,13 @@ class TestUiQueueRemote : public UiTestCase {
         QObject *field = ui.popup(QStringLiteral("playlistNameField"));
         QVERIFY(field && field->property("text").toString().isEmpty());
         QVERIFY(!nameDialog->property("acceptable").toBool());
+        // "/" is text in the name field, not the Search shortcut
+        QVERIFY(QMetaObject::invokeMethod(field, "forceActiveFocus"));
+        QTRY_VERIFY(qobject_cast<QQuickItem *>(field)->hasActiveFocus());
+        QTest::keyClick(ui.window, Qt::Key_Slash, Qt::NoModifier, '/');
+        QTRY_COMPARE(field->property("text").toString(), QStringLiteral("/"));
+        QVERIFY(!ui.searchPopupOpen());
+        QVERIFY(nameDialog->property("opened").toBool());
         QVERIFY(field->setProperty("text", QStringLiteral(" Weekend ")));
         QVERIFY(nameDialog->property("acceptable").toBool());
         QVERIFY(QMetaObject::invokeMethod(nameDialog, "accept"));

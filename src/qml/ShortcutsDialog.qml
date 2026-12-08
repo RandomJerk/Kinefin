@@ -23,6 +23,7 @@ Kirigami.Dialog {
         ["Escape", KI18n.i18nc("@item:intable shortcut action", "Go Back")],
         ["Alt+Left", KI18n.i18nc("@item:intable shortcut action", "Go Back")],
         ["Ctrl+F", KI18n.i18nc("@item:intable shortcut action", "Search")],
+        ["/", KI18n.i18nc("@item:intable shortcut action", "Search")],
         ["Ctrl+R", KI18n.i18nc("@item:intable shortcut action", "Refresh")],
         ...dialog.tabRows,
         ["Ctrl+PgUp", KI18n.i18nc("@item:intable shortcut action", "Previous Tab")],
