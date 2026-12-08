@@ -787,6 +787,15 @@ Kirigami.ApplicationWindow {
         mainView: window.playbackMode === "full" && window.playbackPageShowing && !window.player?.casting && !window.player?.castTargetId && !window.player?.canContinueHere
     }
 
+    // Under the HDR video the window is transparent, and the page row, which does not clip so that the player reaches over the rail and the header, would show the edge of the page the player came from beside it: the pages behind the player draw nothing meanwhile. Kirigami binds their opacity and transform, and a hidden page would leave the row's layout, so their scale goes to zero
+    readonly property bool hidesPagesBehindPlayer: hdr.active && window.playbackPageShowing
+    onHidesPagesBehindPlayerChanged: {
+        for (let i = 0; i < pageStack.depth; ++i) {
+            const page = pageStack.get(i);
+            page.scale = window.hidesPagesBehindPlayer && page !== pageStack.currentItem ? 0 : 1;
+        }
+    }
+
     // The one video item, built when playback starts and deleted only when it ends, so the mpv core and the session outlive every page; it is never a child of a page, only moved between the slots
     Loader {
         id: videoLoader

@@ -4587,6 +4587,44 @@ class TestUiPlayer : public UiTestCase {
         QTRY_COMPARE(ui.currentDetails()->objectName(), QStringLiteral("homePage"));
     }
 
+    // Under the HDR video the window is transparent: the page the player came from, which the unclipped page row would show beside the player over the rail, draws nothing while the HDR video shows and the player is in front
+    void thePagesBehindTheHdrVideoDrawNothing()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QVERIFY(ui.opensWindowOfWidth(1280, 900));
+        QVERIFY(ui.railShows());
+        QObject *root = ui.engine.rootObjects().constFirst();
+        QVERIFY(root->setProperty("player", QVariant::fromValue<QObject *>(&stub)));
+        const QPointer<QQuickItem> details = openDetails(ui, kMovieId);
+        QVERIFY(details);
+        QQuickItem *play = Ui::itemIn(details, QStringLiteral("detailsPlay"));
+        QVERIFY(play);
+        QTRY_VERIFY(play->isVisible() && play->isEnabled());
+        ui.clickCenter(play);
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = ui.currentDetails())
+                    && page->objectName() == QStringLiteral("playerPage")
+                    && page->property("isShowing").toBool());
+        QCOMPARE(details->scale(), 1.0);
+        Kinefin::HdrOutput *hdr = hdrOutputOf(ui);
+        QVERIFY(hdr);
+        hdr->setActiveForTesting(true);
+        QTRY_COMPARE(details->scale(), 0.0);
+        QCOMPARE(page->scale(), 1.0);
+        hdr->setActiveForTesting(false);
+        QTRY_COMPARE(details->scale(), 1.0);
+        // Leaving the player with the HDR video still up shows the page again for the slide back
+        hdr->setActiveForTesting(true);
+        QTRY_COMPARE(details->scale(), 0.0);
+        QTest::keyClick(ui.window, Qt::Key_Escape);
+        QTRY_VERIFY(ui.currentDetails() == details.data());
+        QCOMPARE(details->scale(), 1.0);
+    }
+
     // In a window with the rail, the bars reach out over it: Back, Pause and the speaker stand there and take the clicks of a pointer moved onto them, from Play on a details page and each time the mini player hands the video back
     void playerBarsTakeClicksOverTheRail()
     {
