@@ -93,6 +93,29 @@ class TestUiSignIn : public UiTestCase {
                  qPrintable(Ui::describe(ui.window->activeFocusItem())));
     }
 
+    // "/" is text in the server address (a server can sit under a path) and in the field the login page focuses, never the Search shortcut
+    void slashIsTextInTheSignInFields()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        for (const QString &state : {QStringLiteral("servers"), QStringLiteral("login")}) {
+            QVERIFY(buildState(ui, state));
+            // The page that comes to the front gives the keyboard to one of its fields once it has settled (the password field when the user name is known), as in theSignInFieldsKeepTheirFocus
+            QTest::qWait(300);
+            const QQuickItem *page = ui.item(state + QStringLiteral("Page"));
+            QVERIFY(page);
+            QQuickItem *field = ui.window->activeFocusItem();
+            QVERIFY(field && field->inherits("QQuickTextInput") && page->isAncestorOf(field));
+            const QString before = field->property("text").toString();
+            QTest::keyClick(ui.window, Qt::Key_Slash, Qt::NoModifier, '/');
+            QTRY_COMPARE(field->property("text").toString(), before + QStringLiteral("/"));
+            QVERIFY2(field->hasActiveFocus(),
+                     qPrintable(state + QStringLiteral(": ")
+                                + Ui::describe(ui.window->activeFocusItem())));
+            QVERIFY(!ui.searchPopupOpen());
+        }
+    }
+
     // The labels of the sign-in fields hang at the left of the column in a wide window, and stand above their fields where there is no room for them there: never a placeholder, which goes once the user types
     void theSignInLabelsStandAboveTheFieldsInANarrowWindow()
     {

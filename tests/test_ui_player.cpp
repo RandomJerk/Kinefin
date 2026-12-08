@@ -106,6 +106,22 @@ class TestUiPlayer : public UiTestCase {
         QCOMPARE(titles, 1);
     }
 
+    // The full player keeps its keys for playback: "/" opens no search there
+    void slashOpensNoSearchFromTheFullPlayer()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *page = openPlayer(ui, stub);
+        QVERIFY(page);
+        QTest::keyClick(ui.window, Qt::Key_Slash, Qt::NoModifier, '/');
+        QTest::qWait(300);
+        QVERIFY(!ui.searchPopupOpen());
+        QCOMPARE(ui.currentDetails(), page);
+    }
+
     // Without the HDR path nothing of the player is see-through: the window, the page and the black behind the video are opaque, the video item draws, and a grab of the window has no clear pixel in the video area
     void playerOpaqueWithoutHdr()
     {
