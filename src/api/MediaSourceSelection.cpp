@@ -114,18 +114,11 @@ QString queryValue(const QUrlQuery &query, const QString &key)
     return {};
 }
 
-// The first entry of a comma list of codecs, when it is a plain name
-QString firstCodec(const QString &list)
-{
-    static const QRegularExpression pattern(QStringLiteral("^[A-Za-z0-9_.-]{1,32}$"));
-    const QString first = list.section(QLatin1Char(','), 0, 0).trimmed();
-    return pattern.match(first).hasMatch() ? first : QString();
-}
-
 // Names of the server's `TranscodeReasons` enum: letters only, a few, each once
 QStringList transcodeReasonNames(const QStringList &candidates)
 {
-    static const QRegularExpression pattern(QStringLiteral("^[A-Za-z]{1,64}$"));
+    static const QRegularExpression pattern(
+        QRegularExpression::anchoredPattern(QStringLiteral("[A-Za-z]{1,64}")));
     QStringList names;
     for (const QString &candidate : candidates) {
         const QString name = candidate.trimmed();
@@ -135,23 +128,6 @@ QStringList transcodeReasonNames(const QStringList &candidates)
             names.append(name);
     }
     return names;
-}
-
-QStringList reasonsOfSource(const QJsonObject &mediaSource)
-{
-    const QJsonValue value = mediaSource.value(QStringLiteral("TranscodeReasons"));
-    QStringList candidates;
-    if (value.isString()) {
-        candidates = value.toString().left(2048).split(QLatin1Char(','));
-    } else if (value.isArray()) {
-        for (const QJsonValue &entry : value.toArray()) {
-            if (candidates.size() == 4 * PlaybackMediaInfo::MaxTranscodeReasons)
-                break;
-            if (entry.isString())
-                candidates.append(entry.toString().left(64));
-        }
-    }
-    return transcodeReasonNames(candidates);
 }
 
 // `rawTranscodingUrl` is the server's string, read for its codec and reason parameters only
@@ -189,7 +165,7 @@ PlaybackMediaInfo mediaInfo(const QJsonObject &mediaSource, const QUrl &url,
     const qint64 audio = bitrate(QStringLiteral("AudioBitrate"));
     info.targetBitrate = video > 0 ? video + audio : 0;
     if (info.transcodeReasons.isEmpty())
-        info.transcodeReasons = reasonsOfSource(mediaSource);
+        info.transcodeReasons = transcodeReasons(mediaSource);
     return info;
 }
 
@@ -279,6 +255,31 @@ void addFontAttachments(PlaybackSource &playback, const QJsonObject &mediaSource
     }
 }
 } // namespace
+
+QString firstCodec(const QString &list)
+{
+    static const QRegularExpression pattern(
+        QRegularExpression::anchoredPattern(QStringLiteral("[A-Za-z0-9_.-]{1,32}")));
+    const QString first = list.section(QLatin1Char(','), 0, 0).trimmed();
+    return pattern.match(first).hasMatch() ? first : QString();
+}
+
+QStringList transcodeReasons(const QJsonObject &object)
+{
+    const QJsonValue value = object.value(QStringLiteral("TranscodeReasons"));
+    QStringList candidates;
+    if (value.isString()) {
+        candidates = value.toString().left(2048).split(QLatin1Char(','));
+    } else if (value.isArray()) {
+        for (const QJsonValue &entry : value.toArray()) {
+            if (candidates.size() == 4 * PlaybackMediaInfo::MaxTranscodeReasons)
+                break;
+            if (entry.isString())
+                candidates.append(entry.toString().left(64));
+        }
+    }
+    return transcodeReasonNames(candidates);
+}
 
 bool carriesToken(const QUrl &url, QByteArrayView accessToken)
 {

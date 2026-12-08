@@ -55,6 +55,11 @@ struct PlaybackMediaInfo {
     bool severalVersions = false;
 };
 
+// The first entry of a comma list of codecs when it is a plain name (letters, digits, `_`, `.`, `-`, up to 32), else empty
+QString firstCodec(const QString &list);
+// The `TranscodeReasons` of a media source or of a session's TranscodingInfo, an array or a comma list: names of the server's enum only (letters), each once, at most PlaybackMediaInfo::MaxTranscodeReasons
+QStringList transcodeReasons(const QJsonObject &object);
+
 struct PlaybackSource {
     enum class Method { Direct, Transcode, Local };
 

@@ -75,6 +75,7 @@ src/qml/PlaylistShareDialog.qml
 src/qml/AddToPlaylistDialog.qml
 src/qml/PageBackButton.qml
 src/qml/PlaybackInfoOverlay.qml
+src/qml/PlaybackText.qml
 src/qml/ShellHeader.qml
 src/qml/ShellNavigation.qml
 src/qml/ShellSidebar.qml

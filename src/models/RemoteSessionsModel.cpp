@@ -4,6 +4,7 @@
 
 #include "ItemSummary.h"
 #include "api/DisplayName.h"
+#include "api/MediaSourceSelection.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -91,6 +92,48 @@ void RemoteSessionsModel::readPlayback(const QJsonObject &now, const QJsonObject
     session->audioIndex = listed(session->audioTracks, audio) ? int(audio) : -1;
     const qint64 subtitle = playState.value(QStringLiteral("SubtitleStreamIndex")).toInteger(-1);
     session->subtitleIndex = listed(session->subtitleTracks, subtitle) ? int(subtitle) : -1;
+}
+
+void RemoteSessionsModel::readPlaybackInfo(const QJsonObject &item, const QJsonObject &now,
+                                           const QJsonObject &playState, Session *session)
+{
+    QVariantMap info;
+    const QString method = playState.value(QStringLiteral("PlayMethod")).toString();
+    if (method == QLatin1String("DirectPlay") || method == QLatin1String("DirectStream")
+        || method == QLatin1String("Transcode"))
+        info.insert(QStringLiteral("method"), method);
+    for (const QJsonValue &value : now.value(QStringLiteral("MediaStreams")).toArray()) {
+        const QJsonObject stream = value.toObject();
+        if (stream.value(QStringLiteral("Type")).toString() == QLatin1String("Video")) {
+            info.insert(
+                QStringLiteral("video"),
+                plainLine(stream.value(QStringLiteral("DisplayTitle"))).left(MaxTrackLabelChars));
+            break;
+        }
+    }
+    for (const QVariant &track : std::as_const(session->audioTracks)) {
+        const QVariantMap map = track.toMap();
+        if (map.value(QStringLiteral("index")).toInt() == session->audioIndex)
+            info.insert(QStringLiteral("audio"), map.value(QStringLiteral("label")));
+    }
+    // What a transcode turns the item into, and why; the server sends TranscodingInfo for a transcode only
+    const QJsonObject transcoding = item.value(QStringLiteral("TranscodingInfo")).toObject();
+    if (method == QLatin1String("Transcode") && !transcoding.isEmpty()) {
+        for (const auto &[key, field] :
+             {std::pair{"videoCodec", "VideoCodec"}, std::pair{"audioCodec", "AudioCodec"}}) {
+            const QString value = firstCodec(transcoding.value(QLatin1String(field)).toString());
+            if (!value.isEmpty())
+                info.insert(QLatin1String(key), value);
+        }
+        const qint64 bitrate = transcoding.value(QStringLiteral("Bitrate")).toInteger(0);
+        if (bitrate >= MinBitrate && bitrate <= MaxBitrate)
+            info.insert(QStringLiteral("bitrate"), bitrate);
+        // Read as the player's own panel reads a media source's
+        const QStringList reasons = transcodeReasons(transcoding);
+        if (!reasons.isEmpty())
+            info.insert(QStringLiteral("reasons"), reasons);
+    }
+    session->playbackInfo = info;
 }
 
 void RemoteSessionsModel::readNowPlaying(const QJsonObject &now, Session *session) const
@@ -353,6 +396,7 @@ void RemoteSessionsModel::onSessionsReady(const QJsonArray &sessions, int channe
         if (session.playing) {
             readPlayback(now, playState, &session);
             readNowPlaying(now, &session);
+            readPlaybackInfo(item, now, playState, &session);
         }
         session.userId = validUser(item.value(QStringLiteral("UserId")));
         session.additionalUsers =
@@ -459,6 +503,8 @@ void RemoteSessionsModel::applySessions(std::vector<Session> rows)
             roles << ImageUrlRole;
         if (kept.openable != fresh->openable)
             roles << OpenableRole;
+        if (kept.playbackInfo != fresh->playbackInfo)
+            roles << PlaybackInfoRole;
         // The session's user has no role of its own: Also Watching reads it from the row
         if (roles.isEmpty() && kept.userId == fresh->userId)
             continue;
@@ -766,6 +812,8 @@ QVariant RemoteSessionsModel::data(const QModelIndex &index, int role) const
         return row.imageUrl;
     case OpenableRole:
         return row.openable;
+    case PlaybackInfoRole:
+        return row.playbackInfo;
     }
     return {};
 }
@@ -799,6 +847,7 @@ QHash<int, QByteArray> RemoteSessionsModel::roleNames() const
             {EpisodeNumberRole, "episodeNumber"},
             {YearRole, "year"},
             {ImageUrlRole, "imageUrl"},
-            {OpenableRole, "openable"}};
+            {OpenableRole, "openable"},
+            {PlaybackInfoRole, "playbackInfo"}};
 }
 } // namespace Kinefin

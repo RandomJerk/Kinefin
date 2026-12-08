@@ -3,6 +3,7 @@
 // The Remote Sessions dialog's bound, read-only session snapshot and authenticated command path, and the Jellyfin apps the Cast dialog starts an item on
 #include "FakeJellyfin.h"
 
+#include "api/MediaSourceSelection.h"
 #include "models/RemoteSessionsModel.h"
 #include "models/SessionTargetsModel.h"
 
@@ -257,6 +258,94 @@ class TestRemoteSessionsModel : public QObject {
                  (QList<int>{RemoteSessionsModel::ImageUrlRole}));
         QCOMPARE(f.row(0, RemoteSessionsModel::ImageUrlRole).toUrl(),
                  cover(movieId, QStringLiteral("othertag")));
+    }
+
+    // How a session plays: the method from its PlayState, the titles of its video stream and audio track, and for a transcode the target codecs, the bitrate and the reasons, each checked; anything else is left out
+    void exposesHowASessionPlays()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QJsonArray streams{
+            QJsonObject{{QStringLiteral("Type"), QStringLiteral("Video")},
+                        {QStringLiteral("Index"), 0},
+                        {QStringLiteral("DisplayTitle"), QStringLiteral("<b>4K</b> HEVC\n")}},
+            QJsonObject{{QStringLiteral("Type"), QStringLiteral("Audio")},
+                        {QStringLiteral("Index"), 1},
+                        {QStringLiteral("DisplayTitle"), QStringLiteral("English - AAC")}},
+            QJsonObject{{QStringLiteral("Type"), QStringLiteral("Audio")},
+                        {QStringLiteral("Index"), 2},
+                        {QStringLiteral("DisplayTitle"), QStringLiteral("Italiano - AC3")}}};
+        const auto entry = [&](const QString &suffix, const QString &method,
+                               const QJsonValue &transcoding) {
+            const QJsonObject now{
+                {QStringLiteral("Id"),
+                 QString(QStringLiteral("a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0") + suffix)},
+                {QStringLiteral("Name"), QStringLiteral("Title")},
+                {QStringLiteral("Type"), QStringLiteral("Movie")},
+                {QStringLiteral("MediaStreams"), streams}};
+            QJsonObject session =
+                playingEntry(QString(QStringLiteral("c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0") + suffix),
+                             QString(QStringLiteral("device-") + suffix), now);
+            session.insert(QStringLiteral("PlayState"),
+                           QJsonObject{{QStringLiteral("PlayMethod"), method},
+                                       {QStringLiteral("AudioStreamIndex"), 2}});
+            session.insert(QStringLiteral("TranscodingInfo"), transcoding);
+            return session;
+        };
+        const QJsonObject transcoding{
+            {QStringLiteral("VideoCodec"), QStringLiteral("h264")},
+            {QStringLiteral("AudioCodec"), QStringLiteral("aac/x")},
+            {QStringLiteral("Bitrate"), 8000000},
+            {QStringLiteral("TranscodeReasons"),
+             QJsonArray{QStringLiteral("ContainerNotSupported"), QStringLiteral("not a <name>"),
+                        QStringLiteral("AudioCodecNotSupported"),
+                        QStringLiteral("ContainerNotSupported")}}};
+        QJsonObject over = transcoding;
+        over.insert(QStringLiteral("Bitrate"), QJsonValue(qint64(20'000'000'000)));
+        QJsonArray many;
+        for (int i = 0; i < 100; ++i)
+            many.append(
+                QString(QStringLiteral("Reason") + QChar(u'A' + i % 26) + QChar(u'A' + i / 26)));
+        over.insert(QStringLiteral("TranscodeReasons"), many);
+        const QJsonArray sessions{
+            entry(QStringLiteral("01"), QStringLiteral("DirectPlay"), QJsonValue::Null),
+            entry(QStringLiteral("02"), QStringLiteral("Transcode"), transcoding),
+            entry(QStringLiteral("03"), QStringLiteral("Transcode"), over),
+            entry(QStringLiteral("04"), QStringLiteral("Beaming"), transcoding)};
+        f.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                       QJsonDocument(sessions).toJson());
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        QCOMPARE(f.model.count(), 4);
+
+        const QVariantMap direct = f.row(0, RemoteSessionsModel::PlaybackInfoRole).toMap();
+        QCOMPARE(direct.value(QStringLiteral("method")).toString(), QStringLiteral("DirectPlay"));
+        QCOMPARE(direct.value(QStringLiteral("video")).toString(),
+                 QStringLiteral("<b>4K</b> HEVC"));
+        QCOMPARE(direct.value(QStringLiteral("audio")).toString(),
+                 QStringLiteral("Italiano - AC3"));
+        QVERIFY(!direct.contains(QStringLiteral("videoCodec")));
+        QVERIFY(!direct.contains(QStringLiteral("reasons")));
+
+        const QVariantMap transcode = f.row(1, RemoteSessionsModel::PlaybackInfoRole).toMap();
+        QCOMPARE(transcode.value(QStringLiteral("method")).toString(), QStringLiteral("Transcode"));
+        QCOMPARE(transcode.value(QStringLiteral("videoCodec")).toString(), QStringLiteral("h264"));
+        QVERIFY(!transcode.contains(QStringLiteral("audioCodec")));
+        QCOMPARE(transcode.value(QStringLiteral("bitrate")).toLongLong(), 8000000);
+        QCOMPARE(transcode.value(QStringLiteral("reasons")).toStringList(),
+                 (QStringList{QStringLiteral("ContainerNotSupported"),
+                              QStringLiteral("AudioCodecNotSupported")}));
+
+        // A bitrate past the bound is left out, and a long list of reasons is cut at the bound
+        const QVariantMap overBound = f.row(2, RemoteSessionsModel::PlaybackInfoRole).toMap();
+        QCOMPARE(overBound.value(QStringLiteral("reasons")).toStringList().size(),
+                 Kinefin::PlaybackMediaInfo::MaxTranscodeReasons);
+        QVERIFY(!overBound.contains(QStringLiteral("bitrate")));
+
+        // A method the server does not have says nothing, and no transcode follows from it
+        const QVariantMap unknown = f.row(3, RemoteSessionsModel::PlaybackInfoRole).toMap();
+        QVERIFY(!unknown.contains(QStringLiteral("method")));
+        QVERIFY(!unknown.contains(QStringLiteral("reasons")));
     }
 
     void stripsUnsafeNamesAndCapsTheList()

@@ -36,7 +36,7 @@ const QString kSignedInUser = QStringLiteral("d5ed5d4e2e5447b58e9f2b6f7bd5c96a")
 const QString kOwnSession = QStringLiteral("c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1");
 const QString kPlayingSession = QStringLiteral("11111111222233334444555566667777");
 
-// The sessions fixture, with `watchers` as AdditionalUsers of its first session, and this device's own session with `ownWatchers`, so Remote Sessions has its This Device frame
+// The sessions fixture, with `watchers` as AdditionalUsers of its first session, and this device's own session with `ownWatchers`, so Remote Sessions has Also Watching on This Device
 QByteArray sessionsWithWatchers(Ui &ui, const QJsonArray &watchers, const QJsonArray &ownWatchers)
 {
     QJsonArray sessions = QJsonDocument::fromJson(fixture(QStringLiteral("sessions_list"))).array();
@@ -682,8 +682,8 @@ class TestUiQueueRemote : public UiTestCase {
         for (QQuickItem *icon : ui.itemsStartingWith(QStringLiteral("remoteDeviceIcon")))
             icons << icon->property("source").toString();
         icons.sort();
-        QCOMPARE(icons,
-                 (QStringList{QStringLiteral("computer"), QStringLiteral("internet-web-browser")}));
+        QCOMPARE(icons, (QStringList{QStringLiteral("computer-symbolic"),
+                                     QStringLiteral("internet-web-browser-symbolic")}));
         QTRY_COMPARE(remote->status(), Kinefin::RemoteSessionsModel::Ready);
 
         // A poll after an answer changes nothing on screen: no spinner, the rows stay
@@ -823,9 +823,25 @@ class TestUiQueueRemote : public UiTestCase {
         QVERIFY(buildState(ui, QStringLiteral("home")));
         QVERIFY(openRemoteSessions(ui));
         QQuickItem *detail = firstRowItem(ui, QStringLiteral("remoteNowPlayingDetail"));
+        QQuickItem *year = firstRowItem(ui, QStringLiteral("remoteNowPlayingYear"));
+        // The bar has no tick marks, which would read as chapters
+        QQuickItem *slider = firstRowItem(ui, QStringLiteral("remoteSeekSlider"));
+        QVERIFY(slider);
+        bool styled = false;
+        for (QQuickItem *item : allItems(slider)) {
+            const QVariant control = item->property("activeControl");
+            if (control.isValid()) {
+                styled = true;
+                QCOMPARE(control.toString(), QString());
+            }
+        }
+        QVERIFY(styled);
         QQuickItem *cover = firstRowItem(ui, QStringLiteral("remoteCoverImage"));
-        QVERIFY(detail && cover);
-        QCOMPARE(detail->property("text").toString(), QStringLiteral("2012"));
+        QVERIFY(detail && year && cover);
+        // A movie has no series beside its title, and its year under it
+        QVERIFY(!detail->isVisible());
+        QCOMPARE(year->property("text").toString(), QStringLiteral("2012"));
+        QVERIFY(year->isVisible());
         QCOMPARE(cover->property("source").toUrl(),
                  ui.controller.playbackClient().imageUrl(kMovieId, QStringLiteral("Primary"),
                                                          Kinefin::RemoteSessionsModel::ImageWidth,
@@ -853,6 +869,96 @@ class TestUiQueueRemote : public UiTestCase {
         QTRY_VERIFY(ui.window->activeFocusItem()
                     && (ui.window->activeFocusItem() == ui.currentDetails()
                         || ui.currentDetails()->isAncestorOf(ui.window->activeFocusItem())));
+    }
+
+    // Opened with the pointer, the dialog gives the keyboard to the first Pause button without its focus frame, so nothing looks chosen until the pointer is on it; opened from the keyboard, the frame shows where the keys are
+    void theRemoteDialogShowsTheFocusFrameOnlyToTheKeyboard()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        for (const bool keyboard : {false, true}) {
+            ui.window->setProperty("keyboardDriven", keyboard);
+            QObject *dialog = openRemoteSessions(ui);
+            QVERIFY(dialog);
+            QQuickItem *pause = nullptr;
+            QTRY_VERIFY((pause = firstRowItem(ui, QStringLiteral("remotePauseButton")))
+                        && pause->hasActiveFocus());
+            QCOMPARE(pause->property("visualFocus").toBool(), keyboard);
+            // The first key after a pointer opening shows the frame
+            ui.window->setProperty("keyboardDriven", true);
+            QTRY_VERIFY(pause->property("visualFocus").toBool());
+            QVERIFY(pause->hasActiveFocus());
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+        }
+    }
+
+    // The Playback Info button of a playing row opens the panel of how it plays: the client and its method, a transcode's target codecs, bitrate and reasons in words, and the titles of the streams as plain text; a session that plays nothing has no button
+    void theRemoteInfoButtonShowsHowTheSessionPlays()
+    {
+        Ui ui(m_home->path());
+        QJsonArray sessions =
+            QJsonDocument::fromJson(fixture(QStringLiteral("sessions_list"))).array();
+        QJsonObject first = sessions.at(0).toObject();
+        QJsonObject state = first.value(QStringLiteral("PlayState")).toObject();
+        state.insert(QStringLiteral("PlayMethod"), QStringLiteral("Transcode"));
+        state.insert(QStringLiteral("AudioStreamIndex"), 2);
+        state.insert(QStringLiteral("IsPaused"), true);
+        first.insert(QStringLiteral("PlayState"), state);
+        first.insert(QStringLiteral("TranscodingInfo"),
+                     QJsonObject{{QStringLiteral("VideoCodec"), QStringLiteral("h264")},
+                                 {QStringLiteral("AudioCodec"), QStringLiteral("aac")},
+                                 {QStringLiteral("Bitrate"), 8000000},
+                                 {QStringLiteral("TranscodeReasons"),
+                                  QJsonArray{QStringLiteral("ContainerNotSupported")}}});
+        sessions.replace(0, first);
+        ui.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                        QJsonDocument(sessions).toJson(QJsonDocument::Compact));
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        QVERIFY(openRemoteSessions(ui));
+        const QList<QQuickItem *> rows = ui.itemsStartingWith(QStringLiteral("remoteSessionRow"));
+        QCOMPARE(rows.size(), 2);
+        QVERIFY(!Ui::itemIn(rows.at(1), QStringLiteral("remoteInfoButton"))->isVisible());
+        QQuickItem *button = Ui::itemIn(rows.at(0), QStringLiteral("remoteInfoButton"));
+        QVERIFY(button && button->isVisible());
+        // The paused session shows its state beside the position, as one without a Resume button would
+        QVERIFY(Ui::itemIn(rows.at(0), QStringLiteral("remotePausedIcon"))->isVisible());
+        QObject *popup = ui.popup(QStringLiteral("remoteInfoPopup"));
+        QVERIFY(popup);
+        ui.clickCenter(button);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QStringList values;
+        for (QQuickItem *item : allItems(popup->property("contentItem").value<QQuickItem *>())) {
+            if (item->objectName() == QLatin1String("remoteInfoValue") && item->isVisible()) {
+                values << item->property("text").toString();
+                QCOMPARE(item->property("textFormat").toInt(), int(Qt::PlainText));
+            }
+        }
+        QVERIFY2(values.size() == 6, qPrintable(values.join(QLatin1Char('|'))));
+        QVERIFY2(values.at(0).contains(QStringLiteral("Transcoding")), qPrintable(values.at(0)));
+        QCOMPARE(values.at(1), QStringLiteral("h264, aac"));
+        QCOMPARE(values.at(2), QStringLiteral("8.0 Mbps"));
+        QCOMPARE(values.at(3), QStringLiteral("The container is not supported"));
+        QCOMPARE(values.at(4), QStringLiteral("1080p H264"));
+        QCOMPARE(values.at(5), QStringLiteral("<b>Commentary</b> - AC3 - 5.1"));
+        int found = 0;
+        const QStringList problems = ui.notPlainText(QStringLiteral("<b>Commentary</b>"), &found);
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
+
+        // Escape closes the panel and leaves the dialog open, with the focus back on the button
+        QObject *dialog = ui.popup(QStringLiteral("remoteSessionsDialog"));
+        QTest::keyClick(ui.window, Qt::Key_Escape);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QVERIFY(dialog->property("opened").toBool());
+        QTRY_VERIFY(button->hasActiveFocus());
+        // A second click on the button closes the panel it opened
+        ui.clickCenter(button);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        ui.clickCenter(button);
+        QTRY_VERIFY(!popup->property("visible").toBool());
+        QVERIFY(dialog->property("opened").toBool());
     }
 
     void remoteSessionsDialogClosesWithTheSession()
@@ -1052,7 +1158,16 @@ class TestUiQueueRemote : public UiTestCase {
         QVERIFY(menu);
         QQuickItem *more = firstRowItem(ui, QStringLiteral("remoteMoreButton"));
         QVERIFY(more);
-        QVERIFY(QMetaObject::invokeMethod(more, "click"));
+        // The button stays down while its menu shows, and a second click closes the menu: a press on the button does not close it for the click to open it again
+        ui.clickCenter(more);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(more->property("down").toBool());
+        ui.clickCenter(more);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTest::qWait(400);
+        QVERIFY(!menu->property("visible").toBool());
+        QVERIFY(!more->property("down").toBool());
+        ui.clickCenter(more);
         QTRY_VERIFY(menu->property("opened").toBool());
 
         // The current audio track is checked
@@ -1266,11 +1381,11 @@ class TestUiQueueRemote : public UiTestCase {
             sessionsWithWatchers(ui, {}, {watcher(editor, QStringLiteral("Editor Two"))}));
         QVERIFY(openRemoteSessions(ui));
         Kinefin::RemoteSessionsModel *remote = ui.controller.remoteSessions();
-        // This Device, for an administrator, with who watches along on it
-        QQuickItem *own = ui.item(QStringLiteral("remoteOwnSession"));
-        QVERIFY(own);
-        QTRY_VERIFY(own->isVisible());
-        QTRY_VERIFY(ui.showsText(QStringLiteral("Also watching: Editor Two")));
+        // Also Watching on This Device, for an administrator, in the footer
+        QQuickItem *own = nullptr;
+        QTRY_VERIFY((own = footerButtonOf(ui, QStringLiteral("remoteSessionsDialog"),
+                                          QStringLiteral("remoteOwnWatchAction")))
+                    && own->isVisible());
 
         // A row's menu offers every user of the server but the session's own
         QObject *menu = ui.popup(QStringLiteral("remoteSessionMenu"));
@@ -1304,11 +1419,17 @@ class TestUiQueueRemote : public UiTestCase {
         QTRY_VERIFY(!remote->commandPending());
         QTRY_COMPARE(remote->status(), Kinefin::RemoteSessionsModel::Ready);
 
-        // This Device's button: Editor Two is checked, and a click takes them off
+        // The footer's button: Editor Two is checked, and a click takes them off
         QObject *ownMenu = ui.popup(QStringLiteral("remoteOwnWatchMenu"));
         QVERIFY(ownMenu);
-        QVERIFY(
-            QMetaObject::invokeMethod(ui.item(QStringLiteral("remoteOwnWatchButton")), "click"));
+        ui.clickCenter(own);
+        QTRY_VERIFY(ownMenu->property("opened").toBool());
+        // A second click on the button closes its menu, which a press would close for the click to open it again
+        ui.clickCenter(own);
+        QTRY_VERIFY(!ownMenu->property("visible").toBool());
+        QTest::qWait(400);
+        QVERIFY(!ownMenu->property("visible").toBool());
+        ui.clickCenter(own);
         QTRY_VERIFY(ownMenu->property("opened").toBool());
         const QList<QQuickItem *> ownUsers = ui.menuItems(QStringLiteral("remoteOwnWatchMenu"));
         QCOMPARE(ownUsers.size(), 3);
@@ -1353,8 +1474,8 @@ class TestUiQueueRemote : public UiTestCase {
                         {QStringLiteral("UserId"), kSignedInUser}}})
                 .toJson(QJsonDocument::Compact));
         QVERIFY(openRemoteSessions(ui, 1));
-        // No This Device frame and no users read: only an administrator adds others
-        QVERIFY(!ui.item(QStringLiteral("remoteOwnSession"))->isVisible());
+        // No Also Watching on This Device and no users read: only an administrator adds others
+        QVERIFY(!ui.popup(QStringLiteral("remoteOwnWatchAction"))->property("visible").toBool());
         QVERIFY(ui.server.usersListRoutes.isEmpty());
 
         QObject *menu = ui.popup(QStringLiteral("remoteSessionMenu"));
@@ -1387,9 +1508,8 @@ class TestUiQueueRemote : public UiTestCase {
                                  {watcher(QStringLiteral("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2"),
                                           QStringLiteral("<b>Editor</b> Two"))}));
         QVERIFY(openRemoteSessions(ui));
-        QTRY_VERIFY(ui.item(QStringLiteral("remoteOwnSession"))->isVisible());
-        for (const QString &needle :
-             {QStringLiteral("<i>Viewer</i>"), QStringLiteral("<b>Editor</b>")}) {
+        QTRY_VERIFY(ui.popup(QStringLiteral("remoteOwnWatchAction"))->property("visible").toBool());
+        for (const QString &needle : {QStringLiteral("<i>Viewer</i>")}) {
             int found = 0;
             const QStringList problems = ui.notPlainText(needle, &found);
             QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));

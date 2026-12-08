@@ -67,62 +67,11 @@ Rectangle {
         }
         return 3;
     }
-    function number(value, digits) {
-        return Number(value).toLocaleString(Qt.locale(), "f", digits);
-    }
-    function withDetail(value, detail) {
-        return KI18n.i18nc("@item:intext a value with its detail in brackets", "%1 (%2)", value, detail);
-    }
-    function megabits(bitsPerSecond) {
-        return KI18n.i18nc("@item:intext bitrate", "%1 Mbps", overlay.number(bitsPerSecond / 1000000, 1));
-    }
     function sizeText(bytes) {
         const mebibyte = 1024 * 1024;
         if (bytes >= 1024 * mebibyte)
-            return KI18n.i18nc("@item:intext file size", "%1 GiB", overlay.number(bytes / (1024 * mebibyte), 2));
-        return KI18n.i18nc("@item:intext file size", "%1 MiB", overlay.number(bytes / mebibyte, 1));
-    }
-    function methodText(method) {
-        switch (method) {
-        case "Direct":
-        case "DirectPlay": return KI18n.i18nc("@item:intext how the item plays", "Direct Play");
-        case "Transcode": return KI18n.i18nc("@item:intext how the item plays", "Transcoding");
-        case "Local": return KI18n.i18nc("@item:intext how the item plays: a downloaded file on this device", "Local File");
-        default: return "";
-        }
-    }
-    // The sentence of a reason the server gives for transcoding, empty for a name this app does not know
-    function reasonText(name) {
-        switch (name) {
-        case "ContainerNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The container is not supported");
-        case "VideoCodecNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The video codec is not supported");
-        case "AudioCodecNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The audio codec is not supported");
-        case "SubtitleCodecNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The subtitle codec is not supported");
-        case "AudioIsExternal": return KI18n.i18nc("@item:intext transcoding reason", "The audio is in an external file");
-        case "SecondaryAudioNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "Secondary audio is not supported");
-        case "VideoProfileNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The video profile is not supported");
-        case "VideoLevelNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The video level is not supported");
-        case "VideoResolutionNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The video resolution is not supported");
-        case "VideoBitDepthNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The video bit depth is not supported");
-        case "VideoFramerateNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The video frame rate is not supported");
-        case "RefFramesNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The number of reference frames is not supported");
-        case "AnamorphicVideoNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "Anamorphic video is not supported");
-        case "InterlacedVideoNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "Interlaced video is not supported");
-        case "AudioChannelsNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The number of audio channels is not supported");
-        case "AudioProfileNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The audio profile is not supported");
-        case "AudioSampleRateNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The audio sample rate is not supported");
-        case "AudioBitDepthNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The audio bit depth is not supported");
-        case "ContainerBitrateExceedsLimit": return KI18n.i18nc("@item:intext transcoding reason", "The container bitrate exceeds the limit");
-        case "VideoBitrateNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The video bitrate is not supported");
-        case "AudioBitrateNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The audio bitrate is not supported");
-        case "UnknownVideoStreamInfo": return KI18n.i18nc("@item:intext transcoding reason", "The video stream information is unknown");
-        case "UnknownAudioStreamInfo": return KI18n.i18nc("@item:intext transcoding reason", "The audio stream information is unknown");
-        case "DirectPlayError": return KI18n.i18nc("@item:intext transcoding reason", "Direct Play failed");
-        case "VideoRangeTypeNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The video range type is not supported");
-        case "VideoCodecTagNotSupported": return KI18n.i18nc("@item:intext transcoding reason", "The video codec tag is not supported");
-        case "StreamCountExceedsLimit": return KI18n.i18nc("@item:intext transcoding reason", "The number of streams exceeds the limit");
-        default: return "";
-        }
+            return KI18n.i18nc("@item:intext file size", "%1 GiB", PlaybackText.number(bytes / (1024 * mebibyte), 2));
+        return KI18n.i18nc("@item:intext file size", "%1 MiB", PlaybackText.number(bytes / mebibyte, 1));
     }
 
     function buildSizes(info, playerSize) {
@@ -146,21 +95,21 @@ Rectangle {
         const text = value => overlay.present(value) ? String(value) : "";
         const positive = value => Number(value) > 0;
 
-        const method = overlay.methodText(info.playMethod);
-        const stream = overlay.present(info.streamType) && overlay.present(info.protocol) ? overlay.withDetail(info.streamType, info.protocol) : text(info.streamType) + text(info.protocol);
+        const method = PlaybackText.methodText(info.playMethod);
+        const stream = overlay.present(info.streamType) && overlay.present(info.protocol) ? PlaybackText.withDetail(info.streamType, info.protocol) : text(info.streamType) + text(info.protocol);
         const hwdec = text(info.hwdec);
         addSection("playback", KI18n.i18nc("@title:group", "Playback Info"), [
-            row("player", KI18n.i18nc("@label", "Player"), [method.length > 0 ? overlay.withDetail("mpv", method) : "mpv"]),
+            row("player", KI18n.i18nc("@label", "Player"), [method.length > 0 ? PlaybackText.withDetail("mpv", method) : "mpv"]),
             row("streamType", KI18n.i18nc("@label", "Stream type"), [stream]),
             { key: "sizes", label: KI18n.i18nc("@label", "Player sizes"), text: "", live: true },
             row("hwdec", KI18n.i18nc("@label", "Hardware decoding"), [hwdec === "no" ? KI18n.i18nc("@item:intext hardware decoding is off", "Off") : hwdec]),
             { key: "hdrOutput", label: KI18n.i18nc("@label", "HDR output"), text: "", live: true },
-            row("dropped", KI18n.i18nc("@label", "Frames dropped"), [overlay.present(info.droppedFrames) ? overlay.number(info.droppedFrames, 0) : ""]),
-            row("decoderDropped", KI18n.i18nc("@label", "Frames dropped by the decoder"), [overlay.present(info.decoderDroppedFrames) ? overlay.number(info.decoderDroppedFrames, 0) : ""])
+            row("dropped", KI18n.i18nc("@label", "Frames dropped"), [overlay.present(info.droppedFrames) ? PlaybackText.number(info.droppedFrames, 0) : ""]),
+            row("decoderDropped", KI18n.i18nc("@label", "Frames dropped by the decoder"), [overlay.present(info.decoderDroppedFrames) ? PlaybackText.number(info.decoderDroppedFrames, 0) : ""])
         ]);
 
         if (info.playMethod === "Transcode") {
-            const reasons = Array.from(info.transcodeReasons ?? []).map(name => overlay.reasonText(String(name))).filter(sentence => sentence.length > 0);
+            const reasons = Array.from(info.transcodeReasons ?? []).map(name => PlaybackText.reasonText(String(name))).filter(sentence => sentence.length > 0);
             addSection("transcoding", KI18n.i18nc("@title:group", "Transcoding Info"), [
                 { key: "targetCodecs", label: KI18n.i18nc("@label", "Target codecs"), text: [text(info.targetVideoCodec), text(info.targetAudioCodec)].filter(codec => codec.length > 0).join(", ") },
                 { key: "reasons", label: KI18n.i18nc("@label", "Reasons"), text: reasons.join("\n") }
@@ -168,25 +117,25 @@ Rectangle {
         }
 
         addSection("media", KI18n.i18nc("@title:group", "Original Media Info"), [
-            row("container", KI18n.i18nc("@label", "Container"), [text(info.container), positive(info.sizeBytes) ? overlay.sizeText(Number(info.sizeBytes)) : "", positive(info.bitrate) ? overlay.megabits(Number(info.bitrate)) : ""]),
+            row("container", KI18n.i18nc("@label", "Container"), [text(info.container), positive(info.sizeBytes) ? overlay.sizeText(Number(info.sizeBytes)) : "", positive(info.bitrate) ? PlaybackText.megabits(Number(info.bitrate)) : ""]),
             row("videoCodec", KI18n.i18nc("@label", "Video codec"), [text(info.videoCodec)]),
             row("videoAttributes", KI18n.i18nc("@label", "Video attributes"), [
                 text(info.videoProfile),
                 overlay.present(info.videoLevel) ? KI18n.i18nc("@item:intext video level", "Lv %1", info.videoLevel) : "",
-                positive(info.videoBitrate) ? overlay.megabits(Number(info.videoBitrate)) : "",
-                positive(info.videoFps) ? KI18n.i18nc("@item:intext frames per second", "%1 fps", overlay.number(info.videoFps, overlay.fractionDigits(Number(info.videoFps)))) : ""
+                positive(info.videoBitrate) ? PlaybackText.megabits(Number(info.videoBitrate)) : "",
+                positive(info.videoFps) ? KI18n.i18nc("@item:intext frames per second", "%1 fps", PlaybackText.number(info.videoFps, overlay.fractionDigits(Number(info.videoFps)))) : ""
             ]),
             row("videoBitDepth", KI18n.i18nc("@label", "Video bit depth"), [
-                positive(info.videoBitDepth) ? KI18n.i18nc("@item:intext bits per colour channel", "%1 bit", overlay.number(info.videoBitDepth, 0)) : "",
+                positive(info.videoBitDepth) ? KI18n.i18nc("@item:intext bits per colour channel", "%1 bit", PlaybackText.number(info.videoBitDepth, 0)) : "",
                 text(info.videoPixelFormat),
                 text(info.videoRange)
             ]),
             row("videoColors", KI18n.i18nc("@label", "Video colors"), [text(info.colorSpace), text(info.colorPrimaries), text(info.colorTransfer)]),
             row("audioCodec", KI18n.i18nc("@label", "Audio codec"), [text(info.audioCodec)]),
             row("audioAttributes", KI18n.i18nc("@label", "Audio attributes"), [
-                positive(info.audioChannels) ? KI18n.i18nc("@item:intext number of audio channels", "%1 Ch", overlay.number(info.audioChannels, 0)) : "",
-                positive(info.audioBitrate) ? KI18n.i18nc("@item:intext audio bitrate", "%1 kbps", overlay.number(Number(info.audioBitrate) / 1000, 0)) : "",
-                positive(info.audioSampleRate) ? KI18n.i18nc("@item:intext audio sample rate", "%1 Hz", overlay.number(info.audioSampleRate, 0)) : ""
+                positive(info.audioChannels) ? KI18n.i18nc("@item:intext number of audio channels", "%1 Ch", PlaybackText.number(info.audioChannels, 0)) : "",
+                positive(info.audioBitrate) ? KI18n.i18nc("@item:intext audio bitrate", "%1 kbps", PlaybackText.number(Number(info.audioBitrate) / 1000, 0)) : "",
+                positive(info.audioSampleRate) ? KI18n.i18nc("@item:intext audio sample rate", "%1 Hz", PlaybackText.number(info.audioSampleRate, 0)) : ""
             ])
         ]);
         return sections;

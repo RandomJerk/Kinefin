@@ -60,7 +60,8 @@ class RemoteSessionsModel final : public QAbstractListModel {
         EpisodeNumberRole,
         YearRole,
         ImageUrlRole,
-        OpenableRole
+        OpenableRole,
+        PlaybackInfoRole
     };
     static constexpr int MaxSessions = 100;
     static constexpr int MaxTextChars = 128;
@@ -69,6 +70,9 @@ class RemoteSessionsModel final : public QAbstractListModel {
     static constexpr int MaxTrackIndex = 1024;
     static constexpr int MaxTrackLabelChars = 64;
     static constexpr int MaxAdditionalUsers = 16;
+    // The transcode bitrates kept, the range the player's own panel keeps (1 kbit/s to 1 Gbit/s)
+    static constexpr qint64 MinBitrate = 1'000;
+    static constexpr qint64 MaxBitrate = 1'000'000'000;
     // The width asked of the cover, the queue thumbnails' width
     static constexpr int ImageWidth = 240;
     // The listing channel of serverUsers (docs/architecture.md, Listing channels)
@@ -164,11 +168,16 @@ class RemoteSessionsModel final : public QAbstractListModel {
         QUrl imageUrl;
         // Whether it has a details page to go to: a video, as isPlayableVideo tells
         bool openable = false;
+        // How it plays, for its information: `method` (DirectPlay, DirectStream or Transcode), the titles of the `video` stream and of the `audio` track, and for a transcode the target `videoCodec` and `audioCodec`, the `bitrate` and the `reasons` (the server's names)
+        QVariantMap playbackInfo;
     };
 
     // The position, the runtime and the tracks of what a session plays
     static void readPlayback(const QJsonObject &now, const QJsonObject &playState,
                              Session *session);
+    // How a session plays, from its PlayState and TranscodingInfo and the item's streams; text through plainLine, codecs and reasons as checked tokens
+    static void readPlaybackInfo(const QJsonObject &item, const QJsonObject &now,
+                                 const QJsonObject &playState, Session *session);
     // What a session plays: the identity, the numbers and the cover URL, which only JellyfinClient::imageUrl builds
     void readNowPlaying(const QJsonObject &now, Session *session) const;
     // The users of a session's AdditionalUsers with a valid id and a name, at most MaxAdditionalUsers

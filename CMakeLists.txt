@@ -344,7 +344,7 @@ qt_add_resources(kinefin_cast "cast_roots"
 target_link_libraries(kinefin_player PUBLIC kinefin_cast)
 
 # The QML module lives in a static library of its own so that the UI tests can import it like the application does
-foreach(page Main PageMetrics PlayerPage OsdButton OsdBox OsdMetrics MiniPlayer PictureInPictureWindow PlaybackInfoOverlay ShellHeader ShellNavigation ShellSidebar AboutDialog ShortcutsDialog DialogTitleBar RemoteSessionsDialog SyncPlayDialog MediaInfoDialog CastDialog CastTargetRow HomePage LibraryTile LibraryActions LibraryMenu LibraryPage ResumeItemsPage PersonPage PersonSeriesEpisodesPage MediaCard CardMenu CardRow EpisodeRow ItemDetailsPage SearchPopup QueueDialog FilterDialog FilterChips GenreRailsView GenreRailsPage LibraryContent ItemListRow ItemRowGrid SelectionBar LoginPage ForgotPasswordDialog UserPickerPage UserTile MessageBox ServersPage SettingsPage QuickConnectDialog ProfilePictureDialog ChangePasswordDialog SettingRow UserPreferencesForm UserPreferencesSaveBar FavoritesPage FavoriteCard FavoritesBanners FavoritesSectionPage TopShadow MediaListRow PlaylistsPage PlaylistPage PlaylistDialogs PlaylistShareDialog AddToPlaylistDialog AddToCollectionDialog CollectionDialogs EditMetadataDialog RefreshMetadataDialog IdentifyDialog EditImagesPage RemoteImagesPage ImageTypes EditSubtitlesDialog PageToolbar CornerStrip PageBackButton FadeInOnShow PageTitle PlainToolTip PopupPlacement ChoiceBox AutoScroll DownloadsPage DownloadRulesPage DownloadAllDialog RuleDialog SubtitleSearchDialog SavedFiltersDialog UploadSubtitleDialog PlainMenuItem)
+foreach(page Main PageMetrics PlayerPage OsdButton OsdBox OsdMetrics MiniPlayer PictureInPictureWindow PlaybackInfoOverlay PlaybackText ShellHeader ShellNavigation ShellSidebar AboutDialog ShortcutsDialog DialogTitleBar RemoteSessionsDialog SyncPlayDialog MediaInfoDialog CastDialog CastTargetRow HomePage LibraryTile LibraryActions LibraryMenu LibraryPage ResumeItemsPage PersonPage PersonSeriesEpisodesPage MediaCard CardMenu CardRow EpisodeRow ItemDetailsPage SearchPopup QueueDialog FilterDialog FilterChips GenreRailsView GenreRailsPage LibraryContent ItemListRow ItemRowGrid SelectionBar LoginPage ForgotPasswordDialog UserPickerPage UserTile MessageBox ServersPage SettingsPage QuickConnectDialog ProfilePictureDialog ChangePasswordDialog SettingRow UserPreferencesForm UserPreferencesSaveBar FavoritesPage FavoriteCard FavoritesBanners FavoritesSectionPage TopShadow MediaListRow PlaylistsPage PlaylistPage PlaylistDialogs PlaylistShareDialog AddToPlaylistDialog AddToCollectionDialog CollectionDialogs EditMetadataDialog RefreshMetadataDialog IdentifyDialog EditImagesPage RemoteImagesPage ImageTypes EditSubtitlesDialog PageToolbar CornerStrip PageBackButton FadeInOnShow PageTitle PlainToolTip PopupPlacement ChoiceBox AutoScroll DownloadsPage DownloadRulesPage DownloadAllDialog RuleDialog SubtitleSearchDialog SavedFiltersDialog UploadSubtitleDialog PlainMenuItem)
     set_source_files_properties(src/qml/${page}.qml PROPERTIES QT_RESOURCE_ALIAS ${page}.qml)
 endforeach()
 # The images the pages draw themselves, beside the QML files they belong to
@@ -352,7 +352,7 @@ foreach(icon critic-fresh critic-rotten)
     set_source_files_properties(src/qml/icons/${icon}.svg PROPERTIES QT_RESOURCE_ALIAS icons/${icon}.svg)
 endforeach()
 # A singleton needs the flag before the module lists the file
-set_source_files_properties(src/qml/PageMetrics.qml src/qml/OsdMetrics.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(src/qml/PageMetrics.qml src/qml/OsdMetrics.qml src/qml/PlaybackText.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_library(kinefin_ui STATIC)
 qt_add_qml_module(kinefin_ui
     URI org.kde.kinefin
@@ -384,6 +384,7 @@ qt_add_qml_module(kinefin_ui
         src/qml/ChoiceBox.qml
         src/qml/AutoScroll.qml
         src/qml/PlaybackInfoOverlay.qml
+        src/qml/PlaybackText.qml
         src/qml/ShellHeader.qml
         src/qml/ShellNavigation.qml
         src/qml/ShellSidebar.qml

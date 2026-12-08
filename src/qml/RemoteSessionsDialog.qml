@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
@@ -43,8 +44,26 @@ Kirigami.Dialog {
             objectName: "remoteRefreshAction"
             text: KI18n.i18nc("@action:button", "Refresh")
             icon.name: "view-refresh"
-            // Always shown, also under the empty placeholder: a footer that came and went would resize the dialog
+            // Always shown, also under the empty placeholder: a footer that came and went would resize the dialog; first, so that an opening with no row to focus gives the keyboard to it and not to a menu
             onTriggered: dialog.remote.reload()
+        },
+        // This computer's own session, which the rows leave out, for an administrator: who watches along on it. Anyone else could only add themselves, which the server refuses on their own session
+        Kirigami.Action {
+            objectName: "remoteOwnWatchAction"
+            text: KI18n.i18nc("@action:button", "Also Watching on This Device")
+            icon.name: "system-users"
+            visible: dialog.connection.currentUserIsAdministrator && dialog.remote.ownSessionId.length > 0
+            // The menu hangs from the footer's button that triggered the action, and that button closes it again; qmllint reads the overload of QQuickAction::triggered that has no source
+            // qmllint disable signal-handler-parameters
+            onTriggered: source => {
+                if (ownWatchMenu.showing)
+                    ownWatchMenu.close();
+                else if (source instanceof Item)
+                    ownWatchPlacement.openFor(source);
+                else
+                    ownWatchMenu.popup();
+            }
+            // qmllint enable signal-handler-parameters
         }
     ]
 
@@ -67,7 +86,8 @@ Kirigami.Dialog {
             if (primary?.visible)
                 target = primary;
         }
-        (target ?? footer.nextItemInFocusChain(true))?.forceActiveFocus(Qt.TabFocusReason);
+        // The keyboard is there, but its frame shows only for a user on the keyboard: opened with the pointer, no button looks chosen until the pointer is on it
+        (target ?? footer.nextItemInFocusChain(true))?.forceActiveFocus((shell?.keyboardDriven ?? true) ? Qt.TabFocusReason : Qt.OtherFocusReason);
         focusGiven = shell?.activeFocusItem ?? null;
         focusing = false;
     }
@@ -111,7 +131,7 @@ Kirigami.Dialog {
         return names.length > 0 ? KI18n.i18nc("@info %1 is a list of user names", "Also watching: %1", names.join(", ")) : "";
     }
 
-    // Who watches along on a session (a row's or this device's own), checked when they do: a submenu of a row's menu and the menu of This Device's button. The choices are read again whenever the users or the session's list change
+    // Who watches along on a session (a row's or this device's own), checked when they do: a submenu of a row's menu and the menu of Also Watching on This Device in the footer. The choices are read again whenever the users or the session's list change
     component WatchMenu: QQC2.Menu {
         id: watchMenu
 
@@ -188,6 +208,16 @@ Kirigami.Dialog {
             if (dialog.opened && !dialog.focusing && body.host?.active && item && item !== dialog.focusGiven)
                 dialog.focusMoved = true;
         }
+        // The first key after an opening with the pointer shows where the keyboard is: the frame of a button follows the reason it took the focus for, so it takes it again as from the keyboard
+        function onKeyboardDrivenChanged() {
+            const item = dialog.focusGiven;
+            if (!dialog.opened || !dialog.shell?.keyboardDriven || !item?.activeFocus || (item as T.Control)?.visualFocus !== false)
+                return;
+            dialog.focusing = true;
+            item.focus = false;
+            item.forceActiveFocus(Qt.TabFocusReason);
+            dialog.focusing = false;
+        }
     }
 
     // A session that ended must not leave the dialog over the server the user left
@@ -214,6 +244,124 @@ Kirigami.Dialog {
         }
     }
 
+    // The panel of the Playback Info button of a row: how the session plays and, for a transcode, into what and why, in the words and sections of the player's own panel. It follows the row it was opened for and closes when that row goes, or the dialog
+    QQC2.Popup {
+        id: infoPopup
+        objectName: "remoteInfoPopup"
+
+        // The delegate of the repeater, which has no type to name
+        property var row: null
+        readonly property var info: row?.playbackInfo ?? ({})
+        // The sections, each with its rows (label, text); a row or a section with nothing to show is left out
+        readonly property var sections: {
+            const result = [];
+            const addSection = (title, rows) => {
+                const shown = rows.filter(entry => entry.text.length > 0);
+                if (shown.length > 0)
+                    result.push({ title: title, rows: shown });
+            };
+            const method = PlaybackText.methodText(info.method ?? "");
+            const client = row?.clientName ?? "";
+            addSection(KI18n.i18nc("@title:group", "Playback Info"), [
+                { label: KI18n.i18nc("@label", "Player"), text: client.length > 0 && method.length > 0 ? PlaybackText.withDetail(client, method) : client + method }
+            ]);
+            if (info.method === "Transcode") {
+                const reasons = Array.from(info.reasons ?? []).map(name => PlaybackText.reasonText(String(name))).filter(sentence => sentence.length > 0);
+                addSection(KI18n.i18nc("@title:group", "Transcoding Info"), [
+                    { label: KI18n.i18nc("@label", "Target codecs"), text: [info.videoCodec ?? "", info.audioCodec ?? ""].filter(codec => codec.length > 0).join(", ") },
+                    { label: KI18n.i18nc("@label", "Bitrate"), text: Number(info.bitrate ?? 0) > 0 ? PlaybackText.megabits(Number(info.bitrate)) : "" },
+                    { label: KI18n.i18nc("@label", "Reasons"), text: reasons.join("\n") }
+                ]);
+            }
+            // The titles of the streams, which name more than their codecs
+            addSection(KI18n.i18nc("@title:group", "Original Media Info"), [
+                { label: KI18n.i18nc("@label video stream", "Video"), text: info.video ?? "" },
+                { label: KI18n.i18nc("@label audio stream", "Audio"), text: info.audio ?? "" }
+            ]);
+            return result;
+        }
+
+        // A second click on the button that opened the panel closes it
+        function toggleFor(target, button) {
+            if (opened && row === target) {
+                close();
+                return;
+            }
+            row = target;
+            infoPlacement.openFor(button);
+        }
+
+        readonly property bool playing: row?.playing ?? false
+        onRowChanged: if (!row) close()
+        onPlayingChanged: if (!playing) close()
+        // With the focus, Escape closes the panel and not the dialog under it
+        focus: true
+        closePolicy: QQC2.Popup.CloseOnEscape | QQC2.Popup.CloseOnPressOutsideParent
+        padding: Kirigami.Units.largeSpacing
+        width: Math.min(Kirigami.Units.gridUnit * 22, dialog.width - Kirigami.Units.largeSpacing * 2)
+
+        // A Flickable, which PopupPlacement makes interactive when the room left cuts the panel
+        contentItem: Flickable {
+            id: infoFlick
+            implicitWidth: infoColumn.implicitWidth
+            implicitHeight: infoColumn.implicitHeight
+            contentHeight: infoColumn.implicitHeight
+            interactive: false
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            ColumnLayout {
+                id: infoColumn
+                width: infoFlick.width
+                spacing: Kirigami.Units.largeSpacing
+                Accessible.role: Accessible.Grouping
+                Accessible.name: KI18n.i18nc("@title:group %1 device", "Playback Info for %1", infoPopup.row?.shownName ?? "")
+
+                Repeater {
+                    model: infoPopup.sections
+                    delegate: ColumnLayout {
+                        id: infoSection
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+
+                        Kirigami.Heading {
+                            Layout.fillWidth: true
+                            level: 5
+                            text: infoSection.modelData.title
+                        }
+                        Repeater {
+                            model: infoSection.modelData.rows
+                            delegate: RowLayout {
+                                id: infoRow
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: Kirigami.Units.largeSpacing
+
+                                QQC2.Label {
+                                    Layout.preferredWidth: Kirigami.Units.gridUnit * 7
+                                    Layout.alignment: Qt.AlignTop
+                                    opacity: 0.7
+                                    wrapMode: Text.Wrap
+                                    text: infoRow.modelData.label
+                                }
+                                // Server text, the titles of the streams included
+                                QQC2.Label {
+                                    objectName: "remoteInfoValue"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    textFormat: Text.PlainText
+                                    text: infoRow.modelData.text
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        PopupPlacement { id: infoPlacement; popup: infoPopup }
+    }
+
     // The menu of the More Controls button of a row; it follows the row it was opened for and closes when that row goes, or the dialog
     QQC2.Menu {
         id: sessionMenu
@@ -226,10 +374,21 @@ Kirigami.Dialog {
         function has(name) {
             return row ? row.commands.indexOf(name) >= 0 : false;
         }
+        // The button of the row the menu shows for closes it again
         function openFor(target, button) {
+            if (showing && row === target) {
+                close();
+                return;
+            }
             row = target;
             placement.openFor(button);
         }
+        // A press on the button it hangs from leaves the menu to the button's click, which closes it: closed by the press, the click would open it again
+        closePolicy: QQC2.Popup.CloseOnEscape | QQC2.Popup.CloseOnPressOutsideParent
+        // From the opening to the start of the closing
+        property bool showing: false
+        onAboutToShow: showing = true
+        onAboutToHide: showing = false
         function control(command) {
             if (row)
                 dialog.remote.control(row.sessionId, command);
@@ -420,12 +579,17 @@ Kirigami.Dialog {
         }
     }
 
-    // The Also Watching menu of This Device's button
+    // The menu of Also Watching on This Device, in the footer
     WatchMenu {
         id: ownWatchMenu
         objectName: "remoteOwnWatchMenu"
         sessionId: dialog.remote.ownSessionId
         additionalUsers: dialog.remote.ownAdditionalUsers
+        // As the menu of a row: the footer's button closes it again
+        closePolicy: QQC2.Popup.CloseOnEscape | QQC2.Popup.CloseOnPressOutsideParent
+        property bool showing: false
+        onAboutToShow: showing = true
+        onAboutToHide: showing = false
 
         PopupPlacement { id: ownWatchPlacement; popup: ownWatchMenu }
     }
@@ -494,53 +658,6 @@ Kirigami.Dialog {
                 text: KI18n.i18n("Only the first 100 connected devices are shown")
             }
 
-            // This computer's own session, which the rows leave out, for an administrator: who watches along on it. Anyone else could only add themselves, which the server refuses on their own session
-            QQC2.Frame {
-                objectName: "remoteOwnSession"
-                Layout.fillWidth: true
-                visible: dialog.connection.currentUserIsAdministrator && dialog.remote.ownSessionId.length > 0
-
-                contentItem: RowLayout {
-                    spacing: Kirigami.Units.largeSpacing
-
-                    Kirigami.Icon {
-                        Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                        Layout.preferredHeight: Kirigami.Units.iconSizes.medium
-                        Layout.alignment: Qt.AlignVCenter
-                        source: "computer"
-                        Accessible.ignored: true
-                    }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 0
-
-                        Kirigami.Heading {
-                            Layout.fillWidth: true
-                            level: 4
-                            elide: Text.ElideRight
-                            text: KI18n.i18nc("@title this computer's own session", "This Device")
-                        }
-                        QQC2.Label {
-                            objectName: "remoteOwnAlsoWatching"
-                            Layout.fillWidth: true
-                            visible: text.length > 0
-                            elide: Text.ElideRight
-                            textFormat: Text.PlainText
-                            opacity: 0.7
-                            font: Kirigami.Theme.smallFont
-                            text: dialog.alsoWatchingText(dialog.remote.ownAdditionalUsers)
-                        }
-                    }
-                    QQC2.Button {
-                        id: ownWatchButton
-                        objectName: "remoteOwnWatchButton"
-                        text: KI18n.i18nc("@action:button", "Also Watching")
-                        icon.name: "system-users"
-                        onClicked: ownWatchPlacement.openFor(ownWatchButton)
-                    }
-                }
-            }
-
             Repeater {
                 id: rows
                 model: dialog.remote
@@ -576,15 +693,17 @@ Kirigami.Dialog {
                     required property int year
                     required property url imageUrl
                     required property bool openable
+                    required property var playbackInfo
 
                     // The name for the screen reader of the buttons: a tooltip never carries it
                     readonly property string shownName: deviceName.length > 0 ? deviceName : KI18n.i18n("Unknown device")
                     readonly property Item primary: pauseButton
                     readonly property string stateText: paused ? KI18n.i18nc("@info a session that is paused, %1 title", "Paused: %1", nowPlaying) : playing ? KI18n.i18n("Playing: %1", nowPlaying) : KI18n.i18n("Nothing playing")
                     readonly property var menuGroups: dialog.menuGroups(deviceFrame)
-                    // An episode adds its series and numbers to the title, a movie its year
+                    // An episode's series and numbers beside the title, and the year under it, an episode's or a movie's
                     readonly property string detailLine: detailText(false)
                     readonly property string spokenDetailLine: detailText(true)
+                    readonly property string yearLine: playing && year > 0 ? String(year) : ""
 
                     // The position of the last answer that moved it, and when it came: between polls it runs on while the session plays, up to the runtime
                     property real positionBase: 0
@@ -593,10 +712,8 @@ Kirigami.Dialog {
                     readonly property real shownTicks: Math.min(runtimeTicks, positionBase + (playing && !paused ? Math.max(0, clock - positionAt) * 10000 : 0))
 
                     function detailText(spoken) {
-                        if (!playing)
+                        if (!playing || itemType !== "Episode")
                             return "";
-                        if (itemType !== "Episode")
-                            return year > 0 ? String(year) : "";
                         if (episodeNumber < 0)
                             return seriesName;
                         const label = spoken ? EpisodeLabel.spoken(seasonNumber, episodeNumber) : EpisodeLabel.label(seasonNumber, episodeNumber);
@@ -619,7 +736,12 @@ Kirigami.Dialog {
 
                     Component.onCompleted: restartPosition(positionTicks)
                     // A session that goes takes its open menu with it
-                    Component.onDestruction: if (sessionMenu.row === deviceFrame) sessionMenu.row = null
+                    Component.onDestruction: {
+                        if (sessionMenu.row === deviceFrame)
+                            sessionMenu.row = null;
+                        if (infoPopup.row === deviceFrame)
+                            infoPopup.row = null;
+                    }
                     onPositionTicksChanged: restartPosition(positionTicks)
                     onPausedChanged: restartPosition(positionTicks)
                     Keys.onMenuPressed: openMenu()
@@ -640,50 +762,146 @@ Kirigami.Dialog {
                     contentItem: RowLayout {
                         spacing: Kirigami.Units.largeSpacing
 
-                        // The kind of device, guessed from its client and name
-                        Kirigami.Icon {
-                            objectName: "remoteDeviceIcon"
-                            Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                            Layout.preferredHeight: Kirigami.Units.iconSizes.medium
-                            Layout.alignment: Qt.AlignVCenter
-                            source: {
-                                switch (deviceFrame.deviceKind) {
-                                case "tv":
-                                    return "video-television";
-                                case "tablet":
-                                    return "tablet";
-                                case "phone":
-                                    return "smartphone";
-                                case "browser":
-                                    return "internet-web-browser";
-                                case "computer":
-                                    return "computer";
-                                }
-                                return "network-server";
+                        // The cover of what plays opens its details page, as Go to Item in the menu does; a narrow card leaves its room to the text
+                        QQC2.AbstractButton {
+                            id: coverButton
+                            objectName: "remoteCover"
+                            // As tall as the lines beside it, in the 2:3 frame of a poster
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: Math.round(height * 2 / 3)
+                            visible: deviceFrame.playing && deviceFrame.width > Kirigami.Units.gridUnit * 24
+                            enabled: deviceFrame.openable
+                            padding: 0
+                            text: KI18n.i18nc("@action:button %1 title of what plays", "Go to %1", deviceFrame.nowPlaying)
+                            Accessible.name: text
+                            onClicked: dialog.openItem(deviceFrame.itemId)
+
+                            // The title is the server's text: the style's tooltip would let Qt guess its format
+                            PlainToolTip {
+                                visible: coverButton.hovered || coverButton.visualFocus
+                                text: coverButton.text
                             }
-                            Accessible.ignored: true
+
+                            background: Rectangle {
+                                color: Kirigami.Theme.alternateBackgroundColor
+                                radius: Kirigami.Units.cornerRadius
+                            }
+                            contentItem: Item {
+                                Kirigami.Icon {
+                                    anchors.centerIn: parent
+                                    width: Kirigami.Units.iconSizes.medium
+                                    height: width
+                                    source: "video-x-generic"
+                                    visible: cover.opacity < 1
+                                }
+                                Kirigami.ShadowedImage {
+                                    id: cover
+                                    objectName: "remoteCoverImage"
+                                    anchors.fill: parent
+                                    radius: Kirigami.Units.cornerRadius
+                                    // The image fades in once loaded, over the fallback icon
+                                    opacity: status === Image.Ready ? 1 : 0
+                                    Behavior on opacity {
+                                        NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
+                                    }
+                                    asynchronous: true
+                                    Accessible.ignored: true
+                                    fillMode: Image.PreserveAspectCrop
+                                    // A constant size, so that the layout settling the height does not decode the image again
+                                    sourceSize.width: Kirigami.Units.gridUnit * 5 * Screen.devicePixelRatio
+                                    // Only URLs built by JellyfinClient::imageUrl belong here, never a raw server string
+                                    source: deviceFrame.imageUrl
+                                }
+                                // The pointer over the cover, as the other buttons show it
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: coverButton.hovered && coverButton.enabled
+                                    color: Qt.alpha(Kirigami.Theme.highlightColor, 0.2)
+                                    radius: Kirigami.Units.cornerRadius
+                                }
+                                // The keyboard focus, drawn over the picture
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: coverButton.visualFocus
+                                    color: "transparent"
+                                    radius: Kirigami.Units.cornerRadius
+                                    border.width: 2
+                                    border.color: Kirigami.Theme.focusColor
+                                }
+                            }
                         }
 
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 0
+                            spacing: Kirigami.Units.smallSpacing
 
-                            Kirigami.Heading {
+                            // The device: its kind, its name, its client and user, and the menu of the session
+                            RowLayout {
                                 Layout.fillWidth: true
-                                level: 4
-                                elide: Text.ElideRight
-                                textFormat: Text.PlainText
-                                text: deviceFrame.shownName
+                                spacing: Kirigami.Units.smallSpacing
+
+                                // The kind of device, guessed from its client and name
+                                Kirigami.Icon {
+                                    objectName: "remoteDeviceIcon"
+                                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                                    Layout.alignment: Qt.AlignVCenter
+                                    // Symbolic at this size; a theme without the symbolic name falls back to the plain one
+                                    source: {
+                                        switch (deviceFrame.deviceKind) {
+                                        case "tv":
+                                            return "video-television-symbolic";
+                                        case "tablet":
+                                            return "tablet-symbolic";
+                                        case "phone":
+                                            return "smartphone-symbolic";
+                                        case "browser":
+                                            return "internet-web-browser-symbolic";
+                                        case "computer":
+                                            return "computer-symbolic";
+                                        }
+                                        return "network-server-symbolic";
+                                    }
+                                    Accessible.ignored: true
+                                }
+                                Kirigami.Heading {
+                                    Layout.fillWidth: true
+                                    // Rounded up: a width that cuts the last fraction of a pixel elides the text
+                                    Layout.maximumWidth: Math.ceil(implicitWidth)
+                                    Layout.minimumWidth: Math.min(Math.ceil(implicitWidth), Kirigami.Units.gridUnit * 6)
+                                    level: 4
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    text: deviceFrame.shownName
+                                }
+                                QQC2.Label {
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    opacity: 0.7
+                                    font: Kirigami.Theme.smallFont
+                                    readonly property string clientAndUser: [deviceFrame.clientName, deviceFrame.userName].filter(value => value.length > 0).join(" · ")
+                                    text: clientAndUser.length > 0 ? "· " + clientAndUser : ""
+                                    Accessible.name: clientAndUser
+                                }
+                                QQC2.ToolButton {
+                                    id: moreButton
+                                    objectName: "remoteMoreButton"
+                                    visible: deviceFrame.menuGroups.transport || deviceFrame.menuGroups.volume || deviceFrame.menuGroups.tracks || deviceFrame.menuGroups.other
+                                    text: KI18n.i18nc("@action:button", "More Controls")
+                                    icon.name: "overflow-menu"
+                                    display: QQC2.AbstractButton.IconOnly
+                                    // Down while its menu shows, as Kirigami's menu buttons
+                                    down: pressed || (sessionMenu.showing && sessionMenu.row === deviceFrame)
+                                    Accessible.name: KI18n.i18nc("@action:button %1 device", "More Controls for %1", deviceFrame.shownName)
+                                    QQC2.ToolTip.text: text
+                                    QQC2.ToolTip.visible: (hovered || visualFocus) && !sessionMenu.showing
+                                    QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                                    onClicked: deviceFrame.openMenu()
+                                }
                             }
                             QQC2.Label {
-                                Layout.fillWidth: true
-                                elide: Text.ElideRight
-                                textFormat: Text.PlainText
-                                opacity: 0.7
-                                font: Kirigami.Theme.smallFont
-                                text: [deviceFrame.clientName, deviceFrame.userName].filter(value => value.length > 0).join(" · ")
-                            }
-                            QQC2.Label {
+                                id: alsoWatchingLabel
                                 objectName: "remoteAlsoWatching"
                                 Layout.fillWidth: true
                                 visible: text.length > 0
@@ -693,55 +911,127 @@ Kirigami.Dialog {
                                 font: Kirigami.Theme.smallFont
                                 text: dialog.alsoWatchingText(deviceFrame.additionalUsers)
                             }
-                            // What plays, behind its state's icon; a screen reader hears the state in words
+
+                            // What plays: the title, an episode's series and numbers beside it, the year under it, and the buttons that control it; with nothing playing, that alone
                             RowLayout {
                                 Layout.fillWidth: true
-                                Layout.topMargin: Kirigami.Units.smallSpacing
-                                spacing: Kirigami.Units.smallSpacing
+                                spacing: Kirigami.Units.largeSpacing
 
-                                Kirigami.Icon {
-                                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                                    visible: deviceFrame.playing
-                                    // The status icons, boxed, not the buttons' action icons beside them
-                                    source: deviceFrame.paused ? "media-playback-paused" : "media-playback-playing"
-                                    Accessible.ignored: true
-                                }
-                                QQC2.Label {
-                                    objectName: "remoteNowPlaying"
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    elide: Text.ElideRight
-                                    maximumLineCount: 1
-                                    textFormat: Text.PlainText
-                                    opacity: deviceFrame.playing ? 1 : 0.7
-                                    text: deviceFrame.playing ? deviceFrame.nowPlaying : KI18n.i18n("Nothing playing")
-                                    Accessible.name: deviceFrame.stateText
+                                    spacing: 0
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Kirigami.Units.smallSpacing
+
+                                        QQC2.Label {
+                                            objectName: "remoteNowPlaying"
+                                            Layout.fillWidth: true
+                                            // The title keeps its room before the series beside it gives way; rounded up, as the device's name
+                                            Layout.maximumWidth: Math.ceil(implicitWidth)
+                                            Layout.minimumWidth: Math.min(Math.ceil(implicitWidth), Kirigami.Units.gridUnit * 8)
+                                            elide: Text.ElideRight
+                                            maximumLineCount: 1
+                                            textFormat: Text.PlainText
+                                            opacity: deviceFrame.playing ? 1 : 0.7
+                                            text: deviceFrame.playing ? deviceFrame.nowPlaying : KI18n.i18n("Nothing playing")
+                                            Accessible.name: deviceFrame.stateText
+                                        }
+                                        QQC2.Label {
+                                            visible: deviceFrame.detailLine.length > 0
+                                            opacity: 0.7
+                                            text: "·"
+                                            Accessible.ignored: true
+                                        }
+                                        // An episode's series and numbers, beside the title
+                                        QQC2.Label {
+                                            objectName: "remoteNowPlayingDetail"
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            visible: text.length > 0
+                                            // A long series name gives way in the middle, so the episode label stays
+                                            elide: Text.ElideMiddle
+                                            maximumLineCount: 1
+                                            textFormat: Text.PlainText
+                                            opacity: 0.7
+                                            font: Kirigami.Theme.smallFont
+                                            text: deviceFrame.detailLine
+                                            Accessible.name: deviceFrame.spokenDetailLine
+                                        }
+                                    }
+                                    QQC2.Label {
+                                        objectName: "remoteNowPlayingYear"
+                                        Layout.fillWidth: true
+                                        visible: text.length > 0
+                                        textFormat: Text.PlainText
+                                        opacity: 0.7
+                                        font: Kirigami.Theme.smallFont
+                                        text: deviceFrame.yearLine
+                                    }
                                 }
-                            }
-                            // The series and episode of an episode, the year of a movie
-                            QQC2.Label {
-                                objectName: "remoteNowPlayingDetail"
-                                Layout.fillWidth: true
-                                // Under the title, past its state icon
-                                Layout.leftMargin: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing
-                                visible: text.length > 0
-                                // A long series name gives way in the middle, so the episode label stays
-                                elide: Text.ElideMiddle
-                                maximumLineCount: 1
-                                textFormat: Text.PlainText
-                                opacity: 0.7
-                                font: Kirigami.Theme.smallFont
-                                text: deviceFrame.detailLine
-                                Accessible.name: deviceFrame.spokenDetailLine
+
+                                // The controls of the playback, grouped apart from Playback Info; they stay enabled while a poll or a command runs: a disabled button would drop the keyboard focus, and the model refuses a command it cannot take
+                                RowLayout {
+                                    spacing: Kirigami.Units.smallSpacing
+                                    visible: deviceFrame.canControl
+
+                                    QQC2.ToolButton {
+                                        id: pauseButton
+                                        objectName: "remotePauseButton"
+                                        text: deviceFrame.paused ? KI18n.i18nc("@action:button", "Resume") : KI18n.i18nc("@action:button", "Pause")
+                                        icon.name: deviceFrame.paused ? "media-playback-start" : "media-playback-pause"
+                                        display: QQC2.AbstractButton.IconOnly
+                                        Accessible.name: deviceFrame.paused
+                                            ? KI18n.i18nc("@action:button %1 device", "Resume %1", deviceFrame.shownName)
+                                            : KI18n.i18nc("@action:button %1 device", "Pause %1", deviceFrame.shownName)
+                                        QQC2.ToolTip.text: text
+                                        QQC2.ToolTip.visible: hovered || visualFocus
+                                        QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                                        onClicked: dialog.remote.control(deviceFrame.sessionId, deviceFrame.paused ? "Unpause" : "Pause")
+                                    }
+                                    QQC2.ToolButton {
+                                        objectName: "remoteStopButton"
+                                        text: KI18n.i18nc("@action:button", "Stop")
+                                        icon.name: "media-playback-stop"
+                                        display: QQC2.AbstractButton.IconOnly
+                                        Accessible.name: KI18n.i18nc("@action:button %1 device", "Stop %1", deviceFrame.shownName)
+                                        QQC2.ToolTip.text: text
+                                        QQC2.ToolTip.visible: hovered || visualFocus
+                                        QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                                        onClicked: dialog.remote.control(deviceFrame.sessionId, "Stop")
+                                    }
+                                }
+                                QQC2.ToolButton {
+                                    id: infoButton
+                                    objectName: "remoteInfoButton"
+                                    visible: deviceFrame.playing
+                                    text: KI18n.i18nc("@action:button", "Playback Info")
+                                    icon.name: "documentinfo"
+                                    display: QQC2.AbstractButton.IconOnly
+                                    Accessible.name: KI18n.i18nc("@action:button %1 device", "Playback Info for %1", deviceFrame.shownName)
+                                    QQC2.ToolTip.text: text
+                                    QQC2.ToolTip.visible: hovered || visualFocus
+                                    QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                                    onClicked: infoPopup.toggleFor(deviceFrame, infoButton)
+                                }
                             }
                             // Where it plays: a drag seeks on release, a key step once the keys rest for half a second
                             RowLayout {
                                 objectName: "remotePositionLine"
                                 Layout.fillWidth: true
-                                Layout.topMargin: Kirigami.Units.smallSpacing
                                 visible: deviceFrame.playing && deviceFrame.runtimeTicks > 0
                                 spacing: Kirigami.Units.smallSpacing
 
+                                // A paused session that offers no Resume button still shows it is paused
+                                Kirigami.Icon {
+                                    objectName: "remotePausedIcon"
+                                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                                    visible: deviceFrame.paused
+                                    source: "media-playback-paused"
+                                    Accessible.ignored: true
+                                }
                                 QQC2.Label {
                                     objectName: "remoteElapsed"
                                     textFormat: Text.PlainText
@@ -757,6 +1047,8 @@ Kirigami.Dialog {
                                     to: deviceFrame.runtimeTicks
                                     // Ten seconds a key step
                                     stepSize: 100000000
+                                    // A tick every ten seconds would read as chapter marks
+                                    Kirigami.StyleHints.tickMarkStepSize: -1
                                     enabled: deviceFrame.canControl && deviceFrame.canSeek
                                     Accessible.name: KI18n.i18nc("@label:slider %1 device", "Position on %1", deviceFrame.shownName)
 
@@ -807,112 +1099,6 @@ Kirigami.Dialog {
                                     text: dialog.timeText(deviceFrame.runtimeTicks, deviceFrame.runtimeTicks)
                                 }
                             }
-                        }
-
-                        // The cover of what plays opens its details page, as Go to Item in the menu does; a narrow card leaves its room to the text
-                        QQC2.AbstractButton {
-                            id: coverButton
-                            objectName: "remoteCover"
-                            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
-                            Layout.preferredHeight: Math.round(Kirigami.Units.gridUnit * 3.75)
-                            Layout.alignment: Qt.AlignVCenter
-                            visible: deviceFrame.playing && deviceFrame.width > Kirigami.Units.gridUnit * 24
-                            enabled: deviceFrame.openable
-                            padding: 0
-                            text: KI18n.i18nc("@action:button %1 title of what plays", "Go to %1", deviceFrame.nowPlaying)
-                            Accessible.name: text
-                            onClicked: dialog.openItem(deviceFrame.itemId)
-
-                            // The title is the server's text: the style's tooltip would let Qt guess its format
-                            PlainToolTip {
-                                visible: coverButton.hovered || coverButton.visualFocus
-                                text: coverButton.text
-                            }
-                            HoverHandler {
-                                cursorShape: Qt.PointingHandCursor
-                            }
-
-                            background: Rectangle {
-                                color: Kirigami.Theme.alternateBackgroundColor
-                                radius: Kirigami.Units.cornerRadius
-                            }
-                            contentItem: Item {
-                                Kirigami.Icon {
-                                    anchors.centerIn: parent
-                                    width: Kirigami.Units.iconSizes.medium
-                                    height: width
-                                    source: "video-x-generic"
-                                    visible: cover.opacity < 1
-                                }
-                                Kirigami.ShadowedImage {
-                                    id: cover
-                                    objectName: "remoteCoverImage"
-                                    anchors.fill: parent
-                                    radius: Kirigami.Units.cornerRadius
-                                    // The image fades in once loaded, over the fallback icon
-                                    opacity: status === Image.Ready ? 1 : 0
-                                    Behavior on opacity {
-                                        NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
-                                    }
-                                    asynchronous: true
-                                    Accessible.ignored: true
-                                    fillMode: Image.PreserveAspectCrop
-                                    sourceSize.width: width * Screen.devicePixelRatio
-                                    // Only URLs built by JellyfinClient::imageUrl belong here, never a raw server string
-                                    source: deviceFrame.imageUrl
-                                }
-                                // The keyboard focus, drawn over the picture
-                                Rectangle {
-                                    anchors.fill: parent
-                                    visible: coverButton.visualFocus
-                                    color: "transparent"
-                                    radius: Kirigami.Units.cornerRadius
-                                    border.width: 2
-                                    border.color: Kirigami.Theme.focusColor
-                                }
-                            }
-                        }
-
-                        // The buttons stay enabled while a poll or a command runs: a disabled button would drop the keyboard focus, and the model refuses a command it cannot take
-                        QQC2.ToolButton {
-                            id: pauseButton
-                            objectName: "remotePauseButton"
-                            visible: deviceFrame.canControl
-                            text: deviceFrame.paused ? KI18n.i18nc("@action:button", "Resume") : KI18n.i18nc("@action:button", "Pause")
-                            icon.name: deviceFrame.paused ? "media-playback-start" : "media-playback-pause"
-                            display: QQC2.AbstractButton.IconOnly
-                            Accessible.name: deviceFrame.paused
-                                ? KI18n.i18nc("@action:button %1 device", "Resume %1", deviceFrame.shownName)
-                                : KI18n.i18nc("@action:button %1 device", "Pause %1", deviceFrame.shownName)
-                            QQC2.ToolTip.text: text
-                            QQC2.ToolTip.visible: hovered || visualFocus
-                            QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                            onClicked: dialog.remote.control(deviceFrame.sessionId, deviceFrame.paused ? "Unpause" : "Pause")
-                        }
-                        QQC2.ToolButton {
-                            objectName: "remoteStopButton"
-                            visible: deviceFrame.canControl
-                            text: KI18n.i18nc("@action:button", "Stop")
-                            icon.name: "media-playback-stop"
-                            display: QQC2.AbstractButton.IconOnly
-                            Accessible.name: KI18n.i18nc("@action:button %1 device", "Stop %1", deviceFrame.shownName)
-                            QQC2.ToolTip.text: text
-                            QQC2.ToolTip.visible: hovered || visualFocus
-                            QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                            onClicked: dialog.remote.control(deviceFrame.sessionId, "Stop")
-                        }
-                        QQC2.ToolButton {
-                            id: moreButton
-                            objectName: "remoteMoreButton"
-                            visible: deviceFrame.menuGroups.transport || deviceFrame.menuGroups.volume || deviceFrame.menuGroups.tracks || deviceFrame.menuGroups.other
-                            text: KI18n.i18nc("@action:button", "More Controls")
-                            icon.name: "overflow-menu"
-                            display: QQC2.AbstractButton.IconOnly
-                            Accessible.name: KI18n.i18nc("@action:button %1 device", "More Controls for %1", deviceFrame.shownName)
-                            QQC2.ToolTip.text: text
-                            QQC2.ToolTip.visible: hovered || visualFocus
-                            QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-                            onClicked: deviceFrame.openMenu()
                         }
                     }
                 }
