@@ -262,13 +262,24 @@ Kirigami.Page {
 
                     CornerStrip {}
 
-                    // The page has no title bar: the list names itself, as System Settings does
-                    Kirigami.ListSectionHeader {
-                        objectName: "settingsListHeader"
+                    RowLayout {
                         Layout.fillWidth: true
-                        // A heading, never a tab stop
-                        focusPolicy: Qt.NoFocus
-                        text: KI18n.i18nc("@title:group", "Settings")
+                        spacing: 0
+
+                        // Signed out, the window has no bar and its menu button goes while Settings shows: the way back stands before the heading, for a pointer with no back button
+                        PageBackButton {
+                            objectName: "settingsBackButton"
+                            Layout.leftMargin: Kirigami.Units.smallSpacing
+                            visible: page.shell?.cornerMenu ?? false
+                        }
+                        // The page has no title bar: the list names itself, as System Settings does
+                        Kirigami.ListSectionHeader {
+                            objectName: "settingsListHeader"
+                            Layout.fillWidth: true
+                            // A heading, never a tab stop
+                            focusPolicy: Qt.NoFocus
+                            text: KI18n.i18nc("@title:group", "Settings")
+                        }
                     }
 
                     Repeater {

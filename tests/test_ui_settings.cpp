@@ -31,6 +31,49 @@ class TestUiSettings : public UiTestCase {
         QTRY_COMPARE(ui.window->color(), before);
     }
 
+    // Signed out, the window has no bar and its main menu button floats in the top corner, which the panes of Settings reach: the button goes while Settings shows, at every width and with an entry open in a narrow window, and is back once Settings is left; the list stays at the top
+    void theSignedOutSettingsHideTheCornerMenu()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QQuickItem *button = ui.item(QStringLiteral("mainMenuButton"));
+        QVERIFY(button);
+        for (const int width : {1000, 520}) {
+            QVERIFY(ui.opensWindowOfWidth(width, 640));
+            QVERIFY(buildState(ui, QStringLiteral("settings")));
+            QQuickItem *page = ui.item(QStringLiteral("settingsPage"));
+            QQuickItem *heading = ui.item(QStringLiteral("settingsListHeader"));
+            QVERIFY(page && heading);
+            QTRY_VERIFY2(!button->isVisible(), qPrintable(QString::number(width)));
+            QVERIFY(ui.item(QStringLiteral("settingsBackButton"))->isVisible());
+            QVERIFY2(heading->mapToItem(page, QPointF(0, 0)).y() < 18,
+                     qPrintable(QString::number(heading->mapToItem(page, QPointF(0, 0)).y())));
+        }
+        QVERIFY(QMetaObject::invokeMethod(ui.item(QStringLiteral("settingsPage")), "selectSection",
+                                          Q_ARG(QVariant, QStringLiteral("main"))));
+        QTRY_VERIFY(ui.item(QStringLiteral("settingsContentView"))->isVisible());
+        QVERIFY(!button->isVisible());
+        // The entry closes with Alt+Left, and the back button before the heading leaves Settings: on the Servers page the menu button is there again
+        QTest::keyClick(ui.window, Qt::Key_Left, Qt::AltModifier);
+        QQuickItem *back = ui.item(QStringLiteral("settingsBackButton"));
+        QTRY_VERIFY(back && back->isVisible());
+        ui.clickCenter(back);
+        QTRY_VERIFY(ui.item(QStringLiteral("settingsPage")) == nullptr);
+        QTRY_VERIFY(button->isVisible());
+        QCOMPARE(button->parentItem(), ui.item(QStringLiteral("cornerMenuSlot")));
+        // Signed in at a wide width, where the rail holds the menu, the list heading is at the top too
+        QVERIFY(ui.opensWindowOfWidth(1000, 640));
+        QVERIFY(ui.signIn());
+        QMetaObject::invokeMethod(ui.shellAction(QStringLiteral("settingsAction")), "trigger");
+        QTRY_VERIFY(ui.item(QStringLiteral("settingsPage")) != nullptr);
+        QQuickItem *page = ui.item(QStringLiteral("settingsPage"));
+        QQuickItem *heading = ui.item(QStringLiteral("settingsListHeader"));
+        QVERIFY(heading);
+        QVERIFY(!ui.item(QStringLiteral("settingsBackButton"))->isVisible());
+        QTRY_VERIFY2(heading->mapToItem(page, QPointF(0, 0)).y() < 1,
+                     qPrintable(QString::number(heading->mapToItem(page, QPointF(0, 0)).y())));
+    }
+
     void theGeneralSettingsWarnWhileCertificateErrorsAreIgnored()
     {
         Ui ui(m_home->path());

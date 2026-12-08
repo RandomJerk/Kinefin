@@ -165,13 +165,13 @@ Kirigami.ApplicationWindow {
         navigation: navigation
     }
 
-    // The corner of a window with no bar: the header's menu button moves in here. Above the pages, below the startup cover
+    // The corner of a window with no bar: the header's menu button moves in here. Above the pages, below the startup cover. Settings reaches that corner with its panes, so the button goes while it shows: the shortcuts and About are back once Settings is left, with its own back button, Esc, Alt+Left or the mouse's back button
     RowLayout {
         id: cornerSlot
         objectName: "cornerMenuSlot"
 
         z: 3
-        visible: window.cornerMenu
+        visible: window.cornerMenu && window.currentSection !== "settings"
         anchors {
             top: parent.top
             right: parent.right
