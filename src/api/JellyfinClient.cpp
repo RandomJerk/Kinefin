@@ -47,7 +47,6 @@ constexpr int MaxResponseBytes = 1'048'576;
 constexpr qint64 MinCutMeasureMs = 1000;
 // A trickplay tile is a JPEG of a whole grid of thumbnails: above the response cap, so it passes its own to attach
 constexpr int MaxTrickplayTileBytes = 2 * 1024 * 1024;
-constexpr int MaxPublicRedirects = 3;
 constexpr int MaxRecommendationCategories = 20;
 constexpr int MaxRecommendationItems = 100;
 constexpr int MaxSuggestions = 100;
@@ -58,10 +57,13 @@ const QString publicSuffix = QStringLiteral("/System/Info/Public");
 
 bool validServerUrl(const QUrl &url)
 {
+    // A dot segment, even percent-encoded, would let a reverse proxy resolve the base to another app on the same origin
+    const QStringList segments = url.path(QUrl::FullyDecoded).split(QLatin1Char('/'));
     return url.isValid() && !url.isRelative()
            && (url.scheme() == QLatin1String("http") || url.scheme() == QLatin1String("https"))
            && !url.host().isEmpty() && url.userName().isEmpty() && url.password().isEmpty()
-           && !url.hasQuery() && !url.hasFragment() && url.port(-1) != 0;
+           && !url.hasQuery() && !url.hasFragment() && url.port(-1) != 0
+           && !segments.contains(QLatin1String(".")) && !segments.contains(QLatin1String(".."));
 }
 
 bool validHeaderField(const QString &field)
@@ -83,26 +85,6 @@ QUrl normalizedBase(QUrl url)
         path.chop(1);
     url.setPath(path);
     return url;
-}
-
-// Public discovery is unauthenticated, so a scheme/port upgrade is safe on the same hostname. Never accept a different host or a TLS downgrade
-bool allowedPublicRedirect(const QUrl &from, const QUrl &to)
-{
-    if (!validServerUrl(to) || from.host().compare(to.host(), Qt::CaseInsensitive) != 0)
-        return false;
-    if (from.scheme() == QLatin1String("https") && to.scheme() != QLatin1String("https"))
-        return false;
-    return to.path().endsWith(publicSuffix);
-}
-
-QUrl baseForPublicEndpoint(QUrl url)
-{
-    if (!validServerUrl(url) || !url.path().endsWith(publicSuffix))
-        return {};
-    QString path = url.path();
-    path.chop(publicSuffix.size());
-    url.setPath(path);
-    return normalizedBase(url);
 }
 
 bool isLoopback(const QUrl &url)
@@ -770,6 +752,32 @@ QString playlistWriteKey(bool isCreate, const QString &playlistId)
     return isCreate ? QStringLiteral("+create") : playlistKey(playlistId);
 }
 } // namespace
+
+bool JellyfinClient::isValidServerUrl(const QUrl &url)
+{
+    return validServerUrl(url);
+}
+
+// Public discovery is unauthenticated, so a scheme/port upgrade is safe on the same hostname. Never accept a different host or a TLS downgrade
+bool JellyfinClient::allowedPublicRedirect(const QUrl &from, const QUrl &to)
+{
+    if (!validServerUrl(to) || from.host().compare(to.host(), Qt::CaseInsensitive) != 0)
+        return false;
+    if (from.scheme() == QLatin1String("https") && to.scheme() != QLatin1String("https"))
+        return false;
+    return to.path().endsWith(publicSuffix);
+}
+
+QUrl JellyfinClient::baseForPublicEndpoint(const QUrl &endpoint)
+{
+    if (!validServerUrl(endpoint) || !endpoint.path().endsWith(publicSuffix))
+        return {};
+    QUrl url(endpoint);
+    QString path = url.path();
+    path.chop(publicSuffix.size());
+    url.setPath(path);
+    return normalizedBase(url);
+}
 
 bool isValidHeaderField(const QString &field)
 {

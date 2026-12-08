@@ -83,7 +83,7 @@ bool urlAcceptable(const QUrl &url, const QUrl &base)
 {
     const bool web =
         url.scheme() == QLatin1String("http") || url.scheme() == QLatin1String("https");
-    return url.isValid() && web && url.userInfo().isEmpty() && isSameOrigin(url, base)
+    return url.isValid() && web && url.userInfo().isEmpty() && isUnderBase(url, base)
            && !queryCarriesToken(url) && urlText(url).toUtf8().size() <= kMaxContentIdBytes;
 }
 

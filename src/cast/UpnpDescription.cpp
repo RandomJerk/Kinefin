@@ -139,6 +139,24 @@ bool isSameOrigin(const QUrl &a, const QUrl &b)
     return !a.host().isEmpty() && a.host().compare(b.host(), Qt::CaseInsensitive) == 0;
 }
 
+bool isUnderBase(const QUrl &url, const QUrl &base)
+{
+    if (!isSameOrigin(url, base))
+        return false;
+    const QString path = url.path(QUrl::FullyDecoded);
+    const QStringList segments = path.split(QLatin1Char('/'));
+    // A backslash is a separator to some proxies, so `..\` could leave the base, and an encoded slash hides a segment from this check
+    const QString encoded = url.path(QUrl::FullyEncoded).toLower();
+    if (segments.contains(QLatin1String(".")) || segments.contains(QLatin1String(".."))
+        || path.contains(QLatin1Char('\\')) || encoded.contains(QLatin1String("%2f"))
+        || encoded.contains(QLatin1String("%5c")))
+        return false;
+    QString prefix = base.path(QUrl::FullyDecoded);
+    while (prefix.endsWith(QLatin1Char('/')))
+        prefix.chop(1);
+    return prefix.isEmpty() || path == prefix || path.startsWith(prefix + QLatin1Char('/'));
+}
+
 std::optional<RendererInfo> parseDeviceDescription(const QByteArray &xml, const QUrl &location,
                                                    const QHostAddress &address,
                                                    const QString &expectedUdn, QString *error)

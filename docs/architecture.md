@@ -256,6 +256,7 @@ A record without `mediaSourceId` holds the item's own file, from `/Items/{itemId
 Cast to DLNA renderers and Google Cast devices lives in `src/cast` behind the `CastRenderer` interface. A renderer on the local network is untrusted, so these invariants hold for both:
 
 - No token ever reaches a renderer. The media URL is checked token-free when the device is chosen and again in `load()`, and renderer traffic uses its own `QNetworkAccessManager` with no `Authorization`, cookies or proxy. Logs never hold a URL, a body or a payload.
+- Every URL handed to a renderer (media, subtitle, image) is on the server's origin and under its base path, with no dot segment, backslash or encoded slash (`isUnderBase`): another app behind the same reverse proxy gets nothing.
 - Before a direct play, one token-free `GET` with `Range: bytes=0-0` must answer 206. A 401 means the server now guards the route, and nothing is sent to the renderer.
 - The user picks a listed device with its address shown; there is no auto-cast and no background discovery.
 - Renderer data is bounded and plain text: SSDP datagrams 4 KiB and 32 devices; descriptions 64 KiB over `http` with no redirect and a DTD aborting the parse; SOAP replies 16 KiB; Cast frames and JSON 64 KiB; names stripped of control characters and cut at 64 characters. Sender addresses must be private link addresses and match the `LOCATION` host.
@@ -288,6 +289,8 @@ The Remote Sessions dialog (`RemoteSessionsModel`, `src/models`) reads `GET /Ses
 ## Server compatibility
 
 Jellyfin 12.4 or later only; older servers get no version probes or fallbacks. Legacy authorization is off on 12.x, so only the `Authorization: MediaBrowser ...` header works and Kinefin sends nothing else. Quick Connect initiation is a `POST`. The HLS routes are outside the OpenAPI spec: Kinefin never builds an HLS URL and uses the server-issued `TranscodingUrl`. Which operations of the 12.4 spec Kinefin calls, and which it leaves out, is in [jellyfin-api.md](jellyfin-api.md); a change that starts or stops calling one updates it.
+
+A server under a base path (`https://example.org/jellyfin`) takes the path in every request, and the root-relative URLs the server sends (`TranscodingUrl`, a subtitle's `DeliveryUrl`) get it in front (`MediaSourceSelection`). Behind a proxy that strips the prefix this is checked live (`subPathBaseUrlRound`); that a server whose own Base URL setting holds the path sends those URLs without it too is inferred from jellyfin-web, which prefixes them the same way, and not observed.
 
 Behaviours of 12.4 that no single function owns:
 

@@ -1009,6 +1009,12 @@ class TestMediaSourceSelection : public QObject {
         QVERIFY(castSubtitleUrl(base, item, QStringLiteral("a/b"), 3, 0).isEmpty());
         QVERIFY(castSubtitleUrl(base, item, source, -1, 0).isEmpty());
         QVERIFY(castSubtitleUrl(base, item, source, 3, -1).isEmpty());
+        // A base path with an encoded character is encoded once, as typed
+        const QUrl spaced(QStringLiteral("https://jf.example/my%20jellyfin"));
+        QCOMPARE(castSubtitleUrl(spaced, item, source, 3, 0).toString(QUrl::FullyEncoded),
+                 QStringLiteral("https://jf.example/my%20jellyfin/Videos/%1/%2/Subtitles/3/0/"
+                                "Stream.vtt")
+                     .arg(item, source));
     }
 
     void castFrameSizeUrlLandsBothSidesOnMultiplesOf16_data()

@@ -7,6 +7,7 @@
 #include "models/ItemSummary.h"
 
 #include <QDateTime>
+#include <QDeadlineTimer>
 #include <QDesktopServices>
 #include <QEventLoop>
 #include <QHostAddress>
@@ -599,19 +600,14 @@ void ConnectionController::start()
     connectTo(m_servers.constLast().toMap().value(QStringLiteral("url")).toString());
 }
 
-// Discovery is deliberately independent of the authenticated JellyfinClient. Never
-// forward passwords, cookies or the Jellyfin access token to a host being tested.
-// Only well-formed HTTP(S) URLs are accepted. An address with a scheme keeps it: the fallback only moves to the other standard port of the same scheme. An address without one (host, host:port, [ipv6]:port) tries https then http
+// Discovery is deliberately independent of the authenticated JellyfinClient: never forward passwords, cookies or the Jellyfin access token to a host being tested. Only well-formed HTTP(S) URLs are accepted. An address with a scheme is that one endpoint, one without (host, host:port, [ipv6]:port, each with an optional path) tries https then http
 QList<QUrl> ConnectionController::connectionCandidates(const QString &address,
                                                        bool standardPortFallback)
 {
     const QString text = address.trimmed();
     const bool explicitScheme = text.contains(QLatin1String("://"));
     QUrl url(explicitScheme ? text : QLatin1String("https://") + text);
-    if (!url.isValid() || url.isRelative() || url.host().isEmpty()
-        || (url.scheme() != QLatin1String("http") && url.scheme() != QLatin1String("https"))
-        || !url.userName().isEmpty() || !url.password().isEmpty() || url.hasQuery()
-        || url.hasFragment() || url.port(-1) == 0 || address.size() > 2048)
+    if (!JellyfinClient::isValidServerUrl(url) || address.size() > 2048)
         return {};
     if (!explicitScheme) {
         if (!standardPortFallback)
@@ -652,7 +648,8 @@ void ConnectionController::setProbeDeadline(std::chrono::milliseconds deadline)
 }
 
 void ConnectionController::startProbeCheck(const QString &key, const QList<QUrl> &candidates,
-                                           int index, quint64 generation)
+                                           int index, quint64 generation, const QUrl &redirected,
+                                           int redirects, QDeadlineTimer due)
 {
     if (m_probeGeneration.value(key) != generation)
         return;
@@ -663,11 +660,15 @@ void ConnectionController::startProbeCheck(const QString &key, const QList<QUrl>
             i18n("Server not reachable: check the address, the port and the network connection"));
         return;
     }
-    QUrl endpoint = candidates.at(index);
-    QString path = endpoint.path();
-    while (path.endsWith(QLatin1Char('/')))
-        path.chop(1);
-    endpoint.setPath(path + QStringLiteral("/System/Info/Public"));
+    QUrl endpoint = redirected;
+    if (endpoint.isEmpty()) {
+        due = QDeadlineTimer(m_probeDeadline);
+        endpoint = candidates.at(index);
+        QString path = endpoint.path();
+        while (path.endsWith(QLatin1Char('/')))
+            path.chop(1);
+        endpoint.setPath(path + QStringLiteral("/System/Info/Public"));
+    }
     QNetworkRequest request(endpoint);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::ManualRedirectPolicy);
@@ -680,13 +681,17 @@ void ConnectionController::startProbeCheck(const QString &key, const QList<QUrl>
         if (reply->bytesAvailable() > kProbeBodyLimit)
             reply->abort();
     });
-    QTimer::singleShot(m_probeDeadline, reply, [reply] {
-        if (reply->isRunning())
-            reply->abort();
-    });
+    QTimer::singleShot(std::chrono::ceil<std::chrono::milliseconds>(due.remainingTimeAsDuration()),
+                       reply, [reply] {
+                           if (reply->isRunning())
+                               reply->abort();
+                       });
     connect(
-        reply, &QNetworkReply::finished, this, [this, key, candidates, index, generation, reply] {
+        reply, &QNetworkReply::finished, this,
+        [this, key, candidates, index, generation, redirects, due, reply] {
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const QVariant location = reply->attribute(QNetworkRequest::RedirectionTargetAttribute);
+            const QUrl answered = reply->url();
             const bool ok = reply->error() == QNetworkReply::NoError && status == 200
                             && reply->bytesAvailable() <= kProbeBodyLimit;
             const QByteArray body = ok ? reply->readAll() : QByteArray();
@@ -700,17 +705,31 @@ void ConnectionController::startProbeCheck(const QString &key, const QList<QUrl>
                 setReachability(key, false, false, certificateErrorText());
                 return;
             }
+            // Connect follows these redirects too (a proxy that moves the server, an http port that sends to https): a Test that stopped at them would call a server unreachable that Connect reaches
+            if (status >= 300 && status < 400 && location.isValid()) {
+                const QUrl target = answered.resolved(location.toUrl());
+                if (redirects < JellyfinClient::MaxPublicRedirects
+                    && JellyfinClient::allowedPublicRedirect(answered, target)) {
+                    startProbeCheck(key, candidates, index, generation, target, redirects + 1, due);
+                    return;
+                }
+            }
             if (ok) {
                 const QJsonDocument json = QJsonDocument::fromJson(body);
                 if (json.isObject()
                     && !json.object().value(QStringLiteral("Id")).toString().isEmpty()) {
                     m_probeReplies.remove(key);
-                    // A key without a scheme was tried on several endpoints: the message says which one answered
+                    // A key without a scheme was tried on several endpoints, and a redirect moves it: the message says which one answered
+                    const QUrl base = redirects > 0
+                                          ? JellyfinClient::baseForPublicEndpoint(answered)
+                                          : candidates.at(index);
                     QString message = i18n("Jellyfin server reachable");
-                    if (!key.contains(QLatin1String("://")))
+                    // A redirect's path is the server's text: encoded, a direction mark in it cannot make the address read as another host
+                    if (!key.contains(QLatin1String("://")) || redirects > 0)
                         message = i18n("Jellyfin server reachable at %1",
-                                       candidates.at(index).toString());
-                    setReachability(key, false, true, message, candidates.at(index));
+                                       base.toString(redirects > 0 ? QUrl::FullyEncoded
+                                                                   : QUrl::PrettyDecoded));
+                    setReachability(key, false, true, message, base);
                     return;
                 }
             }

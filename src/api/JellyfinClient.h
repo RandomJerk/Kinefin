@@ -305,6 +305,13 @@ class JellyfinClient final : public QObject {
     static bool isServerImageUrl(const QUrl &base, const QUrl &url);
     // An artwork URL of a metadata provider (TMDB, TheTVDB, OMDb, Fanart.tv, Cover Art Archive): https, no credentials or fragment, a known domain or its subdomain. Used only for the thumbnails of Identify and Edit Images, where the server hands out the provider's own image
     static bool isProviderImageUrl(const QUrl &url);
+    // A server base URL connectToServer() takes: http or https, a host, no credentials, query, fragment, port 0 or dot segment
+    static bool isValidServerUrl(const QUrl &url);
+    // The redirects of the unauthenticated `GET /System/Info/Public` that the probe follows, at most MaxPublicRedirects: the same host, no TLS downgrade, a target that is again that endpoint. The Test of a server follows the same ones
+    static constexpr int MaxPublicRedirects = 3;
+    static bool allowedPublicRedirect(const QUrl &from, const QUrl &to);
+    // The base URL of a `/System/Info/Public` URL that answered: its path without that suffix. Empty when it is not one
+    static QUrl baseForPublicEndpoint(const QUrl &endpoint);
     // The users the server lists on its sign-in screen (`GET /Users/Public`, no credentials, so it works in any state after the probe except while probing): publicUsersReady carries at most MaxPublicUsers validated entries (the others are dropped), publicUsersFailed a transport or protocol failure. A new call supersedes a pending one. Returns false, without a request, before the probe succeeded
     bool fetchPublicUsers();
     // Whether the server has Quick Connect on (`GET /QuickConnect/Enabled`, a bare `true` or `false`, no credentials, so it works in any state after the probe except while probing): quickConnectEnabledReady carries the answer, false for a failed request or any other body. A new call supersedes a pending one. Returns false, without a request, before the probe succeeded

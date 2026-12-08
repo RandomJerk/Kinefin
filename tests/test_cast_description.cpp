@@ -555,6 +555,41 @@ class TestCastDescription : public QObject {
                  QStringList{QStringLiteral("video/late")});
     }
 
+    void underBase()
+    {
+        const QUrl base(QStringLiteral("https://example.org/jellyfin"));
+        QVERIFY(isUnderBase(QUrl(QStringLiteral("https://example.org/jellyfin/Videos/x/stream")),
+                            base));
+        QVERIFY(isUnderBase(QUrl(QStringLiteral("https://example.org/jellyfin")), base));
+        QVERIFY(isUnderBase(
+            QUrl(QStringLiteral("https://example.org:443/jellyfin/Items/x/Images/Primary")),
+            QUrl(QStringLiteral("https://example.org/jellyfin/"))));
+        // Another app behind the same proxy, a prefix that only looks alike, a way out through dot segments
+        QVERIFY(!isUnderBase(QUrl(QStringLiteral("https://example.org/nextcloud/x")), base));
+        QVERIFY(
+            !isUnderBase(QUrl(QStringLiteral("https://example.org/jellyfin-old/Videos/x")), base));
+        QVERIFY(!isUnderBase(QUrl(QStringLiteral("https://example.org/jellyfin/../nextcloud/x")),
+                             base));
+        QVERIFY(!isUnderBase(QUrl(QStringLiteral("https://example.org/jellyfin/%2e%2e/nextcloud")),
+                             base));
+        QVERIFY(
+            !isUnderBase(QUrl(QStringLiteral("https://example.org/jellyfin/./Videos/x")), base));
+        QVERIFY(!isUnderBase(QUrl(QStringLiteral("https://example.org/jellyfin/..%5Cnextcloud/x")),
+                             base));
+        QVERIFY(!isUnderBase(QUrl(QStringLiteral("https://example.org/Videos/x")), base));
+        QVERIFY(
+            !isUnderBase(QUrl(QStringLiteral("https://example.org/jellyfin%2FVideos/x")), base));
+        QVERIFY(!isUnderBase(QUrl(QStringLiteral("https://example.org/jellyfin/a%5cb")), base));
+        // The host compares without case, an IPv6 literal as an address
+        QVERIFY(isUnderBase(QUrl(QStringLiteral("https://EXAMPLE.org/jellyfin/Videos/x")), base));
+        QVERIFY(isUnderBase(QUrl(QStringLiteral("http://[fe80::1]:8096/jf/Videos/x")),
+                            QUrl(QStringLiteral("http://[FE80:0::1]:8096/jf"))));
+        QVERIFY(!isUnderBase(QUrl(QStringLiteral("http://example.org/jellyfin/Videos/x")), base));
+        // A server at the root takes any path of its origin
+        QVERIFY(isUnderBase(QUrl(QStringLiteral("http://192.168.1.20:8096/Videos/x")),
+                            QUrl(QStringLiteral("http://192.168.1.20:8096"))));
+    }
+
     void sameOrigin()
     {
         const QUrl base(QStringLiteral("http://192.168.1.20:49152/a"));

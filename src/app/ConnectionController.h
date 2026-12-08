@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QNetworkAccessManager>
@@ -385,7 +386,7 @@ class ConnectionController : public QObject {
     // Asks the server for the libraries again (the Home page's retry)
     Q_INVOKABLE void reloadLibraries();
     // Removes a stored server with all its users, saved queues and browse state; disconnects first when it is the active one
-    // Probe /System/Info/Public once, without a session/token. An address without a scheme (host, host:port, [ipv6]:port) is tried on https then http (see connectionCandidates) when `standardPortFallback` is set, and the reachability entry's resolvedUrl is the one that answered; one with a scheme is tried as given. A certificate error on an https candidate ends the test with its own message and never moves on to http
+    // Probe /System/Info/Public once, without a session/token. An address without a scheme (host, host:port, [ipv6]:port, each with an optional path) is tried on https then http (see connectionCandidates) when `standardPortFallback` is set, and the reachability entry's resolvedUrl is the one that answered; one with a scheme is tried as given. A certificate error on an https candidate ends the test with its own message and never moves on to http
     Q_INVOKABLE void testServer(const QString &address, bool standardPortFallback = false);
     // Connecting from the new-server form: the same candidates as testServer(address, true), moving to the next one only when an attempt fails at network level (refused, unreachable, timeout, a port that does not speak TLS). A certificate error stops with its own error text. The endpoint that answered is the one connected and saved; an http one always goes through ConfirmInsecure, even for a saved server. Saved-server connections use connectTo() and never silently change their endpoint
     Q_INVOKABLE void connectToWithFallback(const QString &address);
@@ -530,8 +531,10 @@ class ConnectionController : public QObject {
     void setQuickConnectAvailable(bool available);
     void clearLibraryError();
     void refreshServers();
+    // `redirected` is the public info URL a redirect of this candidate pointed to, empty for the candidate itself, whose probe starts `due`: the redirects share the candidate's deadline
     void startProbeCheck(const QString &key, const QList<QUrl> &candidates, int index,
-                         quint64 generation);
+                         quint64 generation, const QUrl &redirected = {}, int redirects = 0,
+                         QDeadlineTimer due = {});
     void setReachability(const QString &key, bool testing, bool reachable, const QString &message,
                          const QUrl &resolved = {});
     void tryNextConnection();

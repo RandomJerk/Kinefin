@@ -137,7 +137,7 @@ class TestUiSignIn : public UiTestCase {
         }
     }
 
-    void theServerFormBuildsAnAddressWithoutAScheme()
+    void theServerFormBuildsAnAddress()
     {
         Ui ui(m_home->path());
         QVERIFY(ui.load());
@@ -175,14 +175,59 @@ class TestUiSignIn : public UiTestCase {
             QTRY_VERIFY(problem->isVisible());
             QVERIFY(problem->property("text").toString().contains(QStringLiteral("port")));
         }
-        // Hosts that are not hosts, as before
+        // A server under a base path behind a reverse proxy: the port goes between the host and the path, trailing slashes go
+        QCOMPARE(address(QStringLiteral("example.org/jellyfin"), QString()),
+                 QStringLiteral("example.org/jellyfin"));
+        QCOMPARE(address(QStringLiteral("example.org/jellyfin/"), QStringLiteral("8443")),
+                 QStringLiteral("example.org:8443/jellyfin"));
+        QCOMPARE(address(QStringLiteral("example.org/"), QString()), QStringLiteral("example.org"));
+        QCOMPARE(address(QStringLiteral("fe80::1/media/jf"), QString()),
+                 QStringLiteral("[fe80::1]/media/jf"));
+        QCOMPARE(address(QStringLiteral("example.org/my%20jellyfin"), QString()),
+                 QStringLiteral("example.org/my%20jellyfin"));
+        // A pasted URL keeps its scheme, lower-cased, and so names that endpoint only
+        QCOMPARE(address(QStringLiteral("HTTPS://example.org/jellyfin"), QString()),
+                 QStringLiteral("https://example.org/jellyfin"));
+        QCOMPARE(address(QStringLiteral("http://jf.lan"), QStringLiteral("8096")),
+                 QStringLiteral("http://jf.lan:8096"));
+        QCOMPARE(address(QStringLiteral("https://example.org:8920/jellyfin"), QString()),
+                 QStringLiteral("https://example.org:8920/jellyfin"));
+        QVERIFY(ui.item(QStringLiteral("connectNewServerButton"))->isEnabled());
+        QTRY_VERIFY(!problem->isVisible());
+        // Addresses that are not addresses
         for (const QString &bad :
-             {QStringLiteral("http://example.org"), QStringLiteral("example.org/jellyfin"),
-              QStringLiteral("user@example.org"), QStringLiteral("exa mple.org")}) {
+             {QStringLiteral("ftp://example.org"), QStringLiteral("https:///jellyfin"),
+              QStringLiteral("/jellyfin"), QStringLiteral("user@example.org"),
+              QStringLiteral("user@example.org/jellyfin"), QStringLiteral("exa mple.org"),
+              QStringLiteral("example.org/jelly fin"), QStringLiteral("example.org/jellyfin?x=1"),
+              QStringLiteral("example.org/#/home"), QStringLiteral("example.org\\jellyfin"),
+              QStringLiteral("example.org/../jellyfin"), QStringLiteral("example.org/jellyfin/."),
+              QStringLiteral("example.org/a://b"), QStringLiteral("example.org/%2e%2E/x"),
+              QStringLiteral("example.org/a%2f..%2fb")}) {
             QCOMPARE(address(bad, QString()), QString());
+            QVERIFY(!ui.item(QStringLiteral("connectNewServerButton"))->isEnabled());
             QTRY_VERIFY(problem->isVisible());
-            QVERIFY(problem->property("text").toString().contains(QStringLiteral("scheme")));
+            QVERIFY(problem->property("text").toString().contains(QStringLiteral("example.org")));
         }
+        // A scheme or a port on its way is not a mistake yet, though it is no address either
+        for (const QString &typing :
+             {QStringLiteral("https:"), QStringLiteral("HTTP:/"), QStringLiteral("https://"),
+              QStringLiteral("jf.lan:"), QStringLiteral("[::1]:")}) {
+            QCOMPARE(address(typing, QString()), QString());
+            QTRY_VERIFY(!problem->isVisible());
+        }
+        // An IPv6 host that ends in two colons is a host, not one waiting for its port
+        QCOMPARE(address(QStringLiteral("fd00::"), QStringLiteral("8096")),
+                 QStringLiteral("[fd00::]:8096"));
+        // A port in the address and in the port field too: the box says to keep one
+        for (const QString &twice : {QStringLiteral("https://jf.example:8920/jellyfin"),
+                                     QStringLiteral("jf.lan:8096"), QStringLiteral("[::1]:8096")}) {
+            QCOMPARE(address(twice, QStringLiteral("8920")), QString());
+            QTRY_VERIFY(problem->isVisible());
+            QVERIFY(problem->property("text").toString().contains(QStringLiteral("not in both")));
+        }
+        QCOMPARE(address(QStringLiteral("[::1]"), QStringLiteral("8920")),
+                 QStringLiteral("[::1]:8920"));
         QCOMPARE(address(QStringLiteral("example.org"), QStringLiteral("8096")),
                  QStringLiteral("example.org:8096"));
         QVERIFY(ui.item(QStringLiteral("connectNewServerButton"))->isEnabled());
@@ -487,6 +532,24 @@ class TestUiSignIn : public UiTestCase {
         QVERIFY(found > 0);
         QVERIFY(clickInDialog(ui, QStringLiteral("insecureDialog"), QStringLiteral("Cancel")));
         QTRY_COMPARE(ui.controller.state(), ConnectionController::Idle);
+    }
+
+    // A server under a base path, typed with its port in the port field, reaches the sign-in and keeps the path in its address
+    void theFormConnectsToAServerUnderABasePath()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("servers")));
+        ui.item(QStringLiteral("serverHostField"))
+            ->setProperty("text", QStringLiteral("127.0.0.1/jellyfin/"));
+        ui.item(QStringLiteral("serverPortField"))
+            ->setProperty("text", QString::number(ui.server.url().port()));
+        QQuickItem *connect = ui.item(QStringLiteral("connectNewServerButton"));
+        QTRY_VERIFY(connect->isEnabled());
+        ui.clickCenter(connect);
+        QTRY_COMPARE(ui.controller.state(), ConnectionController::NeedsLogin);
+        QTRY_VERIFY(ui.item(QStringLiteral("loginPage")) != nullptr);
+        QCOMPARE(QUrl(ui.controller.serverUrl()), ui.server.url(QStringLiteral("/jellyfin")));
     }
 
     void theConnectCoverCancelsASilentServer()

@@ -73,6 +73,9 @@ struct RendererInfo {
 // True when both are the same scheme, port (80 by default) and host, an IP literal compared as an address
 bool isSameOrigin(const QUrl &a, const QUrl &b);
 
+// True when `url` is on the origin of `base` and at or below its path, with no dot segment: a reverse proxy may serve other apps on the same origin, beside a server under a base path
+bool isUnderBase(const QUrl &url, const QUrl &base);
+
 // The MediaRenderer of a device description fetched from `location`, the answer of `address`. `expectedUdn` (from the SSDP USN, may be empty) picks the device when the root embeds several. Nullopt, with a fixed message in `error`, when: `location` is not the origin of `address` (isValidLocation), the document breaks a parseXml limit, there is no MediaRenderer device with a valid UDN, or its AVTransport or ConnectionManager service is missing or dropped. A service is dropped when its URLs do not resolve, or do not keep the scheme, host and port of `location`, or carry credentials; the same holds for `URLBase`, whose failure drops every service. Icons and everything else are never read
 std::optional<RendererInfo> parseDeviceDescription(const QByteArray &xml, const QUrl &location,
                                                    const QHostAddress &address,

@@ -147,18 +147,21 @@ For the Flatpak, run `flatpak uninstall io.github.the_beper.Kinefin`. That keeps
 
 To add a server:
 
-1. On the **Servers** page, enter the server's host name or IP address in **Address**.
+1. On the **Servers** page, enter the server's host name, IP address or URL in **Address**. If a reverse proxy serves Jellyfin under a path, add it, as in `example.org/jellyfin`.
 2. Enter a **Port** only if the server does not use a standard one. Leave it empty for **Automatic**.
 3. Press **Connect**.
 
-Write the address without `https://` or `http://`, a path or a user name. The page shows a warning while the host or the port (1 to 65535) is not valid. A host with one colon is read as `host:port`, and an address with several colons as IPv6.
+The address takes no user name, query (`?`) or fragment (`#`). The page shows a warning while the address or the port (1 to 65535) is not valid. A host with one colon is read as `host:port`, and an address with several colons as IPv6. The **Port** applies to the host: `server.example/jellyfin` with port `9000` is tried as `server.example:9000/jellyfin`. Give the port either in the address or in **Port**, not in both.
 
-Without a scheme, Kinefin tries HTTPS first and falls back to HTTP:
+Without a scheme, Kinefin tries HTTPS first and falls back to HTTP. If you type `https://` or `http://`, for example by pasting an address from the browser, it tries only that address:
 
-| You enter                        | Order tried                                                   |
-| -------------------------------- | ------------------------------------------------------------- |
-| `server.example`                 | `https` on 443, `https` on 8920, `http` on 8096, `http` on 80 |
-| `server.example` and port `9000` | `https` on 9000, then `http` on 9000                          |
+| You enter                         | Order tried                                                   |
+| --------------------------------- | ------------------------------------------------------------- |
+| `server.example`                  | `https` on 443, `https` on 8920, `http` on 8096, `http` on 80 |
+| `server.example` and port `9000`  | `https` on 9000, then `http` on 9000                          |
+| `server.example/jellyfin`         | the same four, each with `/jellyfin`                          |
+| `https://server.example/jellyfin` | only `https` on 443 with `/jellyfin`                          |
+| `http://server.example`           | only `http` on 80                                             |
 
 A saved server keeps the exact address that worked and is never retried on another scheme.
 

@@ -29,27 +29,51 @@ Kirigami.ScrollablePage {
     readonly property bool splitLayout: width >= Kirigami.Units.gridUnit * 40
     // Keep entry controls usable even when the page spans a very wide monitor.
     readonly property real maxContentWidth: Kirigami.Units.gridUnit * 82
-    // The host of the form as the address takes it, empty when it is not one (a scheme, a path, credentials, spaces); two colons or more is a literal IPv6 host, which takes brackets, one is a host with its port
-    readonly property string formHost: {
-        const host = hostField.text.trim();
-        if (!host || /[\s@?#]/.test(host) || host.includes("/") || host.includes("\\") || host.includes("://"))
-            return "";
-        return (host.match(/:/g) ?? []).length >= 2 && !host.startsWith("[") ? "[" + host + "]" : host;
+    // The typed address as [scheme://]host[:port][/path], null when it is not one (credentials, spaces, a query or fragment, an empty port, a dot segment, a scheme other than http or https or a second one in the path); two colons or more in the host is a literal IPv6 host, which takes brackets, one is a host with its port
+    readonly property var formParts: {
+        const text = hostField.text.trim();
+        const match = /^(?:([A-Za-z][A-Za-z0-9+.-]*):\/\/)?([^\/]*)(\/.*)?$/.exec(text);
+        if (!text || !match || /[\s@?#\\]/.test(text))
+            return null;
+        const scheme = (match[1] ?? "").toLowerCase();
+        const host = match[2];
+        const path = (match[3] ?? "").replace(/\/+$/, "");
+        if (!host || /^(\[.*\]|[^:]+):$/.test(host) || (scheme && scheme !== "http" && scheme !== "https") || path.includes("://")
+                || decodedPath(path).split("/").some(segment => segment === "." || segment === ".."))
+            return null;
+        return {
+            scheme: scheme,
+            host: (host.match(/:/g) ?? []).length >= 2 && !host.startsWith("[") ? "[" + host + "]" : host,
+            path: path
+        };
     }
+    // The path as the server reads it, so that an encoded dot segment or slash counts; one that does not decode is kept as typed
+    function decodedPath(path) {
+        try {
+            return decodeURIComponent(path);
+        } catch (error) {
+            return path;
+        }
+    }
+    // A port typed in the address and in the port field too
+    readonly property bool formPortTwice: !!formParts && portField.text.trim().length > 0 && /^(\[[^\]]*\]|[^:\[\]]+):\d*$/.test(formParts.host)
     // The port field: empty (automatic) or a number from 1 to 65535
     readonly property bool formPortValid: {
         const port = portField.text.trim();
         return port.length === 0 || (/^\d+$/.test(port) && parseInt(port, 10) >= 1 && parseInt(port, 10) <= 65535);
     }
-    // host or host:port without a scheme (the core tries HTTPS, then HTTP); empty when the host or the port is not valid
+    // The address with the port field between the host and the path; without a scheme the core tries HTTPS, then HTTP, with one it takes that endpoint only. Empty when the address or the port is not valid
     readonly property string formAddress: {
-        if (!formHost || !formPortValid)
+        if (!formParts || !formPortValid || formPortTwice)
             return "";
         const port = portField.text.trim();
-        return port.length === 0 ? formHost : formHost + ":" + parseInt(port, 10);
+        return (formParts.scheme ? formParts.scheme + "://" : "") + formParts.host
+            + (port.length === 0 ? "" : ":" + parseInt(port, 10)) + formParts.path;
     }
     // The connection's error stays after a failed connect: one message box at a time, and the live check of the address is the one the user can act on, so it takes the place of the stale error. The insecure-connection dialog comes from a connect that may not have used the form, so the address problem waits for it
-    readonly property bool addressProblemShown: !confirming && ((hostField.text.trim().length > 0 && formHost.length === 0) || !formPortValid)
+    readonly property bool addressProblemShown: !confirming && ((hostField.text.trim().length > 0 && !formParts && !typingAddress) || !formPortValid || formPortTwice)
+    // A scheme or a port being typed is no mistake yet: the box would flash at every key until the rest comes
+    readonly property bool typingAddress: /^https?:\/{0,2}$|:$/i.test(hostField.text.trim())
     readonly property var newServerStatus: connection.serverReachability[formAddress] ?? ({})
 
     title: KI18n.i18n("Servers")
@@ -245,9 +269,9 @@ Kirigami.ScrollablePage {
                                 objectName: "serverHostField"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: Kirigami.Units.gridUnit * 7
-                                placeholderText: KI18n.i18n("Domain or IP address")
+                                placeholderText: KI18n.i18nc("@info:placeholder an example server address", "jellyfin.example.org")
                                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoPredictiveText
-                                Accessible.name: KI18n.i18n("Domain or IP address")
+                                Accessible.name: KI18n.i18n("Address")
                                 onAccepted: page.connectAddress(page.formAddress, true)
                             }
                             Controls.Label {
@@ -266,7 +290,7 @@ Kirigami.ScrollablePage {
                         }
                         Controls.Label {
                             Layout.fillWidth: true
-                            text: KI18n.i18n("HTTPS is tried before HTTP, and an empty port tries 443 and 8920, then 8096 and 80")
+                            text: KI18n.i18n("Without https:// or http://, HTTPS is tried before HTTP, and an empty port tries 443 and 8920, then 8096 and 80")
                             wrapMode: Text.Wrap
                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                             opacity: 0.75
@@ -277,8 +301,9 @@ Kirigami.ScrollablePage {
                             Layout.fillWidth: true
                             visible: page.addressProblemShown
                             type: Kirigami.MessageType.Warning
-                            text: page.formPortValid ? KI18n.i18n("Enter only the domain or IP address, without a scheme or a path")
-                                                     : KI18n.i18n("Enter a port from 1 to 65535, or leave it empty")
+                            text: !page.formPortValid ? KI18n.i18n("Enter a port from 1 to 65535, or leave it empty")
+                                : page.formPortTwice ? KI18n.i18n("Enter the port in the address or in the port field, not in both")
+                                : KI18n.i18nc("@info %1 and %2 example addresses", "Enter an address such as %1 or %2, without a user name, a query (?), or a fragment (#)", "jellyfin.example.org", "https://example.org/jellyfin")
                         }
                         RowLayout {
                             Layout.fillWidth: true

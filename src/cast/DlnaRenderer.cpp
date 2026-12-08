@@ -92,7 +92,7 @@ bool DlnaRenderer::load(const QUrl &url, const QString &mime, const QString &tit
 {
     const bool web =
         url.scheme() == QLatin1String("http") || url.scheme() == QLatin1String("https");
-    if (!url.isValid() || !web || !url.userInfo().isEmpty() || !isSameOrigin(url, serverBase)
+    if (!url.isValid() || !web || !url.userInfo().isEmpty() || !isUnderBase(url, serverBase)
         || startMs < 0 || startMs > kMaxUpnpHours * 3600 * 1000) {
         return false;
     }

@@ -677,6 +677,29 @@ class TestConnectionController : public QObject {
                      .toBool());
     }
 
+    // Connect follows a redirect of the public info on the same host, so a Test does too and names the base it ended at
+    void aServerTestFollowsTheRedirectsConnectFollows()
+    {
+        FakeJellyfin server;
+        QVERIFY(server.listen());
+        server.relocatePublicOnSameHost = true;
+        auto controller = makeController();
+        const QString url = address(server);
+        const QUrl moved = server.url(QStringLiteral("/jellyfin-proxy"));
+        controller->testServer(url);
+        QTRY_VERIFY(!controller->serverReachability()
+                         .value(url)
+                         .toMap()
+                         .value(QStringLiteral("testing"))
+                         .toBool());
+        const QVariantMap result = controller->serverReachability().value(url).toMap();
+        QVERIFY(result.value(QStringLiteral("reachable")).toBool());
+        QCOMPARE(QUrl(result.value(QStringLiteral("resolvedUrl")).toString()), moved);
+        QVERIFY(result.value(QStringLiteral("message")).toString().contains(moved.toString()));
+        QCOMPARE(server.publicInfoRequests, 2);
+        QVERIFY(server.lastPublicInfoAuth.isEmpty());
+    }
+
     // The probe's answer is the server's small public info: a body that streams past 32 KiB is cut off while it arrives, because the transfer timeout counts only silence and a server at the typed address could otherwise fill the memory; the chunks arrive every 30 ms, so the body crosses the limit within the 100 ms that Qt leaves between two downloadProgress signals, and only readyRead can cut it in time
     void aProbeAnswerThatStreamsWithoutEndIsCutOff()
     {
@@ -782,6 +805,9 @@ class TestConnectionController : public QObject {
               QStringLiteral("jf.example/#fragment"), QStringLiteral("[fe80::1"),
               QStringLiteral("ftp://jf.example"), QStringLiteral("file:///tmp/server"),
               QStringLiteral("http://user:password@jf.example"), QStringLiteral("http://"),
+              QStringLiteral("jf.example/jellyfin/../other"),
+              QStringLiteral("https://jf.example/jellyfin/%2e%2e/other"),
+              QStringLiteral("jf.example/jellyfin/%2E/x"),
               QString(QStringLiteral("jf.example/") + QString(2100, QLatin1Char('a')))}) {
             QVERIFY2(ConnectionController::connectionCandidates(invalid, true).isEmpty(),
                      qPrintable(invalid.left(60)));
