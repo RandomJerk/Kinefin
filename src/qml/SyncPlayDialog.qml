@@ -4,6 +4,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import org.kde.ki18n
 import org.kde.kirigami as Kirigami
 
@@ -105,16 +106,39 @@ Kirigami.Dialog {
         return row?.primary ?? null;
     }
 
-    // The first Join, else the name of a new group, else the footer's first button
-    function focusPrimary() {
-        if (!dialog.opened || focusInside())
+    // The first Join, else the name of a new group, else the footer's first button. `again` gives the keyboard anew, as when the user turns to the keys after an opening with the pointer
+    function focusPrimary(again) {
+        if (!dialog.opened || (focusInside() && !again && !awaitingFocus))
             return;
         let target = null;
         for (let i = 0; dialog.listing && i < rows.count && !target; ++i)
             target = primaryOf(rows.itemAt(i));
         if (!target && newGroup.visible)
             target = nameField;
-        (target ?? footer?.nextItemInFocusChain(true))?.forceActiveFocus(Qt.TabFocusReason);
+        target = target ?? footer?.nextItemInFocusChain(true) ?? null;
+        // Opened before its content is ready: the focus the dialog gives its scroll view meanwhile is no choice of the user, so the next call places it
+        awaitingFocus = !target;
+        if (!target)
+            return;
+        const keyboard = body.host?.keyboardDriven ?? true;
+        // Opened with the pointer, nothing looks chosen: a button takes the keyboard without its frame, and the name field, whose frame and cursor show whatever the reason, leaves it to the dialog until the first key
+        focusGiven = !keyboard && target === nameField ? body : target;
+        focusGiven?.forceActiveFocus(keyboard ? Qt.TabFocusReason : Qt.OtherFocusReason);
+    }
+    // The item focusPrimary gave the focus to
+    property Item focusGiven: null
+    property bool awaitingFocus: false
+    // A reload of the groups makes their rows anew: the Join that had the keyboard goes, and the focus falls back to a container, which is no choice of the user
+    onFocusGivenChanged: {
+        const focused = body.host?.activeFocusItem ?? null;
+        if (!focusGiven && dialog.opened && (!focused || !focused.activeFocusOnTab)) {
+            awaitingFocus = true;
+            Qt.callLater(focusPrimary);
+        }
+    }
+    // An opening places the keyboard anew: the dialog keeps the focus of its last showing inside, which would leave it where the user had it then. A function of its own, as Qt.callLater keeps the arguments of the last call of a function only
+    function focusOnOpening() {
+        focusPrimary(true);
     }
 
     onOpened: {
@@ -122,7 +146,19 @@ Kirigami.Dialog {
         nameField.text = defaultGroupName();
         if (listing)
             groups?.reload();
-        Qt.callLater(focusPrimary);
+        Qt.callLater(focusOnOpening);
+    }
+
+    // The first key after an opening with the pointer shows where the keyboard is: the frame of a button follows the reason it took the focus for, so it takes it again as from the keyboard
+    Connections {
+        target: body.host
+        function onKeyboardDrivenChanged() {
+            const item = dialog.focusGiven;
+            if (!dialog.opened || !body.host?.keyboardDriven || !item?.activeFocus || (item !== body && (item as T.Control)?.visualFocus !== false))
+                return;
+            item.focus = false;
+            dialog.focusPrimary(true);
+        }
     }
 
     // A session that ended, or SyncPlay no longer available, must not leave the dialog behind

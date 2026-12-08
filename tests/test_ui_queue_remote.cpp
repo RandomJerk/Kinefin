@@ -140,6 +140,56 @@ class TestUiQueueRemote : public UiTestCase {
         QVERIFY(!ui.item(QStringLiteral("syncPlayNoGroups"))->isVisible());
     }
 
+    // Opened with the pointer, the SyncPlay dialog shows nothing chosen: a Join button takes the keyboard without its frame, and the name field, whose frame shows whatever the reason, leaves it to the dialog; the first key shows where the keyboard is, and an opening from the keyboard shows it at once
+    void theSyncPlayDialogShowsTheFocusOnlyToTheKeyboard_data()
+    {
+        QTest::addColumn<bool>("groups");
+        QTest::newRow("a group to join") << true;
+        QTest::newRow("only a new group") << false;
+    }
+
+    void theSyncPlayDialogShowsTheFocusOnlyToTheKeyboard()
+    {
+        QFETCH(bool, groups);
+        Ui ui(m_home->path());
+        if (!groups)
+            ui.server.syncPlayListBody = QByteArrayLiteral("[]");
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        const QQuickItem *name = nullptr;
+        const auto shown = [&] {
+            QQuickItem *focused = ui.window->activeFocusItem();
+            return focused && (focused == name || focused->property("visualFocus").toBool());
+        };
+        for (const bool keyboard : {false, true}) {
+            ui.window->setProperty("keyboardDriven", keyboard);
+            QObject *dialog = openSyncPlayDialog(ui);
+            QVERIFY(dialog);
+            QTRY_VERIFY((name = ui.item(QStringLiteral("syncPlayNameField"))) != nullptr);
+            auto *body = dialog->property("contentItem").value<QQuickItem *>();
+            QTRY_VERIFY(body && ui.window->activeFocusItem()
+                        && (body->isAncestorOf(ui.window->activeFocusItem())
+                            || ui.window->activeFocusItem() == body));
+            QTest::qWait(300);
+            QCOMPARE(shown(), keyboard);
+            QCOMPARE(ui.window->activeFocusItem() == name, keyboard && !groups);
+            ui.window->setProperty("keyboardDriven", true);
+            QTRY_VERIFY(shown());
+            QCOMPARE(ui.window->activeFocusItem() == name, !groups);
+            if (groups) {
+                // A reload makes the rows anew: the focus stays in the dialog, on the new Join
+                QVERIFY(QMetaObject::invokeMethod(dialog->property("groups").value<QObject *>(),
+                                                  "reload"));
+                QTest::qWait(300);
+                QTRY_VERIFY(shown());
+                QTRY_COMPARE(ui.window->activeFocusItem()->objectName(),
+                             QStringLiteral("syncPlayJoinButton"));
+            }
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+        }
+    }
+
     void joiningAndLeavingFromTheSyncPlayDialog()
     {
         Ui ui(m_home->path());
