@@ -16,6 +16,8 @@
       "Name": "Arcturus (2012)",
       "Id": "f0e1d2c3b4a5968778695a4b3c2d1e0f",
       "SeriesName": null,
+      "ProductionYear": 2012,
+      "ImageTags": { "Primary": "arcturusprimarytag" },
       "RunTimeTicks": 10800000000,
       "Type": "Movie",
       "PlaySessionId": "3000000000000000000000000000feed",

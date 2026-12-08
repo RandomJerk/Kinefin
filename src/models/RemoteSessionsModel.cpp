@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "RemoteSessionsModel.h"
 
+#include "ItemSummary.h"
 #include "api/DisplayName.h"
 
 #include <QJsonArray>
@@ -90,6 +91,25 @@ void RemoteSessionsModel::readPlayback(const QJsonObject &now, const QJsonObject
     session->audioIndex = listed(session->audioTracks, audio) ? int(audio) : -1;
     const qint64 subtitle = playState.value(QStringLiteral("SubtitleStreamIndex")).toInteger(-1);
     session->subtitleIndex = listed(session->subtitleTracks, subtitle) ? int(subtitle) : -1;
+}
+
+void RemoteSessionsModel::readNowPlaying(const QJsonObject &now, Session *session) const
+{
+    const ItemSummary item = parseItemSummary(now);
+    session->itemId = item.id;
+    session->itemType = item.type;
+    session->seriesName = plainLine(now.value(QStringLiteral("SeriesName")));
+    session->seasonNumber = item.seasonNumber;
+    session->episodeNumber = item.episodeNumber;
+    session->year = item.year;
+    session->openable = isPlayableVideo(item.type);
+    if (item.type == QLatin1String("Episode") && !item.seriesId.isEmpty()
+        && !item.seriesPrimaryTag.isEmpty())
+        session->imageUrl = m_client->imageUrl(item.seriesId, QStringLiteral("Primary"), ImageWidth,
+                                               item.seriesPrimaryTag);
+    if (session->imageUrl.isEmpty() && !item.primaryTag.isEmpty())
+        session->imageUrl =
+            m_client->imageUrl(item.id, QStringLiteral("Primary"), ImageWidth, item.primaryTag);
 }
 
 RemoteSessionsModel::RemoteSessionsModel(JellyfinClient *client, QObject *parent)
@@ -330,8 +350,10 @@ void RemoteSessionsModel::onSessionsReady(const QJsonArray &sessions, int channe
                 session.commands.append(command);
         }
         session.muted = playState.value(QStringLiteral("IsMuted")).toBool();
-        if (session.playing)
+        if (session.playing) {
             readPlayback(now, playState, &session);
+            readNowPlaying(now, &session);
+        }
         session.userId = validUser(item.value(QStringLiteral("UserId")));
         session.additionalUsers =
             readAdditionalUsers(item.value(QStringLiteral("AdditionalUsers")));
@@ -421,6 +443,22 @@ void RemoteSessionsModel::applySessions(std::vector<Session> rows)
             roles << AdditionalUsersRole;
         if (kept.watchable != fresh->watchable)
             roles << WatchableRole;
+        if (kept.itemId != fresh->itemId)
+            roles << ItemIdRole;
+        if (kept.itemType != fresh->itemType)
+            roles << ItemTypeRole;
+        if (kept.seriesName != fresh->seriesName)
+            roles << SeriesNameRole;
+        if (kept.seasonNumber != fresh->seasonNumber)
+            roles << SeasonNumberRole;
+        if (kept.episodeNumber != fresh->episodeNumber)
+            roles << EpisodeNumberRole;
+        if (kept.year != fresh->year)
+            roles << YearRole;
+        if (kept.imageUrl != fresh->imageUrl)
+            roles << ImageUrlRole;
+        if (kept.openable != fresh->openable)
+            roles << OpenableRole;
         // The session's user has no role of its own: Also Watching reads it from the row
         if (roles.isEmpty() && kept.userId == fresh->userId)
             continue;
@@ -712,6 +750,22 @@ QVariant RemoteSessionsModel::data(const QModelIndex &index, int role) const
         return row.additionalUsers;
     case WatchableRole:
         return row.watchable;
+    case ItemIdRole:
+        return row.itemId;
+    case ItemTypeRole:
+        return row.itemType;
+    case SeriesNameRole:
+        return row.seriesName;
+    case SeasonNumberRole:
+        return row.seasonNumber;
+    case EpisodeNumberRole:
+        return row.episodeNumber;
+    case YearRole:
+        return row.year;
+    case ImageUrlRole:
+        return row.imageUrl;
+    case OpenableRole:
+        return row.openable;
     }
     return {};
 }
@@ -737,6 +791,14 @@ QHash<int, QByteArray> RemoteSessionsModel::roleNames() const
             {AudioTracksRole, "audioTracks"},
             {SubtitleTracksRole, "subtitleTracks"},
             {AdditionalUsersRole, "additionalUsers"},
-            {WatchableRole, "watchable"}};
+            {WatchableRole, "watchable"},
+            {ItemIdRole, "itemId"},
+            {ItemTypeRole, "itemType"},
+            {SeriesNameRole, "seriesName"},
+            {SeasonNumberRole, "seasonNumber"},
+            {EpisodeNumberRole, "episodeNumber"},
+            {YearRole, "year"},
+            {ImageUrlRole, "imageUrl"},
+            {OpenableRole, "openable"}};
 }
 } // namespace Kinefin

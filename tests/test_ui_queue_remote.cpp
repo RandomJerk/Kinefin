@@ -67,6 +67,27 @@ QByteArray sessionsWithFirstSet(const QString &name, const QJsonValue &value)
     return QJsonDocument(sessions).toJson(QJsonDocument::Compact);
 }
 
+// The sessions fixture whose playing session plays the fixture episode: its series with a poster, season 1 episode 3, markup in the series name
+QByteArray sessionsPlayingAnEpisode()
+{
+    QJsonArray sessions = QJsonDocument::fromJson(fixture(QStringLiteral("sessions_list"))).array();
+    QJsonObject first = sessions.at(0).toObject();
+    QJsonObject now = first.value(QStringLiteral("NowPlayingItem")).toObject();
+    now.insert(QStringLiteral("Id"), kEpisodeId);
+    now.insert(QStringLiteral("Name"), QStringLiteral("The Silent Sea"));
+    now.insert(QStringLiteral("Type"), QStringLiteral("Episode"));
+    now.insert(QStringLiteral("SeriesName"), QStringLiteral("<b>Night</b> Show"));
+    now.insert(QStringLiteral("SeriesId"), kSeriesId);
+    now.insert(QStringLiteral("SeriesPrimaryImageTag"), QStringLiteral("seriestag"));
+    now.insert(QStringLiteral("ParentIndexNumber"), 1);
+    now.insert(QStringLiteral("IndexNumber"), 3);
+    now.insert(QStringLiteral("ImageTags"),
+               QJsonObject{{QStringLiteral("Primary"), QStringLiteral("epitag")}});
+    first.insert(QStringLiteral("NowPlayingItem"), now);
+    sessions.replace(0, first);
+    return QJsonDocument(sessions).toJson(QJsonDocument::Compact);
+}
+
 // The item with this name in the first row of Remote Sessions (the sessions fixture's playing session)
 QQuickItem *firstRowItem(const Ui &ui, const QString &name)
 {
@@ -696,6 +717,94 @@ class TestUiQueueRemote : public UiTestCase {
         QCOMPARE(ui.stackDepth(), depth);
     }
 
+    void theRemoteCardNamesTheEpisodeAndOpensItsPage()
+    {
+        Ui ui(m_home->path());
+        ui.serveShow();
+        ui.server.listingRawBody.insert(QStringLiteral("Sessions"), sessionsPlayingAnEpisode());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        const int depth = ui.stackDepth();
+        QObject *dialog = openRemoteSessions(ui);
+        QVERIFY(dialog);
+
+        // The title, then the series and the episode, as plain text; the cover is the series poster
+        QQuickItem *title = firstRowItem(ui, QStringLiteral("remoteNowPlaying"));
+        QQuickItem *detail = firstRowItem(ui, QStringLiteral("remoteNowPlayingDetail"));
+        QQuickItem *cover = firstRowItem(ui, QStringLiteral("remoteCoverImage"));
+        QQuickItem *open = firstRowItem(ui, QStringLiteral("remoteCover"));
+        QVERIFY(title && detail && cover && open);
+        QCOMPARE(title->property("text").toString(), QStringLiteral("The Silent Sea"));
+        QCOMPARE(detail->property("text").toString(), QStringLiteral("<b>Night</b> Show · S1:E3"));
+        QCOMPARE(detail->property("textFormat").toInt(), int(Qt::PlainText));
+        int found = 0;
+        const QStringList problems = ui.notPlainText(QStringLiteral("<b>Night</b>"), &found);
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
+        QVERIFY(found >= 1);
+        QCOMPARE(cover->property("source").toUrl(),
+                 ui.controller.playbackClient().imageUrl(kSeriesId, QStringLiteral("Primary"),
+                                                         Kinefin::RemoteSessionsModel::ImageWidth,
+                                                         QStringLiteral("seriestag")));
+        QVERIFY(open->isVisible() && open->isEnabled());
+        QCOMPARE(open->property("text").toString(), QStringLiteral("Go to The Silent Sea"));
+
+        // The idle session has neither a cover nor a button
+        const QList<QQuickItem *> rows = ui.itemsStartingWith(QStringLiteral("remoteSessionRow"));
+        QCOMPARE(rows.size(), 2);
+        QVERIFY(!Ui::itemIn(rows.at(1), QStringLiteral("remoteCover"))->isVisible());
+        QVERIFY(!Ui::itemIn(rows.at(1), QStringLiteral("remoteNowPlayingDetail"))->isVisible());
+
+        // The cover closes the dialog and opens the episode's own page, not the series'
+        QVERIFY(QMetaObject::invokeMethod(open, "click"));
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        QTRY_COMPARE(ui.stackDepth(), depth + 1);
+        QTRY_VERIFY(ui.currentDetails()->objectName() == QLatin1String("itemDetailsPage")
+                    && ui.currentDetails()->property("itemId").toString() == kEpisodeId);
+        // The page opened once the dialog had gone, so the keyboard is on it
+        QTRY_VERIFY(ui.window->activeFocusItem()
+                    && (ui.window->activeFocusItem() == ui.currentDetails()
+                        || ui.currentDetails()->isAncestorOf(ui.window->activeFocusItem())));
+    }
+
+    void theRemoteCardShowsAMoviesYearAndCover()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        QVERIFY(openRemoteSessions(ui));
+        QQuickItem *detail = firstRowItem(ui, QStringLiteral("remoteNowPlayingDetail"));
+        QQuickItem *cover = firstRowItem(ui, QStringLiteral("remoteCoverImage"));
+        QVERIFY(detail && cover);
+        QCOMPARE(detail->property("text").toString(), QStringLiteral("2012"));
+        QCOMPARE(cover->property("source").toUrl(),
+                 ui.controller.playbackClient().imageUrl(kMovieId, QStringLiteral("Primary"),
+                                                         Kinefin::RemoteSessionsModel::ImageWidth,
+                                                         QStringLiteral("arcturusprimarytag")));
+
+        // A narrow card leaves the cover out, and Go to Item in the session's menu does what it does
+        QObject *dialog = ui.popup(QStringLiteral("remoteSessionsDialog"));
+        QObject *menu = ui.popup(QStringLiteral("remoteSessionMenu"));
+        QVERIFY(dialog && menu);
+        QQuickItem *coverButton = firstRowItem(ui, QStringLiteral("remoteCover"));
+        QVERIFY(coverButton && coverButton->isVisible());
+        QVERIFY(ui.opensWindowOfWidth(440));
+        QTRY_VERIFY(!coverButton->isVisible());
+        const int depth = ui.stackDepth();
+        QVERIFY(QMetaObject::invokeMethod(firstRowItem(ui, QStringLiteral("remoteMoreButton")),
+                                          "click"));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(
+            menuEntry(ui, QStringLiteral("remoteSessionMenu"), QStringLiteral("remoteGoToItem")),
+            "click"));
+        QTRY_VERIFY(!dialog->property("opened").toBool());
+        QTRY_COMPARE(ui.stackDepth(), depth + 1);
+        QTRY_VERIFY(ui.currentDetails()->objectName() == QLatin1String("itemDetailsPage")
+                    && ui.currentDetails()->property("itemId").toString() == kMovieId);
+        QTRY_VERIFY(ui.window->activeFocusItem()
+                    && (ui.window->activeFocusItem() == ui.currentDetails()
+                        || ui.currentDetails()->isAncestorOf(ui.window->activeFocusItem())));
+    }
+
     void remoteSessionsDialogClosesWithTheSession()
     {
         Ui ui(m_home->path());
@@ -804,7 +913,7 @@ class TestUiQueueRemote : public UiTestCase {
                      QStringLiteral("remoteMuteItem"), QStringLiteral("remoteVolumeUpItem"),
                      QStringLiteral("remoteVolumeDownItem"), QStringLiteral("remoteAudioMenuEntry"),
                      QStringLiteral("remoteSubtitlesMenuEntry"),
-                     QStringLiteral("remoteSendMessageItem")}));
+                     QStringLiteral("remoteSendMessageItem"), QStringLiteral("remoteGoToItem")}));
         QQuickItem *mute =
             menuEntry(ui, QStringLiteral("remoteSessionMenu"), QStringLiteral("remoteMuteItem"));
         QVERIFY(mute && !mute->property("checked").toBool());
@@ -845,8 +954,11 @@ class TestUiQueueRemote : public UiTestCase {
         QTest::addColumn<QStringList>("shown");
         const auto withTransport = [](const QString &entry) {
             return QStringList{QStringLiteral("remotePreviousItem"),
-                               QStringLiteral("remoteNextItem"), QStringLiteral("remoteRewindItem"),
-                               QStringLiteral("remoteFastForwardItem"), entry};
+                               QStringLiteral("remoteNextItem"),
+                               QStringLiteral("remoteRewindItem"),
+                               QStringLiteral("remoteFastForwardItem"),
+                               entry,
+                               QStringLiteral("remoteGoToItem")};
         };
         QTest::newRow("Mute without Unmute, no message")
             << QStringList{QStringLiteral("Mute"), QStringLiteral("VolumeUp")}

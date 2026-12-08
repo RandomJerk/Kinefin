@@ -60,6 +60,15 @@ QJsonObject sessionEntry(const QString &id, const QString &deviceId, const QStri
         {QStringLiteral("PlayableMediaTypes"), media}};
 }
 
+// A session of another device that plays `now`
+QJsonObject playingEntry(const QString &id, const QString &deviceId, const QJsonObject &now)
+{
+    QJsonObject entry = sessionEntry(id, deviceId, kSignedInUserId);
+    entry.insert(QStringLiteral("NowPlayingItem"), now);
+    entry.insert(QStringLiteral("PlayState"), QJsonObject{{QStringLiteral("IsPaused"), false}});
+    return entry;
+}
+
 // A session's AdditionalUsers entry
 QJsonObject watcher(const QString &id, const QString &name)
 {
@@ -129,6 +138,125 @@ class TestRemoteSessionsModel : public QObject {
         QVERIFY(f.server.lastListingRoute.value(QStringLiteral("Sessions"))
                     .contains("controllableByUserId="));
         QCOMPARE(f.model.rowCount(f.model.index(0, 0)), 0);
+    }
+
+    void exposesWhatASessionPlaysAndItsCover()
+    {
+        Fixture f;
+        QVERIFY(f.ok);
+        const QString movieId = QStringLiteral("a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a1");
+        const QString otherId = QStringLiteral("a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a2");
+        const QString episodeId = QStringLiteral("e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1");
+        const QString seriesId = QStringLiteral("5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e");
+        const auto item = [](const QString &id, const QString &type, const QString &primary) {
+            QJsonObject now{{QStringLiteral("Id"), id},
+                            {QStringLiteral("Name"), QString(QStringLiteral("Title ") + type)},
+                            {QStringLiteral("Type"), type}};
+            if (!primary.isEmpty())
+                now.insert(QStringLiteral("ImageTags"),
+                           QJsonObject{{QStringLiteral("Primary"), primary}});
+            return now;
+        };
+        const auto episode = [&](const QString &seriesTag, const QString &series) {
+            QJsonObject now = item(episodeId, QStringLiteral("Episode"), QStringLiteral("epitag"));
+            now.insert(QStringLiteral("SeriesName"), QStringLiteral("<b>The Show</b>\n"));
+            now.insert(QStringLiteral("SeriesId"), series);
+            now.insert(QStringLiteral("ParentIndexNumber"), 2);
+            now.insert(QStringLiteral("IndexNumber"), 5);
+            if (!seriesTag.isEmpty())
+                now.insert(QStringLiteral("SeriesPrimaryImageTag"), seriesTag);
+            return now;
+        };
+        QJsonObject movie = item(movieId, QStringLiteral("Movie"), QStringLiteral("movietag"));
+        movie.insert(QStringLiteral("ProductionYear"), 2012);
+        QJsonArray sessions;
+        const auto add = [&sessions](const QString &suffix, const QJsonObject &now) {
+            sessions.append(playingEntry(QStringLiteral("c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0") + suffix,
+                                         QStringLiteral("device-") + suffix, now));
+        };
+        // A movie, an episode with a series poster, one with only its own image, an item with no usable image, and an episode whose series id is invalid
+        add(QStringLiteral("01"), movie);
+        add(QStringLiteral("02"), episode(QStringLiteral("seriestag"), seriesId));
+        add(QStringLiteral("03"), episode(QString(), seriesId));
+        add(QStringLiteral("04"),
+            item(otherId, QStringLiteral("Video"), QStringLiteral("bad tag/..")));
+        add(QStringLiteral("05"), episode(QStringLiteral("seriestag"), QStringLiteral("bad/id")));
+        sessions.append(sessionEntry(QStringLiteral("c0c0c0c0c0c0c0c0c0c0c0c0c0c0c006"),
+                                     QStringLiteral("device-06"), kSignedInUserId));
+        add(QStringLiteral("07"),
+            item(otherId, QStringLiteral("Audio"), QStringLiteral("audiotag")));
+        f.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                       QJsonDocument(sessions).toJson());
+        QVERIFY(f.model.open());
+        QTRY_COMPARE(f.model.status(), RemoteSessionsModel::Ready);
+        QCOMPARE(f.model.count(), 7);
+        const auto cover = [&f](const QString &id, const QString &tag) {
+            return f.client.imageUrl(id, QStringLiteral("Primary"), RemoteSessionsModel::ImageWidth,
+                                     tag);
+        };
+        QVERIFY(cover(movieId, QStringLiteral("movietag")).isValid());
+
+        QCOMPARE(f.row(0, RemoteSessionsModel::ItemIdRole).toString(), movieId);
+        QCOMPARE(f.row(0, RemoteSessionsModel::ItemTypeRole).toString(), QStringLiteral("Movie"));
+        QCOMPARE(f.row(0, RemoteSessionsModel::YearRole).toInt(), 2012);
+        QCOMPARE(f.row(0, RemoteSessionsModel::SeasonNumberRole).toInt(), -1);
+        QCOMPARE(f.row(0, RemoteSessionsModel::EpisodeNumberRole).toInt(), -1);
+        QVERIFY(f.row(0, RemoteSessionsModel::SeriesNameRole).toString().isEmpty());
+        QCOMPARE(f.row(0, RemoteSessionsModel::ImageUrlRole).toUrl(),
+                 cover(movieId, QStringLiteral("movietag")));
+        QVERIFY(f.row(0, RemoteSessionsModel::OpenableRole).toBool());
+
+        // The series poster wins over the episode's own image; the series name stays plain text
+        QCOMPARE(f.row(1, RemoteSessionsModel::ItemIdRole).toString(), episodeId);
+        QCOMPARE(f.row(1, RemoteSessionsModel::ItemTypeRole).toString(), QStringLiteral("Episode"));
+        QCOMPARE(f.row(1, RemoteSessionsModel::SeriesNameRole).toString(),
+                 QStringLiteral("<b>The Show</b>"));
+        QCOMPARE(f.row(1, RemoteSessionsModel::SeasonNumberRole).toInt(), 2);
+        QCOMPARE(f.row(1, RemoteSessionsModel::EpisodeNumberRole).toInt(), 5);
+        QCOMPARE(f.row(1, RemoteSessionsModel::ImageUrlRole).toUrl(),
+                 cover(seriesId, QStringLiteral("seriestag")));
+        QVERIFY(f.row(1, RemoteSessionsModel::OpenableRole).toBool());
+
+        // No series poster: the episode's own Primary image
+        QCOMPARE(f.row(2, RemoteSessionsModel::ImageUrlRole).toUrl(),
+                 cover(episodeId, QStringLiteral("epitag")));
+
+        // A tag the URL builder refuses leaves no cover
+        QCOMPARE(f.row(3, RemoteSessionsModel::ItemIdRole).toString(), otherId);
+        QVERIFY(f.row(3, RemoteSessionsModel::ImageUrlRole).toUrl().isEmpty());
+
+        // An invalid series id is no poster source: the episode's own image stands in
+        QCOMPARE(f.row(4, RemoteSessionsModel::ImageUrlRole).toUrl(),
+                 cover(episodeId, QStringLiteral("epitag")));
+
+        // A session that plays nothing has no item
+        QVERIFY(f.row(5, RemoteSessionsModel::ItemIdRole).toString().isEmpty());
+        QVERIFY(f.row(5, RemoteSessionsModel::ItemTypeRole).toString().isEmpty());
+        QVERIFY(f.row(5, RemoteSessionsModel::ImageUrlRole).toUrl().isEmpty());
+        QVERIFY(!f.row(5, RemoteSessionsModel::OpenableRole).toBool());
+
+        // A video other than a movie or an episode opens too; a song has its cover but no page until music comes
+        QVERIFY(f.row(3, RemoteSessionsModel::OpenableRole).toBool());
+        QCOMPARE(f.row(6, RemoteSessionsModel::ImageUrlRole).toUrl(),
+                 cover(otherId, QStringLiteral("audiotag")));
+        QVERIFY(!f.row(6, RemoteSessionsModel::OpenableRole).toBool());
+
+        // A new image of the same item reports its role alone
+        QJsonObject changed = sessions.at(0).toObject();
+        QJsonObject now = changed.value(QStringLiteral("NowPlayingItem")).toObject();
+        now.insert(QStringLiteral("ImageTags"),
+                   QJsonObject{{QStringLiteral("Primary"), QStringLiteral("othertag")}});
+        changed.insert(QStringLiteral("NowPlayingItem"), now);
+        sessions.replace(0, changed);
+        f.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                       QJsonDocument(sessions).toJson());
+        QSignalSpy spy(&f.model, &RemoteSessionsModel::dataChanged);
+        f.model.reload();
+        QTRY_COMPARE(spy.count(), 1);
+        QCOMPARE(spy.constFirst().at(2).value<QList<int>>(),
+                 (QList<int>{RemoteSessionsModel::ImageUrlRole}));
+        QCOMPARE(f.row(0, RemoteSessionsModel::ImageUrlRole).toUrl(),
+                 cover(movieId, QStringLiteral("othertag")));
     }
 
     void stripsUnsafeNamesAndCapsTheList()

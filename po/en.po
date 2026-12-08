@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: kinefin 0\n"
 "Report-Msgid-Bugs-To: https://github.com/the-beper/Kinefin/issues\n"
-"POT-Creation-Date: 2026-12-08 11:42+0000\n"
+"POT-Creation-Date: 2026-12-08 11:02+0000\n"
 "PO-Revision-Date: 2026-11-07 00:00+0000\n"
 "Last-Translator: the-beper\n"
 "Language-Team: English\n"
@@ -1343,7 +1343,7 @@ msgstr "Home"
 #: src/qml/ResumeItemsPage.qml:54 src/qml/ResumeItemsPage.qml:68
 #: src/qml/PersonPage.qml:116 src/qml/PersonPage.qml:130
 #: src/qml/AddToCollectionDialog.qml:163 src/qml/EditImagesPage.qml:215
-#: src/qml/RemoteImagesPage.qml:265 src/qml/RemoteSessionsDialog.qml:446
+#: src/qml/RemoteImagesPage.qml:265 src/qml/RemoteSessionsDialog.qml:470
 #: src/qml/SyncPlayDialog.qml:395 src/qml/SearchPopup.qml:244
 #: src/qml/SearchPopup.qml:338 src/qml/QueueDialog.qml:292
 #: src/qml/DownloadsPage.qml:656 src/qml/FilterDialog.qml:956
@@ -1718,8 +1718,8 @@ msgctxt "@item:inlistbox the version the server lists first"
 msgid "Default"
 msgstr "Default"
 
-#: src/qml/ItemDetailsPage.qml:637 src/qml/RemoteSessionsDialog.qml:329
-#: src/qml/RemoteSessionsDialog.qml:358
+#: src/qml/ItemDetailsPage.qml:637 src/qml/RemoteSessionsDialog.qml:342
+#: src/qml/RemoteSessionsDialog.qml:371
 msgid "Track %1"
 msgstr "Track %1"
 
@@ -2093,7 +2093,7 @@ msgctxt "@title:group apps of Jellyfin signed in elsewhere"
 msgid "Jellyfin Apps"
 msgstr "Jellyfin Apps"
 
-#: src/qml/CastDialog.qml:209 src/qml/RemoteSessionsDialog.qml:549
+#: src/qml/CastDialog.qml:209 src/qml/RemoteSessionsDialog.qml:581
 #: src/qml/Main.qml:2044
 msgid "Unknown device"
 msgstr "Unknown device"
@@ -3315,165 +3315,182 @@ msgctxt "@title:window"
 msgid "Remote Sessions"
 msgstr "Remote Sessions"
 
-#: src/qml/RemoteSessionsDialog.qml:102
+#: src/qml/RemoteSessionsDialog.qml:111
 msgctxt "@info %1 is a list of user names"
 msgid "Also watching: %1"
 msgstr "Also watching: %1"
 
-#: src/qml/RemoteSessionsDialog.qml:119
+#: src/qml/RemoteSessionsDialog.qml:128
 msgctxt ""
 "@title:menu users who watch along on a session and get its watched marks"
 msgid "Also Watching"
 msgstr "Also Watching"
 
-#: src/qml/RemoteSessionsDialog.qml:124 src/qml/PlaylistShareDialog.qml:69
+#: src/qml/RemoteSessionsDialog.qml:133 src/qml/PlaylistShareDialog.qml:69
 msgid "Could not load the users of the server"
 msgstr "Could not load the users of the server"
 
-#: src/qml/RemoteSessionsDialog.qml:248 src/qml/PlayerPage.qml:1394
+#: src/qml/RemoteSessionsDialog.qml:261 src/qml/PlayerPage.qml:1394
 #: src/qml/PlayerPage.qml:1648
 msgid "Previous"
 msgstr "Previous"
 
-#: src/qml/RemoteSessionsDialog.qml:256 src/qml/PlayerPage.qml:1409
+#: src/qml/RemoteSessionsDialog.qml:269 src/qml/PlayerPage.qml:1409
 #: src/qml/PlayerPage.qml:1655
 msgid "Next"
 msgstr "Next"
 
-#: src/qml/RemoteSessionsDialog.qml:264
+#: src/qml/RemoteSessionsDialog.qml:277
 msgid "Rewind"
 msgstr "Rewind"
 
-#: src/qml/RemoteSessionsDialog.qml:272
+#: src/qml/RemoteSessionsDialog.qml:285
 msgid "Fast Forward"
 msgstr "Fast Forward"
 
-#: src/qml/RemoteSessionsDialog.qml:285 src/qml/PlayerPage.qml:1419
+#: src/qml/RemoteSessionsDialog.qml:298 src/qml/PlayerPage.qml:1419
 #: src/qml/PictureInPictureWindow.qml:260
 msgid "Mute"
 msgstr "Mute"
 
-#: src/qml/RemoteSessionsDialog.qml:300
+#: src/qml/RemoteSessionsDialog.qml:313
 msgid "Volume Up"
 msgstr "Volume Up"
 
-#: src/qml/RemoteSessionsDialog.qml:308
+#: src/qml/RemoteSessionsDialog.qml:321
 msgid "Volume Down"
 msgstr "Volume Down"
 
-#: src/qml/RemoteSessionsDialog.qml:322 src/qml/PlayerPage.qml:1455
+#: src/qml/RemoteSessionsDialog.qml:335 src/qml/PlayerPage.qml:1455
 #: src/qml/PlayerPage.qml:1663
 msgctxt "@action:button audio tracks"
 msgid "Audio"
 msgstr "Audio"
 
-#: src/qml/RemoteSessionsDialog.qml:343 src/qml/PlayerPage.qml:1464
+#: src/qml/RemoteSessionsDialog.qml:356 src/qml/PlayerPage.qml:1464
 #: src/qml/PlayerPage.qml:1670
 msgctxt "@action:button subtitle tracks"
 msgid "Subtitles"
 msgstr "Subtitles"
 
-#: src/qml/RemoteSessionsDialog.qml:347 src/qml/PlayerPage.qml:1947
+#: src/qml/RemoteSessionsDialog.qml:360 src/qml/PlayerPage.qml:1947
 msgctxt "@item:inmenu no subtitles"
 msgid "Off"
 msgstr "Off"
 
-#: src/qml/RemoteSessionsDialog.qml:370
+#: src/qml/RemoteSessionsDialog.qml:383
 msgid "Toggle Full Screen"
 msgstr "Toggle Full Screen"
 
-#: src/qml/RemoteSessionsDialog.qml:388
+#: src/qml/RemoteSessionsDialog.qml:401
 msgid "Send Message…"
 msgstr "Send Message…"
 
-#: src/qml/RemoteSessionsDialog.qml:434
+#: src/qml/RemoteSessionsDialog.qml:412 src/qml/QueueDialog.qml:199
+#: src/qml/PlaylistPage.qml:326
+msgid "Go to Item"
+msgstr "Go to Item"
+
+#: src/qml/RemoteSessionsDialog.qml:458
 msgid "No connected devices found"
 msgstr "No connected devices found"
 
-#: src/qml/RemoteSessionsDialog.qml:443
+#: src/qml/RemoteSessionsDialog.qml:467
 msgid "Could not load connected devices"
 msgstr "Could not load connected devices"
 
-#: src/qml/RemoteSessionsDialog.qml:461 src/qml/PlaylistShareDialog.qml:83
+#: src/qml/RemoteSessionsDialog.qml:485 src/qml/PlaylistShareDialog.qml:83
 msgid "The server did not allow this change"
 msgstr "The server did not allow this change"
 
-#: src/qml/RemoteSessionsDialog.qml:462
+#: src/qml/RemoteSessionsDialog.qml:486
 msgid "Could not change who is watching: refresh the devices and try again"
 msgstr "Could not change who is watching: refresh the devices and try again"
 
-#: src/qml/RemoteSessionsDialog.qml:463
+#: src/qml/RemoteSessionsDialog.qml:487
 msgid "The remote command failed. Refresh the devices and try again"
 msgstr "The remote command failed. Refresh the devices and try again"
 
-#: src/qml/RemoteSessionsDialog.qml:470
+#: src/qml/RemoteSessionsDialog.qml:494
 msgid "Only the first 100 connected devices are shown"
 msgstr "Only the first 100 connected devices are shown"
 
-#: src/qml/RemoteSessionsDialog.qml:497
+#: src/qml/RemoteSessionsDialog.qml:521
 msgctxt "@title this computer's own session"
 msgid "This Device"
 msgstr "This Device"
 
-#: src/qml/RemoteSessionsDialog.qml:513
+#: src/qml/RemoteSessionsDialog.qml:537
 msgctxt "@action:button"
 msgid "Also Watching"
 msgstr "Also Watching"
 
-#: src/qml/RemoteSessionsDialog.qml:551
+#: src/qml/RemoteSessionsDialog.qml:583
 msgctxt "@info a session that is paused, %1 title"
 msgid "Paused: %1"
 msgstr "Paused: %1"
 
-#: src/qml/RemoteSessionsDialog.qml:551
+#: src/qml/RemoteSessionsDialog.qml:583
 msgid "Playing: %1"
 msgstr "Playing: %1"
 
-#: src/qml/RemoteSessionsDialog.qml:551 src/qml/RemoteSessionsDialog.qml:672
+#: src/qml/RemoteSessionsDialog.qml:583 src/qml/RemoteSessionsDialog.qml:717
 msgid "Nothing playing"
 msgstr "Nothing playing"
 
-#: src/qml/RemoteSessionsDialog.qml:699
+#: src/qml/RemoteSessionsDialog.qml:603 src/qml/LibraryContent.qml:332
+#: src/qml/LibraryContent.qml:338 src/qml/ItemListRow.qml:51
+#: src/qml/ItemListRow.qml:58
+msgctxt "series name and episode label"
+msgid "%1 · %2"
+msgstr "%1 · %2"
+
+#: src/qml/RemoteSessionsDialog.qml:761
 msgctxt "@label:slider %1 device"
 msgid "Position on %1"
 msgstr "Position on %1"
 
-#: src/qml/RemoteSessionsDialog.qml:755
+#: src/qml/RemoteSessionsDialog.qml:822
+msgctxt "@action:button %1 title of what plays"
+msgid "Go to %1"
+msgstr "Go to %1"
+
+#: src/qml/RemoteSessionsDialog.qml:881
 msgctxt "@action:button"
 msgid "Resume"
 msgstr "Resume"
 
-#: src/qml/RemoteSessionsDialog.qml:755
+#: src/qml/RemoteSessionsDialog.qml:881
 msgctxt "@action:button"
 msgid "Pause"
 msgstr "Pause"
 
-#: src/qml/RemoteSessionsDialog.qml:759
+#: src/qml/RemoteSessionsDialog.qml:885
 msgctxt "@action:button %1 device"
 msgid "Resume %1"
 msgstr "Resume %1"
 
-#: src/qml/RemoteSessionsDialog.qml:760
+#: src/qml/RemoteSessionsDialog.qml:886
 msgctxt "@action:button %1 device"
 msgid "Pause %1"
 msgstr "Pause %1"
 
-#: src/qml/RemoteSessionsDialog.qml:769
+#: src/qml/RemoteSessionsDialog.qml:895
 msgctxt "@action:button"
 msgid "Stop"
 msgstr "Stop"
 
-#: src/qml/RemoteSessionsDialog.qml:772
+#: src/qml/RemoteSessionsDialog.qml:898
 msgctxt "@action:button %1 device"
 msgid "Stop %1"
 msgstr "Stop %1"
 
-#: src/qml/RemoteSessionsDialog.qml:782
+#: src/qml/RemoteSessionsDialog.qml:908
 msgctxt "@action:button"
 msgid "More Controls"
 msgstr "More Controls"
 
-#: src/qml/RemoteSessionsDialog.qml:785
+#: src/qml/RemoteSessionsDialog.qml:911
 msgctxt "@action:button %1 device"
 msgid "More Controls for %1"
 msgstr "More Controls for %1"
@@ -3790,10 +3807,6 @@ msgstr "Clear Queue"
 #: src/qml/QueueDialog.qml:165 src/qml/PlaylistPage.qml:298
 msgid "Play From Here"
 msgstr "Play From Here"
-
-#: src/qml/QueueDialog.qml:199 src/qml/PlaylistPage.qml:326
-msgid "Go to Item"
-msgstr "Go to Item"
 
 #: src/qml/QueueDialog.qml:289
 msgid ""
@@ -4643,12 +4656,6 @@ msgid ""
 "Could not load this genre: check the connection to the server and try again"
 msgstr ""
 "Could not load this genre: check the connection to the server and try again"
-
-#: src/qml/LibraryContent.qml:332 src/qml/LibraryContent.qml:338
-#: src/qml/ItemListRow.qml:51 src/qml/ItemListRow.qml:58
-msgctxt "series name and episode label"
-msgid "%1 · %2"
-msgstr "%1 · %2"
 
 #: src/qml/LibraryContent.qml:434
 msgid "No item matches the selected filters"

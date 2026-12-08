@@ -92,8 +92,17 @@ Kirigami.Dialog {
             tracks: audio || subtitles || has("ToggleFullscreen"),
             watch: row.watchable,
             message: has("DisplayMessage"),
-            other: row.watchable || has("DisplayMessage")
+            open: row.openable,
+            other: row.watchable || has("DisplayMessage") || row.openable
         };
+    }
+
+    // The details page of what a session plays opens once the dialog has gone: a page opened under the fading dialog would lose the keyboard to it. A window that is not Main has no page to open
+    property var afterClose: null
+    function openItem(itemId) {
+        const window = shell;
+        afterClose = () => window?.openItem?.(itemId);
+        close();
     }
 
     // The line that names who watches along on a session, empty when nobody does
@@ -165,6 +174,10 @@ Kirigami.Dialog {
     onClosed: {
         focusPending = false;
         remote.close();
+        const next = afterClose;
+        afterClose = null;
+        if (next)
+            Qt.callLater(next);
     }
 
     Connections {
@@ -394,6 +407,17 @@ Kirigami.Dialog {
                     dialog.messageRequested();
             }
         }
+        QQC2.MenuItem {
+            objectName: "remoteGoToItem"
+            text: KI18n.i18n("Go to Item")
+            icon.name: "go-next"
+            visible: !!sessionMenu.groups.open
+            height: visible ? implicitHeight : 0
+            onTriggered: {
+                if (sessionMenu.row)
+                    dialog.openItem(sessionMenu.row.itemId);
+            }
+        }
     }
 
     // The Also Watching menu of This Device's button
@@ -544,12 +568,23 @@ Kirigami.Dialog {
                     required property var subtitleTracks
                     required property var additionalUsers
                     required property bool watchable
+                    required property string itemId
+                    required property string itemType
+                    required property string seriesName
+                    required property int seasonNumber
+                    required property int episodeNumber
+                    required property int year
+                    required property url imageUrl
+                    required property bool openable
 
                     // The name for the screen reader of the buttons: a tooltip never carries it
                     readonly property string shownName: deviceName.length > 0 ? deviceName : KI18n.i18n("Unknown device")
                     readonly property Item primary: pauseButton
                     readonly property string stateText: paused ? KI18n.i18nc("@info a session that is paused, %1 title", "Paused: %1", nowPlaying) : playing ? KI18n.i18n("Playing: %1", nowPlaying) : KI18n.i18n("Nothing playing")
                     readonly property var menuGroups: dialog.menuGroups(deviceFrame)
+                    // An episode adds its series and numbers to the title, a movie its year
+                    readonly property string detailLine: detailText(false)
+                    readonly property string spokenDetailLine: detailText(true)
 
                     // The position of the last answer that moved it, and when it came: between polls it runs on while the session plays, up to the runtime
                     property real positionBase: 0
@@ -557,6 +592,16 @@ Kirigami.Dialog {
                     property double clock: 0
                     readonly property real shownTicks: Math.min(runtimeTicks, positionBase + (playing && !paused ? Math.max(0, clock - positionAt) * 10000 : 0))
 
+                    function detailText(spoken) {
+                        if (!playing)
+                            return "";
+                        if (itemType !== "Episode")
+                            return year > 0 ? String(year) : "";
+                        if (episodeNumber < 0)
+                            return seriesName;
+                        const label = spoken ? EpisodeLabel.spoken(seasonNumber, episodeNumber) : EpisodeLabel.label(seasonNumber, episodeNumber);
+                        return seriesName.length > 0 ? KI18n.i18nc("series name and episode label", "%1 · %2", seriesName, label) : label;
+                    }
                     function restartPosition(ticks) {
                         positionBase = ticks;
                         positionAt = Date.now();
@@ -673,10 +718,27 @@ Kirigami.Dialog {
                                     Accessible.name: deviceFrame.stateText
                                 }
                             }
+                            // The series and episode of an episode, the year of a movie
+                            QQC2.Label {
+                                objectName: "remoteNowPlayingDetail"
+                                Layout.fillWidth: true
+                                // Under the title, past its state icon
+                                Layout.leftMargin: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing
+                                visible: text.length > 0
+                                // A long series name gives way in the middle, so the episode label stays
+                                elide: Text.ElideMiddle
+                                maximumLineCount: 1
+                                textFormat: Text.PlainText
+                                opacity: 0.7
+                                font: Kirigami.Theme.smallFont
+                                text: deviceFrame.detailLine
+                                Accessible.name: deviceFrame.spokenDetailLine
+                            }
                             // Where it plays: a drag seeks on release, a key step once the keys rest for half a second
                             RowLayout {
                                 objectName: "remotePositionLine"
                                 Layout.fillWidth: true
+                                Layout.topMargin: Kirigami.Units.smallSpacing
                                 visible: deviceFrame.playing && deviceFrame.runtimeTicks > 0
                                 spacing: Kirigami.Units.smallSpacing
 
@@ -743,6 +805,70 @@ Kirigami.Dialog {
                                     opacity: 0.7
                                     font: Kirigami.Theme.smallFont
                                     text: dialog.timeText(deviceFrame.runtimeTicks, deviceFrame.runtimeTicks)
+                                }
+                            }
+                        }
+
+                        // The cover of what plays opens its details page, as Go to Item in the menu does; a narrow card leaves its room to the text
+                        QQC2.AbstractButton {
+                            id: coverButton
+                            objectName: "remoteCover"
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                            Layout.preferredHeight: Math.round(Kirigami.Units.gridUnit * 3.75)
+                            Layout.alignment: Qt.AlignVCenter
+                            visible: deviceFrame.playing && deviceFrame.width > Kirigami.Units.gridUnit * 24
+                            enabled: deviceFrame.openable
+                            padding: 0
+                            text: KI18n.i18nc("@action:button %1 title of what plays", "Go to %1", deviceFrame.nowPlaying)
+                            Accessible.name: text
+                            onClicked: dialog.openItem(deviceFrame.itemId)
+
+                            // The title is the server's text: the style's tooltip would let Qt guess its format
+                            PlainToolTip {
+                                visible: coverButton.hovered || coverButton.visualFocus
+                                text: coverButton.text
+                            }
+                            HoverHandler {
+                                cursorShape: Qt.PointingHandCursor
+                            }
+
+                            background: Rectangle {
+                                color: Kirigami.Theme.alternateBackgroundColor
+                                radius: Kirigami.Units.cornerRadius
+                            }
+                            contentItem: Item {
+                                Kirigami.Icon {
+                                    anchors.centerIn: parent
+                                    width: Kirigami.Units.iconSizes.medium
+                                    height: width
+                                    source: "video-x-generic"
+                                    visible: cover.opacity < 1
+                                }
+                                Kirigami.ShadowedImage {
+                                    id: cover
+                                    objectName: "remoteCoverImage"
+                                    anchors.fill: parent
+                                    radius: Kirigami.Units.cornerRadius
+                                    // The image fades in once loaded, over the fallback icon
+                                    opacity: status === Image.Ready ? 1 : 0
+                                    Behavior on opacity {
+                                        NumberAnimation { duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
+                                    }
+                                    asynchronous: true
+                                    Accessible.ignored: true
+                                    fillMode: Image.PreserveAspectCrop
+                                    sourceSize.width: width * Screen.devicePixelRatio
+                                    // Only URLs built by JellyfinClient::imageUrl belong here, never a raw server string
+                                    source: deviceFrame.imageUrl
+                                }
+                                // The keyboard focus, drawn over the picture
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: coverButton.visualFocus
+                                    color: "transparent"
+                                    radius: Kirigami.Units.cornerRadius
+                                    border.width: 2
+                                    border.color: Kirigami.Theme.focusColor
                                 }
                             }
                         }

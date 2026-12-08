@@ -52,7 +52,15 @@ class RemoteSessionsModel final : public QAbstractListModel {
         AudioTracksRole,
         SubtitleTracksRole,
         AdditionalUsersRole,
-        WatchableRole
+        WatchableRole,
+        ItemIdRole,
+        ItemTypeRole,
+        SeriesNameRole,
+        SeasonNumberRole,
+        EpisodeNumberRole,
+        YearRole,
+        ImageUrlRole,
+        OpenableRole
     };
     static constexpr int MaxSessions = 100;
     static constexpr int MaxTextChars = 128;
@@ -61,6 +69,8 @@ class RemoteSessionsModel final : public QAbstractListModel {
     static constexpr int MaxTrackIndex = 1024;
     static constexpr int MaxTrackLabelChars = 64;
     static constexpr int MaxAdditionalUsers = 16;
+    // The width asked of the cover, the queue thumbnails' width
+    static constexpr int ImageWidth = 240;
     // The listing channel of serverUsers (docs/architecture.md, Listing channels)
     static constexpr int UsersChannel = 6150;
 
@@ -143,11 +153,24 @@ class RemoteSessionsModel final : public QAbstractListModel {
         QVariantList additionalUsers;
         // Whether its Also Watching menu has an entry: it has a user, and the signed-in user is an administrator or not that user
         bool watchable = false;
+        // What it plays, as ItemSummary reads it: the item id and type (empty while nothing plays), the series name of an episode as plainLine gives it, season and episode numbers (-1 when unknown) and the production year (0 when unknown)
+        QString itemId;
+        QString itemType;
+        QString seriesName;
+        int seasonNumber = -1;
+        int episodeNumber = -1;
+        int year = 0;
+        // The cover: an episode's series poster, else the item's own Primary image; empty without one
+        QUrl imageUrl;
+        // Whether it has a details page to go to: a video, as isPlayableVideo tells
+        bool openable = false;
     };
 
     // The position, the runtime and the tracks of what a session plays
     static void readPlayback(const QJsonObject &now, const QJsonObject &playState,
                              Session *session);
+    // What a session plays: the identity, the numbers and the cover URL, which only JellyfinClient::imageUrl builds
+    void readNowPlaying(const QJsonObject &now, Session *session) const;
     // The users of a session's AdditionalUsers with a valid id and a name, at most MaxAdditionalUsers
     static QVariantList readAdditionalUsers(const QJsonValue &value);
     const Session *sessionFor(const QString &sessionId) const;
