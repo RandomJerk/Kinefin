@@ -546,7 +546,6 @@ Item {
     component SearchEntry: RailEntry {
         text: KI18n.i18nc("@action:button", "Search")
         iconName: "search"
-        current: root.shell.currentSection === "search"
         accessibleRole: Accessible.Button
     }
 
@@ -560,7 +559,6 @@ Item {
         entryLabel: queued > 0 ? KI18n.i18ncp("@info:tooltip the queue button and how many items the queue holds", "Queue, %1 item", "Queue, %1 items", queued) : text
         badgeCount: queued
         overflowText: KI18n.i18nc("@label more than 99 items in the queue badge", "99+")
-        opened: root.headerBar?.queueOpened ?? false
         accessibleRole: Accessible.Button
     }
 
@@ -683,7 +681,7 @@ Item {
             (all.find(button => button.checked) ?? all[0])?.forceActiveFocus(Qt.TabFocusReason);
         }
 
-        // As focusCurrent, but an entry outside the sections that marks the page in front (the queue, the users, the menu's Settings) is the current one too
+        // As focusCurrent, but an entry outside the sections that marks the page in front (the menu's Settings) is the current one too
         function focusMarked(others) {
             const marked = others.find(entry => entry.visible && entry.enabled && entry.marked);
             if (marked)

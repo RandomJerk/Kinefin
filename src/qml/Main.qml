@@ -1579,11 +1579,8 @@ Kirigami.ApplicationWindow {
     // A link that arrives while Home is already showing (a second launch) opens at once
     onRequestedItemIdChanged: openRequestedItem(pageStack.get(0))
 
-    // The section the page in front belongs to: the header marks it (a tab, the main menu button, the queue button); a page opened above a type tab belongs to that tab, and one opened from a collections tile to that library; the Settings page belongs to no tab. Settings needs no session, so it is marked whatever the connection is
+    // The section the page in front belongs to: the header marks it (a tab, the main menu button); a page opened above a type tab belongs to that tab, and one opened from a collections tile to that library; the Settings page belongs to no tab. Settings needs no session, so it is marked whatever the connection is
     readonly property string currentSection: {
-        // The search popup, while it shows, is the section the rail marks
-        if (searchPopup.visible)
-            return "search";
         if (pageStack.currentItem?.objectName === "settingsPage")
             return "settings";
         // The automatic downloads page opened from Settings belongs to it

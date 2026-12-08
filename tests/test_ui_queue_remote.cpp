@@ -1855,7 +1855,7 @@ class TestUiQueueRemote : public UiTestCase {
         return ui.item(QStringLiteral("queueList"));
     }
 
-    // The Queue entry opens the queue as a dialog over the page in front, with its title, its list holding the keys and its actions in the footer; the entry is lit while it shows, and Escape closes it
+    // The Queue entry opens the queue as a dialog over the page in front, with its title, its list holding the keys and its actions in the footer; the entry takes no state from the dialog, and Escape closes it
     void theQueueButtonOpensItsDialogOverThePage()
     {
         Ui ui(m_home->path());
@@ -1874,12 +1874,11 @@ class TestUiQueueRemote : public UiTestCase {
         for (const char *name : {"resumeQueueAction", "undoQueueAction", "clearQueueAction"})
             QVERIFY2(ui.queueAction(QLatin1String(name)), name);
         QVERIFY(!ui.queueAction(QStringLiteral("playQueueAction")));
-        QTRY_VERIFY(button->property("opened").toBool());
+        QVERIFY(!button->property("opened").toBool());
         QVERIFY(!button->property("marked").toBool());
         QTRY_VERIFY(ui.layoutProblems().isEmpty());
         QTest::keyClick(ui.window, Qt::Key_Escape);
         QTRY_VERIFY(!dialog->property("visible").toBool());
-        QTRY_VERIFY(!button->property("opened").toBool());
     }
 
     void anEmptyQueueSaysSo()

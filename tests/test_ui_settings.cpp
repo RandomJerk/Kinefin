@@ -884,9 +884,9 @@ class TestUiSettings : public UiTestCase {
         QTRY_COMPARE(ui.tabButtons().size(), 6);
         for (int index = 0; index < 6; ++index)
             QTRY_VERIFY(!ui.tabButtons().value(index)->property("checked").toBool());
-        // Ctrl+F opens the popup over Settings, and it searches the server, not the tab
+        // Ctrl+F opens the popup over Settings, which stays the marked section, and it searches the server, not the tab
         QVERIFY(ui.openSearchPopup() != nullptr);
-        QCOMPARE(ui.window->property("currentSection").toString(), QStringLiteral("search"));
+        QCOMPARE(ui.window->property("currentSection").toString(), QStringLiteral("settings"));
         ui.type(QStringLiteral("ab"));
         QTRY_COMPARE(ui.controller.search()->term(), QStringLiteral("ab"));
         QCOMPARE(ui.controller.movies()->searchTerm(), QString());

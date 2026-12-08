@@ -25,9 +25,9 @@ Item {
     readonly property var syncPlay: shell.syncPlay ?? null
     // The sidebar shows: the bar is hidden, and the main menu hangs from the sidebar's Menu entry
     readonly property bool inSidebar: shell.sidebarWidth > 0
-    readonly property bool groupMenuOpened: groupMenu.opened
-    readonly property bool mainMenuOpened: mainMenu.opened
-    readonly property bool queueOpened: queueDialog.opened
+    // The entry a menu hangs from stays down while the menu shows, from the click that opens it to the start of its closing
+    readonly property bool groupMenuOpened: groupMenu.shown
+    readonly property bool mainMenuOpened: mainMenu.shown
     // Whether SyncPlay is offered: the sidebar's entry follows it
     readonly property bool syncPlayOffered: syncPlayAction.visible
     // The drawer's Main Menu row while the menu hangs from it, with the drawer open under it, what runs a choice then (the drawer's own `closeThen`) and the choice made: it runs once the menu and then the drawer have gone, since either one, closing over a dialog the choice opened, would take the keyboard back from it
@@ -52,9 +52,12 @@ Item {
             connection.checkQuickConnect();
     }
 
-    // A gamepad's Start opens the main menu where its button stands
+    // The menu's button opens the main menu, or closes it when it shows; a gamepad's Start opens it where that button stands
     function openMainMenu() {
-        mainMenu.open();
+        if (mainMenu.shown)
+            mainMenu.close();
+        else
+            mainMenu.open();
     }
 
     // The main menu beside the drawer's row; `runner` takes each choice
@@ -78,9 +81,12 @@ Item {
             choice();
     }
 
-    // The menu of the SyncPlay group opens beside the button of the sidebar that asks
+    // The menu of the SyncPlay group opens beside the button of the sidebar that asks, and that button closes it again
     function openGroupMenu(button) {
-        groupPlacement.openFor(button);
+        if (groupMenu.shown && groupMenu.parent === button)
+            groupMenu.close();
+        else
+            groupPlacement.openFor(button);
     }
 
     function openRemoteSessions() {
@@ -140,11 +146,11 @@ Item {
             Accessible.role: Accessible.ButtonMenu
             display: QQC2.AbstractButton.IconOnly
             QQC2.ToolTip.text: text
-            QQC2.ToolTip.visible: (hovered || visualFocus) && !mainMenu.opened
+            QQC2.ToolTip.visible: (hovered || visualFocus) && !mainMenu.shown
             QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
-            // The menu marks where its entries lead while one of them shows
-            down: root.shell.currentSection === "settings"
-            onClicked: mainMenu.open()
+            // Down while pressed and while its menu shows, as the rail's entry; the menu marks where its entries lead while one of them shows
+            down: pressed || root.mainMenuOpened || root.shell.currentSection === "settings"
+            onClicked: root.openMainMenu()
         }
     }
 
@@ -309,6 +315,11 @@ Item {
     GroupMenu {
         id: groupMenu
         objectName: "syncPlayGroupMenu"
+        // A press on the entry it hangs from leaves the menu to the entry's click, which closes it: closed by the press, the click would open it again
+        closePolicy: QQC2.Popup.CloseOnEscape | QQC2.Popup.CloseOnPressOutsideParent
+        property bool shown: false
+        onAboutToShow: shown = true
+        onAboutToHide: shown = false
     }
     // Past the margin and the line of the rail or the drawer, and a margin more, as the main menu
     PopupPlacement { id: groupPlacement; popup: groupMenu; beside: true; besideGap: Kirigami.Units.smallSpacing * 2 + 1 }
@@ -320,8 +331,14 @@ Item {
         // Over the drawer a click outside closes the menu only, and no row or page under it takes the click
         modal: root.drawerMenuRow !== null
         dim: false
+        // A press on the button it hangs from leaves the menu to the button's click, which closes it: closed by the press, the click would open it again. Over the drawer the row is under the modal overlay, which takes that press, and the floating button of a Compact window opens the drawer instead, so a press there closes the menu as any other
+        closePolicy: QQC2.Popup.CloseOnEscape | (modal || root.menuOrigin === root.shell.cornerNavigationButton ? QQC2.Popup.CloseOnPressOutside : QQC2.Popup.CloseOnPressOutsideParent)
+        // From the start of the opening to the start of the closing, so a click during either transition goes the way the user sees the menu going
+        property bool shown: false
+        onAboutToHide: shown = false
         // Asked again when the menu opens, as the server may have changed its setting since the sign-in (see onSignedInChanged): the entry follows the answer
         onAboutToShow: {
+            shown = true;
             if (root.signedIn)
                 root.connection.checkQuickConnect();
         }

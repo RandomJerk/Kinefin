@@ -163,10 +163,10 @@ class TestUiShell : public UiTestCase {
         QVERIFY(ui.openSearchPopup() != nullptr);
         QCOMPARE(ui.controller.search()->state(), Kinefin::SearchModel::Empty);
         QVERIFY(ui.showsText(QStringLiteral("Search your libraries")));
-        // The search is a popup over the page in front: the stack gains nothing and the rail marks it
+        // The search is a popup over the page in front, not a place: the stack gains nothing and the rail keeps the page's section marked
         QCOMPARE(ui.stackDepth(), depth);
         QVERIFY(!ui.item(QStringLiteral("searchPage")));
-        QCOMPARE(ui.window->property("currentSection").toString(), QStringLiteral("search"));
+        QCOMPARE(ui.window->property("currentSection").toString(), QStringLiteral("home"));
         // A second Ctrl+F keeps the field in focus and opens nothing else (an ambiguous shortcut would be a warning, and a failure)
         QTest::keyClick(ui.window, Qt::Key_F, Qt::ControlModifier);
         QTest::qWait(300);
@@ -362,7 +362,7 @@ class TestUiShell : public UiTestCase {
         QTRY_COMPARE(ui.stackDepth(), depth + 1);
         QTRY_VERIFY(!ui.searchPopup()->property("visible").toBool());
         QTRY_VERIFY(ui.showsText(QStringLiteral("Arcturus (2012)")));
-        QTRY_VERIFY(ui.window->property("currentSection").toString() != QStringLiteral("search"));
+        QTRY_COMPARE(ui.window->property("currentSection").toString(), QStringLiteral("home"));
         // Back, then the popup again: the term and the groups belong to the controller
         auto *stack = ui.window->property("pageStack").value<QObject *>();
         QVERIFY(QMetaObject::invokeMethod(stack, "pop", Q_ARG(QVariant, QVariant())));
@@ -529,14 +529,15 @@ class TestUiShell : public UiTestCase {
         QVERIFY(!entry->hasActiveFocus());
         QVERIFY(ui.closeSearchPopup());
         QTRY_VERIFY(entry->hasActiveFocus());
-        // The Search entry opens the popup and is marked while it shows; Escape gives the keyboard back to the entry that was clicked
+        // The Search entry opens the popup and is never marked: Home keeps the mark of the page under it. Escape gives the keyboard back to the entry that was clicked
         ui.clickCenter(searchEntry);
         QTRY_VERIFY(ui.searchPopupOpen());
         QTRY_VERIFY(ui.item(QStringLiteral("searchField"))->hasActiveFocus());
-        QCOMPARE(ui.window->property("currentSection").toString(), QStringLiteral("search"));
-        QTRY_VERIFY(searchEntry->property("marked").toBool());
+        QCOMPARE(ui.window->property("currentSection").toString(), QStringLiteral("home"));
+        QVERIFY(!searchEntry->property("marked").toBool());
+        QVERIFY(ui.sectionEntry(QStringLiteral("home"))->property("marked").toBool());
         QVERIFY(ui.closeSearchPopup());
-        QTRY_VERIFY(!searchEntry->property("marked").toBool());
+        QVERIFY(!searchEntry->property("marked").toBool());
         QCOMPARE(ui.window->property("currentSection").toString(), QStringLiteral("home"));
         QTRY_VERIFY(searchEntry->hasActiveFocus());
         // Ctrl+F from the page: the control of the page that had the keyboard has it again
@@ -1148,12 +1149,12 @@ class TestUiShell : public UiTestCase {
         const auto marked = [&](bool expected) { return tabChecked(0, expected); };
         QTRY_VERIFY(marked(true));
         QVERIFY(ui.openSearchPopup() != nullptr);
-        // The popup is the section while it shows: the rail marks Search and no other entry
-        QTRY_VERIFY(marked(false));
-        QTRY_VERIFY(search->property("marked").toBool());
+        // The popup is no place: Home keeps its mark under it, and Search takes none
+        QVERIFY(marked(true));
+        QVERIFY(!search->property("marked").toBool());
         QVERIFY(ui.closeSearchPopup());
-        QTRY_VERIFY(marked(true));
-        QTRY_VERIFY(!search->property("marked").toBool());
+        QVERIFY(marked(true));
+        QVERIFY(!search->property("marked").toBool());
         QMetaObject::invokeMethod(ui.shellAction(QStringLiteral("settingsAction")), "trigger");
         QTRY_VERIFY(marked(false));
         // The Menu entry marks its own pages while one of them shows
@@ -1181,19 +1182,18 @@ class TestUiShell : public UiTestCase {
         // A page above the tab belongs to it: Settings marks the menu button and no entry
         QMetaObject::invokeMethod(ui.shellAction(QStringLiteral("settingsAction")), "trigger");
         QTRY_VERIFY(tabChecked(1, false));
-        // The Queue entry opens its dialog over the page and is lit while it shows; the section stays marked
+        // The Queue entry opens its dialog over the page and takes no state from it, as a button that opens a dialog; the section stays marked
         QVERIFY(ui.clickTab(QStringLiteral("Movies")));
         QTRY_VERIFY(tabChecked(1, true));
         ui.clickCenter(queue);
         QObject *queueDialog = ui.popup(QStringLiteral("queueDialog"));
         QVERIFY(queueDialog);
         QTRY_VERIFY(queueDialog->property("opened").toBool());
-        QTRY_VERIFY(queue->property("opened").toBool());
+        QVERIFY(!queue->property("opened").toBool());
         QVERIFY(!queue->property("marked").toBool());
         QVERIFY(tabChecked(1, true));
         QTest::keyClick(ui.window, Qt::Key_Escape);
         QTRY_VERIFY(!queueDialog->property("visible").toBool());
-        QTRY_VERIFY(!queue->property("opened").toBool());
         // The Shows tab replaces the Movies one
         QVERIFY(ui.clickTab(QStringLiteral("Shows")));
         QTRY_COMPARE(ui.rootTab(), QStringLiteral("tvshows"));
@@ -1605,6 +1605,16 @@ class TestUiShell : public UiTestCase {
         QVERIFY(drawer->property("opened").toBool());
         QTRY_VERIFY2(popupProblem(menu, group, ui.window, false, true).isEmpty(),
                      qPrintable(popupProblem(menu, group, ui.window, false, true)));
+        // The row closes the menu it opened, and opens it again: a press on it does not close the menu for its click to reopen it
+        ui.clickCenter(group);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTest::qWait(400);
+        QVERIFY(!menu->property("visible").toBool());
+        QVERIFY(!group->property("opened").toBool());
+        QVERIFY(drawer->property("opened").toBool());
+        ui.clickCenter(group);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QTRY_VERIFY(group->property("opened").toBool());
         // Leave Group leaves: the row stays for the dialog, without the arrow
         QQuickItem *leave = nullptr;
         for (QQuickItem *entry : ui.menuItems(QStringLiteral("syncPlayGroupMenu"))) {
@@ -1907,6 +1917,45 @@ class TestUiShell : public UiTestCase {
         }
         QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
         QTRY_VERIFY(!dialog->property("opened").toBool());
+    }
+
+    // The rail's Menu entry closes the menu it opened, and stays down while the menu shows: a press on the entry does not close the menu for its click to open it again
+    void theMenuEntryClosesTheMenuItOpened()
+    {
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(ui.opensWindowOfWidth(1400));
+        QVERIFY(ui.signIn());
+        QQuickItem *origin = ui.mainMenuOrigin();
+        QVERIFY(origin && origin->objectName() == QLatin1String("sidebarMenuButton"));
+        QObject *menu = ui.openMainMenuByClick();
+        QVERIFY(menu);
+        QVERIFY(origin->property("opened").toBool());
+        ui.clickCenter(origin);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTest::qWait(400);
+        QVERIFY(!menu->property("visible").toBool());
+        QVERIFY(!origin->property("opened").toBool());
+        ui.clickCenter(origin);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(origin->property("opened").toBool());
+        // A press elsewhere still closes it, and so does Escape
+        ui.clickCenter(ui.sectionEntry(QStringLiteral("movies")));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(ui.openMainMenuByClick());
+        QTest::keyClick(ui.window, Qt::Key_Escape);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        // A Compact window: Start opens the menu at the floating button, whose click opens the drawer, so a press on it closes the menu
+        QVERIFY(ui.opensWindowOfWidth(ui.window->property("compactLimit").toInt() - 40));
+        QTRY_VERIFY(ui.window->property("cornerNavigation").toBool());
+        QQuickItem *corner = ui.item(QStringLiteral("navigationButton"));
+        QObject *drawer = ui.popup(QStringLiteral("navigationDrawer"));
+        QVERIFY(corner && drawer);
+        QTRY_VERIFY(corner->isVisible());
+        QVERIFY(ui.openMainMenuWithoutButton());
+        ui.clickCenter(corner);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTRY_VERIFY(drawer->property("opened").toBool());
     }
 
     void theMainMenuOffersRefreshOnce()
