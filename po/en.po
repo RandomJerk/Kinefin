@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: kinefin 0\n"
 "Report-Msgid-Bugs-To: https://github.com/the-beper/Kinefin/issues\n"
-"POT-Creation-Date: 2026-12-08 16:07+0000\n"
+"POT-Creation-Date: 2026-12-08 21:21+0000\n"
 "PO-Revision-Date: 2026-11-07 00:00+0000\n"
 "Last-Translator: the-beper\n"
 "Language-Team: English\n"
@@ -268,7 +268,7 @@ msgstr "Cancelled"
 #: src/qml/ResumeItemsPage.qml:153 src/qml/ResumeItemsPage.qml:160
 #: src/qml/SearchPopup.qml:375 src/qml/SearchPopup.qml:382
 #: src/qml/GenreRailsView.qml:230 src/qml/GenreRailsView.qml:237
-#: src/qml/ItemRowGrid.qml:89 src/qml/ItemRowGrid.qml:96 src/qml/Main.qml:1155
+#: src/qml/ItemRowGrid.qml:89 src/qml/ItemRowGrid.qml:96 src/qml/Main.qml:1171
 #: src/qml/MediaListRow.qml:35 src/qml/FavoriteCard.qml:18
 #: src/qml/FavoriteCard.qml:27
 msgctxt "episode label and episode title"
@@ -657,7 +657,7 @@ msgid "The Kinefin interface could not be loaded"
 msgstr "The Kinefin interface could not be loaded"
 
 #: src/main.cpp:648 src/main.cpp:650 src/qml/ItemDetailsPage.qml:449
-#: src/qml/ItemDetailsPage.qml:451 src/qml/Main.qml:1483 src/qml/Main.qml:1837
+#: src/qml/ItemDetailsPage.qml:451 src/qml/Main.qml:1499 src/qml/Main.qml:1853
 msgid "Show Downloads"
 msgstr "Show Downloads"
 
@@ -876,7 +876,7 @@ msgstr "Off"
 msgid "HDR Output"
 msgstr "HDR Output"
 
-#: src/settings/SettingDefinitions.cpp:353 src/qml/ItemDetailsPage.qml:1899
+#: src/settings/SettingDefinitions.cpp:353 src/qml/ItemDetailsPage.qml:1873
 #: src/qml/MediaInfoDialog.qml:77 src/qml/SettingsPage.qml:74
 msgid "Audio"
 msgstr "Audio"
@@ -1288,8 +1288,8 @@ msgstr "Upcoming"
 msgid "Networks"
 msgstr "Networks"
 
-#: src/settings/SettingDefinitions.cpp:948 src/qml/ItemDetailsPage.qml:1122
-#: src/qml/ItemDetailsPage.qml:2477 src/qml/SearchPopup.qml:310
+#: src/settings/SettingDefinitions.cpp:948 src/qml/ItemDetailsPage.qml:1096
+#: src/qml/ItemDetailsPage.qml:2451 src/qml/SearchPopup.qml:310
 #: src/qml/RuleDialog.qml:110
 msgid "Episodes"
 msgstr "Episodes"
@@ -1335,16 +1335,16 @@ msgid "Home"
 msgstr "Home"
 
 #: src/qml/HomePage.qml:96 src/qml/HomePage.qml:111
-#: src/qml/ItemDetailsPage.qml:1182 src/qml/ItemDetailsPage.qml:1201
-#: src/qml/ItemDetailsPage.qml:2239 src/qml/ItemDetailsPage.qml:2295
-#: src/qml/ItemDetailsPage.qml:2447 src/qml/ItemDetailsPage.qml:2493
-#: src/qml/ItemDetailsPage.qml:2533 src/qml/LibraryPage.qml:733
+#: src/qml/ItemDetailsPage.qml:1156 src/qml/ItemDetailsPage.qml:1175
+#: src/qml/ItemDetailsPage.qml:2213 src/qml/ItemDetailsPage.qml:2269
+#: src/qml/ItemDetailsPage.qml:2421 src/qml/ItemDetailsPage.qml:2467
+#: src/qml/ItemDetailsPage.qml:2507 src/qml/LibraryPage.qml:733
 #: src/qml/LibraryPage.qml:755 src/qml/LibraryPage.qml:770
 #: src/qml/ResumeItemsPage.qml:54 src/qml/ResumeItemsPage.qml:68
 #: src/qml/PersonPage.qml:116 src/qml/PersonPage.qml:130
 #: src/qml/AddToCollectionDialog.qml:163 src/qml/EditImagesPage.qml:215
-#: src/qml/RemoteImagesPage.qml:265 src/qml/RemoteSessionsDialog.qml:601
-#: src/qml/SyncPlayDialog.qml:430 src/qml/SearchPopup.qml:244
+#: src/qml/RemoteImagesPage.qml:265 src/qml/RemoteSessionsDialog.qml:652
+#: src/qml/SyncPlayDialog.qml:433 src/qml/SearchPopup.qml:244
 #: src/qml/SearchPopup.qml:338 src/qml/QueueDialog.qml:292
 #: src/qml/DownloadsPage.qml:656 src/qml/FilterDialog.qml:956
 #: src/qml/GenreRailsView.qml:98 src/qml/GenreRailsView.qml:193
@@ -1373,7 +1373,7 @@ msgstr "No libraries to show"
 msgid "Continue Watching"
 msgstr "Continue Watching"
 
-#: src/qml/HomePage.qml:218 src/qml/ItemDetailsPage.qml:2193
+#: src/qml/HomePage.qml:218 src/qml/ItemDetailsPage.qml:2167
 msgid "Next Up"
 msgstr "Next Up"
 
@@ -1390,9 +1390,9 @@ msgstr "Show All"
 msgid "Show All in %1"
 msgstr "Show All in %1"
 
-#: src/qml/HomePage.qml:275 src/qml/ItemDetailsPage.qml:1173
-#: src/qml/ItemDetailsPage.qml:2230 src/qml/ItemDetailsPage.qml:2286
-#: src/qml/ItemDetailsPage.qml:2438 src/qml/ItemDetailsPage.qml:2484
+#: src/qml/HomePage.qml:275 src/qml/ItemDetailsPage.qml:1147
+#: src/qml/ItemDetailsPage.qml:2204 src/qml/ItemDetailsPage.qml:2260
+#: src/qml/ItemDetailsPage.qml:2412 src/qml/ItemDetailsPage.qml:2458
 #: src/qml/LibraryPage.qml:859 src/qml/ResumeItemsPage.qml:125
 #: src/qml/PersonPage.qml:192 src/qml/EditImagesPage.qml:336
 #: src/qml/RemoteImagesPage.qml:376 src/qml/SearchPopup.qml:215
@@ -1424,14 +1424,14 @@ msgstr "%1 h %2 min"
 msgid "%1 min"
 msgstr "%1 min"
 
-#: src/qml/EpisodeRow.qml:63 src/qml/ItemDetailsPage.qml:1749
+#: src/qml/EpisodeRow.qml:63 src/qml/ItemDetailsPage.qml:1723
 #: src/qml/ItemListRow.qml:71 src/qml/MediaCard.qml:105
 #: src/qml/MediaListRow.qml:83
 msgctxt "state of an item"
 msgid "Played"
 msgstr "Played"
 
-#: src/qml/EpisodeRow.qml:65 src/qml/ItemDetailsPage.qml:1771
+#: src/qml/EpisodeRow.qml:65 src/qml/ItemDetailsPage.qml:1745
 #: src/qml/ItemListRow.qml:73 src/qml/MediaCard.qml:107
 msgid "Favorite"
 msgstr "Favorite"
@@ -1718,8 +1718,8 @@ msgctxt "@item:inlistbox the version the server lists first"
 msgid "Default"
 msgstr "Default"
 
-#: src/qml/ItemDetailsPage.qml:637 src/qml/RemoteSessionsDialog.qml:473
-#: src/qml/RemoteSessionsDialog.qml:502
+#: src/qml/ItemDetailsPage.qml:637 src/qml/RemoteSessionsDialog.qml:519
+#: src/qml/RemoteSessionsDialog.qml:548
 msgid "Track %1"
 msgstr "Track %1"
 
@@ -1753,19 +1753,19 @@ msgstr "Mark as Watched"
 msgid "Show Media Info"
 msgstr "Show Media Info"
 
-#: src/qml/ItemDetailsPage.qml:832 src/qml/ItemDetailsPage.qml:839
+#: src/qml/ItemDetailsPage.qml:806 src/qml/ItemDetailsPage.qml:813
 msgid "Cast and Crew"
 msgstr "Cast and Crew"
 
-#: src/qml/ItemDetailsPage.qml:975
+#: src/qml/ItemDetailsPage.qml:949
 msgid "Deleted"
 msgstr "Deleted"
 
-#: src/qml/ItemDetailsPage.qml:983
+#: src/qml/ItemDetailsPage.qml:957
 msgid "The server did not allow the deletion of this item"
 msgstr "The server did not allow the deletion of this item"
 
-#: src/qml/ItemDetailsPage.qml:985
+#: src/qml/ItemDetailsPage.qml:959
 msgid ""
 "The item could not be deleted: check the connection to the server and try "
 "again"
@@ -1773,11 +1773,11 @@ msgstr ""
 "The item could not be deleted: check the connection to the server and try "
 "again"
 
-#: src/qml/ItemDetailsPage.qml:991 src/qml/Main.qml:1989
+#: src/qml/ItemDetailsPage.qml:965 src/qml/Main.qml:2005
 msgid "Metadata saved"
 msgstr "Metadata saved"
 
-#: src/qml/ItemDetailsPage.qml:995 src/qml/Main.qml:1993
+#: src/qml/ItemDetailsPage.qml:969 src/qml/Main.qml:2009
 msgid ""
 "The metadata could not be saved: check the connection to the server and try "
 "again"
@@ -1785,15 +1785,15 @@ msgstr ""
 "The metadata could not be saved: check the connection to the server and try "
 "again"
 
-#: src/qml/ItemDetailsPage.qml:1001
+#: src/qml/ItemDetailsPage.qml:975
 msgid "Versions split"
 msgstr "Versions split"
 
-#: src/qml/ItemDetailsPage.qml:1007
+#: src/qml/ItemDetailsPage.qml:981
 msgid "The server did not allow splitting these versions"
 msgstr "The server did not allow splitting these versions"
 
-#: src/qml/ItemDetailsPage.qml:1009
+#: src/qml/ItemDetailsPage.qml:983
 msgid ""
 "The versions could not be split: check the connection to the server and try "
 "again"
@@ -1801,7 +1801,7 @@ msgstr ""
 "The versions could not be split: check the connection to the server and try "
 "again"
 
-#: src/qml/ItemDetailsPage.qml:1060
+#: src/qml/ItemDetailsPage.qml:1034
 msgid ""
 "The item could not be deleted: wait for the changes on their way and try "
 "again"
@@ -1809,22 +1809,22 @@ msgstr ""
 "The item could not be deleted: wait for the changes on their way and try "
 "again"
 
-#: src/qml/ItemDetailsPage.qml:1063
+#: src/qml/ItemDetailsPage.qml:1037
 msgid "Delete Media"
 msgstr "Delete Media"
 
-#: src/qml/ItemDetailsPage.qml:1067 src/qml/EditImagesPage.qml:240
+#: src/qml/ItemDetailsPage.qml:1041 src/qml/EditImagesPage.qml:240
 #: src/qml/EditSubtitlesDialog.qml:125
 msgid "Delete"
 msgstr "Delete"
 
-#: src/qml/ItemDetailsPage.qml:1077
+#: src/qml/ItemDetailsPage.qml:1051
 msgid ""
 "Delete this item from the server? The file is removed and cannot be recovered"
 msgstr ""
 "Delete this item from the server? The file is removed and cannot be recovered"
 
-#: src/qml/ItemDetailsPage.qml:1088
+#: src/qml/ItemDetailsPage.qml:1062
 msgid ""
 "The versions could not be split: wait for the changes on their way and try "
 "again"
@@ -1832,16 +1832,16 @@ msgstr ""
 "The versions could not be split: wait for the changes on their way and try "
 "again"
 
-#: src/qml/ItemDetailsPage.qml:1091
+#: src/qml/ItemDetailsPage.qml:1065
 msgid "Split Versions"
 msgstr "Split Versions"
 
-#: src/qml/ItemDetailsPage.qml:1096
+#: src/qml/ItemDetailsPage.qml:1070
 msgctxt "@action:button"
 msgid "Split"
 msgstr "Split"
 
-#: src/qml/ItemDetailsPage.qml:1106
+#: src/qml/ItemDetailsPage.qml:1080
 msgid ""
 "Split the versions of this item into separate items? Group Versions joins "
 "them again"
@@ -1849,13 +1849,13 @@ msgstr ""
 "Split the versions of this item into separate items? Group Versions joins "
 "them again"
 
-#: src/qml/ItemDetailsPage.qml:1179
+#: src/qml/ItemDetailsPage.qml:1153
 msgid ""
 "Could not load this item: check the connection to the server and try again"
 msgstr ""
 "Could not load this item: check the connection to the server and try again"
 
-#: src/qml/ItemDetailsPage.qml:1196
+#: src/qml/ItemDetailsPage.qml:1170
 msgid ""
 "Could not update Favorites and watched status. Check the connection and try "
 "again"
@@ -1863,61 +1863,61 @@ msgstr ""
 "Could not update Favorites and watched status. Check the connection and try "
 "again"
 
-#: src/qml/ItemDetailsPage.qml:1197 src/qml/Main.qml:2504
+#: src/qml/ItemDetailsPage.qml:1171 src/qml/Main.qml:2520
 msgid "Could not update Favorites. Check the connection and try again"
 msgstr "Could not update Favorites. Check the connection and try again"
 
-#: src/qml/ItemDetailsPage.qml:1197
+#: src/qml/ItemDetailsPage.qml:1171
 msgid "Could not update watched status. Check the connection and try again"
 msgstr "Could not update watched status. Check the connection and try again"
 
-#: src/qml/ItemDetailsPage.qml:1218
+#: src/qml/ItemDetailsPage.qml:1192
 msgid "This item is not available"
 msgstr "This item is not available"
 
-#: src/qml/ItemDetailsPage.qml:1219
+#: src/qml/ItemDetailsPage.qml:1193
 msgid "It may have been removed from the server"
 msgstr "It may have been removed from the server"
 
-#: src/qml/ItemDetailsPage.qml:1559 src/qml/PersonSeriesEpisodesPage.qml:43
+#: src/qml/ItemDetailsPage.qml:1533 src/qml/PersonSeriesEpisodesPage.qml:43
 #: src/qml/DownloadRulesPage.qml:36
 msgid "Season %1"
 msgstr "Season %1"
 
-#: src/qml/ItemDetailsPage.qml:1559 src/qml/PersonSeriesEpisodesPage.qml:44
+#: src/qml/ItemDetailsPage.qml:1533 src/qml/PersonSeriesEpisodesPage.qml:44
 msgid "Specials"
 msgstr "Specials"
 
-#: src/qml/ItemDetailsPage.qml:1559 src/qml/PersonSeriesEpisodesPage.qml:44
+#: src/qml/ItemDetailsPage.qml:1533 src/qml/PersonSeriesEpisodesPage.qml:44
 msgid "Season"
 msgstr "Season"
 
-#: src/qml/ItemDetailsPage.qml:1630
+#: src/qml/ItemDetailsPage.qml:1604
 msgid "Rated %1"
 msgstr "Rated %1"
 
-#: src/qml/ItemDetailsPage.qml:1640 src/qml/LibraryPage.qml:456
+#: src/qml/ItemDetailsPage.qml:1614 src/qml/LibraryPage.qml:456
 msgid "Community Rating"
 msgstr "Community Rating"
 
-#: src/qml/ItemDetailsPage.qml:1666
+#: src/qml/ItemDetailsPage.qml:1640
 msgid "Critic Rating: %1"
 msgstr "Critic Rating: %1"
 
-#: src/qml/ItemDetailsPage.qml:1682
+#: src/qml/ItemDetailsPage.qml:1656
 #, javascript-format
 msgctxt "critic rating in percent"
 msgid "%1%"
 msgstr "%1%"
 
-#: src/qml/ItemDetailsPage.qml:1692 src/qml/ItemListRow.qml:45
+#: src/qml/ItemDetailsPage.qml:1666 src/qml/ItemListRow.qml:45
 #: src/qml/MediaCard.qml:69
 msgid "%1 season"
 msgid_plural "%1 seasons"
 msgstr[0] "%1 season"
 msgstr[1] "%1 seasons"
 
-#: src/qml/ItemDetailsPage.qml:1701 src/qml/LibraryPage.qml:663
+#: src/qml/ItemDetailsPage.qml:1675 src/qml/LibraryPage.qml:663
 #: src/qml/PersonPage.qml:77 src/qml/ItemListRow.qml:45
 #: src/qml/MediaCard.qml:69
 msgid "%1 episode"
@@ -1925,133 +1925,133 @@ msgid_plural "%1 episodes"
 msgstr[0] "%1 episode"
 msgstr[1] "%1 episodes"
 
-#: src/qml/ItemDetailsPage.qml:1710
+#: src/qml/ItemDetailsPage.qml:1684
 msgid "%1 unplayed"
 msgid_plural "%1 unplayed"
 msgstr[0] "%1 unplayed"
 msgstr[1] "%1 unplayed"
 
-#: src/qml/ItemDetailsPage.qml:1850
+#: src/qml/ItemDetailsPage.qml:1824
 msgctxt ""
 "@label:listbox the file of a movie or an episode to play, when the server "
 "has several"
 msgid "Version"
 msgstr "Version"
 
-#: src/qml/ItemDetailsPage.qml:1869
+#: src/qml/ItemDetailsPage.qml:1843
 msgctxt "@label:listbox accessible name"
 msgid "Version to play"
 msgstr "Version to play"
 
-#: src/qml/ItemDetailsPage.qml:1919
+#: src/qml/ItemDetailsPage.qml:1893
 msgid "Audio track"
 msgstr "Audio track"
 
-#: src/qml/ItemDetailsPage.qml:1946 src/qml/EditSubtitlesDialog.qml:164
+#: src/qml/ItemDetailsPage.qml:1920 src/qml/EditSubtitlesDialog.qml:164
 #: src/qml/MediaInfoDialog.qml:78 src/qml/SettingsPage.qml:76
 msgid "Subtitles"
 msgstr "Subtitles"
 
-#: src/qml/ItemDetailsPage.qml:1966
+#: src/qml/ItemDetailsPage.qml:1940
 msgid "Subtitle track"
 msgstr "Subtitle track"
 
-#: src/qml/ItemDetailsPage.qml:1993
+#: src/qml/ItemDetailsPage.qml:1967
 msgid "%1 subtitle"
 msgid_plural "%1 subtitles"
 msgstr[0] "%1 subtitle"
 msgstr[1] "%1 subtitles"
 
-#: src/qml/ItemDetailsPage.qml:2098 src/qml/LoginPage.qml:259
+#: src/qml/ItemDetailsPage.qml:2072 src/qml/LoginPage.qml:259
 msgid "Show Less"
 msgstr "Show Less"
 
-#: src/qml/ItemDetailsPage.qml:2098
+#: src/qml/ItemDetailsPage.qml:2072
 msgid "Show More"
 msgstr "Show More"
 
-#: src/qml/ItemDetailsPage.qml:2126
+#: src/qml/ItemDetailsPage.qml:2100
 msgid "Genre"
 msgid_plural "Genres"
 msgstr[0] "Genre"
 msgstr[1] "Genres"
 
-#: src/qml/ItemDetailsPage.qml:2143
+#: src/qml/ItemDetailsPage.qml:2117
 msgid "Network"
 msgid_plural "Networks"
 msgstr[0] "Network"
 msgstr[1] "Networks"
 
-#: src/qml/ItemDetailsPage.qml:2143
+#: src/qml/ItemDetailsPage.qml:2117
 msgid "Studio"
 msgid_plural "Studios"
 msgstr[0] "Studio"
 msgstr[1] "Studios"
 
-#: src/qml/ItemDetailsPage.qml:2160
+#: src/qml/ItemDetailsPage.qml:2134
 msgid "Director"
 msgid_plural "Directors"
 msgstr[0] "Director"
 msgstr[1] "Directors"
 
-#: src/qml/ItemDetailsPage.qml:2177
+#: src/qml/ItemDetailsPage.qml:2151
 msgid "Writer"
 msgid_plural "Writers"
 msgstr[0] "Writer"
 msgstr[1] "Writers"
 
-#: src/qml/ItemDetailsPage.qml:2221 src/qml/ItemDetailsPage.qml:2251
+#: src/qml/ItemDetailsPage.qml:2195 src/qml/ItemDetailsPage.qml:2225
 msgid "Seasons"
 msgstr "Seasons"
 
-#: src/qml/ItemDetailsPage.qml:2236
+#: src/qml/ItemDetailsPage.qml:2210
 msgid "Could not load the seasons"
 msgstr "Could not load the seasons"
 
-#: src/qml/ItemDetailsPage.qml:2269 src/qml/ItemDetailsPage.qml:2307
+#: src/qml/ItemDetailsPage.qml:2243 src/qml/ItemDetailsPage.qml:2281
 msgid "In This Collection"
 msgstr "In This Collection"
 
-#: src/qml/ItemDetailsPage.qml:2277
+#: src/qml/ItemDetailsPage.qml:2251
 msgid "%1 of %2 items"
 msgstr "%1 of %2 items"
 
-#: src/qml/ItemDetailsPage.qml:2292
+#: src/qml/ItemDetailsPage.qml:2266
 msgid "Could not load the items of this collection"
 msgstr "Could not load the items of this collection"
 
-#: src/qml/ItemDetailsPage.qml:2333 src/qml/ItemDetailsPage.qml:2341
+#: src/qml/ItemDetailsPage.qml:2307 src/qml/ItemDetailsPage.qml:2315
 msgid "Special Features"
 msgstr "Special Features"
 
-#: src/qml/ItemDetailsPage.qml:2363 src/qml/ItemDetailsPage.qml:2371
+#: src/qml/ItemDetailsPage.qml:2337 src/qml/ItemDetailsPage.qml:2345
 msgctxt "@title heading of the collections an item belongs to"
 msgid "Collections"
 msgstr "Collections"
 
-#: src/qml/ItemDetailsPage.qml:2389
+#: src/qml/ItemDetailsPage.qml:2363
 msgid "Chapters"
 msgstr "Chapters"
 
-#: src/qml/ItemDetailsPage.qml:2429 src/qml/ItemDetailsPage.qml:2458
+#: src/qml/ItemDetailsPage.qml:2403 src/qml/ItemDetailsPage.qml:2432
 msgid "More Like This"
 msgstr "More Like This"
 
-#: src/qml/ItemDetailsPage.qml:2444
+#: src/qml/ItemDetailsPage.qml:2418
 msgid "Could not load similar items"
 msgstr "Could not load similar items"
 
-#: src/qml/ItemDetailsPage.qml:2490
+#: src/qml/ItemDetailsPage.qml:2464
 msgid ""
 "Could not load the episodes: check the connection to the server and try again"
 msgstr ""
 "Could not load the episodes: check the connection to the server and try again"
 
-#: src/qml/ItemDetailsPage.qml:2505
+#: src/qml/ItemDetailsPage.qml:2479
 msgid "This season has no episodes"
 msgstr "This season has no episodes"
 
-#: src/qml/ItemDetailsPage.qml:2530
+#: src/qml/ItemDetailsPage.qml:2504
 msgid "Some episodes could not be loaded"
 msgstr "Some episodes could not be loaded"
 
@@ -2093,8 +2093,8 @@ msgctxt "@title:group apps of Jellyfin signed in elsewhere"
 msgid "Jellyfin Apps"
 msgstr "Jellyfin Apps"
 
-#: src/qml/CastDialog.qml:209 src/qml/RemoteSessionsDialog.qml:666
-#: src/qml/Main.qml:2041
+#: src/qml/CastDialog.qml:209 src/qml/RemoteSessionsDialog.qml:717
+#: src/qml/Main.qml:2057
 msgid "Unknown device"
 msgstr "Unknown device"
 
@@ -2449,7 +2449,7 @@ msgstr "Not supported yet"
 msgid "More Actions for %1"
 msgstr "More Actions for %1"
 
-#: src/qml/LibraryTile.qml:168 src/qml/SyncPlayDialog.qml:362
+#: src/qml/LibraryTile.qml:168 src/qml/SyncPlayDialog.qml:365
 #: src/qml/ItemListRow.qml:254 src/qml/MediaCard.qml:612
 #: src/qml/PlayerPage.qml:1690
 msgid "More Actions"
@@ -2609,7 +2609,7 @@ msgid "Added to the collection"
 msgstr "Added to the collection"
 
 #: src/qml/CollectionDialogs.qml:151 src/qml/CollectionDialogs.qml:160
-#: src/qml/Main.qml:2461
+#: src/qml/Main.qml:2477
 msgid "The server did not allow changes to collections"
 msgstr "The server did not allow changes to collections"
 
@@ -2711,8 +2711,8 @@ msgctxt "@title:window"
 msgid "Refresh Metadata"
 msgstr "Refresh Metadata"
 
-#: src/qml/RefreshMetadataDialog.qml:72 src/qml/RemoteSessionsDialog.qml:59
-#: src/qml/SyncPlayDialog.qml:36
+#: src/qml/RefreshMetadataDialog.qml:72 src/qml/RemoteSessionsDialog.qml:63
+#: src/qml/SyncPlayDialog.qml:55
 msgctxt "@action:button"
 msgid "Refresh"
 msgstr "Refresh"
@@ -3310,7 +3310,7 @@ msgstr "Language code of two or three letters, empty for undetermined"
 msgid "Use a language code of two or three letters, or leave the field empty"
 msgstr "Use a language code of two or three letters, or leave the field empty"
 
-#: src/qml/RemoteSessionsDialog.qml:36
+#: src/qml/RemoteSessionsDialog.qml:37
 msgctxt "@title:window"
 msgid "Remote Sessions"
 msgstr "Remote Sessions"
@@ -3320,323 +3320,326 @@ msgctxt "@action:button"
 msgid "Also Watching on This Device"
 msgstr "Also Watching on This Device"
 
-#: src/qml/RemoteSessionsDialog.qml:127
+#: src/qml/RemoteSessionsDialog.qml:146
 msgctxt "@info %1 is a list of user names"
 msgid "Also watching: %1"
 msgstr "Also watching: %1"
 
-#: src/qml/RemoteSessionsDialog.qml:144
+#: src/qml/RemoteSessionsDialog.qml:163
 msgctxt ""
 "@title:menu users who watch along on a session and get its watched marks"
 msgid "Also Watching"
 msgstr "Also Watching"
 
-#: src/qml/RemoteSessionsDialog.qml:149 src/qml/PlaylistShareDialog.qml:69
+#: src/qml/RemoteSessionsDialog.qml:168 src/qml/PlaylistShareDialog.qml:69
 msgid "Could not load the users of the server"
 msgstr "Could not load the users of the server"
 
-#: src/qml/RemoteSessionsDialog.qml:261 src/qml/PlaybackInfoOverlay.qml:101
+#: src/qml/RemoteSessionsDialog.qml:283 src/qml/PlaybackInfoOverlay.qml:101
 msgctxt "@title:group"
 msgid "Playback Info"
 msgstr "Playback Info"
 
-#: src/qml/RemoteSessionsDialog.qml:262 src/qml/PlaybackInfoOverlay.qml:102
+#: src/qml/RemoteSessionsDialog.qml:284 src/qml/PlaybackInfoOverlay.qml:102
 msgctxt "@label"
 msgid "Player"
 msgstr "Player"
 
-#: src/qml/RemoteSessionsDialog.qml:266 src/qml/PlaybackInfoOverlay.qml:113
+#: src/qml/RemoteSessionsDialog.qml:288 src/qml/PlaybackInfoOverlay.qml:113
 msgctxt "@title:group"
 msgid "Transcoding Info"
 msgstr "Transcoding Info"
 
-#: src/qml/RemoteSessionsDialog.qml:267 src/qml/PlaybackInfoOverlay.qml:114
+#: src/qml/RemoteSessionsDialog.qml:289 src/qml/PlaybackInfoOverlay.qml:114
 msgctxt "@label"
 msgid "Target codecs"
 msgstr "Target codecs"
 
-#: src/qml/RemoteSessionsDialog.qml:268
+#: src/qml/RemoteSessionsDialog.qml:290
 msgctxt "@label"
 msgid "Bitrate"
 msgstr "Bitrate"
 
-#: src/qml/RemoteSessionsDialog.qml:269 src/qml/PlaybackInfoOverlay.qml:115
+#: src/qml/RemoteSessionsDialog.qml:291 src/qml/PlaybackInfoOverlay.qml:115
 msgctxt "@label"
 msgid "Reasons"
 msgstr "Reasons"
 
-#: src/qml/RemoteSessionsDialog.qml:273 src/qml/PlaybackInfoOverlay.qml:119
+#: src/qml/RemoteSessionsDialog.qml:295 src/qml/PlaybackInfoOverlay.qml:119
 msgctxt "@title:group"
 msgid "Original Media Info"
 msgstr "Original Media Info"
 
-#: src/qml/RemoteSessionsDialog.qml:274
+#: src/qml/RemoteSessionsDialog.qml:296
 msgctxt "@label video stream"
 msgid "Video"
 msgstr "Video"
 
-#: src/qml/RemoteSessionsDialog.qml:275
+#: src/qml/RemoteSessionsDialog.qml:297
 msgctxt "@label audio stream"
 msgid "Audio"
 msgstr "Audio"
 
-#: src/qml/RemoteSessionsDialog.qml:302
+#: src/qml/RemoteSessionsDialog.qml:336
 msgctxt "@title:group %1 device"
 msgid "Playback Info for %1"
 msgstr "Playback Info for %1"
 
-#: src/qml/RemoteSessionsDialog.qml:392 src/qml/PlayerPage.qml:1394
+#: src/qml/RemoteSessionsDialog.qml:438 src/qml/PlayerPage.qml:1394
 #: src/qml/PlayerPage.qml:1648
 msgid "Previous"
 msgstr "Previous"
 
-#: src/qml/RemoteSessionsDialog.qml:400 src/qml/PlayerPage.qml:1409
+#: src/qml/RemoteSessionsDialog.qml:446 src/qml/PlayerPage.qml:1409
 #: src/qml/PlayerPage.qml:1655
 msgid "Next"
 msgstr "Next"
 
-#: src/qml/RemoteSessionsDialog.qml:408
+#: src/qml/RemoteSessionsDialog.qml:454
 msgid "Rewind"
 msgstr "Rewind"
 
-#: src/qml/RemoteSessionsDialog.qml:416
+#: src/qml/RemoteSessionsDialog.qml:462
 msgid "Fast Forward"
 msgstr "Fast Forward"
 
-#: src/qml/RemoteSessionsDialog.qml:429 src/qml/PlayerPage.qml:1419
+#: src/qml/RemoteSessionsDialog.qml:475 src/qml/PlayerPage.qml:1419
 #: src/qml/PictureInPictureWindow.qml:260
 msgid "Mute"
 msgstr "Mute"
 
-#: src/qml/RemoteSessionsDialog.qml:444
+#: src/qml/RemoteSessionsDialog.qml:490
 msgid "Volume Up"
 msgstr "Volume Up"
 
-#: src/qml/RemoteSessionsDialog.qml:452
+#: src/qml/RemoteSessionsDialog.qml:498
 msgid "Volume Down"
 msgstr "Volume Down"
 
-#: src/qml/RemoteSessionsDialog.qml:466 src/qml/PlayerPage.qml:1455
+#: src/qml/RemoteSessionsDialog.qml:512 src/qml/PlayerPage.qml:1455
 #: src/qml/PlayerPage.qml:1663
 msgctxt "@action:button audio tracks"
 msgid "Audio"
 msgstr "Audio"
 
-#: src/qml/RemoteSessionsDialog.qml:487 src/qml/PlayerPage.qml:1464
+#: src/qml/RemoteSessionsDialog.qml:533 src/qml/PlayerPage.qml:1464
 #: src/qml/PlayerPage.qml:1670
 msgctxt "@action:button subtitle tracks"
 msgid "Subtitles"
 msgstr "Subtitles"
 
-#: src/qml/RemoteSessionsDialog.qml:491 src/qml/PlayerPage.qml:1947
+#: src/qml/RemoteSessionsDialog.qml:537 src/qml/PlayerPage.qml:1947
 msgctxt "@item:inmenu no subtitles"
 msgid "Off"
 msgstr "Off"
 
-#: src/qml/RemoteSessionsDialog.qml:514
+#: src/qml/RemoteSessionsDialog.qml:560
 msgid "Toggle Full Screen"
 msgstr "Toggle Full Screen"
 
-#: src/qml/RemoteSessionsDialog.qml:532
+#: src/qml/RemoteSessionsDialog.qml:578
 msgid "Send Message…"
 msgstr "Send Message…"
 
-#: src/qml/RemoteSessionsDialog.qml:543 src/qml/QueueDialog.qml:199
+#: src/qml/RemoteSessionsDialog.qml:589 src/qml/QueueDialog.qml:199
 #: src/qml/PlaylistPage.qml:326
 msgid "Go to Item"
 msgstr "Go to Item"
 
-#: src/qml/RemoteSessionsDialog.qml:589
+#: src/qml/RemoteSessionsDialog.qml:640
 msgid "No connected devices found"
 msgstr "No connected devices found"
 
-#: src/qml/RemoteSessionsDialog.qml:598
+#: src/qml/RemoteSessionsDialog.qml:649
 msgid "Could not load connected devices"
 msgstr "Could not load connected devices"
 
-#: src/qml/RemoteSessionsDialog.qml:616 src/qml/PlaylistShareDialog.qml:83
+#: src/qml/RemoteSessionsDialog.qml:667 src/qml/PlaylistShareDialog.qml:83
 msgid "The server did not allow this change"
 msgstr "The server did not allow this change"
 
-#: src/qml/RemoteSessionsDialog.qml:617
+#: src/qml/RemoteSessionsDialog.qml:668
 msgid "Could not change who is watching: refresh the devices and try again"
 msgstr "Could not change who is watching: refresh the devices and try again"
 
-#: src/qml/RemoteSessionsDialog.qml:618
+#: src/qml/RemoteSessionsDialog.qml:669
 msgid "The remote command failed. Refresh the devices and try again"
 msgstr "The remote command failed. Refresh the devices and try again"
 
-#: src/qml/RemoteSessionsDialog.qml:625
+#: src/qml/RemoteSessionsDialog.qml:676
 msgid "Only the first 100 connected devices are shown"
 msgstr "Only the first 100 connected devices are shown"
 
-#: src/qml/RemoteSessionsDialog.qml:668
+#: src/qml/RemoteSessionsDialog.qml:719
 msgctxt "@info a session that is paused, %1 title"
 msgid "Paused: %1"
 msgstr "Paused: %1"
 
-#: src/qml/RemoteSessionsDialog.qml:668
+#: src/qml/RemoteSessionsDialog.qml:719
 msgid "Playing: %1"
 msgstr "Playing: %1"
 
-#: src/qml/RemoteSessionsDialog.qml:668 src/qml/RemoteSessionsDialog.qml:902
+#: src/qml/RemoteSessionsDialog.qml:719 src/qml/RemoteSessionsDialog.qml:932
 msgid "Nothing playing"
 msgstr "Nothing playing"
 
-#: src/qml/RemoteSessionsDialog.qml:687 src/qml/LibraryContent.qml:332
-#: src/qml/LibraryContent.qml:338 src/qml/ItemListRow.qml:51
-#: src/qml/ItemListRow.qml:58
-msgctxt "series name and episode label"
-msgid "%1 · %2"
-msgstr "%1 · %2"
-
-#: src/qml/RemoteSessionsDialog.qml:742
+#: src/qml/RemoteSessionsDialog.qml:786
 msgctxt "@action:button %1 title of what plays"
 msgid "Go to %1"
 msgstr "Go to %1"
 
-#: src/qml/RemoteSessionsDialog.qml:857
+#: src/qml/RemoteSessionsDialog.qml:891
 msgctxt "@action:button"
 msgid "More Controls"
 msgstr "More Controls"
 
-#: src/qml/RemoteSessionsDialog.qml:860
+#: src/qml/RemoteSessionsDialog.qml:896
 msgctxt "@action:button %1 device"
 msgid "More Controls for %1"
 msgstr "More Controls for %1"
 
-#: src/qml/RemoteSessionsDialog.qml:946
+#: src/qml/RemoteSessionsDialog.qml:973
+msgctxt "@action:button"
+msgid "Previous Episode"
+msgstr "Previous Episode"
+
+#: src/qml/RemoteSessionsDialog.qml:976
+msgctxt "@action:button %1 device"
+msgid "Previous Episode on %1"
+msgstr "Previous Episode on %1"
+
+#: src/qml/RemoteSessionsDialog.qml:985
 msgctxt "@action:button"
 msgid "Resume"
 msgstr "Resume"
 
-#: src/qml/RemoteSessionsDialog.qml:946
+#: src/qml/RemoteSessionsDialog.qml:985
 msgctxt "@action:button"
 msgid "Pause"
 msgstr "Pause"
 
-#: src/qml/RemoteSessionsDialog.qml:950
+#: src/qml/RemoteSessionsDialog.qml:989
 msgctxt "@action:button %1 device"
 msgid "Resume %1"
 msgstr "Resume %1"
 
-#: src/qml/RemoteSessionsDialog.qml:951
+#: src/qml/RemoteSessionsDialog.qml:990
 msgctxt "@action:button %1 device"
 msgid "Pause %1"
 msgstr "Pause %1"
 
-#: src/qml/RemoteSessionsDialog.qml:959
+#: src/qml/RemoteSessionsDialog.qml:998
 msgctxt "@action:button"
 msgid "Stop"
 msgstr "Stop"
 
-#: src/qml/RemoteSessionsDialog.qml:962
+#: src/qml/RemoteSessionsDialog.qml:1001
 msgctxt "@action:button %1 device"
 msgid "Stop %1"
 msgstr "Stop %1"
 
-#: src/qml/RemoteSessionsDialog.qml:973
+#: src/qml/RemoteSessionsDialog.qml:1012
 msgctxt "@action:button"
 msgid "Playback Info"
 msgstr "Playback Info"
 
-#: src/qml/RemoteSessionsDialog.qml:976
+#: src/qml/RemoteSessionsDialog.qml:1015
 msgctxt "@action:button %1 device"
 msgid "Playback Info for %1"
 msgstr "Playback Info for %1"
 
-#: src/qml/RemoteSessionsDialog.qml:1017
+#: src/qml/RemoteSessionsDialog.qml:1059
 msgctxt "@label:slider %1 device"
 msgid "Position on %1"
 msgstr "Position on %1"
 
-#: src/qml/SyncPlayDialog.qml:29
+#: src/qml/SyncPlayDialog.qml:30
 msgctxt "@title:window"
 msgid "SyncPlay"
 msgstr "SyncPlay"
 
-#: src/qml/SyncPlayDialog.qml:44 src/qml/ShellHeader.qml:294
+#: src/qml/SyncPlayDialog.qml:38 src/qml/ShellHeader.qml:294
 msgctxt "@action:button"
 msgid "Stop Following"
 msgstr "Stop Following"
 
-#: src/qml/SyncPlayDialog.qml:44 src/qml/ShellHeader.qml:294
+#: src/qml/SyncPlayDialog.qml:38 src/qml/ShellHeader.qml:294
 msgctxt "@action:button"
 msgid "Follow Again"
 msgstr "Follow Again"
 
-#: src/qml/SyncPlayDialog.qml:53 src/qml/Main.qml:351
+#: src/qml/SyncPlayDialog.qml:47 src/qml/Main.qml:351
 #: src/qml/ProfilePictureDialog.qml:178
 msgctxt "@action:button"
 msgid "Cancel"
 msgstr "Cancel"
 
-#: src/qml/SyncPlayDialog.qml:53 src/qml/ShellHeader.qml:301
+#: src/qml/SyncPlayDialog.qml:47 src/qml/ShellHeader.qml:301
 msgctxt "@action:button"
 msgid "Leave Group"
 msgstr "Leave Group"
 
-#: src/qml/SyncPlayDialog.qml:69
-msgid ""
-"Missing permission to create SyncPlay groups. Ask the server administrator"
-msgstr ""
-"Missing permission to create SyncPlay groups. Ask the server administrator"
-
 #: src/qml/SyncPlayDialog.qml:71
 msgid ""
+"Missing permission to create SyncPlay groups. Ask the server administrator"
+msgstr ""
+"Missing permission to create SyncPlay groups. Ask the server administrator"
+
+#: src/qml/SyncPlayDialog.qml:73
+msgid ""
 "Missing permission to join this SyncPlay group. Ask the server administrator"
 msgstr ""
 "Missing permission to join this SyncPlay group. Ask the server administrator"
 
-#: src/qml/SyncPlayDialog.qml:73
+#: src/qml/SyncPlayDialog.qml:75
 msgid "The SyncPlay group no longer exists. Choose another group or create one"
 msgstr ""
 "The SyncPlay group no longer exists. Choose another group or create one"
 
-#: src/qml/SyncPlayDialog.qml:75
+#: src/qml/SyncPlayDialog.qml:77
 msgid ""
 "Missing access to what the SyncPlay group plays. Ask the server administrator"
 msgstr ""
 "Missing access to what the SyncPlay group plays. Ask the server administrator"
 
-#: src/qml/SyncPlayDialog.qml:77
+#: src/qml/SyncPlayDialog.qml:79
 msgid "The server did not answer. Try again"
 msgstr "The server did not answer. Try again"
 
-#: src/qml/SyncPlayDialog.qml:79
+#: src/qml/SyncPlayDialog.qml:81
 msgid "The SyncPlay group did not take the request. Try again"
 msgstr "The SyncPlay group did not take the request. Try again"
 
-#: src/qml/SyncPlayDialog.qml:86
+#: src/qml/SyncPlayDialog.qml:88
 msgctxt "@info the name of a new SyncPlay group, %1 user name"
 msgid "%1’s group"
 msgstr "%1’s group"
 
-#: src/qml/SyncPlayDialog.qml:86
+#: src/qml/SyncPlayDialog.qml:88
 msgctxt "@info the name of a new SyncPlay group"
 msgid "Watching together"
 msgstr "Watching together"
 
-#: src/qml/SyncPlayDialog.qml:230
+#: src/qml/SyncPlayDialog.qml:233
 msgid "Joining the group…"
 msgstr "Joining the group…"
 
-#: src/qml/SyncPlayDialog.qml:247 src/qml/SyncPlayDialog.qml:449
+#: src/qml/SyncPlayDialog.qml:250 src/qml/SyncPlayDialog.qml:452
 #: src/qml/ShellHeader.qml:271 src/qml/ShellSidebar.qml:583
 msgid "Unnamed group"
 msgstr "Unnamed group"
 
-#: src/qml/SyncPlayDialog.qml:252
+#: src/qml/SyncPlayDialog.qml:255
 msgid "%1 member"
 msgid_plural "%1 members"
 msgstr[0] "%1 member"
 msgstr[1] "%1 members"
 
-#: src/qml/SyncPlayDialog.qml:271
+#: src/qml/SyncPlayDialog.qml:274
 msgid "Waiting for the other members to be ready"
 msgstr "Waiting for the other members to be ready"
 
-#: src/qml/SyncPlayDialog.qml:280
+#: src/qml/SyncPlayDialog.qml:283
 msgid ""
 "The connection to the server was lost. The group is joined again once it is "
 "back"
@@ -3644,7 +3647,7 @@ msgstr ""
 "The connection to the server was lost. The group is joined again once it is "
 "back"
 
-#: src/qml/SyncPlayDialog.qml:288
+#: src/qml/SyncPlayDialog.qml:291
 msgid ""
 "Playback here is independent of the group. Use Follow Again to keep in step "
 "with it"
@@ -3652,110 +3655,110 @@ msgstr ""
 "Playback here is independent of the group. Use Follow Again to keep in step "
 "with it"
 
-#: src/qml/SyncPlayDialog.qml:295
+#: src/qml/SyncPlayDialog.qml:298
 msgctxt "@title the SyncPlay group's queue"
 msgid "Queue"
 msgstr "Queue"
 
-#: src/qml/SyncPlayDialog.qml:313
+#: src/qml/SyncPlayDialog.qml:316
 msgid "Unknown item"
 msgstr "Unknown item"
 
-#: src/qml/SyncPlayDialog.qml:313
+#: src/qml/SyncPlayDialog.qml:316
 msgctxt "@info %1 series, %2 season, %3 episode, %4 episode name"
 msgid "%1 S%2:E%3 — %4"
 msgstr "%1 S%2:E%3 — %4"
 
-#: src/qml/SyncPlayDialog.qml:324
+#: src/qml/SyncPlayDialog.qml:327
 msgctxt "@info %1 the title of what the group plays"
 msgid "Playing: %1"
 msgstr "Playing: %1"
 
-#: src/qml/SyncPlayDialog.qml:348
+#: src/qml/SyncPlayDialog.qml:351
 msgctxt "@action:button"
 msgid "Play"
 msgstr "Play"
 
-#: src/qml/SyncPlayDialog.qml:350
+#: src/qml/SyncPlayDialog.qml:353
 msgctxt "@action:button %1 title"
 msgid "Play %1"
 msgstr "Play %1"
 
-#: src/qml/SyncPlayDialog.qml:364
+#: src/qml/SyncPlayDialog.qml:367
 msgctxt "@action:button %1 is the item"
 msgid "More Actions for %1"
 msgstr "More Actions for %1"
 
-#: src/qml/SyncPlayDialog.qml:377 src/qml/QueueDialog.qml:181
+#: src/qml/SyncPlayDialog.qml:380 src/qml/QueueDialog.qml:181
 #: src/qml/PlaylistPage.qml:305
 msgid "Move Up"
 msgstr "Move Up"
 
-#: src/qml/SyncPlayDialog.qml:384 src/qml/QueueDialog.qml:187
+#: src/qml/SyncPlayDialog.qml:387 src/qml/QueueDialog.qml:187
 #: src/qml/PlaylistPage.qml:312
 msgid "Move Down"
 msgstr "Move Down"
 
-#: src/qml/SyncPlayDialog.qml:391 src/qml/QueueDialog.qml:193
+#: src/qml/SyncPlayDialog.qml:394 src/qml/QueueDialog.qml:193
 #: src/qml/ServersPage.qml:152
 msgid "Remove"
 msgstr "Remove"
 
-#: src/qml/SyncPlayDialog.qml:418
+#: src/qml/SyncPlayDialog.qml:421
 msgid "No groups to join"
 msgstr "No groups to join"
 
-#: src/qml/SyncPlayDialog.qml:419
+#: src/qml/SyncPlayDialog.qml:422
 msgid "Create one below, then others can join it from their own apps"
 msgstr "Create one below, then others can join it from their own apps"
 
-#: src/qml/SyncPlayDialog.qml:419
+#: src/qml/SyncPlayDialog.qml:422
 msgid "Ask someone to create a group, then refresh"
 msgstr "Ask someone to create a group, then refresh"
 
-#: src/qml/SyncPlayDialog.qml:427
+#: src/qml/SyncPlayDialog.qml:430
 msgid "Could not load the SyncPlay groups"
 msgstr "Could not load the SyncPlay groups"
 
-#: src/qml/SyncPlayDialog.qml:454
+#: src/qml/SyncPlayDialog.qml:457
 msgctxt "@info a SyncPlay group's state"
 msgid "Playing"
 msgstr "Playing"
 
-#: src/qml/SyncPlayDialog.qml:456
+#: src/qml/SyncPlayDialog.qml:459
 msgctxt "@info a SyncPlay group's state"
 msgid "Paused"
 msgstr "Paused"
 
-#: src/qml/SyncPlayDialog.qml:458
+#: src/qml/SyncPlayDialog.qml:461
 msgctxt "@info a SyncPlay group's state"
 msgid "Waiting"
 msgstr "Waiting"
 
-#: src/qml/SyncPlayDialog.qml:460
+#: src/qml/SyncPlayDialog.qml:463
 msgctxt "@info a SyncPlay group's state"
 msgid "Nothing playing"
 msgstr "Nothing playing"
 
-#: src/qml/SyncPlayDialog.qml:496
+#: src/qml/SyncPlayDialog.qml:499
 msgctxt "@action:button"
 msgid "Join"
 msgstr "Join"
 
-#: src/qml/SyncPlayDialog.qml:497
+#: src/qml/SyncPlayDialog.qml:500
 msgctxt "@action:button %1 group name"
 msgid "Join %1"
 msgstr "Join %1"
 
-#: src/qml/SyncPlayDialog.qml:517
+#: src/qml/SyncPlayDialog.qml:520
 msgid "Enter a group name"
 msgstr "Enter a group name"
 
-#: src/qml/SyncPlayDialog.qml:518
+#: src/qml/SyncPlayDialog.qml:521
 msgid "Name of the new group"
 msgstr "Name of the new group"
 
-#: src/qml/SyncPlayDialog.qml:524
+#: src/qml/SyncPlayDialog.qml:527
 msgctxt "@action:button"
 msgid "Create Group"
 msgstr "Create Group"
@@ -3954,7 +3957,7 @@ msgid "added %1"
 msgstr "added %1"
 
 #: src/qml/DownloadsPage.qml:270 src/qml/DownloadsPage.qml:275
-#: src/qml/Main.qml:2614 src/qml/Main.qml:2620
+#: src/qml/Main.qml:2630 src/qml/Main.qml:2636
 msgid "Delete Download"
 msgstr "Delete Download"
 
@@ -3962,7 +3965,7 @@ msgstr "Delete Download"
 msgid "Delete %1? The file stays on the server"
 msgstr "Delete %1? The file stays on the server"
 
-#: src/qml/DownloadsPage.qml:290 src/qml/Main.qml:2633
+#: src/qml/DownloadsPage.qml:290 src/qml/Main.qml:2649
 msgid "Delete this download? The file stays on the server"
 msgstr "Delete this download? The file stays on the server"
 
@@ -4277,7 +4280,7 @@ msgstr ""
 "No online subtitle provider is installed on the server. Ask the server "
 "administrator to install one"
 
-#: src/qml/SubtitleSearchDialog.qml:62 src/qml/Main.qml:1441
+#: src/qml/SubtitleSearchDialog.qml:62 src/qml/Main.qml:1457
 msgid "Could not reach the server. Check the connection and try again"
 msgstr "Could not reach the server. Check the connection and try again"
 
@@ -4637,7 +4640,7 @@ msgstr "Delete %1"
 msgid "Saved filters deleted"
 msgstr "Saved filters deleted"
 
-#: src/qml/SavedFiltersDialog.qml:259 src/qml/Main.qml:2516
+#: src/qml/SavedFiltersDialog.qml:259 src/qml/Main.qml:2532
 msgctxt "@action:button"
 msgid "Undo"
 msgstr "Undo"
@@ -4711,6 +4714,12 @@ msgid ""
 "Could not load this genre: check the connection to the server and try again"
 msgstr ""
 "Could not load this genre: check the connection to the server and try again"
+
+#: src/qml/LibraryContent.qml:332 src/qml/LibraryContent.qml:338
+#: src/qml/ItemListRow.qml:51 src/qml/ItemListRow.qml:58
+msgctxt "series name and episode label"
+msgid "%1 · %2"
+msgstr "%1 · %2"
 
 #: src/qml/LibraryContent.qml:434
 msgid "No item matches the selected filters"
@@ -5165,7 +5174,7 @@ msgstr "Open Navigation"
 msgid "Preparing Kinefin…"
 msgstr "Preparing Kinefin…"
 
-#: src/qml/Main.qml:587
+#: src/qml/Main.qml:594
 msgid ""
 "The settings could not be saved: check the free space and the permissions of "
 "the profile folder. Changes last until Kinefin closes"
@@ -5173,36 +5182,36 @@ msgstr ""
 "The settings could not be saved: check the free space and the permissions of "
 "the profile folder. Changes last until Kinefin closes"
 
-#: src/qml/Main.qml:811
+#: src/qml/Main.qml:827
 msgid "The video could not be shown in its own window"
 msgstr "The video could not be shown in its own window"
 
-#: src/qml/Main.qml:1099
+#: src/qml/Main.qml:1115
 msgctxt "@info %1 is a bit rate in Mbit/s"
 msgid "Slow connection: playing at a lower quality (%1 Mbps)"
 msgstr "Slow connection: playing at a lower quality (%1 Mbps)"
 
-#: src/qml/Main.qml:1102
+#: src/qml/Main.qml:1118
 msgid "No lower quality available. Playback continues at the current quality"
 msgstr "No lower quality available. Playback continues at the current quality"
 
-#: src/qml/Main.qml:1105
+#: src/qml/Main.qml:1121
 msgid "This quality is not available: playback goes on at the current one"
 msgstr "This quality is not available: playback goes on at the current one"
 
-#: src/qml/Main.qml:1108
+#: src/qml/Main.qml:1124
 msgid "The next part of this movie could not be loaded"
 msgstr "The next part of this movie could not be loaded"
 
-#: src/qml/Main.qml:1112
+#: src/qml/Main.qml:1128
 msgid "GIF saved: %1"
 msgstr "GIF saved: %1"
 
-#: src/qml/Main.qml:1112
+#: src/qml/Main.qml:1128
 msgid "Clip saved: %1"
 msgstr "Clip saved: %1"
 
-#: src/qml/Main.qml:1115
+#: src/qml/Main.qml:1131
 msgid ""
 "Another subtitle is still downloading: choose this one again once it has "
 "loaded"
@@ -5210,7 +5219,7 @@ msgstr ""
 "Another subtitle is still downloading: choose this one again once it has "
 "loaded"
 
-#: src/qml/Main.qml:1118
+#: src/qml/Main.qml:1134
 msgid ""
 "The server is extracting these subtitles from the video: the first time it "
 "can take a few minutes"
@@ -5218,16 +5227,16 @@ msgstr ""
 "The server is extracting these subtitles from the video: the first time it "
 "can take a few minutes"
 
-#: src/qml/Main.qml:1128 src/qml/Main.qml:1130
+#: src/qml/Main.qml:1144 src/qml/Main.qml:1146
 msgid "Subtitle added"
 msgstr "Subtitle added"
 
-#: src/qml/Main.qml:1128
+#: src/qml/Main.qml:1144
 msgctxt "@action:button"
 msgid "Upload to Server…"
 msgstr "Upload to Server…"
 
-#: src/qml/Main.qml:1136
+#: src/qml/Main.qml:1152
 msgid ""
 "The clip could not be saved: not enough free disk space. Free some space and "
 "try again"
@@ -5235,15 +5244,15 @@ msgstr ""
 "The clip could not be saved: not enough free disk space. Free some space and "
 "try again"
 
-#: src/qml/Main.qml:1136
+#: src/qml/Main.qml:1152
 msgid "The clip could not be saved. Try again"
 msgstr "The clip could not be saved. Try again"
 
-#: src/qml/Main.qml:1149
+#: src/qml/Main.qml:1165
 msgid "The downloaded file is not available: download the item again"
 msgstr "The downloaded file is not available: download the item again"
 
-#: src/qml/Main.qml:1158
+#: src/qml/Main.qml:1174
 msgid ""
 "The downloaded file could not be played: try again, or download the item "
 "again"
@@ -5251,15 +5260,15 @@ msgstr ""
 "The downloaded file could not be played: try again, or download the item "
 "again"
 
-#: src/qml/Main.qml:1244
+#: src/qml/Main.qml:1260
 msgid "Added to play next in the SyncPlay group"
 msgstr "Added to play next in the SyncPlay group"
 
-#: src/qml/Main.qml:1244
+#: src/qml/Main.qml:1260
 msgid "Added to the SyncPlay group’s queue"
 msgstr "Added to the SyncPlay group’s queue"
 
-#: src/qml/Main.qml:1246
+#: src/qml/Main.qml:1262
 msgid ""
 "Could not add this to the SyncPlay group’s queue. Check the connection and "
 "try again"
@@ -5267,7 +5276,7 @@ msgstr ""
 "Could not add this to the SyncPlay group’s queue. Check the connection and "
 "try again"
 
-#: src/qml/Main.qml:1435
+#: src/qml/Main.qml:1451
 msgid ""
 "The server does not allow downloads for this user: check the permissions of "
 "the account on the server or sign in again"
@@ -5275,48 +5284,48 @@ msgstr ""
 "The server does not allow downloads for this user: check the permissions of "
 "the account on the server or sign in again"
 
-#: src/qml/Main.qml:1437
+#: src/qml/Main.qml:1453
 msgid "The item is no longer on the server: refresh the page to update it"
 msgstr "The item is no longer on the server: refresh the page to update it"
 
-#: src/qml/Main.qml:1439
+#: src/qml/Main.qml:1455
 msgid "This item cannot be downloaded"
 msgstr "This item cannot be downloaded"
 
-#: src/qml/Main.qml:1443
+#: src/qml/Main.qml:1459
 msgid "The download could not be queued: try again"
 msgstr "The download could not be queued: try again"
 
-#: src/qml/Main.qml:1445
+#: src/qml/Main.qml:1461
 msgid "The download could not be started: try again"
 msgstr "The download could not be started: try again"
 
-#: src/qml/Main.qml:1473
+#: src/qml/Main.qml:1489
 msgctxt "@info %1 is a device name"
 msgid "Playback was stopped on %1"
 msgstr "Playback was stopped on %1"
 
-#: src/qml/Main.qml:1483
+#: src/qml/Main.qml:1499
 msgid "Download queued"
 msgstr "Download queued"
 
-#: src/qml/Main.qml:1486
+#: src/qml/Main.qml:1502
 msgid "Another export is still running. Try again when it ends"
 msgstr "Another export is still running. Try again when it ends"
 
-#: src/qml/Main.qml:1489
+#: src/qml/Main.qml:1505
 msgid "Exported to the chosen folder"
 msgstr "Exported to the chosen folder"
 
-#: src/qml/Main.qml:1489
+#: src/qml/Main.qml:1505
 msgid "Could not export the download. Choose another folder and try again"
 msgstr "Could not export the download. Choose another folder and try again"
 
-#: src/qml/Main.qml:1960
+#: src/qml/Main.qml:1976
 msgid "Could not read the library from the server: try again"
 msgstr "Could not read the library from the server: try again"
 
-#: src/qml/Main.qml:2014 src/qml/Main.qml:2050
+#: src/qml/Main.qml:2030 src/qml/Main.qml:2066
 msgctxt "@info %1 is a device name"
 msgid ""
 "Could not start playback on %1: check that the app is still open, then try "
@@ -5325,26 +5334,26 @@ msgstr ""
 "Could not start playback on %1: check that the app is still open, then try "
 "again"
 
-#: src/qml/Main.qml:2030
+#: src/qml/Main.qml:2046
 msgid "Could not start playback: try again"
 msgstr "Could not start playback: try again"
 
-#: src/qml/Main.qml:2030
+#: src/qml/Main.qml:2046
 msgctxt "@info %1 is a device name"
 msgid "Could not start playback on %1: open Cast again to search for it"
 msgstr "Could not start playback on %1: open Cast again to search for it"
 
-#: src/qml/Main.qml:2047
+#: src/qml/Main.qml:2063
 msgctxt "@info %1 is a device name"
 msgid "Playing on %1"
 msgstr "Playing on %1"
 
-#: src/qml/Main.qml:2047 src/qml/ShellHeader.qml:520
+#: src/qml/Main.qml:2063 src/qml/ShellHeader.qml:520
 msgctxt "@action:button"
 msgid "Show Remote Sessions"
 msgstr "Show Remote Sessions"
 
-#: src/qml/Main.qml:2195
+#: src/qml/Main.qml:2211
 msgid ""
 "The queue holds the first %1 item of the playlist: this entry is not among "
 "them"
@@ -5358,46 +5367,46 @@ msgstr[1] ""
 "The queue holds the first %1 items of the playlist: this entry is not among "
 "them"
 
-#: src/qml/Main.qml:2199
+#: src/qml/Main.qml:2215
 msgid "The queue now holds %1 random video"
 msgid_plural "The queue now holds %1 random videos"
 msgstr[0] "The queue now holds %1 random video"
 msgstr[1] "The queue now holds %1 random videos"
 
-#: src/qml/Main.qml:2200
+#: src/qml/Main.qml:2216
 msgid "Only the first %1 item went into the queue"
 msgid_plural "Only the first %1 items went into the queue"
 msgstr[0] "Only the first %1 item went into the queue"
 msgstr[1] "Only the first %1 items went into the queue"
 
-#: src/qml/Main.qml:2200
+#: src/qml/Main.qml:2216
 msgid "The queue now holds the playlist"
 msgstr "The queue now holds the playlist"
 
-#: src/qml/Main.qml:2202 src/qml/Main.qml:2326
+#: src/qml/Main.qml:2218 src/qml/Main.qml:2342
 msgctxt "@action:button takes the queue back"
 msgid "Undo"
 msgstr "Undo"
 
-#: src/qml/Main.qml:2264
+#: src/qml/Main.qml:2280
 msgctxt "@info %1 title the sending session gave its message, %2 message"
 msgid "Message from another session (%1): %2"
 msgstr "Message from another session (%1): %2"
 
-#: src/qml/Main.qml:2264
+#: src/qml/Main.qml:2280
 msgctxt "@info %1 message"
 msgid "Message from another session: %1"
 msgstr "Message from another session: %1"
 
-#: src/qml/Main.qml:2326
+#: src/qml/Main.qml:2342
 msgid "Another device replaced the queue"
 msgstr "Another device replaced the queue"
 
-#: src/qml/Main.qml:2463
+#: src/qml/Main.qml:2479
 msgid "The server did not allow a metadata refresh"
 msgstr "The server did not allow a metadata refresh"
 
-#: src/qml/Main.qml:2465
+#: src/qml/Main.qml:2481
 msgid ""
 "%1 item could not be changed: check the connection to the server and try "
 "again"
@@ -5411,51 +5420,51 @@ msgstr[1] ""
 "%1 items could not be changed: check the connection to the server and try "
 "again"
 
-#: src/qml/Main.qml:2470
+#: src/qml/Main.qml:2486
 msgid "Marked %1 item as watched"
 msgid_plural "Marked %1 items as watched"
 msgstr[0] "Marked %1 item as watched"
 msgstr[1] "Marked %1 items as watched"
 
-#: src/qml/Main.qml:2473
+#: src/qml/Main.qml:2489
 msgid "Marked %1 item as unwatched"
 msgid_plural "Marked %1 items as unwatched"
 msgstr[0] "Marked %1 item as unwatched"
 msgstr[1] "Marked %1 items as unwatched"
 
-#: src/qml/Main.qml:2476
+#: src/qml/Main.qml:2492
 msgid "Added %1 item to the favorites"
 msgid_plural "Added %1 items to the favorites"
 msgstr[0] "Added %1 item to the favorites"
 msgstr[1] "Added %1 items to the favorites"
 
-#: src/qml/Main.qml:2479
+#: src/qml/Main.qml:2495
 msgid "Removed %1 item from the favorites"
 msgid_plural "Removed %1 items from the favorites"
 msgstr[0] "Removed %1 item from the favorites"
 msgstr[1] "Removed %1 items from the favorites"
 
-#: src/qml/Main.qml:2482
+#: src/qml/Main.qml:2498
 msgid "Metadata refresh requested for %1 item"
 msgid_plural "Metadata refresh requested for %1 items"
 msgstr[0] "Metadata refresh requested for %1 item"
 msgstr[1] "Metadata refresh requested for %1 items"
 
-#: src/qml/Main.qml:2485
+#: src/qml/Main.qml:2501
 msgid "Added %1 item to the collection"
 msgid_plural "Added %1 items to the collection"
 msgstr[0] "Added %1 item to the collection"
 msgstr[1] "Added %1 items to the collection"
 
-#: src/qml/Main.qml:2495
+#: src/qml/Main.qml:2511
 msgid "Versions grouped"
 msgstr "Versions grouped"
 
-#: src/qml/Main.qml:2499
+#: src/qml/Main.qml:2515
 msgid "The server could not group these items as versions"
 msgstr "The server could not group these items as versions"
 
-#: src/qml/Main.qml:2501
+#: src/qml/Main.qml:2517
 msgid ""
 "The versions could not be grouped: check the connection to the server and "
 "try again"
@@ -5463,15 +5472,15 @@ msgstr ""
 "The versions could not be grouped: check the connection to the server and "
 "try again"
 
-#: src/qml/Main.qml:2508 src/qml/Main.qml:2521
+#: src/qml/Main.qml:2524 src/qml/Main.qml:2537
 msgid "Could not change the watched state. Check the connection and try again"
 msgstr "Could not change the watched state. Check the connection and try again"
 
-#: src/qml/Main.qml:2516
+#: src/qml/Main.qml:2532
 msgid "Marked as watched"
 msgstr "Marked as watched"
 
-#: src/qml/Main.qml:2534
+#: src/qml/Main.qml:2550
 msgid ""
 "Could not change the watched state: another change to this item is still "
 "being saved. Try again in a moment"
@@ -5479,21 +5488,21 @@ msgstr ""
 "Could not change the watched state: another change to this item is still "
 "being saved. Try again in a moment"
 
-#: src/qml/Main.qml:2549
+#: src/qml/Main.qml:2565
 msgid "The queue is full: some items were left out, remove some to add more"
 msgstr "The queue is full: some items were left out, remove some to add more"
 
-#: src/qml/Main.qml:2549
+#: src/qml/Main.qml:2565
 msgid "%1 item added to the queue"
 msgid_plural "%1 items added to the queue"
 msgstr[0] "%1 item added to the queue"
 msgstr[1] "%1 items added to the queue"
 
-#: src/qml/Main.qml:2552
+#: src/qml/Main.qml:2568
 msgid "There is nothing to play in this item"
 msgstr "There is nothing to play in this item"
 
-#: src/qml/Main.qml:2555
+#: src/qml/Main.qml:2571
 msgid ""
 "The queue could not be saved: check the free space and the permissions of "
 "the profile folder. It lasts until Kinefin closes"
@@ -5501,7 +5510,7 @@ msgstr ""
 "The queue could not be saved: check the free space and the permissions of "
 "the profile folder. It lasts until Kinefin closes"
 
-#: src/qml/Main.qml:2558
+#: src/qml/Main.qml:2574
 msgid ""
 "Could not add this to the queue: check the connection to the server and try "
 "again"
@@ -7044,332 +7053,332 @@ msgid "Quit Kinefin"
 msgstr "Quit Kinefin"
 
 #: src/qml/ShortcutsDialog.qml:23 src/qml/ShortcutsDialog.qml:24
-#: src/qml/ShortcutsDialog.qml:81
+#: src/qml/ShortcutsDialog.qml:82
 msgctxt "@item:intable shortcut action"
 msgid "Go Back"
 msgstr "Go Back"
 
-#: src/qml/ShortcutsDialog.qml:25
+#: src/qml/ShortcutsDialog.qml:25 src/qml/ShortcutsDialog.qml:26
 msgctxt "@item:intable shortcut action"
 msgid "Search"
 msgstr "Search"
 
-#: src/qml/ShortcutsDialog.qml:26
+#: src/qml/ShortcutsDialog.qml:27
 msgctxt "@item:intable shortcut action"
 msgid "Refresh"
 msgstr "Refresh"
 
-#: src/qml/ShortcutsDialog.qml:28 src/qml/ShortcutsDialog.qml:30
-#: src/qml/ShortcutsDialog.qml:32
+#: src/qml/ShortcutsDialog.qml:29 src/qml/ShortcutsDialog.qml:31
+#: src/qml/ShortcutsDialog.qml:33
 msgctxt "@item:intable shortcut action"
 msgid "Previous Tab"
 msgstr "Previous Tab"
 
-#: src/qml/ShortcutsDialog.qml:29 src/qml/ShortcutsDialog.qml:31
-#: src/qml/ShortcutsDialog.qml:33
+#: src/qml/ShortcutsDialog.qml:30 src/qml/ShortcutsDialog.qml:32
+#: src/qml/ShortcutsDialog.qml:34
 msgctxt "@item:intable shortcut action"
 msgid "Next Tab"
 msgstr "Next Tab"
 
-#: src/qml/ShortcutsDialog.qml:34 src/qml/ShortcutsDialog.qml:35
-#: src/qml/ShortcutsDialog.qml:82
+#: src/qml/ShortcutsDialog.qml:35 src/qml/ShortcutsDialog.qml:36
+#: src/qml/ShortcutsDialog.qml:83
 msgctxt "@item:intable shortcut action"
 msgid "Open Item Menu"
 msgstr "Open Item Menu"
 
-#: src/qml/ShortcutsDialog.qml:36
+#: src/qml/ShortcutsDialog.qml:37
 msgctxt "@item:intable shortcut action"
 msgid "Undo Last Queue Change"
 msgstr "Undo Last Queue Change"
 
-#: src/qml/ShortcutsDialog.qml:37
+#: src/qml/ShortcutsDialog.qml:38
 msgctxt "@item:intable shortcut action"
 msgid "Move Queue or Playlist Item Up"
 msgstr "Move Queue or Playlist Item Up"
 
-#: src/qml/ShortcutsDialog.qml:38
+#: src/qml/ShortcutsDialog.qml:39
 msgctxt "@item:intable shortcut action"
 msgid "Move Queue or Playlist Item Down"
 msgstr "Move Queue or Playlist Item Down"
 
-#: src/qml/ShortcutsDialog.qml:39
+#: src/qml/ShortcutsDialog.qml:40
 msgctxt "@item:intable shortcut action"
 msgid "Remove Queue or Playlist Item"
 msgstr "Remove Queue or Playlist Item"
 
-#: src/qml/ShortcutsDialog.qml:40
+#: src/qml/ShortcutsDialog.qml:41
 msgctxt "@item:intable shortcut action"
 msgid "Rename Playlist"
 msgstr "Rename Playlist"
 
-#: src/qml/ShortcutsDialog.qml:41
+#: src/qml/ShortcutsDialog.qml:42
 msgctxt "@item:intable shortcut action"
 msgid "Save User Preferences"
 msgstr "Save User Preferences"
 
-#: src/qml/ShortcutsDialog.qml:42
+#: src/qml/ShortcutsDialog.qml:43
 msgctxt "@item:intable shortcut action"
 msgid "Settings"
 msgstr "Settings"
 
-#: src/qml/ShortcutsDialog.qml:43 src/qml/ShortcutsDialog.qml:85
-#: src/qml/ShortcutsDialog.qml:97
+#: src/qml/ShortcutsDialog.qml:44 src/qml/ShortcutsDialog.qml:86
+#: src/qml/ShortcutsDialog.qml:98
 msgctxt "@item:intable shortcut action"
 msgid "Expand Player"
 msgstr "Expand Player"
 
-#: src/qml/ShortcutsDialog.qml:44
+#: src/qml/ShortcutsDialog.qml:45
 msgctxt "@item:intable shortcut action"
 msgid "Show Keyboard Shortcuts"
 msgstr "Show Keyboard Shortcuts"
 
-#: src/qml/ShortcutsDialog.qml:48 src/qml/ShortcutsDialog.qml:83
-#: src/qml/ShortcutsDialog.qml:95
+#: src/qml/ShortcutsDialog.qml:49 src/qml/ShortcutsDialog.qml:84
+#: src/qml/ShortcutsDialog.qml:96
 msgctxt "@item:intable shortcut action"
 msgid "Play or Pause"
 msgstr "Play or Pause"
 
-#: src/qml/ShortcutsDialog.qml:49
+#: src/qml/ShortcutsDialog.qml:50
 msgctxt "@item:intable shortcut action"
 msgid "Mute or Unmute"
 msgstr "Mute or Unmute"
 
-#: src/qml/ShortcutsDialog.qml:50
+#: src/qml/ShortcutsDialog.qml:51
 msgctxt "@item:intable shortcut action"
 msgid "Volume Up"
 msgstr "Volume Up"
 
-#: src/qml/ShortcutsDialog.qml:51
+#: src/qml/ShortcutsDialog.qml:52
 msgctxt "@item:intable shortcut action"
 msgid "Volume Down"
 msgstr "Volume Down"
 
-#: src/qml/ShortcutsDialog.qml:52 src/qml/ShortcutsDialog.qml:53
-#: src/qml/ShortcutsDialog.qml:96
+#: src/qml/ShortcutsDialog.qml:53 src/qml/ShortcutsDialog.qml:54
+#: src/qml/ShortcutsDialog.qml:97
 msgctxt "@item:intable shortcut action"
 msgid "Toggle Full Screen"
 msgstr "Toggle Full Screen"
 
-#: src/qml/ShortcutsDialog.qml:54 src/qml/ShortcutsDialog.qml:93
+#: src/qml/ShortcutsDialog.qml:55 src/qml/ShortcutsDialog.qml:94
 msgctxt "@item:intable shortcut action"
 msgid "Cancel Up Next, Leave Full Screen, or Go Back"
 msgstr "Cancel Up Next, Leave Full Screen, or Go Back"
 
-#: src/qml/ShortcutsDialog.qml:55
+#: src/qml/ShortcutsDialog.qml:56
 msgctxt "@item:intable shortcut action"
 msgid "Play the Up Next Item Now"
 msgstr "Play the Up Next Item Now"
 
-#: src/qml/ShortcutsDialog.qml:56
+#: src/qml/ShortcutsDialog.qml:57
 msgctxt "@item:intable shortcut action"
 msgid "Skip Back 10 Seconds"
 msgstr "Skip Back 10 Seconds"
 
-#: src/qml/ShortcutsDialog.qml:57
+#: src/qml/ShortcutsDialog.qml:58
 msgctxt "@item:intable shortcut action"
 msgid "Skip Forward 10 Seconds"
 msgstr "Skip Forward 10 Seconds"
 
-#: src/qml/ShortcutsDialog.qml:58
+#: src/qml/ShortcutsDialog.qml:59
 msgctxt "@item:intable shortcut action"
 msgid "Skip Back 1 Minute"
 msgstr "Skip Back 1 Minute"
 
-#: src/qml/ShortcutsDialog.qml:59
+#: src/qml/ShortcutsDialog.qml:60
 msgctxt "@item:intable shortcut action"
 msgid "Skip Forward 1 Minute"
 msgstr "Skip Forward 1 Minute"
 
-#: src/qml/ShortcutsDialog.qml:60
+#: src/qml/ShortcutsDialog.qml:61
 msgctxt "@item:intable shortcut action"
 msgid "Previous Chapter"
 msgstr "Previous Chapter"
 
-#: src/qml/ShortcutsDialog.qml:61
+#: src/qml/ShortcutsDialog.qml:62
 msgctxt "@item:intable shortcut action"
 msgid "Next Chapter"
 msgstr "Next Chapter"
 
-#: src/qml/ShortcutsDialog.qml:62
+#: src/qml/ShortcutsDialog.qml:63
 msgctxt "@item:intable shortcut action"
 msgid "Audio Earlier by 0.1 Second"
 msgstr "Audio Earlier by 0.1 Second"
 
-#: src/qml/ShortcutsDialog.qml:63
+#: src/qml/ShortcutsDialog.qml:64
 msgctxt "@item:intable shortcut action"
 msgid "Audio Later by 0.1 Second"
 msgstr "Audio Later by 0.1 Second"
 
-#: src/qml/ShortcutsDialog.qml:64
+#: src/qml/ShortcutsDialog.qml:65
 msgctxt "@item:intable shortcut action"
 msgid "Reset the Audio Delay"
 msgstr "Reset the Audio Delay"
 
-#: src/qml/ShortcutsDialog.qml:65
+#: src/qml/ShortcutsDialog.qml:66
 msgctxt "@item:intable shortcut action"
 msgid "Subtitles Earlier by 0.1 Second"
 msgstr "Subtitles Earlier by 0.1 Second"
 
-#: src/qml/ShortcutsDialog.qml:66
+#: src/qml/ShortcutsDialog.qml:67
 msgctxt "@item:intable shortcut action"
 msgid "Subtitles Later by 0.1 Second"
 msgstr "Subtitles Later by 0.1 Second"
 
-#: src/qml/ShortcutsDialog.qml:67
+#: src/qml/ShortcutsDialog.qml:68
 msgctxt "@item:intable shortcut action"
 msgid "Subtitles Earlier by 0.5 Second"
 msgstr "Subtitles Earlier by 0.5 Second"
 
-#: src/qml/ShortcutsDialog.qml:68
+#: src/qml/ShortcutsDialog.qml:69
 msgctxt "@item:intable shortcut action"
 msgid "Subtitles Later by 0.5 Second"
 msgstr "Subtitles Later by 0.5 Second"
 
-#: src/qml/ShortcutsDialog.qml:69
+#: src/qml/ShortcutsDialog.qml:70
 msgctxt "@item:intable shortcut action"
 msgid "Set the Clip Start"
 msgstr "Set the Clip Start"
 
-#: src/qml/ShortcutsDialog.qml:70
+#: src/qml/ShortcutsDialog.qml:71
 msgctxt "@item:intable shortcut action"
 msgid "Set the Clip End"
 msgstr "Set the Clip End"
 
-#: src/qml/ShortcutsDialog.qml:71
+#: src/qml/ShortcutsDialog.qml:72
 msgctxt "@item:intable shortcut action"
 msgid "Loop the Marked Part"
 msgstr "Loop the Marked Part"
 
-#: src/qml/ShortcutsDialog.qml:72
+#: src/qml/ShortcutsDialog.qml:73
 msgctxt "@item:intable shortcut action"
 msgid "Step One Frame Forward"
 msgstr "Step One Frame Forward"
 
-#: src/qml/ShortcutsDialog.qml:73
+#: src/qml/ShortcutsDialog.qml:74
 msgctxt "@item:intable shortcut action"
 msgid "Step One Frame Back"
 msgstr "Step One Frame Back"
 
-#: src/qml/ShortcutsDialog.qml:74
+#: src/qml/ShortcutsDialog.qml:75
 msgctxt "@item:intable shortcut action"
 msgid "Show or Hide Playback Info"
 msgstr "Show or Hide Playback Info"
 
-#: src/qml/ShortcutsDialog.qml:78
+#: src/qml/ShortcutsDialog.qml:79
 msgctxt "@item:intable game controller button"
 msgid "D-pad"
 msgstr "D-pad"
 
-#: src/qml/ShortcutsDialog.qml:78
+#: src/qml/ShortcutsDialog.qml:79
 msgctxt "@item:intable game controller control"
 msgid "Move the Focus"
 msgstr "Move the Focus"
 
-#: src/qml/ShortcutsDialog.qml:79
+#: src/qml/ShortcutsDialog.qml:80
 msgctxt "@item:intable game controller button"
 msgid "Left Stick"
 msgstr "Left Stick"
 
-#: src/qml/ShortcutsDialog.qml:79
+#: src/qml/ShortcutsDialog.qml:80
 msgctxt "@item:intable game controller control"
 msgid "Scroll"
 msgstr "Scroll"
 
-#: src/qml/ShortcutsDialog.qml:80
+#: src/qml/ShortcutsDialog.qml:81
 msgctxt "@item:intable game controller control"
 msgid "Open or Activate"
 msgstr "Open or Activate"
 
-#: src/qml/ShortcutsDialog.qml:84 src/qml/ShortcutsDialog.qml:96
+#: src/qml/ShortcutsDialog.qml:85 src/qml/ShortcutsDialog.qml:97
 msgctxt "@item:intable game controller button"
 msgid "Start"
 msgstr "Start"
 
-#: src/qml/ShortcutsDialog.qml:84
+#: src/qml/ShortcutsDialog.qml:85
 msgctxt "@item:intable game controller control"
 msgid "Open the Main Menu"
 msgstr "Open the Main Menu"
 
-#: src/qml/ShortcutsDialog.qml:85 src/qml/ShortcutsDialog.qml:97
+#: src/qml/ShortcutsDialog.qml:86 src/qml/ShortcutsDialog.qml:98
 msgctxt "@item:intable game controller button"
 msgid "Select"
 msgstr "Select"
 
-#: src/qml/ShortcutsDialog.qml:86 src/qml/ShortcutsDialog.qml:98
+#: src/qml/ShortcutsDialog.qml:87 src/qml/ShortcutsDialog.qml:99
 msgctxt "@item:intable game controller button"
 msgid "Shoulder Buttons"
 msgstr "Shoulder Buttons"
 
-#: src/qml/ShortcutsDialog.qml:86
+#: src/qml/ShortcutsDialog.qml:87
 msgctxt "@item:intable game controller control"
 msgid "Previous or Next Tab"
 msgstr "Previous or Next Tab"
 
-#: src/qml/ShortcutsDialog.qml:87 src/qml/ShortcutsDialog.qml:99
+#: src/qml/ShortcutsDialog.qml:88 src/qml/ShortcutsDialog.qml:100
 msgctxt "@item:intable game controller button"
 msgid "Triggers"
 msgstr "Triggers"
 
-#: src/qml/ShortcutsDialog.qml:87 src/qml/ShortcutsDialog.qml:99
+#: src/qml/ShortcutsDialog.qml:88 src/qml/ShortcutsDialog.qml:100
 msgctxt "@item:intable game controller control"
 msgid "Previous or Next Chapter"
 msgstr "Previous or Next Chapter"
 
-#: src/qml/ShortcutsDialog.qml:88 src/qml/ShortcutsDialog.qml:100
+#: src/qml/ShortcutsDialog.qml:89 src/qml/ShortcutsDialog.qml:101
 msgctxt "@item:intable game controller button"
 msgid "Right Stick"
 msgstr "Right Stick"
 
-#: src/qml/ShortcutsDialog.qml:88 src/qml/ShortcutsDialog.qml:100
+#: src/qml/ShortcutsDialog.qml:89 src/qml/ShortcutsDialog.qml:101
 msgctxt "@item:intable shortcut action"
 msgid "Volume Up or Down"
 msgstr "Volume Up or Down"
 
-#: src/qml/ShortcutsDialog.qml:91
+#: src/qml/ShortcutsDialog.qml:92
 msgctxt "@item:intable game controller button"
 msgid "D-pad or Left Stick"
 msgstr "D-pad or Left Stick"
 
-#: src/qml/ShortcutsDialog.qml:91
+#: src/qml/ShortcutsDialog.qml:92
 msgctxt "@item:intable game controller control"
 msgid "Skip 10 Seconds or 1 Minute"
 msgstr "Skip 10 Seconds or 1 Minute"
 
-#: src/qml/ShortcutsDialog.qml:92
+#: src/qml/ShortcutsDialog.qml:93
 msgctxt "@item:intable game controller control"
 msgid "Play or Pause, or Start Up Next"
 msgstr "Play or Pause, or Start Up Next"
 
-#: src/qml/ShortcutsDialog.qml:94
+#: src/qml/ShortcutsDialog.qml:95
 msgctxt "@item:intable shortcut action"
 msgid "Open the Player Menu"
 msgstr "Open the Player Menu"
 
-#: src/qml/ShortcutsDialog.qml:98
+#: src/qml/ShortcutsDialog.qml:99
 msgctxt "@item:intable game controller control"
 msgid "Previous or Next Item"
 msgstr "Previous or Next Item"
 
-#: src/qml/ShortcutsDialog.qml:119
+#: src/qml/ShortcutsDialog.qml:120
 msgid "Keyboard Shortcuts"
 msgstr "Keyboard Shortcuts"
 
-#: src/qml/ShortcutsDialog.qml:150
+#: src/qml/ShortcutsDialog.qml:151
 msgctxt "@title:group keyboard shortcuts"
 msgid "General"
 msgstr "General"
 
-#: src/qml/ShortcutsDialog.qml:159
+#: src/qml/ShortcutsDialog.qml:160
 msgctxt "@title:group keyboard shortcuts"
 msgid "Player"
 msgstr "Player"
 
-#: src/qml/ShortcutsDialog.qml:169
+#: src/qml/ShortcutsDialog.qml:170
 msgctxt "@title:group game controller buttons"
 msgid "Game Controller"
 msgstr "Game Controller"
 
-#: src/qml/ShortcutsDialog.qml:179
+#: src/qml/ShortcutsDialog.qml:180
 msgctxt "@title:group game controller buttons"
 msgid "Game Controller in the Player"
 msgstr "Game Controller in the Player"

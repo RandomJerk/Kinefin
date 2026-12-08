@@ -718,10 +718,11 @@ Kirigami.Dialog {
                     readonly property Item primary: pauseButton
                     readonly property string stateText: paused ? KI18n.i18nc("@info a session that is paused, %1 title", "Paused: %1", nowPlaying) : playing ? KI18n.i18n("Playing: %1", nowPlaying) : KI18n.i18n("Nothing playing")
                     readonly property var menuGroups: dialog.menuGroups(deviceFrame)
-                    // An episode's series and numbers beside the title, and the year under it, an episode's or a movie's
-                    readonly property string detailLine: detailText(false)
-                    readonly property string spokenDetailLine: detailText(true)
-                    readonly property string yearLine: playing && year > 0 ? String(year) : ""
+                    // Under the title: an episode's series and the year, an episode's or a movie's, then an episode's numbers in a badge
+                    readonly property bool episode: playing && itemType === "Episode"
+                    readonly property string detailLine: playing ? [episode ? seriesName : "", year > 0 ? String(year) : ""].filter(part => part.length > 0).join(" · ") : ""
+                    readonly property string episodeLabel: episode && episodeNumber >= 0 ? EpisodeLabel.label(seasonNumber, episodeNumber) : ""
+                    readonly property string spokenEpisodeLabel: episode && episodeNumber >= 0 ? EpisodeLabel.spoken(seasonNumber, episodeNumber) : ""
 
                     // The position of the last answer that moved it, and when it came: between polls it runs on while the session plays, up to the runtime
                     property real positionBase: 0
@@ -729,14 +730,6 @@ Kirigami.Dialog {
                     property double clock: 0
                     readonly property real shownTicks: Math.min(runtimeTicks, positionBase + (playing && !paused ? Math.max(0, clock - positionAt) * 10000 : 0))
 
-                    function detailText(spoken) {
-                        if (!playing || itemType !== "Episode")
-                            return "";
-                        if (episodeNumber < 0)
-                            return seriesName;
-                        const label = spoken ? EpisodeLabel.spoken(seasonNumber, episodeNumber) : EpisodeLabel.label(seasonNumber, episodeNumber);
-                        return seriesName.length > 0 ? KI18n.i18nc("series name and episode label", "%1 · %2", seriesName, label) : label;
-                    }
                     function restartPosition(ticks) {
                         positionBase = ticks;
                         positionAt = Date.now();
@@ -853,19 +846,21 @@ Kirigami.Dialog {
                             Layout.fillWidth: true
                             spacing: Kirigami.Units.smallSpacing
 
-                            // The device: its kind, its name, its client and user, and the menu of the session
+                            // The device in a badge, as the facts of a details page: its kind and name, then its client and user, and the menu of the session
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: Kirigami.Units.smallSpacing
 
-                                // The kind of device, guessed from its client and name
-                                Kirigami.Icon {
-                                    objectName: "remoteDeviceIcon"
-                                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                                    Layout.alignment: Qt.AlignVCenter
-                                    // Symbolic at this size; a theme without the symbolic name falls back to the plain one
-                                    source: {
+                                FactBadge {
+                                    objectName: "remoteDeviceBadge"
+                                    Layout.fillWidth: true
+                                    // Rounded up: a width that cuts the last fraction of a pixel elides the text
+                                    Layout.maximumWidth: Math.ceil(implicitWidth)
+                                    Layout.minimumWidth: Math.min(Math.ceil(implicitWidth), Kirigami.Units.gridUnit * 6)
+                                    strong: true
+                                    caption: deviceFrame.shownName
+                                    // The kind of device, guessed from its client and name; symbolic at this size, and a theme without the symbolic name falls back to the plain one
+                                    iconName: {
                                         switch (deviceFrame.deviceKind) {
                                         case "tv":
                                             return "video-television-symbolic";
@@ -880,17 +875,6 @@ Kirigami.Dialog {
                                         }
                                         return "network-server-symbolic";
                                     }
-                                    Accessible.ignored: true
-                                }
-                                Kirigami.Heading {
-                                    Layout.fillWidth: true
-                                    // Rounded up: a width that cuts the last fraction of a pixel elides the text
-                                    Layout.maximumWidth: Math.ceil(implicitWidth)
-                                    Layout.minimumWidth: Math.min(Math.ceil(implicitWidth), Kirigami.Units.gridUnit * 6)
-                                    level: 4
-                                    elide: Text.ElideRight
-                                    textFormat: Text.PlainText
-                                    text: deviceFrame.shownName
                                 }
                                 QQC2.Label {
                                     Layout.fillWidth: true
@@ -898,9 +882,7 @@ Kirigami.Dialog {
                                     textFormat: Text.PlainText
                                     opacity: 0.7
                                     font: Kirigami.Theme.smallFont
-                                    readonly property string clientAndUser: [deviceFrame.clientName, deviceFrame.userName].filter(value => value.length > 0).join(" · ")
-                                    text: clientAndUser.length > 0 ? "· " + clientAndUser : ""
-                                    Accessible.name: clientAndUser
+                                    text: [deviceFrame.clientName, deviceFrame.userName].filter(value => value.length > 0).join(" · ")
                                 }
                                 QQC2.ToolButton {
                                     id: moreButton
@@ -930,7 +912,7 @@ Kirigami.Dialog {
                                 text: dialog.alsoWatchingText(deviceFrame.additionalUsers)
                             }
 
-                            // What plays: the title, an episode's series and numbers beside it, the year under it, and the buttons that control it; with nothing playing, that alone
+                            // What plays: the title, under it the series and the year with an episode's numbers, and the buttons that control it; with nothing playing, that alone
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: Kirigami.Units.largeSpacing
@@ -939,62 +921,65 @@ Kirigami.Dialog {
                                     Layout.fillWidth: true
                                     spacing: 0
 
+                                    Kirigami.Heading {
+                                        objectName: "remoteNowPlaying"
+                                        Layout.fillWidth: true
+                                        level: deviceFrame.playing ? 2 : 4
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                        textFormat: Text.PlainText
+                                        opacity: deviceFrame.playing ? 1 : 0.7
+                                        text: deviceFrame.playing ? deviceFrame.nowPlaying : KI18n.i18n("Nothing playing")
+                                        Accessible.name: deviceFrame.stateText
+                                    }
                                     RowLayout {
                                         Layout.fillWidth: true
+                                        visible: deviceFrame.detailLine.length > 0 || deviceFrame.episodeLabel.length > 0
                                         spacing: Kirigami.Units.smallSpacing
 
                                         QQC2.Label {
-                                            objectName: "remoteNowPlaying"
-                                            Layout.fillWidth: true
-                                            // The title keeps its room before the series beside it gives way; rounded up, as the device's name
-                                            Layout.maximumWidth: Math.ceil(implicitWidth)
-                                            Layout.minimumWidth: Math.min(Math.ceil(implicitWidth), Kirigami.Units.gridUnit * 8)
-                                            elide: Text.ElideRight
-                                            maximumLineCount: 1
-                                            textFormat: Text.PlainText
-                                            opacity: deviceFrame.playing ? 1 : 0.7
-                                            text: deviceFrame.playing ? deviceFrame.nowPlaying : KI18n.i18n("Nothing playing")
-                                            Accessible.name: deviceFrame.stateText
-                                        }
-                                        QQC2.Label {
-                                            visible: deviceFrame.detailLine.length > 0
-                                            opacity: 0.7
-                                            text: "·"
-                                            Accessible.ignored: true
-                                        }
-                                        // An episode's series and numbers, beside the title
-                                        QQC2.Label {
                                             objectName: "remoteNowPlayingDetail"
                                             Layout.fillWidth: true
+                                            Layout.maximumWidth: Math.ceil(implicitWidth)
                                             Layout.minimumWidth: 0
                                             visible: text.length > 0
-                                            // A long series name gives way in the middle, so the episode label stays
+                                            // A long series name gives way in the middle, so the year stays
                                             elide: Text.ElideMiddle
                                             maximumLineCount: 1
                                             textFormat: Text.PlainText
                                             opacity: 0.7
-                                            font: Kirigami.Theme.smallFont
                                             text: deviceFrame.detailLine
-                                            Accessible.name: deviceFrame.spokenDetailLine
                                         }
-                                    }
-                                    QQC2.Label {
-                                        objectName: "remoteNowPlayingYear"
-                                        Layout.fillWidth: true
-                                        visible: text.length > 0
-                                        textFormat: Text.PlainText
-                                        opacity: 0.7
-                                        font: Kirigami.Theme.smallFont
-                                        text: deviceFrame.yearLine
+                                        FactBadge {
+                                            objectName: "remoteEpisodeBadge"
+                                            // Whole however narrow the card: the series beside it gives way instead
+                                            Layout.minimumWidth: Math.ceil(implicitWidth)
+                                            visible: caption.length > 0
+                                            caption: deviceFrame.episodeLabel
+                                            accessibleName: deviceFrame.spokenEpisodeLabel
+                                        }
                                     }
                                 }
 
-                                // The controls of the playback, grouped apart from Playback Info; they stay enabled while a poll or a command runs: a disabled button would drop the keyboard focus, and the model refuses a command it cannot take
+                                // The controls of the playback, framed buttons grouped apart from the flat Playback Info; they stay enabled while a poll or a command runs: a disabled button would drop the keyboard focus, and the model refuses a command it cannot take
                                 RowLayout {
                                     spacing: Kirigami.Units.smallSpacing
                                     visible: deviceFrame.canControl
 
-                                    QQC2.ToolButton {
+                                    // Previous for an episode only: a movie has no item before it, and the menu keeps the command for any session
+                                    QQC2.Button {
+                                        objectName: "remotePreviousButton"
+                                        visible: deviceFrame.episode
+                                        text: KI18n.i18nc("@action:button", "Previous Episode")
+                                        icon.name: "media-skip-backward"
+                                        display: QQC2.AbstractButton.IconOnly
+                                        Accessible.name: KI18n.i18nc("@action:button %1 device", "Previous Episode on %1", deviceFrame.shownName)
+                                        QQC2.ToolTip.text: text
+                                        QQC2.ToolTip.visible: hovered || visualFocus
+                                        QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                                        onClicked: dialog.remote.control(deviceFrame.sessionId, "PreviousTrack")
+                                    }
+                                    QQC2.Button {
                                         id: pauseButton
                                         objectName: "remotePauseButton"
                                         text: deviceFrame.paused ? KI18n.i18nc("@action:button", "Resume") : KI18n.i18nc("@action:button", "Pause")
@@ -1008,7 +993,7 @@ Kirigami.Dialog {
                                         QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
                                         onClicked: dialog.remote.control(deviceFrame.sessionId, deviceFrame.paused ? "Unpause" : "Pause")
                                     }
-                                    QQC2.ToolButton {
+                                    QQC2.Button {
                                         objectName: "remoteStopButton"
                                         text: KI18n.i18nc("@action:button", "Stop")
                                         icon.name: "media-playback-stop"
@@ -1046,15 +1031,18 @@ Kirigami.Dialog {
                                     objectName: "remotePausedIcon"
                                     Layout.preferredWidth: Kirigami.Units.iconSizes.small
                                     Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                                    visible: deviceFrame.paused
+                                    visible: deviceFrame.paused && !deviceFrame.canControl
                                     source: "media-playback-paused"
                                     Accessible.ignored: true
                                 }
+                                // Tabular digits, every one as wide as 0, so the bar beside it does not move while the numbers change; timeText pads every field, so the number of characters never changes either
                                 QQC2.Label {
                                     objectName: "remoteElapsed"
                                     textFormat: Text.PlainText
                                     opacity: 0.7
-                                    font: Kirigami.Theme.smallFont
+                                    font.family: Kirigami.Theme.smallFont.family
+                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                    font.features: { "tnum": 1 }
                                     text: dialog.timeText(deviceFrame.shownTicks, deviceFrame.runtimeTicks)
                                 }
                                 QQC2.Slider {
@@ -1113,7 +1101,9 @@ Kirigami.Dialog {
                                     objectName: "remoteRuntime"
                                     textFormat: Text.PlainText
                                     opacity: 0.7
-                                    font: Kirigami.Theme.smallFont
+                                    font.family: Kirigami.Theme.smallFont.family
+                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                    font.features: { "tnum": 1 }
                                     text: dialog.timeText(deviceFrame.runtimeTicks, deviceFrame.runtimeTicks)
                                 }
                             }

@@ -679,8 +679,8 @@ class TestUiQueueRemote : public UiTestCase {
         QVERIFY(!busy->isVisible());
         // Each row shows the kind of its device: a desktop client and a browser
         QStringList icons;
-        for (QQuickItem *icon : ui.itemsStartingWith(QStringLiteral("remoteDeviceIcon")))
-            icons << icon->property("source").toString();
+        for (QQuickItem *badge : ui.itemsStartingWith(QStringLiteral("remoteDeviceBadge")))
+            icons << badge->property("iconName").toString();
         icons.sort();
         QCOMPARE(icons, (QStringList{QStringLiteral("computer-symbolic"),
                                      QStringLiteral("internet-web-browser-symbolic")}));
@@ -778,15 +778,37 @@ class TestUiQueueRemote : public UiTestCase {
         QObject *dialog = openRemoteSessions(ui);
         QVERIFY(dialog);
 
-        // The title, then the series and the episode, as plain text; the cover is the series poster
+        // The title, then the series and the year, and the episode in a badge, as plain text; the cover is the series poster
         QQuickItem *title = firstRowItem(ui, QStringLiteral("remoteNowPlaying"));
         QQuickItem *detail = firstRowItem(ui, QStringLiteral("remoteNowPlayingDetail"));
+        QQuickItem *episode = firstRowItem(ui, QStringLiteral("remoteEpisodeBadge"));
         QQuickItem *cover = firstRowItem(ui, QStringLiteral("remoteCoverImage"));
         QQuickItem *open = firstRowItem(ui, QStringLiteral("remoteCover"));
-        QVERIFY(title && detail && cover && open);
+        QVERIFY(title && detail && episode && cover && open);
         QCOMPARE(title->property("text").toString(), QStringLiteral("The Silent Sea"));
-        QCOMPARE(detail->property("text").toString(), QStringLiteral("<b>Night</b> Show · S1:E3"));
+        QCOMPARE(detail->property("text").toString(), QStringLiteral("<b>Night</b> Show · 2012"));
         QCOMPARE(detail->property("textFormat").toInt(), int(Qt::PlainText));
+        QVERIFY(episode->isVisible());
+        QCOMPARE(episode->property("caption").toString(), QStringLiteral("S1:E3"));
+        QCOMPARE(episode->property("accessibleName").toString(),
+                 QStringLiteral("Season 1, Episode 3"));
+        // An episode has Previous beside Pause and Stop, framed as they are, and it goes to the session
+        QQuickItem *previous = firstRowItem(ui, QStringLiteral("remotePreviousButton"));
+        QVERIFY(previous && previous->isVisible());
+        for (QQuickItem *button : {previous, firstRowItem(ui, QStringLiteral("remotePauseButton")),
+                                   firstRowItem(ui, QStringLiteral("remoteStopButton"))})
+            QVERIFY2(!button->inherits("QQuickToolButton"), qPrintable(button->objectName()));
+        QVERIFY(firstRowItem(ui, QStringLiteral("remoteInfoButton"))->inherits("QQuickToolButton"));
+        QVERIFY(QMetaObject::invokeMethod(previous, "click"));
+        QTRY_COMPARE(ui.server.remoteCommandRoutes.size(), 1);
+        QVERIFY(ui.server.remoteCommandRoutes.constFirst().endsWith("/Playing/PreviousTrack"));
+        // A narrow card keeps the episode badge whole: the series beside it gives way
+        const int wide = ui.window->width();
+        QVERIFY(ui.opensWindowOfWidth(440));
+        QTRY_VERIFY(!open->isVisible());
+        QVERIFY(episode->width() >= episode->implicitWidth());
+        QVERIFY(ui.opensWindowOfWidth(wide));
+        QTRY_VERIFY(open->isVisible());
         int found = 0;
         const QStringList problems = ui.notPlainText(QStringLiteral("<b>Night</b>"), &found);
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
@@ -816,6 +838,60 @@ class TestUiQueueRemote : public UiTestCase {
                         || ui.currentDetails()->isAncestorOf(ui.window->activeFocusItem())));
     }
 
+    // A paused session that takes no commands has no Resume button to show its state: a pause mark stands before its position
+    void aPausedSessionWithoutControlsShowsItsState()
+    {
+        Ui ui(m_home->path());
+        QJsonArray sessions =
+            QJsonDocument::fromJson(fixture(QStringLiteral("sessions_list"))).array();
+        QJsonObject first = sessions.at(0).toObject();
+        QJsonObject state = first.value(QStringLiteral("PlayState")).toObject();
+        state.insert(QStringLiteral("IsPaused"), true);
+        first.insert(QStringLiteral("PlayState"), state);
+        first.insert(QStringLiteral("SupportsMediaControl"), false);
+        sessions.replace(0, first);
+        ui.server.listingRawBody.insert(QStringLiteral("Sessions"),
+                                        QJsonDocument(sessions).toJson(QJsonDocument::Compact));
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        QVERIFY(openRemoteSessions(ui));
+        QVERIFY(!firstRowItem(ui, QStringLiteral("remotePauseButton"))->isVisible());
+        QVERIFY(firstRowItem(ui, QStringLiteral("remotePausedIcon"))->isVisible());
+    }
+
+    // The elapsed time has tabular digits and the width of its widest text: the bar beside it stays where it is while the numbers change
+    void theRemoteBarStaysWhileTheTimeChanges()
+    {
+        Ui ui(m_home->path());
+        // Within the fixture's 18 minutes: 11:11, narrow in a proportional font, then 08:08, wide
+        const auto at = [](qint64 seconds) {
+            QJsonArray sessions =
+                QJsonDocument::fromJson(fixture(QStringLiteral("sessions_list"))).array();
+            QJsonObject first = sessions.at(0).toObject();
+            QJsonObject state = first.value(QStringLiteral("PlayState")).toObject();
+            state.insert(QStringLiteral("PositionTicks"), seconds * 10'000'000);
+            state.insert(QStringLiteral("IsPaused"), true);
+            first.insert(QStringLiteral("PlayState"), state);
+            sessions.replace(0, first);
+            return QJsonDocument(sessions).toJson(QJsonDocument::Compact);
+        };
+        ui.server.listingRawBody.insert(QStringLiteral("Sessions"), at(11 * 60 + 11));
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("home")));
+        QVERIFY(openRemoteSessions(ui));
+        QQuickItem *elapsed = firstRowItem(ui, QStringLiteral("remoteElapsed"));
+        QQuickItem *slider = firstRowItem(ui, QStringLiteral("remoteSeekSlider"));
+        QVERIFY(elapsed && slider);
+        const QString narrow = elapsed->property("text").toString();
+        const qreal x = slider->mapToScene(QPointF(0, 0)).x();
+        ui.server.listingRawBody.insert(QStringLiteral("Sessions"), at(8 * 60 + 8));
+        QVERIFY(
+            QMetaObject::invokeMethod(ui.popup(QStringLiteral("remoteRefreshAction")), "trigger"));
+        QTRY_VERIFY(elapsed->property("text").toString() != narrow);
+        QCOMPARE(slider->mapToScene(QPointF(0, 0)).x(), x);
+        QCOMPARE(elapsed->property("font").value<QFont>().featureValue(QFont::Tag("tnum")), 1U);
+    }
+
     void theRemoteCardShowsAMoviesYearAndCover()
     {
         Ui ui(m_home->path());
@@ -823,7 +899,7 @@ class TestUiQueueRemote : public UiTestCase {
         QVERIFY(buildState(ui, QStringLiteral("home")));
         QVERIFY(openRemoteSessions(ui));
         QQuickItem *detail = firstRowItem(ui, QStringLiteral("remoteNowPlayingDetail"));
-        QQuickItem *year = firstRowItem(ui, QStringLiteral("remoteNowPlayingYear"));
+        QQuickItem *episode = firstRowItem(ui, QStringLiteral("remoteEpisodeBadge"));
         // The bar has no tick marks, which would read as chapters
         QQuickItem *slider = firstRowItem(ui, QStringLiteral("remoteSeekSlider"));
         QVERIFY(slider);
@@ -837,11 +913,13 @@ class TestUiQueueRemote : public UiTestCase {
         }
         QVERIFY(styled);
         QQuickItem *cover = firstRowItem(ui, QStringLiteral("remoteCoverImage"));
-        QVERIFY(detail && year && cover);
-        // A movie has no series beside its title, and its year under it
-        QVERIFY(!detail->isVisible());
-        QCOMPARE(year->property("text").toString(), QStringLiteral("2012"));
-        QVERIFY(year->isVisible());
+        QVERIFY(detail && episode && cover);
+        // A movie has its year under its title, no episode badge and no Previous, which a single movie has nothing for
+        QCOMPARE(detail->property("text").toString(), QStringLiteral("2012"));
+        QVERIFY(detail->isVisible());
+        QVERIFY(!episode->isVisible());
+        QVERIFY(!firstRowItem(ui, QStringLiteral("remotePreviousButton"))->isVisible());
+        QVERIFY(firstRowItem(ui, QStringLiteral("remotePauseButton"))->isVisible());
         QCOMPARE(cover->property("source").toUrl(),
                  ui.controller.playbackClient().imageUrl(kMovieId, QStringLiteral("Primary"),
                                                          Kinefin::RemoteSessionsModel::ImageWidth,
@@ -923,8 +1001,12 @@ class TestUiQueueRemote : public UiTestCase {
         QVERIFY(!Ui::itemIn(rows.at(1), QStringLiteral("remoteInfoButton"))->isVisible());
         QQuickItem *button = Ui::itemIn(rows.at(0), QStringLiteral("remoteInfoButton"));
         QVERIFY(button && button->isVisible());
-        // The paused session shows its state beside the position, as one without a Resume button would
-        QVERIFY(Ui::itemIn(rows.at(0), QStringLiteral("remotePausedIcon"))->isVisible());
+        // The paused session's Resume button shows its state: no pause mark beside the position
+        QVERIFY(!Ui::itemIn(rows.at(0), QStringLiteral("remotePausedIcon"))->isVisible());
+        QCOMPARE(Ui::itemIn(rows.at(0), QStringLiteral("remotePauseButton"))
+                     ->property("text")
+                     .toString(),
+                 QStringLiteral("Resume"));
         QObject *popup = ui.popup(QStringLiteral("remoteInfoPopup"));
         QVERIFY(popup);
         ui.clickCenter(button);

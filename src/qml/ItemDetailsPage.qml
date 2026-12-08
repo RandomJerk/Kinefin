@@ -794,32 +794,6 @@ Kirigami.ScrollablePage {
         }
     }
 
-    // A bordered label for a short fact; `accessibleName` says what it is when the caption alone does not
-    component Badge: Rectangle {
-        id: badge
-
-        property string caption
-        property string accessibleName: caption
-
-        implicitWidth: badgeText.implicitWidth + Kirigami.Units.largeSpacing
-        implicitHeight: badgeText.implicitHeight + Kirigami.Units.smallSpacing
-        color: "transparent"
-        radius: Kirigami.Units.cornerRadius
-        border.width: 1
-        border.color: Qt.alpha(Kirigami.Theme.textColor, 0.6)
-        Accessible.role: Accessible.StaticText
-        Accessible.name: accessibleName
-
-        // The caption can come from the server: plain text only
-        Controls.Label {
-            id: badgeText
-            anchors.centerIn: parent
-            textFormat: Text.PlainText
-            text: badge.caption
-            Accessible.ignored: true
-        }
-    }
-
     // A button that runs a Kirigami.Action and follows its text, icon and state
     component ActionButton: Controls.Button {
         required property Kirigami.Action command
@@ -1618,7 +1592,7 @@ Kirigami.ScrollablePage {
                                     Layout.fillWidth: true
                                     spacing: Kirigami.Units.largeSpacing * 2
 
-                                    Badge {
+                                    FactBadge {
                                         objectName: "factEpisode"
                                         height: facts.rowHeight
                                         visible: page.episodeCode.length > 0
@@ -1643,7 +1617,7 @@ Kirigami.ScrollablePage {
                                         text: page.statusText
                                     }
 
-                                    Badge {
+                                    FactBadge {
                                         objectName: "certificateBadge"
                                         height: facts.rowHeight
                                         visible: page.details.officialRating.length > 0
@@ -2010,7 +1984,7 @@ Kirigami.ScrollablePage {
 
                         Repeater {
                             model: page.mediaBadges
-                            delegate: Badge {
+                            delegate: FactBadge {
                                 id: mediaBadge
 
                                 required property var modelData
