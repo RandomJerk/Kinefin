@@ -476,6 +476,8 @@ qt_add_qml_module(kinefin_ui
         src/app/MiddleButtonWatcher.h
         src/app/MouseNavigation.cpp
         src/app/MouseNavigation.h
+        src/app/ReturnPressesButtons.cpp
+        src/app/ReturnPressesButtons.h
         src/app/BlurHashImageProvider.cpp
         src/app/BlurHashImageProvider.h
         src/app/MpvVideoItem.cpp

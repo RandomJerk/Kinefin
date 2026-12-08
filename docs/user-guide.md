@@ -865,8 +865,11 @@ Ctrl+Shift+/ opens the shortcuts dialog, which lists the keys below and, while a
 | Ctrl+,                                                           | Settings                                |
 | Ctrl+Shift+P                                                     | Expand the player                       |
 | Ctrl+Shift+/                                                     | Show keyboard shortcuts                 |
+| Return, Enter                                                    | Press the focused button                |
 
 The player keys are in [Control playback](#control-playback). Quit has no menu entry: use Ctrl+Q or close the window.
+
+Return and Enter press a focused button as Space does, where the focused item does not use them itself: a card or a search result still opens, and a text field keeps them. Check boxes, switches and radio buttons stay on Space, and a held Return presses the button only once.
 
 **Enable Input Repeat** in **Settings**, **General**, controls whether a held key repeats.
 

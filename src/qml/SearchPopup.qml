@@ -113,8 +113,10 @@ Controls.Popup {
     onClosed: {
         const target = focusBefore;
         focusBefore = null;
+        // A chosen result opened its page while the popup was still closing, too early for that page to take the keyboard: it takes it now
         if (chosen) {
             chosen = false;
+            focusLost();
             return;
         }
         if (target?.visible && target.enabled && target.Window.window)

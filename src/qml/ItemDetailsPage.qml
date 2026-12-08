@@ -524,6 +524,21 @@ Kirigami.ScrollablePage {
     // The hero's buttons cannot be reached by id from here: they hand themselves over when they are created
     property Item widePlayButton: null
     property Item narrowPlayButton: null
+    property Item wideFromStartButton: null
+    property Item narrowFromStartButton: null
+    // The hero has its buttons twice, for a wide and a narrow layout: a change of layout (the hero takes its width once the details arrive, or the window is resized) hides the button that has the keyboard, and the keyboard goes to its twin
+    function followHeroLayout() {
+        const now = Window.activeFocusItem;
+        const twins = [[widePlayButton, narrowPlayButton], [narrowPlayButton, widePlayButton], [wideFromStartButton, narrowFromStartButton], [narrowFromStartButton, wideFromStartButton]];
+        for (const pair of twins) {
+            const from = pair[0];
+            const to = pair[1];
+            if (from && now === from && !from.visible && to?.visible && to.enabled) {
+                to.forceActiveFocus(Qt.TabFocusReason);
+                return;
+            }
+        }
+    }
     onWidePlayButtonChanged: Qt.callLater(page.focusPendingPlay)
     onNarrowPlayButtonChanged: Qt.callLater(page.focusPendingPlay)
     function focusPlay() {
@@ -1115,6 +1130,11 @@ Kirigami.ScrollablePage {
         // Nothing is current until the user moves into the rows: a season opens without an episode lit
         currentIndex: -1
         objectName: "episodesList"
+        // The list holds the keyboard while Play is not ready, and may take it only after the page last tried for Play: the page tries again then
+        onActiveFocusChanged: {
+            if (activeFocus && page.playFocusPending)
+                Qt.callLater(page.focusPendingPlay);
+        }
         // Only a season has episodes: the header carries the rest of the page
         model: page.childModel.episodes
         Accessible.role: Accessible.List
@@ -1231,6 +1251,7 @@ Kirigami.ScrollablePage {
                         readonly property bool hasBackdrop: page.details.backdropUrl.toString().length > 0
                         // Below this width the text leaves the image and the backdrop shrinks (the shell's wide limit)
                         readonly property bool narrow: width < Kirigami.Units.gridUnit * 36
+                        onNarrowChanged: Qt.callLater(page.followHeroLayout)
                         readonly property bool overlay: hasBackdrop && !narrow
                         // Over the image the backdrop grows with the title block: the block and the fade above it must fit
                         readonly property real imageHeight: !hasBackdrop ? 0 : (overlay ? Math.max(Math.min(width * 9 / 16, Kirigami.Units.gridUnit * 24), heroText.implicitHeight + Kirigami.Units.gridUnit * 6) : Kirigami.Units.gridUnit * 9)
@@ -1775,10 +1796,12 @@ Kirigami.ScrollablePage {
 
                                 // Beside the main action, on its left
                                 ActionButton {
+                                    id: fromStartWide
                                     objectName: "detailsPlayFromBeginning"
                                     visible: !hero.narrow && command.visible
                                     command: page.playFromBeginningAction
                                     Accessible.description: page.startDescription
+                                    Component.onCompleted: page.wideFromStartButton = fromStartWide
                                 }
 
                                 ActionButton {
@@ -1801,12 +1824,14 @@ Kirigami.ScrollablePage {
                         spacing: Kirigami.Units.smallSpacing
 
                         ActionButton {
+                            id: fromStartNarrow
                             objectName: "detailsPlayFromBeginningNarrow"
                             Layout.fillWidth: true
                             Layout.preferredWidth: 0
                             visible: command.visible
                             command: page.playFromBeginningAction
                             Accessible.description: page.startDescription
+                            Component.onCompleted: page.narrowFromStartButton = fromStartNarrow
                         }
 
                         ActionButton {
