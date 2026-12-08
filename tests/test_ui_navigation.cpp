@@ -3,6 +3,10 @@
 // UI tests of keyboard, gamepad and focus navigation, and of the invariants that hold on every page and window width
 #include "UiHarness.h"
 
+#include <QQmlComponent>
+
+#include <memory>
+
 class TestUiNavigation : public UiTestCase {
     Q_OBJECT
 
@@ -999,6 +1003,256 @@ class TestUiNavigation : public UiTestCase {
         const QList<QQuickItem *> reached = padReach(ui, input);
         const QStringList names = namesOf(reached);
         QVERIFY2(reached.contains(play), qPrintable(names.join(QLatin1Char(' '))));
+    }
+
+    void returnPressesAFocusedButtonOnly_data()
+    {
+        QTest::addColumn<QString>("type");
+        QTest::addColumn<bool>("pressed");
+        QTest::newRow("button") << QStringLiteral("Button") << true;
+        QTest::newRow("tool button") << QStringLiteral("ToolButton") << true;
+        QTest::newRow("round button") << QStringLiteral("RoundButton") << true;
+        QTest::newRow("item delegate") << QStringLiteral("ItemDelegate") << true;
+        QTest::newRow("check box") << QStringLiteral("CheckBox") << false;
+        QTest::newRow("switch") << QStringLiteral("Switch") << false;
+        QTest::newRow("radio button") << QStringLiteral("RadioButton") << false;
+        QTest::newRow("check delegate") << QStringLiteral("CheckDelegate") << false;
+    }
+
+    // Return and the keypad's Enter press a focused button once, as Space does, and a held Return presses it no more; a check box, a switch or a radio button stays on Space
+    void returnPressesAFocusedButtonOnly()
+    {
+        QFETCH(QString, type);
+        QFETCH(bool, pressed);
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QQmlComponent component(&ui.engine);
+        component.setData(QStringLiteral("import QtQuick.Controls\n%1 { property int clicks: 0; "
+                                         "text: \"Probe\"; onClicked: clicks++ }")
+                              .arg(type)
+                              .toUtf8(),
+                          QUrl());
+        std::unique_ptr<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        auto *control = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY(control);
+        control->setParentItem(ui.window->contentItem());
+        control->setZ(1000);
+        control->forceActiveFocus();
+        QTRY_VERIFY(control->hasActiveFocus());
+        const auto clicks = [control] { return control->property("clicks").toInt(); };
+
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_COMPARE(clicks(), pressed ? 1 : 0);
+        QTest::keyClick(ui.window, Qt::Key_Enter, Qt::KeypadModifier);
+        QTRY_COMPARE(clicks(), pressed ? 2 : 0);
+        // A held key: its repeats press nothing more
+        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, QStringLiteral("\r"),
+                         true);
+        QCoreApplication::sendEvent(ui.window, &repeat);
+        QTest::qWait(200);
+        QCOMPARE(clicks(), pressed ? 2 : 0);
+        if (!pressed) {
+            // The key of a toggle is Space, and it still works
+            QVERIFY(!control->property("checked").toBool());
+            QTest::keyClick(ui.window, Qt::Key_Space);
+            QTRY_VERIFY(control->property("checked").toBool());
+        }
+    }
+
+    // Return on the button a details page opens on plays the movie once: Resume, for a movie left part-way, and not Play from Beginning beside it
+    void returnOnTheDetailsPagePlayButtonPlaysOnce()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QObject *root = ui.engine.rootObjects().constFirst();
+        QVERIFY(root->setProperty("player", QVariant::fromValue<QObject *>(&stub)));
+        QVERIFY(ui.signIn());
+        QTRY_VERIFY(ui.item(QStringLiteral("libraryCard_") + kMovies) != nullptr);
+        QVERIFY(ui.openLibraryTile(kMovies));
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = Ui::itemIn(ui.item(QStringLiteral("libraryPage")),
+                                       QStringLiteral("mediaCard_") + kMovieId))
+                    != nullptr);
+        ui.clickCenter(card);
+        QTRY_VERIFY(ui.item(QStringLiteral("itemDetailsPage")) != nullptr);
+        QQuickItem *play =
+            Ui::itemIn(ui.item(QStringLiteral("itemDetailsPage")), QStringLiteral("detailsPlay"));
+        QVERIFY(play);
+        QTRY_VERIFY(play->isVisible() && play->isEnabled());
+        QTRY_VERIFY2(play->hasActiveFocus(),
+                     qPrintable(Ui::describe(ui.window->activeFocusItem())));
+        // The movie was left part-way: of the two buttons, the focused one is Resume, beside Play from Beginning
+        QTRY_COMPARE(play->property("text").toString(), QStringLiteral("Resume"));
+        QQuickItem *fromStart = Ui::itemIn(ui.item(QStringLiteral("itemDetailsPage")),
+                                           QStringLiteral("detailsPlayFromBeginning"));
+        QVERIFY(fromStart && fromStart->isVisible());
+        const auto plays = [&stub] {
+            int count = 0;
+            for (const QString &call : std::as_const(stub.calls))
+                count += call.startsWith(QLatin1String("playItem"));
+            return count;
+        };
+        QCOMPARE(plays(), 0);
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_COMPARE(plays(), 1);
+        QTest::qWait(300);
+        QVERIFY2(plays() == 1, qPrintable(stub.calls.join(QLatin1Char('|'))));
+    }
+
+    void aDetailsPageOpenedWithTheKeysPlaysOnReturn_data()
+    {
+        QTest::addColumn<QString>("from");
+        QTest::addColumn<bool>("slow");
+        for (const bool slow : {false, true}) {
+            const char *speed = slow ? ", slow server" : "";
+            QTest::addRow("home row%s", speed) << QStringLiteral("home") << slow;
+            QTest::addRow("library grid%s", speed) << QStringLiteral("library") << slow;
+            QTest::addRow("search result%s", speed) << QStringLiteral("search") << slow;
+        }
+    }
+
+    // However the details page was opened, from Home, a library grid or a search result, and however slowly its details arrive, it ends on Play (here Resume), and Return plays the movie once
+    void aDetailsPageOpenedWithTheKeysPlaysOnReturn()
+    {
+        QFETCH(QString, from);
+        QFETCH(bool, slow);
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        if (from == QLatin1String("search"))
+            ui.serveSearch();
+        else
+            ui.serveMovie();
+        QVERIFY(ui.load());
+        QObject *root = ui.engine.rootObjects().constFirst();
+        QVERIFY(root->setProperty("player", QVariant::fromValue<QObject *>(&stub)));
+        QVERIFY(ui.signIn());
+        if (from == QLatin1String("home")) {
+            QQuickItem *list = nullptr;
+            QTRY_VERIFY((list = ui.item(QStringLiteral("homeRowList_0"))) != nullptr);
+            QTRY_VERIFY(list->property("currentItem").value<QObject *>() != nullptr);
+            list->forceActiveFocus();
+        } else if (from == QLatin1String("library")) {
+            QTRY_VERIFY(ui.item(QStringLiteral("libraryCard_") + kMovies) != nullptr);
+            QVERIFY(ui.openLibraryTile(kMovies));
+            QQuickItem *grid = nullptr;
+            QTRY_VERIFY((grid = Ui::itemIn(ui.item(QStringLiteral("libraryPage")),
+                                           QStringLiteral("libraryGrid")))
+                        != nullptr);
+            QTRY_VERIFY(grid->property("count").toInt() > 0);
+            QTRY_VERIFY(grid->property("currentItem").value<QObject *>() != nullptr);
+            grid->forceActiveFocus();
+            QTRY_VERIFY(grid->hasActiveFocus());
+        } else {
+            QVERIFY(ui.openSearchPopup() != nullptr);
+            ui.type(QStringLiteral("arc"));
+            QTRY_COMPARE(ui.controller.search()->state(), Kinefin::SearchModel::Results);
+            QQuickItem *row = nullptr;
+            QTRY_VERIFY((row = ui.item(QStringLiteral("searchRow_0"))) != nullptr);
+            QTRY_VERIFY(row->property("count").toInt() > 0);
+            QTRY_VERIFY(listBuilt(row));
+            QTest::keyClick(ui.window, Qt::Key_Down);
+            QTRY_VERIFY(row->hasActiveFocus());
+        }
+        // A slow server: the details arrive after the page has shown, and the page still ends on Play
+        ui.server.snapshotItemsReads = slow;
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = ui.currentDetails()) != nullptr);
+        if (slow) {
+            QTRY_VERIFY(ui.server.snapshotCount() > 0);
+            QTest::qWait(400);
+            ui.server.snapshotItemsReads = false;
+            ui.server.releaseSnapshots();
+        }
+        QQuickItem *play = nullptr;
+        QTRY_VERIFY((play = Ui::itemIn(page, QStringLiteral("detailsPlay"))) != nullptr
+                    && play->isVisible() && play->isEnabled());
+        QTRY_VERIFY2(play->hasActiveFocus(),
+                     qPrintable(Ui::describe(ui.window->activeFocusItem())));
+        QCOMPARE(play->property("text").toString(), QStringLiteral("Resume"));
+        const auto plays = [&stub] {
+            int count = 0;
+            for (const QString &call : std::as_const(stub.calls))
+                count += call.startsWith(QLatin1String("playItem"));
+            return count;
+        };
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_COMPARE(plays(), 1);
+        QTest::qWait(300);
+        QVERIFY2(plays() == 1, qPrintable(stub.calls.join(QLatin1Char('|'))));
+    }
+
+    // The keyboard can be between the pages when the details arrive, and reach the page's list only afterwards: the page still ends on Play
+    void aDetailsPageEndsOnPlayWhenItsListGetsTheKeyboardLate()
+    {
+        PlayerStub stub;
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QObject *root = ui.engine.rootObjects().constFirst();
+        QVERIFY(root->setProperty("player", QVariant::fromValue<QObject *>(&stub)));
+        QVERIFY(ui.signIn());
+        QTRY_VERIFY(ui.item(QStringLiteral("libraryCard_") + kMovies) != nullptr);
+        QVERIFY(ui.openLibraryTile(kMovies));
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = Ui::itemIn(ui.item(QStringLiteral("libraryPage")),
+                                       QStringLiteral("mediaCard_") + kMovieId))
+                    != nullptr);
+        ui.server.snapshotItemsReads = true;
+        ui.clickCenter(card);
+        QQuickItem *page = nullptr;
+        QTRY_VERIFY((page = ui.currentDetails()) != nullptr);
+        QTRY_VERIFY(ui.server.snapshotCount() > 0);
+        QTRY_VERIFY(page->property("playFocusPending").toBool());
+        // The keyboard is outside the page when the details arrive
+        QQmlComponent component(&ui.engine);
+        component.setData("import QtQuick\nItem { width: 10; height: 10 }", QUrl());
+        std::unique_ptr<QObject> object(component.create());
+        auto *outside = qobject_cast<QQuickItem *>(object.get());
+        QVERIFY(outside);
+        outside->setParentItem(ui.window->contentItem());
+        outside->forceActiveFocus();
+        QTRY_VERIFY(outside->hasActiveFocus());
+        ui.server.snapshotItemsReads = false;
+        ui.server.releaseSnapshots();
+        QQuickItem *play = nullptr;
+        QTRY_VERIFY((play = Ui::itemIn(page, QStringLiteral("detailsPlay"))) != nullptr
+                    && play->isVisible() && play->isEnabled());
+        QTest::qWait(300);
+        // The page left the keyboard where it was and still waits to put it on Play
+        QVERIFY(outside->hasActiveFocus());
+        QVERIFY(page->property("playFocusPending").toBool());
+        // Then it reaches the list that holds it while Play is not ready
+        QQuickItem *list = Ui::itemIn(page, QStringLiteral("episodesList"));
+        QVERIFY(list);
+        list->forceActiveFocus();
+        QTRY_VERIFY2(play->hasActiveFocus(),
+                     qPrintable(Ui::describe(ui.window->activeFocusItem())));
+    }
+
+    // Where Return already does something it does it once: a focused card opens its details page, and no Space press follows
+    void returnOnACardOpensItOnce()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *list = nullptr;
+        QTRY_VERIFY((list = ui.item(QStringLiteral("homeRowList_0"))) != nullptr);
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        QQuickItem *card = nullptr;
+        QTRY_VERIFY((card = list->property("currentItem").value<QQuickItem *>()) != nullptr);
+        card->forceActiveFocus();
+        QTRY_VERIFY(card->hasActiveFocus());
+        const int depth = ui.stackDepth();
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_VERIFY(ui.item(QStringLiteral("itemDetailsPage")) != nullptr);
+        QTRY_COMPARE(ui.stackDepth(), depth + 1);
+        QTest::qWait(300);
+        QCOMPARE(ui.stackDepth(), depth + 1);
     }
 
     void theDetailsPageOpensOnPlayAndUpDownReturnsToIt()

@@ -520,6 +520,49 @@ class TestUiSignIn : public UiTestCase {
         QTRY_VERIFY(ui.item(QStringLiteral("loginPage")) != nullptr);
     }
 
+    // Return and the keypad's Enter press the dialog button that has the keyboard, not another one: Cancel refuses, Continue Anyway goes on
+    void returnPressesTheFocusedButtonOfADialog()
+    {
+        const QHostAddress lan = otherHostAddress();
+        if (lan.isNull())
+            QSKIP("no non-loopback IPv4 address on this machine");
+        FakeJellyfin lanServer;
+        QVERIFY(lanServer.listen(QHostAddress::AnyIPv4));
+        const QString url =
+            QStringLiteral("http://%1:%2/jellyfin").arg(lan.toString()).arg(lanServer.url().port());
+        Ui ui(m_home->path());
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("servers")));
+        QObject *dialog = ui.popup(QStringLiteral("insecureDialog"));
+        QVERIFY(dialog);
+        const auto focusButton = [&ui, dialog](const QString &text) {
+            const auto *content = dialog->property("contentItem").value<QQuickItem *>();
+            for (QQuickItem *candidate : allItems(content ? content->parentItem() : nullptr)) {
+                if (candidate->property("text").toString() == text && candidate->isVisible()
+                    && candidate->isEnabled()) {
+                    candidate->forceActiveFocus();
+                    return candidate->hasActiveFocus();
+                }
+            }
+            return false;
+        };
+
+        ui.controller.connectTo(url);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(focusButton(QStringLiteral("Cancel")));
+        QTest::keyClick(ui.window, Qt::Key_Return);
+        QTRY_COMPARE(ui.controller.state(), ConnectionController::Idle);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QCOMPARE(lanServer.successfulLogins, 0);
+
+        ui.controller.connectTo(url);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(focusButton(QStringLiteral("Continue Anyway")));
+        QTest::keyClick(ui.window, Qt::Key_Enter, Qt::KeypadModifier);
+        QTRY_COMPARE(ui.controller.state(), ConnectionController::NeedsLogin);
+        QTRY_VERIFY(ui.item(QStringLiteral("loginPage")) != nullptr);
+    }
+
     // An address typed without a scheme whose HTTPS attempt failed reaches the HTTP endpoint: the dialog names that address, as plain text, and opens with the connect cover already gone
     void theFallbackToPlainHttpNamesTheAddressInTheDialog()
     {

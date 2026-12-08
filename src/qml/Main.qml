@@ -360,6 +360,11 @@ Kirigami.ApplicationWindow {
         objectName: "inputModality"
         target: window
     }
+    // Return and Enter press the focused button when nothing else takes them, as the remote's Select does; check boxes, switches and radio buttons stay on Space
+    ReturnPressesButtons {
+        objectName: "returnPressesButtons"
+        target: window
+    }
 
     // The back button of the mouse goes back like Esc; the missing forward button is a deliberate exception
     MouseNavigation {
