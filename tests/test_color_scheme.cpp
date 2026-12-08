@@ -4,9 +4,14 @@
 #include "app/ColorSchemeSetting.h"
 #include "settings/ClientSettings.h"
 
+#include <QDBusConnection>
+#include <QDBusContext>
+#include <QDBusVariant>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QPalette>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -32,6 +37,90 @@ QStringList filesWithUiSettings(const QString &root)
     }
     return found;
 }
+const QString kPortalService = QStringLiteral("org.freedesktop.portal.Desktop");
+const QString kPortalPath = QStringLiteral("/org/freedesktop/portal/desktop");
+const QString kAppearance = QStringLiteral("org.freedesktop.appearance");
+const QString kPreferenceKey = QStringLiteral("color-scheme");
+
+// The portal's Settings interface, served by the test on its private session bus: the desktop's light or dark preference and the signal of its changes
+class FakePortalSettings final : public QObject, protected QDBusContext {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.freedesktop.portal.Settings")
+
+  public:
+    uint preference = 0;
+    // A portal older than version 2 of the interface has Read only
+    bool readOne = true;
+
+    bool serve()
+    {
+        auto bus = QDBusConnection::sessionBus();
+        return bus.registerService(kPortalService)
+               && bus.registerObject(kPortalPath, this,
+                                     QDBusConnection::ExportAllSlots
+                                         | QDBusConnection::ExportAllSignals);
+    }
+    ~FakePortalSettings() override
+    {
+        auto bus = QDBusConnection::sessionBus();
+        bus.unregisterObject(kPortalPath);
+        bus.unregisterService(kPortalService);
+    }
+    void announce(uint value)
+    {
+        preference = value;
+        Q_EMIT SettingChanged(kAppearance, kPreferenceKey,
+                              QDBusVariant(QVariant::fromValue(value)));
+    }
+
+  public Q_SLOTS:
+    QDBusVariant ReadOne(const QString &group, const QString &key)
+    {
+        if (!readOne)
+            sendErrorReply(QDBusError::UnknownMethod, QStringLiteral("no ReadOne"));
+        return QDBusVariant(value(group, key));
+    }
+    // Read wraps the value in one more variant
+    QDBusVariant Read(const QString &group, const QString &key)
+    {
+        return QDBusVariant(QVariant::fromValue(QDBusVariant(value(group, key))));
+    }
+
+  Q_SIGNALS:
+    void SettingChanged(const QString &group, const QString &key, const QDBusVariant &value);
+
+  private:
+    QVariant value(const QString &group, const QString &key) const
+    {
+        return group == kAppearance && key == kPreferenceKey ? QVariant::fromValue(preference)
+                                                             : QVariant();
+    }
+};
+
+// The platform theme and the desktop for one test, as the AppImage's start-up hook and the session give them; the values from before come back when the test ends, also on a failure
+struct Session {
+    Session(const char *theme, const char *desktop)
+        : m_theme(qgetenv("QT_QPA_PLATFORMTHEME")), m_desktop(qgetenv("XDG_CURRENT_DESKTOP")),
+          m_hadTheme(qEnvironmentVariableIsSet("QT_QPA_PLATFORMTHEME")),
+          m_hadDesktop(qEnvironmentVariableIsSet("XDG_CURRENT_DESKTOP"))
+    {
+        qputenv("QT_QPA_PLATFORMTHEME", theme);
+        qputenv("XDG_CURRENT_DESKTOP", desktop);
+    }
+    ~Session()
+    {
+        m_hadTheme ? qputenv("QT_QPA_PLATFORMTHEME", m_theme) : qunsetenv("QT_QPA_PLATFORMTHEME");
+        m_hadDesktop ? qputenv("XDG_CURRENT_DESKTOP", m_desktop) : qunsetenv("XDG_CURRENT_DESKTOP");
+    }
+    Session(const Session &) = delete;
+    Session &operator=(const Session &) = delete;
+
+  private:
+    QByteArray m_theme;
+    QByteArray m_desktop;
+    bool m_hadTheme;
+    bool m_hadDesktop;
+};
 } // namespace
 
 class TestColorScheme : public QObject {
@@ -163,6 +252,153 @@ class TestColorScheme : public QObject {
         manager->activateSchemeId(QStringLiteral("BreezeDark"));
         manager->setAutosaveChanges(false);
         QVERIFY(!filesWithUiSettings(g_configHome).isEmpty());
+    }
+
+    // Outside Plasma the KDE platform theme has no scheme of its own (the AppImage on GNOME): Auto follows the desktop's preference from the portal, at the start and on each change, and an explicit choice wins over it
+    void autoOutsidePlasmaFollowsTheDesktopPreference()
+    {
+        FakePortalSettings portal;
+        QVERIFY(portal.serve());
+        const Session session("kde", "ubuntu:GNOME");
+        portal.preference = 1;
+        const QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Kinefin::ClientSettings settings(dir.filePath(QStringLiteral("kinefin.conf")));
+        Kinefin::followColorScheme(settings);
+        auto *manager = KColorSchemeManager::instance();
+        QCOMPARE(manager->activeSchemeId(), QStringLiteral("BreezeDark"));
+        QVERIFY2(windowLightness() < 128,
+                 "a desktop that prefers dark did not give a dark palette");
+        portal.announce(2);
+        QTRY_COMPARE(manager->activeSchemeId(), QStringLiteral("BreezeLight"));
+        QVERIFY(settings.setValue(QStringLiteral("main"), QStringLiteral("colorScheme"),
+                                  QStringLiteral("dark")));
+        portal.announce(0);
+        QTest::qWait(200);
+        QCOMPARE(manager->activeSchemeId(), QStringLiteral("BreezeDark"));
+        // Back on Auto: no preference is shown light, as the desktops do
+        QVERIFY(settings.setValue(QStringLiteral("main"), QStringLiteral("colorScheme"),
+                                  QStringLiteral("auto")));
+        QCOMPARE(manager->activeSchemeId(), QStringLiteral("BreezeLight"));
+        portal.announce(1);
+        QTRY_COMPARE(manager->activeSchemeId(), QStringLiteral("BreezeDark"));
+    }
+
+    // The Flatpak on GNOME runs with no platform theme named, which gives Kirigami no colours either: Auto follows the desktop there too, as with the portal's theme
+    void autoFollowsTheDesktopWithThemesThatGiveNoColours()
+    {
+        FakePortalSettings portal;
+        QVERIFY(portal.serve());
+        for (const char *theme : {"", "xdgdesktopportal"}) {
+            const Session session(theme, "ubuntu:GNOME");
+            portal.preference = 2;
+            const QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            Kinefin::ClientSettings settings(dir.filePath(QStringLiteral("kinefin.conf")));
+            Kinefin::followColorScheme(settings);
+            auto *manager = KColorSchemeManager::instance();
+            QVERIFY2(manager->activeSchemeId() == QStringLiteral("BreezeLight"), theme);
+            portal.announce(1);
+            QTRY_VERIFY2(manager->activeSchemeId() == QStringLiteral("BreezeDark"), theme);
+            manager->activateSchemeId({});
+        }
+    }
+
+    // Outside the KDE platform theme no icon engine follows the palette, and the desktop's icon theme can draw dark icons on Dark: a Breeze scheme takes the Breeze icons of its lightness. The KDE platform theme keeps the icon theme it has
+    void aBreezeSchemeTakesBreezeIconsOutsideTheKdePlatformTheme()
+    {
+        const QString before = QIcon::themeName();
+        {
+            const Session session("kde", "ubuntu:GNOME");
+            const QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            Kinefin::ClientSettings settings(dir.filePath(QStringLiteral("kinefin.conf")));
+            QVERIFY(settings.setValue(QStringLiteral("main"), QStringLiteral("colorScheme"),
+                                      QStringLiteral("dark")));
+            Kinefin::followColorScheme(settings);
+            QCOMPARE(QIcon::themeName(), before);
+        }
+        const Session session("", "ubuntu:GNOME");
+        const QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Kinefin::ClientSettings settings(dir.filePath(QStringLiteral("kinefin.conf")));
+        QVERIFY(settings.setValue(QStringLiteral("main"), QStringLiteral("colorScheme"),
+                                  QStringLiteral("dark")));
+        Kinefin::followColorScheme(settings);
+        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze-dark"));
+        QVERIFY(settings.setValue(QStringLiteral("main"), QStringLiteral("colorScheme"),
+                                  QStringLiteral("light")));
+        QCOMPARE(QIcon::themeName(), QStringLiteral("breeze"));
+        QIcon::setThemeName(before);
+    }
+
+    // A portal older than version 2 of the interface answers Read only: the start has the desktop's scheme there too
+    void anOlderPortalIsReadWithRead()
+    {
+        FakePortalSettings portal;
+        QVERIFY(portal.serve());
+        portal.readOne = false;
+        portal.preference = 1;
+        const Session session("kde", "GNOME");
+        const QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Kinefin::ClientSettings settings(dir.filePath(QStringLiteral("kinefin.conf")));
+        Kinefin::followColorScheme(settings);
+        QCOMPARE(KColorSchemeManager::instance()->activeSchemeId(), QStringLiteral("BreezeDark"));
+    }
+
+    // Without a portal the start does not wait, and Auto keeps the platform's palette
+    void withoutAPortalTheStartDoesNotWait()
+    {
+        const Session session("kde", "GNOME");
+        const QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Kinefin::ClientSettings settings(dir.filePath(QStringLiteral("kinefin.conf")));
+        QElapsedTimer clock;
+        clock.start();
+        Kinefin::followColorScheme(settings);
+        QVERIFY2(clock.elapsed() < 400, qPrintable(QString::number(clock.elapsed())));
+        QVERIFY(KColorSchemeManager::instance()->activeSchemeId().isEmpty());
+    }
+
+    // A scheme picked in kdeglobals, as on another desktop with Plasma's integration, is the platform's own: Auto keeps it
+    void aSchemeInKdeglobalsIsKept()
+    {
+        FakePortalSettings portal;
+        QVERIFY(portal.serve());
+        portal.preference = 1;
+        const Session session("kde", "Hyprland");
+        QFile globals(g_configHome + QStringLiteral("/kdeglobals"));
+        QVERIFY(globals.open(QIODevice::WriteOnly));
+        globals.write("[General]\nColorScheme=BreezeClassic\n");
+        globals.close();
+        const QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Kinefin::ClientSettings settings(dir.filePath(QStringLiteral("kinefin.conf")));
+        Kinefin::followColorScheme(settings);
+        QVERIFY(globals.remove());
+        QVERIFY(KColorSchemeManager::instance()->activeSchemeId().isEmpty());
+    }
+
+    // On Plasma the KDE platform theme has the user's scheme, and another platform theme sets up its own palette: Auto keeps theirs and asks no portal
+    void autoKeepsThePlatformSchemeOnPlasmaAndWithOtherThemes()
+    {
+        FakePortalSettings portal;
+        QVERIFY(portal.serve());
+        portal.preference = 1;
+        for (const auto &[theme, desktop] :
+             {std::pair{"kde", "KDE"}, std::pair{"qt6ct", "GNOME"}, std::pair{"gtk3", "GNOME"}}) {
+            const Session session(theme, desktop);
+            const QTemporaryDir dir;
+            QVERIFY(dir.isValid());
+            Kinefin::ClientSettings settings(dir.filePath(QStringLiteral("kinefin.conf")));
+            Kinefin::followColorScheme(settings);
+            auto *manager = KColorSchemeManager::instance();
+            QVERIFY2(manager->activeSchemeId().isEmpty(), theme);
+            portal.announce(1);
+            QTest::qWait(200);
+            QVERIFY2(manager->activeSchemeId().isEmpty(), theme);
+        }
     }
 };
 
