@@ -213,11 +213,62 @@ Controls.ItemDelegate {
 
     // The default delegate background paints the focus ring as a filled highlight; here the ring is only a border, and only once the user moves
     background: Rectangle {
+        id: cardBackground
         readonly property bool ring: (card.highlighted || (card.visualFocus && card.focusVisible)) && (card.shell?.keyboardDriven ?? true)
         color: card.hovered ? Qt.alpha(Kirigami.Theme.highlightColor, 0.15) : "transparent"
         radius: Kirigami.Units.cornerRadius
         border.width: ring ? 2 : 0
         border.color: Kirigami.Theme.highlightColor
+    }
+
+    // The card under the pointer and the card with the focus ring grow a little, over their neighbours and without moving them, the tint and the ring with them. The growth stays inside the frame the card is drawn in (the clip of its row or grid): a card at an edge grows away from it, and one with less room than the whole growth grows as much as fits
+    readonly property bool raised: loaded && (hovered || cardBackground.ring)
+    property real raiseScale: 1
+    property real raiseOriginX: width / 2
+    property real raiseOriginY: height / 2
+    z: raised ? 2 : 1
+    transform: Scale {
+        origin.x: card.raiseOriginX
+        origin.y: card.raiseOriginY
+        xScale: card.raiseScale
+        yScale: card.raiseScale
+    }
+    // Plasma's animation speed: with animations off the card changes size at once
+    Behavior on raiseScale {
+        NumberAnimation {
+            duration: Kirigami.Units.shortDuration
+            easing.type: Easing.OutCubic
+        }
+    }
+    function fitRaise() {
+        let frame = card.parent;
+        while (frame && !frame.clip)
+            frame = frame.parent;
+        if (!raised || !frame || width <= 0 || height <= 0) {
+            raiseScale = 1;
+            return;
+        }
+        // The room between the card and each side of its frame; a card already cut by the frame has none on that side
+        const box = card.mapToItem(frame, 0, 0, width, height);
+        const left = Math.max(0, box.x);
+        const top = Math.max(0, box.y);
+        const right = Math.max(0, frame.width - box.x - box.width);
+        const bottom = Math.max(0, frame.height - box.y - box.height);
+        const fit = Math.max(1, Math.min(PageMetrics.cardRaise, 1 + (left + right) / width, 1 + (top + bottom) / height));
+        // The point the card grows from: its centre where both sides have the room, else moved towards the side without it
+        const origin = (size, before, after) => fit > 1 ? Math.min(Math.max(size / 2, size - after / (fit - 1)), before / (fit - 1)) : size / 2;
+        raiseOriginX = origin(width, left, right);
+        raiseOriginY = origin(height, top, bottom);
+        raiseScale = fit;
+    }
+    onRaisedChanged: fitRaise()
+    onWidthChanged: if (raised) fitRaise()
+    onHeightChanged: if (raised) fitRaise()
+    // A row or a grid that scrolls under a raised card (the keys move the view to the new current card) changes the room it has
+    Connections {
+        target: card.raised ? (card.ListView.view ?? card.GridView.view) : null
+        function onContentXChanged() { card.fitRaise(); }
+        function onContentYChanged() { card.fitRaise(); }
     }
 
     contentItem: ColumnLayout {

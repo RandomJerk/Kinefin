@@ -700,10 +700,60 @@ class TestUiNavigation : public UiTestCase {
         QVERIFY(!cardRingShown(card));
         QTest::keyClick(ui.window, Qt::Key_F24);
         QTRY_VERIFY(cardRingShown(card));
-        // Focus elsewhere: the ring goes
+        // The card with the ring grows with it, inside its row (the first card grows away from the row's start)
+        QTRY_VERIFY(cardRaised(card));
+        QVERIFY(cardInsideItsClip(card));
+        // Focus elsewhere: the ring goes, and the card is back to its size
         QVERIFY(focusOutsideThePage(ui));
         QTRY_VERIFY(!list->hasActiveFocus());
         QTRY_VERIFY(!cardRingShown(card));
+        QTRY_VERIFY(cardAtRest(card));
+    }
+
+    // In a library grid the current card grows with the focus ring and stays inside the grid, at its edges as well; the arrows move the growth to the next card, and the cards keep their places
+    void theFocusedLibraryCardGrowsInsideTheGrid()
+    {
+        Ui ui(m_home->path());
+        ui.server.generatedItemTotal = 30;
+        QVERIFY(ui.load());
+        QVERIFY(buildState(ui, QStringLiteral("library")));
+        QQuickItem *grid = ui.item(QStringLiteral("libraryGrid"));
+        QVERIFY(grid);
+        QTRY_VERIFY(grid->hasActiveFocus());
+        const auto currentCard = [&]() -> QQuickItem * {
+            return grid->property("currentItem").value<QQuickItem *>();
+        };
+        QQuickItem *first = nullptr;
+        QTRY_VERIFY((first = currentCard()) != nullptr);
+        // The pointer away from the cards (in the page bar): no ring yet, no growth
+        QTest::mouseMove(ui.window, QPoint(ui.window->width() - 2, 2));
+        QTRY_VERIFY(!first->property("hovered").toBool());
+        QTRY_VERIFY(cardAtRest(first));
+        QTest::keyClick(ui.window, Qt::Key_Right);
+        QQuickItem *second = nullptr;
+        QTRY_VERIFY((second = currentCard()) != nullptr && second != first);
+        QTRY_VERIFY(cardRingShown(second));
+        QTRY_VERIFY(cardRaised(second));
+        QVERIFY(cardInsideItsClip(second));
+        QVERIFY(cardAtRest(first));
+        const QPointF firstPlace = first->position();
+        // Back to the first card, at the grid's top-left corner: it grows and stays inside
+        QTest::keyClick(ui.window, Qt::Key_Left);
+        QTRY_COMPARE(currentCard(), first);
+        QTRY_VERIFY(cardRaised(first));
+        QVERIFY(cardInsideItsClip(first));
+        QTRY_VERIFY(cardAtRest(second));
+        QCOMPARE(first->position(), firstPlace);
+        // The last card of the first row, at the grid's right edge
+        const int columns = grid->property("columns").toInt();
+        QVERIFY(columns > 1);
+        for (int i = 1; i < columns; ++i)
+            QTest::keyClick(ui.window, Qt::Key_Right);
+        QQuickItem *edge = nullptr;
+        QTRY_VERIFY((edge = currentCard()) != nullptr
+                    && edge->property("index").toInt() == columns - 1);
+        QTRY_VERIFY(cardRaised(edge));
+        QVERIFY(cardInsideItsClip(edge));
     }
 
     void libraryTilesShowTheFocusRing()

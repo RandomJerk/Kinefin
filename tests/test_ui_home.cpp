@@ -310,13 +310,17 @@ class TestUiHome : public UiTestCase {
         QQuickItem *previous = Ui::itemIn(row, QStringLiteral("cardRowPrevious"));
         QQuickItem *next = Ui::itemIn(row, QStringLiteral("cardRowNext"));
         QVERIFY(previous && next);
-        // A card's focus frame reaches a little past it: the list clips that much farther out than the row, and the first card still starts at the row's edge
+        // A card's focus frame reaches a little past it: the frame around the list clips that much farther out than the row, and above and below it as far as a grown card reaches, and the first card still starts at the row's edge
         QQuickItem *first = nullptr;
         QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex",
                                               Q_RETURN_ARG(QQuickItem *, first), Q_ARG(int, 0))
                     && first != nullptr);
-        QVERIFY(list->property("clip").toBool());
-        QVERIFY(list->mapToScene(QPointF(0, 0)).x() <= row->mapToScene(QPointF(0, 0)).x() - 3);
+        QQuickItem *clipFrame = Ui::itemIn(row, QStringLiteral("cardRowClip"));
+        QVERIFY(clipFrame && clipFrame->clip());
+        QVERIFY(clipFrame->mapToScene(QPointF(0, 0)).x() <= row->mapToScene(QPointF(0, 0)).x() - 3);
+        QVERIFY(clipFrame->mapToScene(QPointF(0, 0)).y() < row->mapToScene(QPointF(0, 0)).y());
+        QCOMPARE(list->mapToScene(QPointF(0, 0)).y(), row->mapToScene(QPointF(0, 0)).y());
+        QCOMPARE(list->height(), row->height());
         QVERIFY(qAbs(first->mapToScene(QPointF(0, 0)).x() - row->mapToScene(QPointF(0, 0)).x())
                 < 0.5);
         // The arrows show only while the pointer is over the row
@@ -1739,6 +1743,37 @@ class TestUiHome : public UiTestCase {
         QTest::mouseMove(ui.window, cardPoint(nextUpCard));
         QTRY_VERIFY(nextUpCard->property("hovered").toBool());
         QVERIFY(!Ui::cardShows(nextUpCard, QStringLiteral("cardQuickPlay")));
+    }
+
+    // The card under the pointer grows over its neighbours, inside its row, and its neighbours stay where they were; the pointer leaving puts it back
+    void theCardUnderThePointerGrowsInsideItsRow()
+    {
+        Ui ui(m_home->path());
+        ui.serveMovie();
+        ui.server.listingRawBody.insert(
+            QStringLiteral("NextUp"),
+            envelope(QJsonArray{fixtureObject(QStringLiteral("movie_item"))}));
+        QVERIFY(ui.load());
+        QVERIFY(ui.signIn());
+        QQuickItem *first = nullptr;
+        QQuickItem *second = nullptr;
+        QTRY_VERIFY((first = homeRowMovieCard(ui, 0)) != nullptr);
+        QTRY_VERIFY((second = homeRowMovieCard(ui, 1)) != nullptr);
+        QVERIFY(revealCard(ui, first));
+        QVERIFY(cardAtRest(first));
+        const QPointF secondPlace = second->mapToScene(QPointF(0, 0));
+        QTest::mouseMove(ui.window, cardPoint(first));
+        QTRY_VERIFY(first->property("hovered").toBool());
+        QTRY_VERIFY(cardRaised(first));
+        QVERIFY(cardInsideItsClip(first));
+        // No focus ring for the pointer: the growth and the tint show it
+        QVERIFY(!cardRingShown(first));
+        QCOMPARE(second->mapToScene(QPointF(0, 0)), secondPlace);
+        QVERIFY(cardAtRest(second));
+        // The pointer leaves the cards
+        QTest::mouseMove(ui.window, QPoint(ui.window->width() - 2, ui.window->height() - 2));
+        QTRY_VERIFY(!first->property("hovered").toBool());
+        QTRY_VERIFY(cardAtRest(first));
     }
 
     void continueWatchingCardMenuHasResumeOnlyThere()

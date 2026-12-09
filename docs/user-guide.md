@@ -271,7 +271,7 @@ While you work offline Downloads is the only section, so the window has no drawe
 
 Escape and Alt+Left go back. The mouse back button does too. Ctrl+R reloads the page in front.
 
-No card, row or user tile shows a focus ring when a page opens or scrolls. The ring appears after you press a key or use a gamepad, and a click or a touch hides it again.
+No card, row or user tile shows a focus ring when a page opens or scrolls. The ring appears after you press a key or use a gamepad, and a click or a touch hides it again. A card under the pointer, and a card with the focus ring, grows a little over its neighbours, without moving them and without leaving its row or grid: a card at an edge grows away from it. With animations turned off in the desktop settings, it changes size at once.
 
 A middle click on a page that scrolls starts autoscroll: a marker shows where you clicked, and moving the pointer away from it scrolls the page, faster the farther the pointer is. Moving the pointer back to the marker pauses the scroll. A click of any mouse button, Escape, the wheel or a change of page ends it, and the click or the Escape does nothing else: it opens no card and goes back no page. If you hold the middle button for more than a moment, or drag with it held, the scroll lasts only while it is down. A middle click on a text field pastes as usual and starts nothing.
 

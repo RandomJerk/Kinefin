@@ -7,6 +7,11 @@ import org.kde.kirigami as Kirigami
 // The one margin of the content pages: the room between the edge of a page (the bar above it, the sides) and its first item, and the gap between two cards of a grid
 QtObject {
     readonly property int margin: Kirigami.Units.largeSpacing
+    // How much the card under the pointer or under the keyboard grows (as the focused card of Jellyfin's TV layout), and the room it takes on each side of a card that tall or wide
+    readonly property real cardRaise: 1.06
+    function cardRaiseRoom(size: real): int {
+        return Math.ceil(size * (cardRaise - 1) / 2);
+    }
 
     // Set by the shell: a Compact window has no bar, and the button that opens the navigation floats in the top corner (the leading one), which the pages keep free
     property bool cornerNavigation: false

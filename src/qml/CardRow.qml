@@ -92,78 +92,93 @@ Item {
 
     // The focus frame of a card reaches a little past it, and the list clips: the list keeps that room inside it at both ends and reaches out by as much, so the cards stay where they were
     readonly property real frameRoom: Kirigami.Units.smallSpacing
+    // A raised card (MediaCard) grows above and below the row as well: the clip reaches out by that much, the list does not, so nothing moves and the strips take no clicks from what lies above or below
+    readonly property real raiseRoom: PageMetrics.cardRaiseRoom(root.cardHeight)
 
-    Loader {
-        id: loader
+    Item {
+        id: clipFrame
+        objectName: "cardRowClip"
 
         anchors.fill: parent
         anchors.leftMargin: -root.frameRoom
         anchors.rightMargin: -root.frameRoom
-        asynchronous: true
-        active: root.listKept
+        anchors.topMargin: -root.raiseRoom
+        anchors.bottomMargin: -root.raiseRoom
+        clip: true
 
-        sourceComponent: ListView {
-            id: cards
-            objectName: root.listObjectName
+        Loader {
+            id: loader
 
             anchors.fill: parent
-            orientation: ListView.Horizontal
-            // The gap between two cards, the same as the grids
-            spacing: Kirigami.Units.largeSpacing
-            leftMargin: root.edgeMargin + root.frameRoom
-            rightMargin: root.edgeMargin + root.frameRoom
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            // A drag or a flick takes the row over from the arrows
-            onMovementStarted: pageScroll.stop()
-            activeFocusOnTab: true
-            keyNavigationEnabled: true
-            currentIndex: 0
-            model: root.model
-            delegate: root.delegate
-            Accessible.role: Accessible.List
-            Accessible.name: root.accessibleName
+            anchors.topMargin: root.raiseRoom
+            anchors.bottomMargin: root.raiseRoom
+            asynchronous: true
+            active: root.listKept
 
-            // Up and Down leave the row for whatever lies above or below it on the screen (a button of the row's header, the next row, a library tile, the header tabs); a held key does not leave, and with nothing that way the key stays unaccepted
-            Keys.onUpPressed: event => {
-                if (root.externalVerticalNavigation) {
-                    root.upRequested();
-                    event.accepted = true;
-                } else {
-                    event.accepted = event.isAutoRepeat || Spatial.move(cards, Qt.Key_Up);
-                }
-            }
-            Keys.onDownPressed: event => {
-                if (root.externalVerticalNavigation) {
-                    root.downRequested();
-                    event.accepted = true;
-                } else {
-                    event.accepted = event.isAutoRepeat || Spatial.move(cards, Qt.Key_Down);
-                }
-            }
+            sourceComponent: ListView {
+                id: cards
+                objectName: root.listObjectName
 
-            // The cards are not tab stops: the list is, and it activates the current card
-            function activateCurrent() {
-                const card = cards.currentItem as T.AbstractButton;
-                if (card?.enabled)
-                    card.clicked();
-            }
-            Keys.onReturnPressed: activateCurrent()
-            Keys.onEnterPressed: activateCurrent()
-            Keys.onSpacePressed: activateCurrent()
-            // Only the media cards have a menu: the people cards of a details page have no openMenu
-            Keys.onMenuPressed: {
-                const card = cards.currentItem as MediaCard;
-                card?.openMenu(0, card.height);
-            }
-            Keys.onPressed: event => {
-                const card = cards.currentItem as MediaCard;
-                if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && card) {
-                    card.openMenu(0, card.height);
-                    event.accepted = true;
-                }
-            }
+                anchors.fill: parent
+                orientation: ListView.Horizontal
+                // The gap between two cards, the same as the grids
+                spacing: Kirigami.Units.largeSpacing
+                leftMargin: root.edgeMargin + root.frameRoom
+                rightMargin: root.edgeMargin + root.frameRoom
+                // The frame around the list clips, with the room a raised card needs
+                clip: false
+                boundsBehavior: Flickable.StopAtBounds
+                // A drag or a flick takes the row over from the arrows
+                onMovementStarted: pageScroll.stop()
+                activeFocusOnTab: true
+                keyNavigationEnabled: true
+                currentIndex: 0
+                model: root.model
+                delegate: root.delegate
+                Accessible.role: Accessible.List
+                Accessible.name: root.accessibleName
 
+                // Up and Down leave the row for whatever lies above or below it on the screen (a button of the row's header, the next row, a library tile, the header tabs); a held key does not leave, and with nothing that way the key stays unaccepted
+                Keys.onUpPressed: event => {
+                    if (root.externalVerticalNavigation) {
+                        root.upRequested();
+                        event.accepted = true;
+                    } else {
+                        event.accepted = event.isAutoRepeat || Spatial.move(cards, Qt.Key_Up);
+                    }
+                }
+                Keys.onDownPressed: event => {
+                    if (root.externalVerticalNavigation) {
+                        root.downRequested();
+                        event.accepted = true;
+                    } else {
+                        event.accepted = event.isAutoRepeat || Spatial.move(cards, Qt.Key_Down);
+                    }
+                }
+
+                // The cards are not tab stops: the list is, and it activates the current card
+                function activateCurrent() {
+                    const card = cards.currentItem as T.AbstractButton;
+                    if (card?.enabled)
+                        card.clicked();
+                }
+                Keys.onReturnPressed: activateCurrent()
+                Keys.onEnterPressed: activateCurrent()
+                Keys.onSpacePressed: activateCurrent()
+                // Only the media cards have a menu: the people cards of a details page have no openMenu
+                Keys.onMenuPressed: {
+                    const card = cards.currentItem as MediaCard;
+                    card?.openMenu(0, card.height);
+                }
+                Keys.onPressed: event => {
+                    const card = cards.currentItem as MediaCard;
+                    if (event.modifiers === Qt.ShiftModifier && event.key === Qt.Key_F10 && card) {
+                        card.openMenu(0, card.height);
+                        event.accepted = true;
+                    }
+                }
+
+            }
         }
     }
 
@@ -264,7 +279,7 @@ Item {
     RowArrow {
         objectName: "cardRowPrevious"
         // Over the room the list keeps for the focus frame as well
-        anchors.left: loader.left
+        anchors.left: clipFrame.left
         leading: true
         more: root.list !== null && !root.list.atXBeginning
         icon.name: "go-previous"
@@ -276,7 +291,7 @@ Item {
 
     RowArrow {
         objectName: "cardRowNext"
-        anchors.right: loader.right
+        anchors.right: clipFrame.right
         leading: false
         more: root.list !== null && !root.list.atXEnd
         icon.name: "go-next"

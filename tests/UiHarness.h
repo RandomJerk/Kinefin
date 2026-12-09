@@ -1916,7 +1916,8 @@ inline bool firstTileClearOfTheLeftEdge(const QQuickItem *grid, qreal gridUnit)
     qreal tileLeft = -1;
     for (QQuickItem *child : allItems(const_cast<QQuickItem *>(grid))) {
         if (child->objectName().startsWith(QStringLiteral("mediaCard_")) && child->isVisible()) {
-            const qreal left = child->mapToScene(QPointF(0, 0)).x();
+            // Where the grid places the tile: a card grown under the pointer draws a little past that
+            const qreal left = child->parentItem()->mapToScene(child->position()).x();
             tileLeft = tileLeft < 0 ? left : qMin(tileLeft, left);
         }
     }
@@ -3163,6 +3164,35 @@ inline bool cardRingShown(QQuickItem *card)
     auto *background = card ? card->property("background").value<QQuickItem *>() : nullptr;
     return background && background->property("ring").toBool()
            && QQmlProperty(background, QStringLiteral("border.width")).read().toInt() == 2;
+}
+
+// A card grown under the pointer or the focus ring (MediaCard's raise), its growth finished
+inline bool cardRaised(QQuickItem *card)
+{
+    return card && card->property("raised").toBool() && card->property("raiseScale").toReal() > 1.0
+           && card->property("raiseScale").toReal() <= 1.06 + 1e-9 && card->z() > 1;
+}
+
+// A card back at its own size
+inline bool cardAtRest(QQuickItem *card)
+{
+    return card && !card->property("raised").toBool()
+           && qFuzzyCompare(card->property("raiseScale").toReal(), 1.0);
+}
+
+// Whether the card as drawn, grown or not, lies inside the nearest item that clips it (its row or grid)
+inline bool cardInsideItsClip(QQuickItem *card)
+{
+    QQuickItem *frame = card ? card->parentItem() : nullptr;
+    while (frame && !frame->clip())
+        frame = frame->parentItem();
+    if (!frame)
+        return false;
+    // mapRectToScene applies the card's Scale transform
+    const QRectF drawn = card->mapRectToScene(QRectF(0, 0, card->width(), card->height()));
+    const QRectF room = frame->mapRectToScene(QRectF(0, 0, frame->width(), frame->height()))
+                            .adjusted(-0.5, -0.5, 0.5, 0.5);
+    return room.contains(drawn);
 }
 
 // The rows of the cast dialog's device list: the delegates that carry a device's `udn`
